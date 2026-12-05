@@ -21,6 +21,7 @@ const (
 	StatusNotCreated Status = "not-created" // configured, but the VM has never started
 	StatusStopped    Status = "stopped"
 	StatusRunning    Status = "running"
+	StatusBroken     Status = "broken" // the runtime reports a VM it cannot run as is
 )
 
 // MachineSpec is everything a Runtime needs to start a Machine.

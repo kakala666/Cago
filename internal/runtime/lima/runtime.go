@@ -1,0 +1,303 @@
+// SPDX-FileCopyrightText: Copyright The Cago Authors
+// SPDX-License-Identifier: Apache-2.0
+
+package lima
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"sync"
+
+	"github.com/lima-vm/lima/v2/pkg/instance"
+	"github.com/lima-vm/lima/v2/pkg/limatype"
+	"github.com/lima-vm/lima/v2/pkg/limatype/filenames"
+	"github.com/lima-vm/lima/v2/pkg/limayaml"
+	"github.com/lima-vm/lima/v2/pkg/snapshot"
+	"github.com/lima-vm/lima/v2/pkg/sshutil"
+	"github.com/lima-vm/lima/v2/pkg/store"
+
+	"github.com/kakala666/cago/internal/app"
+	"github.com/kakala666/cago/internal/domain"
+)
+
+// Runtime implements app.Runtime with Lima. LIMA_HOME must point inside
+// Cago's data directory before it is used (cagod sets it at start-up).
+type Runtime struct {
+	// Supervisor is the executable Lima runs as `<Supervisor> hostagent ...`
+	// for each Machine (cago-supervisor).
+	Supervisor string
+	// GuestAgent is the Lima guest agent binary for the Machine's architecture.
+	GuestAgent string
+	VMType     string // "qemu" on Windows and Linux, "vz" on macOS
+	MountType  string
+
+	mu    sync.Mutex
+	locks map[domain.MachineName]*sync.Mutex
+}
+
+var _ app.Runtime = (*Runtime)(nil)
+
+// lock serializes lifecycle operations on one Machine, e.g. two concurrent
+// `cago work ...` both auto-starting it.
+func (r *Runtime) lock(name domain.MachineName) func() {
+	r.mu.Lock()
+	if r.locks == nil {
+		r.locks = map[domain.MachineName]*sync.Mutex{}
+	}
+	l, ok := r.locks[name]
+	if !ok {
+		l = &sync.Mutex{}
+		r.locks[name] = l
+	}
+	r.mu.Unlock()
+	l.Lock()
+	return l.Unlock
+}
+
+// inspect returns the Lima instance, or nil if the Machine has no VM yet.
+func inspect(ctx context.Context, name domain.MachineName) (*limatype.Instance, error) {
+	inst, err := store.Inspect(ctx, name.String())
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	return inst, err
+}
+
+// Status reports the Machine's VM status.
+func (r *Runtime) Status(ctx context.Context, name domain.MachineName) (app.Status, error) {
+	inst, err := inspect(ctx, name)
+	if err != nil || inst == nil {
+		return app.StatusNotCreated, err
+	}
+	return statusFromLima(inst.Status), nil
+}
+
+// Start creates the VM on first use, otherwise rewrites its lima.yaml from the
+// current configuration, starts it, then injects the Secret values. A running
+// Machine only gets its Secrets refreshed; other changes apply on the next start.
+func (r *Runtime) Start(ctx context.Context, spec app.MachineSpec) error {
+	name := spec.Machine.Name
+	defer r.lock(name)()
+	doc, err := Translate(Spec{
+		Machine: spec.Machine, Combined: spec.Combined, Agents: spec.Agents, Image: spec.Image,
+		VMType: r.VMType, MountType: r.MountType,
+	})
+	if err != nil {
+		return err
+	}
+	inst, err := inspect(ctx, name)
+	if err != nil {
+		return err
+	}
+	switch {
+	case inst == nil:
+		if inst, err = instance.Create(ctx, name.String(), doc, false); err != nil {
+			return err
+		}
+	case inst.Status != limatype.StatusRunning:
+		if err := writeConfig(ctx, inst.Dir, doc); err != nil {
+			return err
+		}
+		if inst, err = store.Inspect(ctx, name.String()); err != nil {
+			return err
+		}
+	}
+	if inst.Status != limatype.StatusRunning {
+		if err := instance.StartWithPaths(ctx, inst, false, false, r.Supervisor, r.GuestAgent); err != nil {
+			return err
+		}
+		if inst, err = store.Inspect(ctx, name.String()); err != nil {
+			return err
+		}
+	}
+	return injectSecrets(ctx, inst, spec.Secrets)
+}
+
+// unmarshalMu serializes limayaml.Unmarshal, which is not safe for
+// concurrent use (it replaces a global logging backend).
+var unmarshalMu sync.Mutex
+
+// writeConfig validates doc as Lima would and replaces the instance's lima.yaml.
+func writeConfig(ctx context.Context, instDir string, doc []byte) error {
+	path := filepath.Join(instDir, filenames.LimaYAML)
+	unmarshalMu.Lock()
+	y, err := limayaml.Load(ctx, doc, path)
+	unmarshalMu.Unlock()
+	if err != nil {
+		return err
+	}
+	if err := limayaml.Validate(y, false); err != nil {
+		return err
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, doc, 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}
+
+// injectSecrets writes the Secret values to a tmpfs file readable only by
+// the cago user. Values travel on SSH's stdin, never in a command line.
+func injectSecrets(ctx context.Context, inst *limatype.Instance, secrets map[string]string) error {
+	remote := "rm -f " + secretsFile
+	if len(secrets) > 0 {
+		remote = "sudo install -d -o " + GuestUser + " -g " + GuestUser + " -m 0700 /run/cago && " +
+			"umask 077 && cat > " + secretsFile
+	}
+	cmd, err := sshCommand(ctx, inst, remote, false)
+	if err != nil {
+		return err
+	}
+	cmd.Stdin = bytes.NewReader(secretsEnvFile(secrets))
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("injecting secrets into %s: %w: %s", inst.Name, err, out)
+	}
+	return nil
+}
+
+// sshCommand builds an ssh invocation running remote in the instance.
+func sshCommand(ctx context.Context, inst *limatype.Instance, remote string, tty bool) (*exec.Cmd, error) {
+	sshExe, err := sshutil.NewSSHExe()
+	if err != nil {
+		return nil, err
+	}
+	c := inst.Config
+	opts, err := sshutil.SSHOpts(ctx, sshExe, inst.Dir, *c.User.Name,
+		*c.SSH.LoadDotSSHPubKeys, *c.SSH.ForwardAgent, *c.SSH.ForwardX11, *c.SSH.ForwardX11Trusted)
+	if err != nil {
+		return nil, err
+	}
+	// Cygwin-based ssh clients on Windows cannot multiplex when running commands.
+	opts = sshutil.SSHOptsRemovingControlPath(opts)
+	args := slices.Concat(sshExe.Args, sshutil.SSHArgsFromOpts(opts))
+	if tty {
+		args = append(args, "-t")
+	} else {
+		args = append(args, "-T")
+	}
+	args = append(args, "-o", "LogLevel=ERROR", "-p", strconv.Itoa(inst.SSHLocalPort), inst.SSHAddress, "--", remote)
+	return exec.CommandContext(ctx, sshExe.Exe, args...), nil //nolint:gosec // ssh with Lima's own options
+}
+
+// Exec runs command (a login shell if empty) in workdir and returns its exit code.
+func (r *Runtime) Exec(ctx context.Context, name domain.MachineName, workdir domain.GuestPath, command []string, stdio app.ExecIO) (int, error) {
+	inst, err := inspect(ctx, name)
+	if err != nil {
+		return 0, err
+	}
+	if inst == nil || inst.Status != limatype.StatusRunning {
+		return 0, fmt.Errorf("machine %s is not running", name)
+	}
+	cmd, err := sshCommand(ctx, inst, remoteScript(workdir, command), stdio.TTY)
+	if err != nil {
+		return 0, err
+	}
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdio.Stdin, stdio.Stdout, stdio.Stderr
+	err = cmd.Run()
+	if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
+		return exitErr.ExitCode(), nil
+	}
+	return 0, err
+}
+
+// Stop shuts the VM down gracefully.
+func (r *Runtime) Stop(ctx context.Context, name domain.MachineName) error {
+	defer r.lock(name)()
+	inst, err := inspect(ctx, name)
+	if err != nil || inst == nil || inst.Status != limatype.StatusRunning {
+		return err
+	}
+	return instance.StopGracefully(ctx, inst, false)
+}
+
+// Delete removes the VM and its disk. A Machine without a VM is a no-op.
+func (r *Runtime) Delete(ctx context.Context, name domain.MachineName) error {
+	defer r.lock(name)()
+	inst, err := inspect(ctx, name)
+	if err != nil || inst == nil {
+		return err
+	}
+	return instance.Delete(ctx, inst, true)
+}
+
+// CreateSnapshot saves the stopped VM's disk under snap.
+func (r *Runtime) CreateSnapshot(ctx context.Context, name domain.MachineName, snap domain.SnapshotName) error {
+	inst, snaps, err := r.snapshots(ctx, name)
+	if err != nil {
+		return err
+	}
+	if slices.ContainsFunc(snaps, func(s domain.Snapshot) bool { return s.Name == snap }) {
+		return fmt.Errorf("snapshot %s: %w", snap, domain.ErrExists)
+	}
+	return snapshot.Save(ctx, inst, snap.String())
+}
+
+// ApplySnapshot restores the stopped VM's disk from snap.
+func (r *Runtime) ApplySnapshot(ctx context.Context, name domain.MachineName, snap domain.SnapshotName) error {
+	inst, err := r.existingSnapshot(ctx, name, snap)
+	if err != nil {
+		return err
+	}
+	return snapshot.Load(ctx, inst, snap.String())
+}
+
+// DeleteSnapshot removes snap.
+func (r *Runtime) DeleteSnapshot(ctx context.Context, name domain.MachineName, snap domain.SnapshotName) error {
+	inst, err := r.existingSnapshot(ctx, name, snap)
+	if err != nil {
+		return err
+	}
+	return snapshot.Del(ctx, inst, snap.String())
+}
+
+// ListSnapshots lists the VM's Snapshots.
+func (r *Runtime) ListSnapshots(ctx context.Context, name domain.MachineName) ([]domain.Snapshot, error) {
+	_, snaps, err := r.snapshots(ctx, name)
+	return snaps, err
+}
+
+func (r *Runtime) snapshots(ctx context.Context, name domain.MachineName) (*limatype.Instance, []domain.Snapshot, error) {
+	inst, err := inspect(ctx, name)
+	if err != nil {
+		return nil, nil, err
+	}
+	if inst == nil {
+		return nil, nil, fmt.Errorf("machine %s has no VM yet: %w", name, domain.ErrNotFound)
+	}
+	list, err := snapshot.List(ctx, inst)
+	if err != nil {
+		return nil, nil, err
+	}
+	var out []domain.Snapshot
+	for _, s := range list {
+		n, err := domain.ParseSnapshotName(s.Tag)
+		if err != nil {
+			continue // a snapshot not taken by Cago
+		}
+		snap := domain.Snapshot{Name: n}
+		if s.CreatedAt != nil {
+			snap.Created = *s.CreatedAt
+		}
+		out = append(out, snap)
+	}
+	return inst, out, nil
+}
+
+func (r *Runtime) existingSnapshot(ctx context.Context, name domain.MachineName, snap domain.SnapshotName) (*limatype.Instance, error) {
+	inst, snaps, err := r.snapshots(ctx, name)
+	if err != nil {
+		return nil, err
+	}
+	if !slices.ContainsFunc(snaps, func(s domain.Snapshot) bool { return s.Name == snap }) {
+		return nil, fmt.Errorf("snapshot %s: %w", snap, domain.ErrNotFound)
+	}
+	return inst, nil
+}

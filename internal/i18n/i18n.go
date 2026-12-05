@@ -80,6 +80,7 @@ var catalog = map[string]message{
 	"status.not-created": {"not created", "未创建"},
 	"status.stopped":     {"stopped", "已停止"},
 	"status.running":     {"running", "运行中"},
+	"status.broken":      {"broken", "已损坏"},
 	"status.unknown":     {"unknown", "未知"},
 
 	"identities.header": {"NAME\tSECRETS\tMOUNTS", "名称\t机密\t挂载"},

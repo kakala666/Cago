@@ -41,6 +41,7 @@ const (
 	MachineStatus_MACHINE_STATUS_NOT_CREATED MachineStatus = 1 // configured; the VM is created on first start
 	MachineStatus_MACHINE_STATUS_STOPPED     MachineStatus = 2
 	MachineStatus_MACHINE_STATUS_RUNNING     MachineStatus = 3
+	MachineStatus_MACHINE_STATUS_BROKEN      MachineStatus = 4 // the runtime reports a VM it cannot run as is
 )
 
 // Enum value maps for MachineStatus.
@@ -50,12 +51,14 @@ var (
 		1: "MACHINE_STATUS_NOT_CREATED",
 		2: "MACHINE_STATUS_STOPPED",
 		3: "MACHINE_STATUS_RUNNING",
+		4: "MACHINE_STATUS_BROKEN",
 	}
 	MachineStatus_value = map[string]int32{
 		"MACHINE_STATUS_UNSPECIFIED": 0,
 		"MACHINE_STATUS_NOT_CREATED": 1,
 		"MACHINE_STATUS_STOPPED":     2,
 		"MACHINE_STATUS_RUNNING":     3,
+		"MACHINE_STATUS_BROKEN":      4,
 	}
 )
 
@@ -3044,12 +3047,13 @@ const file_cago_v1_cago_proto_rawDesc = "" +
 	"\x11ListAgentsRequest\"u\n" +
 	"\x12ListAgentsResponse\x12-\n" +
 	"\x06agents\x18\x01 \x03(\v2\x15.cago.v1.AgentSummaryR\x06agents\x120\n" +
-	"\bproblems\x18\x02 \x03(\v2\x14.cago.v1.LoadProblemR\bproblems*\x87\x01\n" +
+	"\bproblems\x18\x02 \x03(\v2\x14.cago.v1.LoadProblemR\bproblems*\xa2\x01\n" +
 	"\rMachineStatus\x12\x1e\n" +
 	"\x1aMACHINE_STATUS_UNSPECIFIED\x10\x00\x12\x1e\n" +
 	"\x1aMACHINE_STATUS_NOT_CREATED\x10\x01\x12\x1a\n" +
 	"\x16MACHINE_STATUS_STOPPED\x10\x02\x12\x1a\n" +
-	"\x16MACHINE_STATUS_RUNNING\x10\x03*f\n" +
+	"\x16MACHINE_STATUS_RUNNING\x10\x03\x12\x19\n" +
+	"\x15MACHINE_STATUS_BROKEN\x10\x04*f\n" +
 	"\fConfigSource\x12\x1d\n" +
 	"\x19CONFIG_SOURCE_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x16CONFIG_SOURCE_IDENTITY\x10\x01\x12\x1b\n" +

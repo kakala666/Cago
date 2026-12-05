@@ -73,6 +73,7 @@ enum MachineStatus {
   MACHINE_STATUS_NOT_CREATED = 1; // configured; the VM is created on first start
   MACHINE_STATUS_STOPPED = 2;
   MACHINE_STATUS_RUNNING = 3;
+  MACHINE_STATUS_BROKEN = 4; // the runtime reports a VM it cannot run as is
 }
 
 message MachineSummary {

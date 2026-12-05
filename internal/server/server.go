@@ -281,6 +281,8 @@ func toStatusEnum(s app.Status) cagov1.MachineStatus {
 		return cagov1.MachineStatus_MACHINE_STATUS_STOPPED
 	case app.StatusRunning:
 		return cagov1.MachineStatus_MACHINE_STATUS_RUNNING
+	case app.StatusBroken:
+		return cagov1.MachineStatus_MACHINE_STATUS_BROKEN
 	default:
 		return cagov1.MachineStatus_MACHINE_STATUS_UNSPECIFIED
 	}

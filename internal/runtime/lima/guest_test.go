@@ -1,0 +1,117 @@
+// SPDX-FileCopyrightText: Copyright The Cago Authors
+// SPDX-License-Identifier: Apache-2.0
+
+package lima
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/lima-vm/lima/v2/pkg/limatype"
+	"gotest.tools/v3/assert"
+
+	"github.com/kakala666/cago/internal/app"
+	"github.com/kakala666/cago/internal/domain"
+)
+
+func TestStatusFromLima(t *testing.T) {
+	t.Parallel()
+	for in, want := range map[limatype.Status]app.Status{
+		limatype.StatusRunning:       app.StatusRunning,
+		limatype.StatusStopped:       app.StatusStopped,
+		limatype.StatusBroken:        app.StatusBroken,
+		limatype.StatusUninitialized: app.StatusBroken,
+		limatype.StatusUnknown:       app.StatusBroken,
+	} {
+		assert.Equal(t, statusFromLima(in), want, in)
+	}
+}
+
+func TestRemoteScript(t *testing.T) {
+	t.Parallel()
+	ws, err := domain.ParseGuestPath("/work/my app")
+	assert.NilError(t, err)
+	const prefix = "cd '/work/my app' || cd ~; " +
+		"if [ -r /run/cago/secrets.env ]; then set -a; . /run/cago/secrets.env; set +a; fi; "
+
+	assert.Equal(t, remoteScript(ws, nil), prefix+"exec bash -l", "no command: an interactive login shell")
+
+	args := []string{"claude", "--model", `it's "$HOME" \ ok`}
+	script := remoteScript(ws, args)
+	rest, ok := strings.CutPrefix(script, prefix)
+	assert.Assert(t, ok, script)
+	words := shellWords(t, rest)
+	assert.DeepEqual(t, words[:4], []string{"exec", "bash", "-l", "-c"})
+	assert.Equal(t, len(words), 5)
+	// The -c command line splits back into the exact arguments.
+	assert.DeepEqual(t, shellWords(t, words[4]), args)
+}
+
+func TestSecretsEnvFile(t *testing.T) {
+	t.Parallel()
+	secrets := map[string]string{
+		"B_TOKEN":   "plain",
+		"A_TRICKY":  "it's $NOT \"expanded\"\nsecond line \\ end",
+		"EMPTY_ONE": "",
+	}
+	words := shellWords(t, string(secretsEnvFile(secrets)))
+	assert.Equal(t, len(words), 3)
+	got := map[string]string{}
+	var order []string
+	for _, w := range words {
+		name, value, ok := strings.Cut(w, "=")
+		assert.Assert(t, ok, w)
+		got[name] = value
+		order = append(order, name)
+	}
+	assert.DeepEqual(t, got, secrets)
+	assert.DeepEqual(t, order, []string{"A_TRICKY", "B_TOKEN", "EMPTY_ONE"}) // sorted
+}
+
+// shellWords splits s into words the way a POSIX shell does for quoting:
+// single quotes keep everything literally, double quotes honour \" \\ \$ \`,
+// a backslash outside quotes escapes the next character, and unquoted
+// blanks and newlines separate words. It is the test's independent oracle.
+func shellWords(t *testing.T, s string) []string {
+	t.Helper()
+	var words []string
+	var cur strings.Builder
+	inWord := false
+	for i := 0; i < len(s); i++ {
+		switch c := s[i]; {
+		case c == '\'':
+			j := strings.IndexByte(s[i+1:], '\'')
+			assert.Assert(t, j >= 0, "unterminated single quote in %q", s)
+			cur.WriteString(s[i+1 : i+1+j])
+			i += j + 1
+			inWord = true
+		case c == '"':
+			i++
+			for ; i < len(s) && s[i] != '"'; i++ {
+				if s[i] == '\\' && i+1 < len(s) && strings.IndexByte("\"\\$`", s[i+1]) >= 0 {
+					i++
+				}
+				cur.WriteByte(s[i])
+			}
+			assert.Assert(t, i < len(s), "unterminated double quote in %q", s)
+			inWord = true
+		case c == '\\' && i+1 < len(s):
+			i++
+			cur.WriteByte(s[i])
+			inWord = true
+		case c == ' ' || c == '\t' || c == '\n':
+			if inWord {
+				words = append(words, cur.String())
+				cur.Reset()
+				inWord = false
+			}
+		default:
+			cur.WriteByte(c)
+			inWord = true
+		}
+	}
+	if inWord {
+		words = append(words, cur.String())
+	}
+	return words
+}

@@ -1,0 +1,61 @@
+// SPDX-FileCopyrightText: Copyright The Cago Authors
+// SPDX-License-Identifier: Apache-2.0
+
+package lima
+
+import (
+	"maps"
+	"slices"
+	"strings"
+
+	"al.essio.dev/pkg/shellescape"
+	"github.com/lima-vm/lima/v2/pkg/limatype"
+
+	"github.com/kakala666/cago/internal/app"
+	"github.com/kakala666/cago/internal/domain"
+)
+
+// secretsFile is where Secret values live inside a running Machine: /run is
+// a tmpfs, so they vanish when the Machine stops. Only the cago user can read it.
+const secretsFile = "/run/cago/secrets.env"
+
+// statusFromLima maps a Lima instance status. Anything but running or
+// stopped (broken, half-installed, unknown) is reported as broken rather than
+// silently treated as stopped.
+func statusFromLima(s limatype.Status) app.Status {
+	switch s {
+	case limatype.StatusRunning:
+		return app.StatusRunning
+	case limatype.StatusStopped:
+		return app.StatusStopped
+	default:
+		return app.StatusBroken
+	}
+}
+
+// remoteScript is the shell command run over SSH: change to workdir (or ~),
+// export the Secrets, then exec a login shell, either interactive or running
+// command. Every argument is quoted, then the command line is quoted again for -c.
+func remoteScript(workdir domain.GuestPath, command []string) string {
+	script := "cd " + shellescape.Quote(workdir.String()) + " || cd ~; " +
+		"if [ -r " + secretsFile + " ]; then set -a; . " + secretsFile + "; set +a; fi; " +
+		"exec bash -l"
+	if len(command) == 0 {
+		return script
+	}
+	quoted := make([]string, len(command))
+	for i, arg := range command {
+		quoted[i] = shellescape.Quote(arg)
+	}
+	return script + " -c " + shellescape.Quote(strings.Join(quoted, " "))
+}
+
+// secretsEnvFile renders Secrets as NAME=value lines, sorted and shell-quoted,
+// so sourcing the file reproduces each value exactly.
+func secretsEnvFile(secrets map[string]string) []byte {
+	var b strings.Builder
+	for _, name := range slices.Sorted(maps.Keys(secrets)) {
+		b.WriteString(name + "=" + shellescape.Quote(secrets[name]) + "\n")
+	}
+	return []byte(b.String())
+}
