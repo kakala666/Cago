@@ -49,7 +49,7 @@ func (s *Service) CreateIdentity(_ context.Context, name string) (domain.Identit
 
 // DeleteIdentity deletes an Identity and the directories Cago manages for it.
 // It refuses while Machines are bound to the Identity.
-func (s *Service) DeleteIdentity(_ context.Context, name string) error {
+func (s *Service) DeleteIdentity(ctx context.Context, name string) error {
 	id, err := s.loadIdentity(name)
 	if err != nil {
 		return err
@@ -65,7 +65,10 @@ func (s *Service) DeleteIdentity(_ context.Context, name string) error {
 		slices.Sort(users)
 		return &IdentityInUseError{Identity: id.Name.String(), Machines: users}
 	}
-	return s.d.Store.DeleteIdentity(id.Name)
+	if err := s.d.Store.DeleteIdentity(id.Name); err != nil {
+		return err
+	}
+	return s.forgetSecrets(ctx, domain.FromIdentity, id.Name.String(), id.Layer.Secrets)
 }
 
 // AddAgentConfig adds writable Mounts for an Agent's configuration directories

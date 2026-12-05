@@ -47,4 +47,18 @@ jobs:
     - name: Test
       run: go test -shuffle=on -race ./...
 
-  # 集成测试与 E2E 测试（-tags=integration / -tags=e2e）在第一个此类测试出现时加入。
+  integration-windows:
+    name: Integration tests (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      with:
+        persist-credentials: false
+    - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
+      with:
+        go-version-file: go.mod
+    - name: Integration tests
+      run: go test -tags=integration -shuffle=on ./...
+
+  # E2E 测试（-tags=e2e）在第一个此类测试出现时加入。

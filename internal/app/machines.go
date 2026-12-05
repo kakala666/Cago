@@ -107,7 +107,10 @@ func (s *Service) DeleteMachine(ctx context.Context, name string) error {
 	if err := s.d.Runtime.Delete(ctx, m.Name); err != nil {
 		return err
 	}
-	return s.d.Store.DeleteMachine(m.Name)
+	if err := s.d.Store.DeleteMachine(m.Name); err != nil {
+		return err
+	}
+	return s.forgetSecrets(ctx, domain.FromMachine, m.Name.String(), m.Layer.Secrets)
 }
 
 // UpdateMachine applies change to a Machine's configuration and saves it if

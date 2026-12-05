@@ -35,6 +35,20 @@ func (f fakeSecrets) Secret(_ context.Context, origin domain.SecretOrigin, owner
 	return v, nil
 }
 
+func (f fakeSecrets) SetSecret(_ context.Context, origin domain.SecretOrigin, owner, name, value string) error {
+	f[fmt.Sprintf("%s/%s/%s", origin, owner, name)] = value
+	return nil
+}
+
+func (f fakeSecrets) DeleteSecret(_ context.Context, origin domain.SecretOrigin, owner, name string) error {
+	key := fmt.Sprintf("%s/%s/%s", origin, owner, name)
+	if _, ok := f[key]; !ok {
+		return domain.ErrNotFound
+	}
+	delete(f, key)
+	return nil
+}
+
 type fixedImage struct{}
 
 func (fixedImage) Image(context.Context) (domain.Image, error) {

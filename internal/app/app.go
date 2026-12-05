@@ -75,10 +75,13 @@ type Store interface {
 	ListAgents() ([]domain.AgentDefinition, []domain.LoadProblem)
 }
 
-// SecretStore reads Secret values from the host credential store. owner is
-// the name of the Identity or Machine the Secret belongs to.
+// SecretStore keeps Secret values in the host credential store. owner is the
+// name of the Identity or Machine the Secret belongs to; a missing value is
+// domain.ErrNotFound.
 type SecretStore interface {
 	Secret(ctx context.Context, origin domain.SecretOrigin, owner, name string) (string, error)
+	SetSecret(ctx context.Context, origin domain.SecretOrigin, owner, name, value string) error
+	DeleteSecret(ctx context.Context, origin domain.SecretOrigin, owner, name string) error
 }
 
 // ImageResolver provides the image new and existing Machines boot from.
