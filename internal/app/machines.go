@@ -140,6 +140,9 @@ func (s *Service) DeleteMachine(ctx context.Context, name string) error {
 	if err := s.d.Store.DeleteMachine(m.Name); err != nil {
 		return err
 	}
+	if err := s.forgetSecrets(ctx, domain.FromProxy, m.Name.String(), []string{domain.ProxyPasswordName}); err != nil {
+		return err
+	}
 	return s.forgetSecrets(ctx, domain.FromMachine, m.Name.String(), m.Layer.Secrets)
 }
 

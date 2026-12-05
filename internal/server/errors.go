@@ -82,6 +82,7 @@ func classify(err error) classified {
 		missingSecret *app.MissingSecretError
 		identityInUse *app.IdentityInUseError
 		lowMemory     *app.InsufficientMemoryError
+		noProxyUser   *app.NoProxyUserError
 	)
 	switch {
 	case errors.Is(err, domain.ErrNotFound):
@@ -101,6 +102,8 @@ func classify(err error) classified {
 		return classified{code: codes.ResourceExhausted, reason: "insufficient-memory", metadata: map[string]string{
 			"machine": lowMemory.Machine, "needed": lowMemory.Needed.String(), "available": lowMemory.Available.String(),
 		}}
+	case errors.As(err, &noProxyUser):
+		return classified{code: codes.FailedPrecondition, reason: "no-proxy-user", metadata: map[string]string{"machine": noProxyUser.Machine}}
 	case errors.As(err, &identityInUse):
 		return classified{code: codes.FailedPrecondition, reason: "identity-in-use", metadata: map[string]string{
 			"identity": identityInUse.Identity, "machines": strings.Join(identityInUse.Machines, ","),

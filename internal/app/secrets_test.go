@@ -60,6 +60,61 @@ func TestDeleteSecret(t *testing.T) {
 	assert.Assert(t, errors.Is(h.svc.DeleteSecret(t.Context(), app.MachineScope("work"), "GH_TOKEN"), domain.ErrNotFound))
 }
 
+// withProxy gives the Machine the Proxy Egress mode with proxyURL.
+func withProxy(t *testing.T, h harness, machine, proxyURL string) {
+	t.Helper()
+	p := must(domain.ParseProxy(proxyURL))
+	assert.NilError(t, h.svc.UpdateMachine(t.Context(), machine, func(m *domain.Machine) error {
+		m.Egress = domain.ProxyEgress(p)
+		return nil
+	}))
+}
+
+// The proxy password lives only in the credential store: it is not declared
+// in the configuration, and never given to the Machine as a Secret.
+func TestSetProxyPassword(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	m := must(h.svc.CreateMachine(t.Context(), app.CreateMachineRequest{Name: "work"}))
+	withProxy(t, h, "work", "socks5://alice@proxy.example:1080")
+
+	assert.NilError(t, h.svc.SetProxyPassword(t.Context(), "work", "hunter2"))
+
+	assert.DeepEqual(t, h.secrets.All(), map[string]string{"proxy/work/password": "hunter2"})
+	assert.Equal(t, len(must(h.store.LoadMachine(m.Name)).Layer.Secrets), 0)
+	assert.NilError(t, h.svc.StartMachine(t.Context(), "work"))
+	assert.Equal(t, len(h.runtime.LastSpec(m.Name).Secrets), 0, "not one of the Machine's Secrets")
+
+	assert.NilError(t, h.svc.DeleteProxyPassword(t.Context(), "work"))
+	assert.Equal(t, len(h.secrets.All()), 0)
+}
+
+func TestSetProxyPassword_NeedsAProxyWithAUsername(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	must(h.svc.CreateMachine(t.Context(), app.CreateMachineRequest{Name: "direct"}))
+	must(h.svc.CreateMachine(t.Context(), app.CreateMachineRequest{Name: "anonymous"}))
+	withProxy(t, h, "anonymous", "http://proxy.example:3128")
+
+	var noUser *app.NoProxyUserError
+	assert.Assert(t, errors.As(h.svc.SetProxyPassword(t.Context(), "direct", "x"), &noUser))
+	assert.Equal(t, noUser.Machine, "direct")
+	assert.Assert(t, errors.As(h.svc.SetProxyPassword(t.Context(), "anonymous", "x"), &noUser))
+	assert.Assert(t, errors.Is(h.svc.SetProxyPassword(t.Context(), "ghost", "x"), domain.ErrNotFound))
+	assert.Equal(t, len(h.secrets.All()), 0, "nothing was stored")
+}
+
+func TestDeletingAMachineRemovesItsProxyPassword(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	must(h.svc.CreateMachine(t.Context(), app.CreateMachineRequest{Name: "work"}))
+	withProxy(t, h, "work", "http://alice@proxy.example:3128")
+	assert.NilError(t, h.svc.SetProxyPassword(t.Context(), "work", "hunter2"))
+
+	assert.NilError(t, h.svc.DeleteMachine(t.Context(), "work"))
+	assert.Equal(t, len(h.secrets.All()), 0)
+}
+
 func TestDeletingAMachineOrIdentityRemovesItsSecrets(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)

@@ -13,6 +13,7 @@ package e2e
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"io"
 	"net"
 	"net/http"
@@ -174,6 +175,8 @@ func cleanUp(t *testing.T, dataDir, namespace string) {
 	keyring := secrets.NewKeyring(namespace)
 	_ = keyring.DeleteSecret(context.Background(), //nolint:usetesting // runs in Cleanup, after t.Context() is cancelled
 		domain.FromMachine, "e2e", "E2E_TOKEN")
+	_ = keyring.DeleteSecret(context.Background(), //nolint:usetesting // as above
+		domain.FromProxy, "proxied", domain.ProxyPasswordName)
 }
 
 func killPIDFile(t *testing.T, path string) {
@@ -267,7 +270,12 @@ func TestEgressProxy(t *testing.T) {
 		_, _ = io.WriteString(w, "hello-through-the-proxy")
 	}))
 	defer web.Close()
+	wantAuth := "Basic " + base64.StdEncoding.EncodeToString([]byte("alice:s3cret"))
 	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Proxy-Authorization") != wantAuth {
+			w.WriteHeader(http.StatusProxyAuthRequired)
+			return
+		}
 		mu.Lock()
 		asked = append(asked, r.Host)
 		mu.Unlock()
@@ -289,11 +297,13 @@ func TestEgressProxy(t *testing.T) {
 		in.Close()
 	}))
 	template := "apiVersion: cago/v1\nkind: Template\nname: e2e-proxy\nresources:\n  cpus: 2\n  memory: 2GiB\n  disk: 20GiB\n" +
-		"egress:\n  mode: proxy\n  proxy: http://" + proxy.Listener.Addr().String() + "\n"
+		"egress:\n  mode: proxy\n  proxy: http://alice@" + proxy.Listener.Addr().String() + "\n"
 	assert.NilError(t, os.WriteFile(filepath.Join(h.dataDir, "templates", "e2e-proxy.yaml"), []byte(template), 0o600))
 
 	h.mustCago(ctx, "", "create", "proxied", "--template", "e2e-proxy")
 	t.Cleanup(func() { h.cago(context.Background(), "", "rm", "proxied") }) //nolint:usetesting // t.Context() is cancelled by then
+	// cago-supervisor reads it from the credential store; the Machine never sees it.
+	h.mustCago(ctx, "s3cret\n", "secret", "set", "--proxy", "proxied")
 
 	// bash's /dev/tcp resolves with the system resolver, i.e. the Machine's DNS.
 	const get = `exec 3<>/dev/tcp/example.test/80 && printf 'GET / HTTP/1.0\r\nHost: example.test\r\n\r\n' >&3 && cat <&3`

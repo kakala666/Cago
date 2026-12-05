@@ -191,6 +191,9 @@ func (s *Server) AddAgentConfig(ctx context.Context, req *cagov1.AddAgentConfigR
 
 // SetSecret stores a Secret value in the host credential store.
 func (s *Server) SetSecret(ctx context.Context, req *cagov1.SetSecretRequest) (*cagov1.SetSecretResponse, error) {
+	if machine, ok := req.GetScope().GetOwner().(*cagov1.SecretScope_Proxy); ok {
+		return &cagov1.SetSecretResponse{}, toStatus(s.svc.SetProxyPassword(ctx, machine.Proxy, req.GetValue()))
+	}
 	scope, err := toScope(req.GetScope())
 	if err != nil {
 		return nil, err
@@ -200,6 +203,9 @@ func (s *Server) SetSecret(ctx context.Context, req *cagov1.SetSecretRequest) (*
 
 // DeleteSecret removes a Secret.
 func (s *Server) DeleteSecret(ctx context.Context, req *cagov1.DeleteSecretRequest) (*cagov1.DeleteSecretResponse, error) {
+	if machine, ok := req.GetScope().GetOwner().(*cagov1.SecretScope_Proxy); ok {
+		return &cagov1.DeleteSecretResponse{}, toStatus(s.svc.DeleteProxyPassword(ctx, machine.Proxy))
+	}
 	scope, err := toScope(req.GetScope())
 	if err != nil {
 		return nil, err

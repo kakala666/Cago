@@ -258,6 +258,10 @@ message SecretScope {
   oneof owner {
     string machine = 1;
     string identity = 2;
+    // The password of this Machine's proxy. It is kept in the credential
+    // store only and never given to the Machine; the request's name is
+    // ignored.
+    string proxy = 3;
   }
 }
 

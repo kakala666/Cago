@@ -111,7 +111,7 @@ Cago/
 - Cago 使用自己的数据目录作为 `LIMA_HOME`，与用户自行安装的 Lima 互不干扰。Lima 的下载缓存也通过 `LIMA_CACHE_HOME`（Cago 对 Lima 的改动）放在数据目录的 `images/` 下，因此设置 `CAGO_HOME` 就能把镜像、虚拟机磁盘和日志一起放到别的盘。
 - 用户只接触 Cago 的配置格式；`internal/runtime/lima` 负责把它翻译成 `lima.yaml`。
 - **Machine 的网络**（ADR-0003，`internal/egress`）：QEMU 不再使用自带的 slirp。`cago-supervisor` 在 Lima 启动 QEMU 之前，在实例目录的 `net.sock` 上提供 Cago 的用户态网络栈（gVisor netstack，交换机、DHCP、DNS 复用 gvisor-tap-vsock 的公开包），并通过环境变量 `CAGO_NETSTACK_SOCKET` 让 QEMU 驱动以 `-netdev stream` 接入（Cago 对 Lima 的改动，`pkg/driver/qemu/cago_netstack.go`）。地址与 slirp 相同（网段 `192.168.5.0/24`，网关即宿主 `.2`，DNS `.2`/`.3`，Machine `.15`），Lima 的启动脚本无需改动。Machine 发起的每个 TCP 连接都由一个 Dialer 建立，这是 Egress 强制执行的位置；SSH 端口也由该网络栈从宿主转入。
-- **Egress 的强制执行**：cagod 每次启动 Machine 前在实例目录写入 `egress.json`（模式与不含密码的代理地址），`cago-supervisor` 据此构造 Dialer；代理密码是来源为 `proxy` 的 Secret，supervisor 直接从系统凭据存储读取（它继承 cagod 的环境，因此算得出同一个 Installation 命名空间），从不写入文件或环境变量，也不注入 Machine。
+- **Egress 的强制执行**：cagod 每次启动 Machine 前在实例目录写入 `egress.json`（模式与不含密码的代理地址），`cago-supervisor` 据此构造 Dialer；代理密码是来源为 `proxy` 的 Secret，supervisor 直接从系统凭据存储读取（它继承 cagod 的环境，因此算得出同一个 Installation 命名空间），从不写入文件或环境变量，也不注入 Machine。用户以 `cago secret set --proxy MACHINE` 设置它（仅当该 Machine 的代理地址带用户名时允许），删除 Machine 时一并删除。
 
   | | Direct | Proxy | Offline |
   |---|---|---|---|

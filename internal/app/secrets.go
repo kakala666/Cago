@@ -64,6 +64,39 @@ func (s *Service) DeleteSecret(ctx context.Context, scope SecretScope, name stri
 	return s.forgetSecrets(ctx, scope.origin, owner, []string{name})
 }
 
+// NoProxyUserError reports a proxy password for a Machine whose Egress has no
+// proxy with a username to use it with.
+type NoProxyUserError struct {
+	Machine string
+}
+
+func (e *NoProxyUserError) Error() string {
+	return fmt.Sprintf("machine %s has no proxy with a username", e.Machine)
+}
+
+// SetProxyPassword stores the password of the Machine's proxy. It lives only
+// in the credential store: cago-supervisor reads it there to reach the
+// proxy, and it is never given to the Machine.
+func (s *Service) SetProxyPassword(ctx context.Context, machine, password string) error {
+	m, err := s.load(machine)
+	if err != nil {
+		return err
+	}
+	if p, ok := m.Egress.Proxy(); !ok || p.Username() == "" {
+		return &NoProxyUserError{Machine: m.Name.String()}
+	}
+	return s.d.Secrets.SetSecret(ctx, domain.FromProxy, m.Name.String(), domain.ProxyPasswordName, password)
+}
+
+// DeleteProxyPassword removes the password of the Machine's proxy.
+func (s *Service) DeleteProxyPassword(ctx context.Context, machine string) error {
+	m, err := s.load(machine)
+	if err != nil {
+		return err
+	}
+	return s.d.Secrets.DeleteSecret(ctx, domain.FromProxy, m.Name.String(), domain.ProxyPasswordName)
+}
+
 // editLayer loads the scope's configuration, applies edit to its layer and
 // saves the result if it is still valid.
 func (s *Service) editLayer(scope SecretScope, edit func(owner string, l *domain.Layer) error) error {

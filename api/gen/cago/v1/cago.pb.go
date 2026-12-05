@@ -2309,6 +2309,7 @@ type SecretScope struct {
 	//
 	//	*SecretScope_Machine
 	//	*SecretScope_Identity
+	//	*SecretScope_Proxy
 	Owner         isSecretScope_Owner `protobuf_oneof:"owner"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -2369,6 +2370,15 @@ func (x *SecretScope) GetIdentity() string {
 	return ""
 }
 
+func (x *SecretScope) GetProxy() string {
+	if x != nil {
+		if x, ok := x.Owner.(*SecretScope_Proxy); ok {
+			return x.Proxy
+		}
+	}
+	return ""
+}
+
 type isSecretScope_Owner interface {
 	isSecretScope_Owner()
 }
@@ -2381,9 +2391,18 @@ type SecretScope_Identity struct {
 	Identity string `protobuf:"bytes,2,opt,name=identity,proto3,oneof"`
 }
 
+type SecretScope_Proxy struct {
+	// The password of this Machine's proxy. It is kept in the credential
+	// store only and never given to the Machine; the request's name is
+	// ignored.
+	Proxy string `protobuf:"bytes,3,opt,name=proxy,proto3,oneof"`
+}
+
 func (*SecretScope_Machine) isSecretScope_Owner() {}
 
 func (*SecretScope_Identity) isSecretScope_Owner() {}
+
+func (*SecretScope_Proxy) isSecretScope_Owner() {}
 
 type SetSecretRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -3013,10 +3032,11 @@ const file_cago_v1_cago_proto_rawDesc = "" +
 	"\bidentity\x18\x01 \x01(\tR\bidentity\x12\x14\n" +
 	"\x05agent\x18\x02 \x01(\tR\x05agent\x12-\n" +
 	"\x06source\x18\x03 \x01(\x0e2\x15.cago.v1.ConfigSourceR\x06source\"\x18\n" +
-	"\x16AddAgentConfigResponse\"P\n" +
+	"\x16AddAgentConfigResponse\"h\n" +
 	"\vSecretScope\x12\x1a\n" +
 	"\amachine\x18\x01 \x01(\tH\x00R\amachine\x12\x1c\n" +
-	"\bidentity\x18\x02 \x01(\tH\x00R\bidentityB\a\n" +
+	"\bidentity\x18\x02 \x01(\tH\x00R\bidentity\x12\x16\n" +
+	"\x05proxy\x18\x03 \x01(\tH\x00R\x05proxyB\a\n" +
 	"\x05owner\"h\n" +
 	"\x10SetSecretRequest\x12*\n" +
 	"\x05scope\x18\x01 \x01(\v2\x14.cago.v1.SecretScopeR\x05scope\x12\x12\n" +
@@ -3248,6 +3268,7 @@ func file_cago_v1_cago_proto_init() {
 	file_cago_v1_cago_proto_msgTypes[44].OneofWrappers = []any{
 		(*SecretScope_Machine)(nil),
 		(*SecretScope_Identity)(nil),
+		(*SecretScope_Proxy)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{

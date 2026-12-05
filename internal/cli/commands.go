@@ -307,45 +307,77 @@ func (c *cmdCtx) identityCmd() *cobra.Command {
 
 func (c *cmdCtx) secretCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "secret", Short: "Manage secrets kept in the host credential store"}
-	var identity bool
+	var identity, proxy bool
+	// With --proxy the only argument is the Machine, and the secret is its
+	// proxy's password.
+	secretArgs := func(cmd *cobra.Command, a []string) error {
+		if identity && proxy {
+			return &usageError{msg: c.p.T("secret.proxy-or-identity")}
+		}
+		if proxy {
+			return args(cobra.ExactArgs(1))(cmd, a)
+		}
+		return args(cobra.ExactArgs(2))(cmd, a)
+	}
+	name := func(a []string) string {
+		if proxy {
+			return c.p.T("secret.proxy-password")
+		}
+		return a[1]
+	}
+	secretScope := func(owner string) *cagov1.SecretScope {
+		if proxy {
+			return &cagov1.SecretScope{Owner: &cagov1.SecretScope_Proxy{Proxy: owner}}
+		}
+		return scope(owner, identity)
+	}
 	set := &cobra.Command{
-		Use:   "set OWNER NAME",
-		Short: "Set a secret of a machine (or, with --identity, an identity); the value is read from the terminal or stdin",
+		Use:   "set OWNER NAME | set --proxy MACHINE",
+		Short: "Set a secret of a machine (or, with --identity, an identity; with --proxy, a machine's proxy password); the value is read from the terminal or stdin",
 		Args: func(cmd *cobra.Command, a []string) error {
-			if len(a) > 2 {
+			if !proxy && len(a) > 2 {
 				return &usageError{msg: c.p.T("secret.no-arg")}
 			}
-			return args(cobra.ExactArgs(2))(cmd, a)
+			return secretArgs(cmd, a)
 		},
 		RunE: func(_ *cobra.Command, a []string) error {
-			value, err := c.readSecret(a[1])
+			value, err := c.readSecret(name(a))
 			if err != nil {
-				c.fail(err, a[1])
+				c.fail(err, name(a))
 				return nil
 			}
 			return c.call(a[0], func(client cagov1.CagoServiceClient) error {
-				if _, err := client.SetSecret(c.ctx, &cagov1.SetSecretRequest{Scope: scope(a[0], identity), Name: a[1], Value: value}); err != nil {
+				req := &cagov1.SetSecretRequest{Scope: secretScope(a[0]), Value: value}
+				if !proxy {
+					req.Name = a[1]
+				}
+				if _, err := client.SetSecret(c.ctx, req); err != nil {
 					return err
 				}
-				c.say("secret.saved", a[1])
+				c.say("secret.saved", name(a))
 				return nil
 			})
 		},
 	}
 	rm := &cobra.Command{
-		Use:  "rm OWNER NAME",
-		Args: args(cobra.ExactArgs(2)),
+		Use:  "rm OWNER NAME | rm --proxy MACHINE",
+		Args: secretArgs,
 		RunE: func(_ *cobra.Command, a []string) error {
 			return c.call(a[0], func(client cagov1.CagoServiceClient) error {
-				if _, err := client.DeleteSecret(c.ctx, &cagov1.DeleteSecretRequest{Scope: scope(a[0], identity), Name: a[1]}); err != nil {
+				req := &cagov1.DeleteSecretRequest{Scope: secretScope(a[0])}
+				if !proxy {
+					req.Name = a[1]
+				}
+				if _, err := client.DeleteSecret(c.ctx, req); err != nil {
 					return err
 				}
-				c.say("secret.deleted", a[1])
+				c.say("secret.deleted", name(a))
 				return nil
 			})
 		},
 	}
 	cmd.PersistentFlags().BoolVar(&identity, "identity", false, "the owner is an identity, not a machine")
+	cmd.PersistentFlags().BoolVar(&proxy, "proxy", false, "the password of the machine's proxy (kept on the host only, never given to the machine)")
 	cmd.AddCommand(set, rm)
 	return cmd
 }

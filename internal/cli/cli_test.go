@@ -159,6 +159,36 @@ func TestTooLittleMemoryIsALocalizedError(t *testing.T) {
 	assert.Assert(t, strings.Contains(res.stderr, "work 需要 4GiB 内存，但宿主机只剩 3000MiB 可用"), res.stderr)
 }
 
+func TestProxyPassword(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	assert.Equal(t, r.run(t, "", i18n.English, "create", "work").code, 0)
+
+	res := r.run(t, "pw\n", i18n.English, "secret", "set", "--proxy", "work")
+	assert.Equal(t, res.code, 1)
+	assert.Assert(t, strings.Contains(res.stderr, "work has no proxy with a username"), res.stderr)
+	res = r.run(t, "pw\n", i18n.Chinese, "secret", "set", "--proxy", "work")
+	assert.Assert(t, strings.Contains(res.stderr, "机器 work 没有配置带用户名的代理"), res.stderr)
+
+	cfg, err := r.client.GetMachineConfig(t.Context(), &cagov1.GetMachineConfigRequest{Name: "work"})
+	assert.NilError(t, err)
+	doc := strings.Replace(cfg.GetYaml(), "  mode: direct", "  mode: proxy\n  proxy: http://alice@proxy.example:3128", 1)
+	_, err = r.client.ApplyMachineConfig(t.Context(), &cagov1.ApplyMachineConfigRequest{Yaml: doc})
+	assert.NilError(t, err)
+
+	res = r.run(t, "hunter2\n", i18n.English, "secret", "set", "--proxy", "work")
+	assert.Equal(t, res.code, 0, res.stderr)
+	assert.DeepEqual(t, r.secrets.All(), map[string]string{"proxy/work/password": "hunter2"})
+	assert.Assert(t, !strings.Contains(res.stdout+res.stderr, "hunter2"))
+
+	res = r.run(t, "", i18n.English, "secret", "rm", "--proxy", "work")
+	assert.Equal(t, res.code, 0, res.stderr)
+	assert.Equal(t, len(r.secrets.All()), 0)
+
+	res = r.run(t, "", i18n.English, "secret", "set", "--proxy", "--identity", "work")
+	assert.Equal(t, res.code, 2, "--proxy and --identity exclude each other: %s", res.stderr)
+}
+
 func TestSecretValueComesFromStdinOnly(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
