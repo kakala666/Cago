@@ -111,9 +111,13 @@ func dumpLogs(t *testing.T, dataDir string) {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".log") {
 			return nil
 		}
+		limit := 6 * 1024
+		if strings.HasPrefix(filepath.Base(path), "serial") {
+			limit = 2 * 1024 // the console logs are long and rarely the cause
+		}
 		data, _ := os.ReadFile(path)
-		if len(data) > 64*1024 {
-			data = data[len(data)-64*1024:]
+		if len(data) > limit {
+			data = data[len(data)-limit:]
 		}
 		t.Logf("==> %s <==\n%s", path, data)
 		return nil

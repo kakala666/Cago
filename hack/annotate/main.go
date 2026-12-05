@@ -10,8 +10,12 @@ package main
 import (
 	"fmt"
 	"os"
+	"regexp"
 	"strings"
 )
+
+// keyLine matches the lines that usually explain a failure.
+var keyLine = regexp.MustCompile(`assertion failed|--- FAIL|panic:|cago .* -> [0-9]+|stderr: \S|"level":"(error|fatal)"|Error:`)
 
 const (
 	tailBytes  = 24 * 1024
@@ -27,6 +31,19 @@ func main() {
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
+	}
+	var key []string
+	for line := range strings.SplitSeq(strings.ToValidUTF8(string(data), "?"), "\n") {
+		if keyLine.MatchString(line) {
+			key = append(key, strings.TrimSpace(line))
+		}
+	}
+	if len(key) > 0 {
+		summary := strings.Join(key, "\n")
+		if len(summary) > chunkBytes {
+			summary = summary[len(summary)-chunkBytes:]
+		}
+		fmt.Fprintf(os.Stdout, "::error title=%s (key lines)::%s\n", os.Args[1], escape(summary))
 	}
 	if len(data) > tailBytes {
 		data = data[len(data)-tailBytes:]
