@@ -309,8 +309,18 @@ func StartWithPaths(ctx context.Context, inst *limatype.Instance, launchHostAgen
 			if err := execHostAgentForeground(limactl, haCmd); err != nil {
 				return err
 			}
-		} else if err := haCmd.Start(); err != nil {
-			return err
+		} else {
+			err := haCmd.Start()
+			// (Cago) The host agent has inherited its own handles to the log
+			// files; close ours. limactl exits soon after, but a long-running
+			// caller would otherwise keep two handles per start, and on
+			// Windows an open file cannot be deleted, so the instance could
+			// not be removed until the caller exited.
+			haStdoutW.Close()
+			haStderrW.Close()
+			if err != nil {
+				return err
+			}
 		}
 	} else if err = autostart.RequestStart(ctx, inst); err != nil {
 		return fmt.Errorf("failed to request start via autostart manager: %w", err)

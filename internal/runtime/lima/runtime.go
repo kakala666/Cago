@@ -114,7 +114,11 @@ func (r *Runtime) Start(ctx context.Context, spec app.MachineSpec) error {
 		}
 	}
 	if inst.Status != limatype.StatusRunning {
-		if err := instance.StartWithPaths(ctx, inst, false, false, r.Supervisor, r.GuestAgent); err != nil {
+		// Lima starts the host agent with exec.CommandContext(ctx), which kills
+		// it when ctx is done. In limactl ctx lives as long as the command; here
+		// it is one request's, so the host agent would die with the request and
+		// leave QEMU running without it. The Machine outlives the request.
+		if err := instance.StartWithPaths(context.WithoutCancel(ctx), inst, false, false, r.Supervisor, r.GuestAgent); err != nil {
 			return err
 		}
 		if inst, err = store.Inspect(ctx, name.String()); err != nil {

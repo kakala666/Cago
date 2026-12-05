@@ -247,6 +247,22 @@ func TestValidateConfigNestedVirtualization(t *testing.T) {
 	}
 }
 
+// (Cago) QEMU 11.0.50 and later enable WHPX nested virtualization whenever the
+// host reports NestedVirtSupport, and fail to start if setting the partition
+// property fails. Some Windows 11 22H2 hosts report the support bit but do not
+// know the property at all (WHV_E_UNKNOWN_PROPERTY), so QEMU must run with the
+// interrupt controller in user space, where it does not try.
+func TestWHPXUserspaceIRQChip(t *testing.T) {
+	broken := whpxNested{Supported: true, PropertyKnown: false}
+	assert.Assert(t, whpxUserspaceIRQChip(broken, semver.New("11.1.0")))
+	assert.Assert(t, whpxUserspaceIRQChip(broken, semver.New("11.0.50")), "development snapshots before 11.1 try too")
+	assert.Assert(t, whpxUserspaceIRQChip(broken, nil), "unknown version: assume it tries, starting slower beats not starting")
+	assert.Assert(t, !whpxUserspaceIRQChip(broken, semver.New("11.0.0")), "11.0 does not try")
+
+	assert.Assert(t, !whpxUserspaceIRQChip(whpxNested{Supported: true, PropertyKnown: true}, semver.New("11.1.0")), "a host that knows the property is unaffected")
+	assert.Assert(t, !whpxUserspaceIRQChip(whpxNested{Supported: false, PropertyKnown: false}, semver.New("11.1.0")), "QEMU does not try without the support bit")
+}
+
 func TestNestedVirtualizationEnabled(t *testing.T) {
 	if runtime.GOOS == "darwin" && runtime.GOARCH == "arm64" {
 		// Unsupported arch

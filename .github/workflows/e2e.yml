@@ -119,13 +119,22 @@ jobs:
       uses: actions/cache@668228422ae6a00e4ad889ee87cd7109ec5666a7  # v5.0.4
       with:
         path: C:\Program Files\QEMU
-        key: e2e-qemu-windows-v1
+        key: e2e-qemu-windows-20260811
+    # A pinned, checked build rather than whatever winget offers: some builds
+    # are broken (the 202612xx ones need an SDL3 they do not ship, and show a
+    # modal error dialog that would hang the job until it times out).
     - name: Install QEMU
       if: steps.qemu-cache.outputs.cache-hit != 'true'
       shell: pwsh
       run: |
-        winget install --silent --accept-source-agreements --accept-package-agreements --disable-interactivity SoftwareFreedomConservancy.QEMU
-        if ($LASTEXITCODE -ne 0) { throw "winget install QEMU failed: $LASTEXITCODE" }
+        $base = 'https://qemu.weilnetz.de/w64/2026/qemu-w64-setup-20260811'
+        Invoke-WebRequest "$base.exe" -OutFile "$env:RUNNER_TEMP\qemu-setup.exe"
+        Invoke-WebRequest "$base.sha512" -OutFile "$env:RUNNER_TEMP\qemu-setup.sha512"
+        $want = ((Get-Content "$env:RUNNER_TEMP\qemu-setup.sha512" -Raw).Trim() -split '\s+')[0].ToLower()
+        $got = (Get-FileHash "$env:RUNNER_TEMP\qemu-setup.exe" -Algorithm SHA512).Hash.ToLower()
+        if ($want -ne $got) { throw "QEMU installer sha512 mismatch: $got" }
+        $p = Start-Process "$env:RUNNER_TEMP\qemu-setup.exe" -ArgumentList '/S' -Wait -PassThru
+        if ($p.ExitCode -ne 0) { throw "QEMU installer failed: $($p.ExitCode)" }
     - name: Build
       run: go run ./hack/build
     - name: E2E tests

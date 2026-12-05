@@ -104,6 +104,9 @@ Cago/
 - 对 Lima 的改动要小而集中，逐条记录在 `third_party/lima/CAGO_PATCHES.md`；通用的改进优先提交给上游。
 - Lima 仓库含有 git 子模块（`hack/bats/lib/*`，Lima 自身集成测试用的 bats 库）。subtree 会带入这些子模块指针，因此 Cago 根目录的 `.gitmodules` 为它们登记了路径；Cago 不需要初始化这些子模块。Lima 新增子模块时，要同步更新 `.gitmodules`，否则 CI 的检出会失败。
 - **已知上游问题**：`limayaml.Unmarshal` 不能并发调用（内部的 `yqutil.ValidateContent` 每次都会替换一个全局日志后端）。适配层调用它时必须加锁；这个问题适合提交给 Lima 上游修复。
+- **hostagent 的生命周期**：Lima 用 `exec.CommandContext(ctx)` 启动 hostagent，ctx 结束时会杀掉它。`limactl` 里 ctx 与命令同生命周期；cagod 里 ctx 是一次请求的，因此适配层传入 `context.WithoutCancel(ctx)`，Machine 的生命周期不随请求结束。
+- **日志文件句柄**（Cago 对 Lima 的改动，`pkg/instance/start.go`）：上游启动 hostagent 后不关闭父进程一侧的日志文件句柄，`limactl` 很快退出所以无碍；cagod 常驻，在 Windows 上会导致实例目录无法删除。改为启动后立即关闭。
+- **QEMU 11.1 与 Windows 11 22H2 的 WHPX**（Cago 对 Lima 的改动，`pkg/driver/qemu/whpx*.go`）：部分 22H2（build 22621）主机的 WHPX 在处理器特性中报告支持嵌套虚拟化（`NestedVirtSupport=1`），却不认识对应的分区属性（读、写都返回 `WHV_E_UNKNOWN_PROPERTY`）。QEMU 11.0.50 起据此开启嵌套虚拟化并在失败时退出（[QEMU #4383](https://gitlab.com/qemu-project/qemu/-/work_items/4383)）。驱动启动前探测一次 WHPX，仅在这种主机上改用 `-accel whpx,kernel-irqchip=off`（中断控制器改由 QEMU 模拟，I/O 密集时有性能损失）。日后附带打过上游补丁的 QEMU 时，应识别该构建并保持 `kernel-irqchip` 开启。
 - Lima 在 Windows 上不会自动跟随宿主时区（`hostTimeZone()` 返回空），因此"时区跟随宿主"由 Cago 的平台层解析为具体的 IANA 时区名后，再交给翻译层。
 - Cago 使用自己的数据目录作为 `LIMA_HOME`，与用户自行安装的 Lima 互不干扰。Lima 的下载缓存也通过 `LIMA_CACHE_HOME`（Cago 对 Lima 的改动）放在数据目录的 `images/` 下，因此设置 `CAGO_HOME` 就能把镜像、虚拟机磁盘和日志一起放到别的盘。
 - 用户只接触 Cago 的配置格式；`internal/runtime/lima` 负责把它翻译成 `lima.yaml`。
