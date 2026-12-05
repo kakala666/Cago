@@ -1,0 +1,322 @@
+// SPDX-FileCopyrightText: Copyright The Cago Authors
+// SPDX-License-Identifier: Apache-2.0
+
+// Package store keeps Cago's configuration files in the data directory
+// (docs/ARCHITECTURE.md §5):
+//
+//	machines/<name>/machine.yaml
+//	identities/<name>/identity.yaml   (plus Cago-managed Identity directories)
+//	templates/<name>.yaml
+//	agents/<name>.yaml
+package store
+
+import (
+	"cmp"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/kakala666/cago/internal/config"
+	"github.com/kakala666/cago/internal/domain"
+)
+
+// ErrNotFound reports a missing Machine, Identity or Template.
+var ErrNotFound = errors.New("not found")
+
+// ErrExists reports an attempt to create something that already exists.
+var ErrExists = errors.New("already exists")
+
+// NameMismatchError reports a file whose name field differs from its directory
+// or file name, e.g. after a directory was copied by hand.
+type NameMismatchError struct {
+	Dir    string
+	InFile string
+}
+
+func (e *NameMismatchError) Error() string {
+	return fmt.Sprintf("%q is named %q inside its file; the names must match", e.Dir, e.InFile)
+}
+
+// Problem is a file that could not be loaded while listing.
+type Problem struct {
+	Name string
+	Err  error
+}
+
+// Store reads and writes configuration files under a data directory.
+type Store struct {
+	root string
+}
+
+// Open returns a Store rooted at the absolute directory root. Directories are
+// created on demand.
+func Open(root string) (*Store, error) {
+	if !filepath.IsAbs(root) {
+		return nil, fmt.Errorf("data directory %q must be absolute", root)
+	}
+	if _, err := domain.ParseHostPath(root); err != nil {
+		return nil, err
+	}
+	return &Store{root: root}, nil
+}
+
+const (
+	machineFile  = "machine.yaml"
+	identityFile = "identity.yaml"
+)
+
+// CreateMachine stores a new Machine; it fails with ErrExists if the name is taken.
+func (s *Store) CreateMachine(m domain.Machine) error {
+	data, err := config.FormatMachine(m)
+	if err != nil {
+		return err
+	}
+	return s.create(s.path("machines", m.Name.String()), machineFile, data)
+}
+
+// SaveMachine updates an existing Machine; it fails with ErrNotFound otherwise.
+func (s *Store) SaveMachine(m domain.Machine) error {
+	data, err := config.FormatMachine(m)
+	if err != nil {
+		return err
+	}
+	return s.update(s.path("machines", m.Name.String()), machineFile, data)
+}
+
+// LoadMachine reads a Machine.
+func (s *Store) LoadMachine(name domain.MachineName) (domain.Machine, error) {
+	return loadNamed(s.path("machines", name.String(), machineFile), name.String(), config.ParseMachine,
+		func(m domain.Machine) string { return m.Name.String() })
+}
+
+// DeleteMachine removes a Machine's directory.
+func (s *Store) DeleteMachine(name domain.MachineName) error {
+	return removeDir(s.path("machines", name.String()))
+}
+
+// ListMachines loads every Machine, sorted by name. Files that cannot be
+// loaded are reported as problems instead of failing the whole list.
+func (s *Store) ListMachines() ([]domain.Machine, []Problem) {
+	return listDirs(s.path("machines"), func(dir string) (domain.Machine, error) {
+		name, err := domain.ParseMachineName(dir)
+		if err != nil {
+			return domain.Machine{}, err
+		}
+		return s.LoadMachine(name)
+	}, func(m domain.Machine) string { return m.Name.String() })
+}
+
+// CreateIdentity stores a new Identity; it fails with ErrExists if the name is taken.
+func (s *Store) CreateIdentity(id domain.Identity) error {
+	data, err := config.FormatIdentity(id)
+	if err != nil {
+		return err
+	}
+	return s.create(s.path("identities", id.Name.String()), identityFile, data)
+}
+
+// SaveIdentity updates an existing Identity.
+func (s *Store) SaveIdentity(id domain.Identity) error {
+	data, err := config.FormatIdentity(id)
+	if err != nil {
+		return err
+	}
+	return s.update(s.path("identities", id.Name.String()), identityFile, data)
+}
+
+// LoadIdentity reads an Identity.
+func (s *Store) LoadIdentity(name domain.IdentityName) (domain.Identity, error) {
+	return loadNamed(s.path("identities", name.String(), identityFile), name.String(), config.ParseIdentity,
+		func(id domain.Identity) string { return id.Name.String() })
+}
+
+// DeleteIdentity removes an Identity's directory, including the directories
+// Cago manages for it.
+func (s *Store) DeleteIdentity(name domain.IdentityName) error {
+	return removeDir(s.path("identities", name.String()))
+}
+
+// ListIdentities loads every Identity, sorted by name.
+func (s *Store) ListIdentities() ([]domain.Identity, []Problem) {
+	return listDirs(s.path("identities"), func(dir string) (domain.Identity, error) {
+		name, err := domain.ParseIdentityName(dir)
+		if err != nil {
+			return domain.Identity{}, err
+		}
+		return s.LoadIdentity(name)
+	}, func(id domain.Identity) string { return id.Name.String() })
+}
+
+// IdentityDir is the directory holding an Identity's file and the directories
+// Cago manages for it, the base for one-click Agent config Mounts.
+func (s *Store) IdentityDir(name domain.IdentityName) domain.HostPath {
+	p, err := domain.ParseHostPath(s.path("identities", name.String()))
+	if err != nil {
+		panic(err) // unreachable: Open validated the absolute root
+	}
+	return p
+}
+
+// SaveTemplate creates or replaces a user Template.
+func (s *Store) SaveTemplate(t domain.Template) error {
+	data, err := config.FormatTemplate(t)
+	if err != nil {
+		return err
+	}
+	dir := s.path("templates")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	return writeAtomic(filepath.Join(dir, t.Name.String()+".yaml"), data)
+}
+
+// LoadTemplate reads a user Template.
+func (s *Store) LoadTemplate(name domain.TemplateName) (domain.Template, error) {
+	return loadNamed(s.path("templates", name.String()+".yaml"), name.String(), config.ParseTemplate,
+		func(t domain.Template) string { return t.Name.String() })
+}
+
+// DeleteTemplate removes a user Template.
+func (s *Store) DeleteTemplate(name domain.TemplateName) error {
+	err := os.Remove(s.path("templates", name.String()+".yaml"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("template %s: %w", name, ErrNotFound)
+	}
+	return err
+}
+
+// ListTemplates loads every user Template, sorted by name.
+func (s *Store) ListTemplates() ([]domain.Template, []Problem) {
+	return listFiles(s.path("templates"), config.ParseTemplate, func(t domain.Template) string { return t.Name.String() })
+}
+
+// ListAgents loads the user's Agent definitions (agents/*.yaml), sorted by name.
+func (s *Store) ListAgents() ([]domain.AgentDefinition, []Problem) {
+	return listFiles(s.path("agents"), config.ParseAgent, func(d domain.AgentDefinition) string { return d.Name.String() })
+}
+
+func (s *Store) path(elem ...string) string {
+	return filepath.Join(append([]string{s.root}, elem...)...)
+}
+
+// create makes dir (failing if it exists, which also serializes concurrent
+// creations) and writes file into it.
+func (s *Store) create(dir, file string, data []byte) error {
+	if err := os.MkdirAll(filepath.Dir(dir), 0o755); err != nil {
+		return err
+	}
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		if errors.Is(err, fs.ErrExist) {
+			return fmt.Errorf("%s: %w", filepath.Base(dir), ErrExists)
+		}
+		return err
+	}
+	return writeAtomic(filepath.Join(dir, file), data)
+}
+
+// update rewrites file in an existing dir.
+func (s *Store) update(dir, file string, data []byte) error {
+	if _, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("%s: %w", filepath.Base(dir), ErrNotFound)
+	}
+	return writeAtomic(filepath.Join(dir, file), data)
+}
+
+// writeAtomic writes data to a temporary file next to path and renames it
+// over path, so readers never see a partially written file.
+func writeAtomic(path string, data []byte) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".tmp-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name()) // no-op after a successful rename
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
+}
+
+func loadNamed[T any](path, want string, parse func([]byte) (T, error), nameOf func(T) string) (T, error) {
+	var zero T
+	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return zero, fmt.Errorf("%s: %w", want, ErrNotFound)
+	}
+	if err != nil {
+		return zero, err
+	}
+	v, err := parse(data)
+	if err != nil {
+		return zero, fmt.Errorf("%s: %w", path, err)
+	}
+	if got := nameOf(v); got != want {
+		return zero, &NameMismatchError{Dir: want, InFile: got}
+	}
+	return v, nil
+}
+
+func removeDir(dir string) error {
+	if _, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("%s: %w", filepath.Base(dir), ErrNotFound)
+	}
+	return os.RemoveAll(dir)
+}
+
+func listDirs[T any](parent string, load func(dir string) (T, error), nameOf func(T) string) ([]T, []Problem) {
+	entries, err := os.ReadDir(parent)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, []Problem{{Name: parent, Err: err}}
+	}
+	var items []T
+	var problems []Problem
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		v, err := load(e.Name())
+		if err != nil {
+			problems = append(problems, Problem{Name: e.Name(), Err: err})
+			continue
+		}
+		items = append(items, v)
+	}
+	slices.SortFunc(items, func(a, b T) int { return cmp.Compare(nameOf(a), nameOf(b)) })
+	return items, problems
+}
+
+func listFiles[T any](dir string, parse func([]byte) (T, error), nameOf func(T) string) ([]T, []Problem) {
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, []Problem{{Name: dir, Err: err}}
+	}
+	var items []T
+	var problems []Problem
+	for _, e := range entries {
+		base, isYAML := strings.CutSuffix(e.Name(), ".yaml")
+		if e.IsDir() || !isYAML {
+			continue
+		}
+		v, err := loadNamed(filepath.Join(dir, e.Name()), base, parse, nameOf)
+		if err != nil {
+			problems = append(problems, Problem{Name: base, Err: err})
+			continue
+		}
+		items = append(items, v)
+	}
+	slices.SortFunc(items, func(a, b T) int { return cmp.Compare(nameOf(a), nameOf(b)) })
+	return items, problems
+}

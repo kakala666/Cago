@@ -1,0 +1,207 @@
+// SPDX-FileCopyrightText: Copyright The Cago Authors
+// SPDX-License-Identifier: Apache-2.0
+
+package store_test
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"gotest.tools/v3/assert"
+
+	"github.com/kakala666/cago/internal/config"
+	"github.com/kakala666/cago/internal/domain"
+	"github.com/kakala666/cago/internal/store"
+)
+
+func newStore(t *testing.T) (s *store.Store, root string) {
+	t.Helper()
+	root = t.TempDir()
+	var err error
+	s, err = store.Open(root)
+	assert.NilError(t, err)
+	return s, root
+}
+
+func machine(t *testing.T, name string) domain.Machine {
+	t.Helper()
+	n, err := domain.ParseMachineName(name)
+	assert.NilError(t, err)
+	m := domain.NewMachine(n)
+	m.DisplayName = "display " + name
+	return m
+}
+
+func formatted(t *testing.T, m domain.Machine) string {
+	t.Helper()
+	out, err := config.FormatMachine(m)
+	assert.NilError(t, err)
+	return string(out)
+}
+
+func TestMachines_CreateLoadSaveDelete(t *testing.T) {
+	t.Parallel()
+	s, root := newStore(t)
+	m := machine(t, "work")
+
+	assert.NilError(t, s.CreateMachine(m))
+	_, err := os.Stat(filepath.Join(root, "machines", "work", "machine.yaml"))
+	assert.NilError(t, err, "machines/<name>/machine.yaml")
+
+	loaded, err := s.LoadMachine(m.Name)
+	assert.NilError(t, err)
+	assert.Equal(t, formatted(t, loaded), formatted(t, m))
+
+	m.DisplayName = "changed"
+	assert.NilError(t, s.SaveMachine(m))
+	loaded, err = s.LoadMachine(m.Name)
+	assert.NilError(t, err)
+	assert.Equal(t, loaded.DisplayName, "changed")
+
+	assert.NilError(t, s.DeleteMachine(m.Name))
+	_, err = s.LoadMachine(m.Name)
+	assert.Assert(t, errors.Is(err, store.ErrNotFound), "got %v", err)
+}
+
+func TestMachines_CreateFailsIfItExists(t *testing.T) {
+	t.Parallel()
+	s, _ := newStore(t)
+	assert.NilError(t, s.CreateMachine(machine(t, "work")))
+	err := s.CreateMachine(machine(t, "work"))
+	assert.Assert(t, errors.Is(err, store.ErrExists), "got %v", err)
+}
+
+func TestMachines_MissingOnesAreNotFound(t *testing.T) {
+	t.Parallel()
+	s, _ := newStore(t)
+	name := machine(t, "ghost").Name
+	_, err := s.LoadMachine(name)
+	assert.Assert(t, errors.Is(err, store.ErrNotFound), "load: %v", err)
+	assert.Assert(t, errors.Is(s.SaveMachine(machine(t, "ghost")), store.ErrNotFound), "save must not create")
+	assert.Assert(t, errors.Is(s.DeleteMachine(name), store.ErrNotFound), "delete")
+}
+
+func TestMachines_ListSkipsBrokenFilesButReportsThem(t *testing.T) {
+	t.Parallel()
+	s, root := newStore(t)
+	for _, n := range []string{"zeta", "alpha"} {
+		assert.NilError(t, s.CreateMachine(machine(t, n)))
+	}
+	broken := filepath.Join(root, "machines", "broken")
+	assert.NilError(t, os.MkdirAll(broken, 0o755))
+	assert.NilError(t, os.WriteFile(filepath.Join(broken, "machine.yaml"), []byte("apiVersion: cago/v1\nkind: Machine\nname: broken\ncpu: 4\n"), 0o644))
+
+	machines, problems := s.ListMachines()
+
+	var names []string
+	for _, m := range machines {
+		names = append(names, m.Name.String())
+	}
+	assert.DeepEqual(t, names, []string{"alpha", "zeta"})
+	assert.Equal(t, len(problems), 1)
+	assert.Equal(t, problems[0].Name, "broken")
+	assert.ErrorContains(t, problems[0].Err, "cpu")
+}
+
+func TestMachines_FileNameMustMatchDirectory(t *testing.T) {
+	t.Parallel()
+	s, root := newStore(t)
+	dir := filepath.Join(root, "machines", "copy")
+	assert.NilError(t, os.MkdirAll(dir, 0o755))
+	assert.NilError(t, os.WriteFile(filepath.Join(dir, "machine.yaml"), []byte("apiVersion: cago/v1\nkind: Machine\nname: original\n"), 0o644))
+
+	_, err := s.LoadMachine(machine(t, "copy").Name)
+
+	var mismatch *store.NameMismatchError
+	assert.Assert(t, errors.As(err, &mismatch), "got %v", err)
+	assert.Equal(t, mismatch.Dir, "copy")
+	assert.Equal(t, mismatch.InFile, "original")
+}
+
+func TestMachines_SaveLeavesNoTemporaryFiles(t *testing.T) {
+	t.Parallel()
+	s, root := newStore(t)
+	m := machine(t, "work")
+	assert.NilError(t, s.CreateMachine(m))
+	assert.NilError(t, s.SaveMachine(m))
+
+	entries, err := os.ReadDir(filepath.Join(root, "machines", "work"))
+	assert.NilError(t, err)
+	assert.Equal(t, len(entries), 1, "only machine.yaml, got %v", entries)
+}
+
+func identity(t *testing.T, name string) domain.Identity {
+	t.Helper()
+	n, err := domain.ParseIdentityName(name)
+	assert.NilError(t, err)
+	return domain.Identity{Name: n, Git: domain.GitConfig{UserName: name}}
+}
+
+func TestIdentities_CreateLoadListDelete(t *testing.T) {
+	t.Parallel()
+	s, root := newStore(t)
+	assert.NilError(t, s.CreateIdentity(identity(t, "work")))
+	assert.NilError(t, s.CreateIdentity(identity(t, "personal")))
+	assert.Assert(t, errors.Is(s.CreateIdentity(identity(t, "work")), store.ErrExists))
+
+	loaded, err := s.LoadIdentity(identity(t, "work").Name)
+	assert.NilError(t, err)
+	assert.Equal(t, loaded.Git.UserName, "work")
+
+	ids, problems := s.ListIdentities()
+	assert.Equal(t, len(problems), 0)
+	assert.Equal(t, len(ids), 2)
+	assert.Equal(t, ids[0].Name.String(), "personal")
+
+	dir := s.IdentityDir(identity(t, "work").Name)
+	assert.Equal(t, dir.Slash(), filepath.ToSlash(filepath.Join(root, "identities", "work")))
+
+	assert.NilError(t, s.DeleteIdentity(identity(t, "work").Name))
+	_, err = s.LoadIdentity(identity(t, "work").Name)
+	assert.Assert(t, errors.Is(err, store.ErrNotFound))
+}
+
+func TestTemplatesAndAgents(t *testing.T) {
+	t.Parallel()
+	s, root := newStore(t)
+	tplName, err := domain.ParseTemplateName("team-dev")
+	assert.NilError(t, err)
+	tpl := domain.TemplateFromMachine(machine(t, "work"), tplName, "team")
+
+	assert.NilError(t, s.SaveTemplate(tpl))
+	loaded, err := s.LoadTemplate(tplName)
+	assert.NilError(t, err)
+	assert.Equal(t, loaded.Description, "team")
+	tpls, problems := s.ListTemplates()
+	assert.Equal(t, len(tpls), 1)
+	assert.Equal(t, len(problems), 0)
+	assert.NilError(t, s.DeleteTemplate(tplName))
+	assert.Assert(t, errors.Is(s.DeleteTemplate(tplName), store.ErrNotFound))
+
+	agentsDir := filepath.Join(root, "agents")
+	assert.NilError(t, os.MkdirAll(agentsDir, 0o755))
+	assert.NilError(t, os.WriteFile(filepath.Join(agentsDir, "aider.yaml"), []byte(
+		"apiVersion: cago/v1\nkind: Agent\nname: aider\ninstall: pipx install aider-chat\ncommand: aider\n"), 0o644))
+	assert.NilError(t, os.WriteFile(filepath.Join(agentsDir, "notes.txt"), []byte("ignored"), 0o644))
+	agents, problems := s.ListAgents()
+	assert.Equal(t, len(problems), 0)
+	assert.Equal(t, len(agents), 1)
+	assert.Equal(t, agents[0].Name.String(), "aider")
+}
+
+func TestOpen_RequiresAnAbsoluteRoot(t *testing.T) {
+	t.Parallel()
+	_, err := store.Open("relative/dir")
+	assert.Assert(t, err != nil)
+}
+
+func TestEmptyStoreListsNothing(t *testing.T) {
+	t.Parallel()
+	s, _ := newStore(t)
+	machines, problems := s.ListMachines()
+	assert.Equal(t, len(machines)+len(problems), 0)
+	agents, problems := s.ListAgents()
+	assert.Equal(t, len(agents)+len(problems), 0)
+}
