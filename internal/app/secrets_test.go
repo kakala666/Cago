@@ -26,8 +26,8 @@ func TestSetSecret_DeclaresAndStoresIt(t *testing.T) {
 	assert.DeepEqual(t, must(h.store.LoadMachine(m.Name)).Layer.Secrets, []string{"GH_TOKEN"})
 	team := must(h.store.LoadIdentity(must(domain.ParseIdentityName("team"))))
 	assert.DeepEqual(t, team.Layer.Secrets, []string{"ANTHROPIC_API_KEY"})
-	assert.Equal(t, h.secrets["machine/work/GH_TOKEN"], "v2")
-	assert.Equal(t, h.secrets["identity/team/ANTHROPIC_API_KEY"], "sk")
+	assert.Equal(t, h.secrets.All()["machine/work/GH_TOKEN"], "v2")
+	assert.Equal(t, h.secrets.All()["identity/team/ANTHROPIC_API_KEY"], "sk")
 }
 
 func TestSetSecret_Errors(t *testing.T) {
@@ -44,7 +44,7 @@ func TestSetSecret_Errors(t *testing.T) {
 	var conflict *domain.EnvConflictError
 	assert.Assert(t, errors.As(h.svc.SetSecret(t.Context(), app.MachineScope("work"), "PLAIN", "x"), &conflict))
 	assert.Assert(t, errors.Is(h.svc.SetSecret(t.Context(), app.MachineScope("ghost"), "TOKEN", "x"), domain.ErrNotFound))
-	assert.Equal(t, len(h.secrets), 0, "nothing was stored")
+	assert.Equal(t, len(h.secrets.All()), 0, "nothing was stored")
 }
 
 func TestDeleteSecret(t *testing.T) {
@@ -56,7 +56,7 @@ func TestDeleteSecret(t *testing.T) {
 	assert.NilError(t, h.svc.DeleteSecret(t.Context(), app.MachineScope("work"), "GH_TOKEN"))
 
 	assert.Equal(t, len(must(h.store.LoadMachine(m.Name)).Layer.Secrets), 0)
-	assert.Equal(t, len(h.secrets), 0)
+	assert.Equal(t, len(h.secrets.All()), 0)
 	assert.Assert(t, errors.Is(h.svc.DeleteSecret(t.Context(), app.MachineScope("work"), "GH_TOKEN"), domain.ErrNotFound))
 }
 
@@ -71,5 +71,5 @@ func TestDeletingAMachineOrIdentityRemovesItsSecrets(t *testing.T) {
 	assert.NilError(t, h.svc.DeleteMachine(t.Context(), "work"))
 	assert.NilError(t, h.svc.DeleteIdentity(t.Context(), "team"))
 
-	assert.Equal(t, len(h.secrets), 0, "no orphaned credentials are left behind")
+	assert.Equal(t, len(h.secrets.All()), 0, "no orphaned credentials are left behind")
 }

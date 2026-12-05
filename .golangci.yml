@@ -61,6 +61,7 @@ linters:
         server-layer:
           files:
           - "**/internal/server/**"
+          - "!$test"
           deny:
           - pkg: github.com/kakala666/cago/internal/runtime
             desc: internal/server must go through internal/app
@@ -70,6 +71,7 @@ linters:
         cli-layer:
           files:
           - "**/internal/cli/**"
+          - "!$test"
           deny:
           - pkg: github.com/kakala666/cago/internal/app
             desc: the CLI talks to cagod only via internal/client

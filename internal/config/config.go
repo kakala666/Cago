@@ -64,11 +64,11 @@ func decode(data []byte, wantKind string, v any) error {
 	return nil
 }
 
-// errSyntax marks YAML syntax and structure errors.
-var errSyntax = errors.New("invalid configuration file")
+// ErrSyntax marks YAML syntax and structure errors.
+var ErrSyntax = errors.New("invalid configuration file")
 
 // syntaxErr formats a YAML error with its line and column but without the
 // annotated source excerpt, which could print a secret from a nearby line.
 func syntaxErr(err error) error {
-	return fmt.Errorf("%w: %s", errSyntax, yaml.FormatError(err, false, false))
+	return fmt.Errorf("%w: %s", ErrSyntax, yaml.FormatError(err, false, false))
 }

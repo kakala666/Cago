@@ -1,0 +1,295 @@
+// SPDX-FileCopyrightText: Copyright The Cago Authors
+// SPDX-License-Identifier: Apache-2.0
+
+// Package server implements the cago.v1 gRPC API on top of the app's use
+// cases. It is a thin translation layer: no business rules live here.
+package server
+
+import (
+	"context"
+
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
+	cagov1 "github.com/kakala666/cago/api/gen/cago/v1"
+	"github.com/kakala666/cago/internal/app"
+	"github.com/kakala666/cago/internal/config"
+	"github.com/kakala666/cago/internal/domain"
+)
+
+// Versions reported by GetVersion.
+type Versions struct {
+	Cago string
+	Lima string
+}
+
+// Server implements cagov1.CagoServiceServer.
+type Server struct {
+	cagov1.UnimplementedCagoServiceServer
+	svc      *app.Service
+	versions Versions
+}
+
+// New returns a Server for svc.
+func New(svc *app.Service, versions Versions) *Server {
+	return &Server{svc: svc, versions: versions}
+}
+
+// GetVersion reports the Cago and Lima versions.
+func (s *Server) GetVersion(context.Context, *cagov1.GetVersionRequest) (*cagov1.GetVersionResponse, error) {
+	return &cagov1.GetVersionResponse{Cago: s.versions.Cago, Lima: s.versions.Lima}, nil
+}
+
+// ListMachines lists Machines with their status.
+func (s *Server) ListMachines(ctx context.Context, _ *cagov1.ListMachinesRequest) (*cagov1.ListMachinesResponse, error) {
+	list, problems, err := s.svc.ListMachines(ctx)
+	if err != nil {
+		return nil, toStatus(err)
+	}
+	resp := &cagov1.ListMachinesResponse{Problems: toProblems(problems)}
+	for _, m := range list {
+		resp.Machines = append(resp.Machines, toMachineSummary(m))
+	}
+	return resp, nil
+}
+
+// CreateMachine stores a new Machine configuration.
+func (s *Server) CreateMachine(ctx context.Context, req *cagov1.CreateMachineRequest) (*cagov1.CreateMachineResponse, error) {
+	m, err := s.svc.CreateMachine(ctx, app.CreateMachineRequest{
+		Name: req.GetName(), DisplayName: req.GetDisplayName(), Template: req.GetTemplate(), Identity: req.GetIdentity(),
+	})
+	if err != nil {
+		return nil, toStatus(err)
+	}
+	return &cagov1.CreateMachineResponse{Machine: toMachineSummary(app.MachineSummary{Machine: m, Status: app.StatusNotCreated})}, nil
+}
+
+// StartMachine starts a Machine.
+func (s *Server) StartMachine(ctx context.Context, req *cagov1.StartMachineRequest) (*cagov1.StartMachineResponse, error) {
+	return &cagov1.StartMachineResponse{}, toStatus(s.svc.StartMachine(ctx, req.GetName()))
+}
+
+// StopMachine stops a Machine.
+func (s *Server) StopMachine(ctx context.Context, req *cagov1.StopMachineRequest) (*cagov1.StopMachineResponse, error) {
+	return &cagov1.StopMachineResponse{}, toStatus(s.svc.StopMachine(ctx, req.GetName()))
+}
+
+// DeleteMachine deletes a Machine.
+func (s *Server) DeleteMachine(ctx context.Context, req *cagov1.DeleteMachineRequest) (*cagov1.DeleteMachineResponse, error) {
+	return &cagov1.DeleteMachineResponse{}, toStatus(s.svc.DeleteMachine(ctx, req.GetName()))
+}
+
+// GetMachineConfig returns a Machine's machine.yaml.
+func (s *Server) GetMachineConfig(ctx context.Context, req *cagov1.GetMachineConfigRequest) (*cagov1.GetMachineConfigResponse, error) {
+	m, err := s.svc.GetMachine(ctx, req.GetName())
+	if err != nil {
+		return nil, toStatus(err)
+	}
+	data, err := config.FormatMachine(m)
+	if err != nil {
+		return nil, toStatus(err)
+	}
+	return &cagov1.GetMachineConfigResponse{Yaml: string(data)}, nil
+}
+
+// ApplyMachineConfig replaces the configuration of the Machine the document names.
+func (s *Server) ApplyMachineConfig(ctx context.Context, req *cagov1.ApplyMachineConfigRequest) (*cagov1.ApplyMachineConfigResponse, error) {
+	m, err := config.ParseMachine([]byte(req.GetYaml()))
+	if err != nil {
+		return nil, toStatus(err)
+	}
+	return &cagov1.ApplyMachineConfigResponse{}, toStatus(s.svc.ReplaceMachine(ctx, m))
+}
+
+// ListSnapshots lists a Machine's Snapshots.
+func (s *Server) ListSnapshots(ctx context.Context, req *cagov1.ListSnapshotsRequest) (*cagov1.ListSnapshotsResponse, error) {
+	snaps, err := s.svc.ListSnapshots(ctx, req.GetMachine())
+	if err != nil {
+		return nil, toStatus(err)
+	}
+	resp := &cagov1.ListSnapshotsResponse{}
+	for _, sn := range snaps {
+		var created int64
+		if !sn.Created.IsZero() {
+			created = sn.Created.Unix()
+		}
+		resp.Snapshots = append(resp.Snapshots, &cagov1.Snapshot{Name: sn.Name.String(), CreatedUnix: created})
+	}
+	return resp, nil
+}
+
+// CreateSnapshot saves a stopped Machine's disk.
+func (s *Server) CreateSnapshot(ctx context.Context, req *cagov1.CreateSnapshotRequest) (*cagov1.CreateSnapshotResponse, error) {
+	return &cagov1.CreateSnapshotResponse{}, toStatus(s.svc.CreateSnapshot(ctx, req.GetMachine(), req.GetSnapshot()))
+}
+
+// RestoreSnapshot rolls a stopped Machine back to a Snapshot.
+func (s *Server) RestoreSnapshot(ctx context.Context, req *cagov1.RestoreSnapshotRequest) (*cagov1.RestoreSnapshotResponse, error) {
+	return &cagov1.RestoreSnapshotResponse{}, toStatus(s.svc.RestoreSnapshot(ctx, req.GetMachine(), req.GetSnapshot()))
+}
+
+// DeleteSnapshot removes a Snapshot.
+func (s *Server) DeleteSnapshot(ctx context.Context, req *cagov1.DeleteSnapshotRequest) (*cagov1.DeleteSnapshotResponse, error) {
+	return &cagov1.DeleteSnapshotResponse{}, toStatus(s.svc.DeleteSnapshot(ctx, req.GetMachine(), req.GetSnapshot()))
+}
+
+// ListIdentities lists Identities.
+func (s *Server) ListIdentities(ctx context.Context, _ *cagov1.ListIdentitiesRequest) (*cagov1.ListIdentitiesResponse, error) {
+	ids, problems := s.svc.ListIdentities(ctx)
+	resp := &cagov1.ListIdentitiesResponse{Problems: toProblems(problems)}
+	for _, id := range ids {
+		resp.Identities = append(resp.Identities, &cagov1.IdentitySummary{
+			Name: id.Name.String(), Secrets: id.Layer.Secrets, Mounts: int32(len(id.Layer.Mounts)), //nolint:gosec // small counts
+		})
+	}
+	return resp, nil
+}
+
+// CreateIdentity stores a new Identity.
+func (s *Server) CreateIdentity(ctx context.Context, req *cagov1.CreateIdentityRequest) (*cagov1.CreateIdentityResponse, error) {
+	_, err := s.svc.CreateIdentity(ctx, req.GetName())
+	return &cagov1.CreateIdentityResponse{}, toStatus(err)
+}
+
+// DeleteIdentity deletes an unused Identity.
+func (s *Server) DeleteIdentity(ctx context.Context, req *cagov1.DeleteIdentityRequest) (*cagov1.DeleteIdentityResponse, error) {
+	return &cagov1.DeleteIdentityResponse{}, toStatus(s.svc.DeleteIdentity(ctx, req.GetName()))
+}
+
+// GetIdentityConfig returns an Identity's identity.yaml.
+func (s *Server) GetIdentityConfig(ctx context.Context, req *cagov1.GetIdentityConfigRequest) (*cagov1.GetIdentityConfigResponse, error) {
+	id, err := s.svc.GetIdentity(ctx, req.GetName())
+	if err != nil {
+		return nil, toStatus(err)
+	}
+	data, err := config.FormatIdentity(id)
+	if err != nil {
+		return nil, toStatus(err)
+	}
+	return &cagov1.GetIdentityConfigResponse{Yaml: string(data)}, nil
+}
+
+// ApplyIdentityConfig replaces the configuration of the Identity the document names.
+func (s *Server) ApplyIdentityConfig(ctx context.Context, req *cagov1.ApplyIdentityConfigRequest) (*cagov1.ApplyIdentityConfigResponse, error) {
+	id, err := config.ParseIdentity([]byte(req.GetYaml()))
+	if err != nil {
+		return nil, toStatus(err)
+	}
+	return &cagov1.ApplyIdentityConfigResponse{}, toStatus(s.svc.ReplaceIdentity(ctx, id))
+}
+
+// AddAgentConfig mounts an Agent's configuration directories in an Identity.
+func (s *Server) AddAgentConfig(ctx context.Context, req *cagov1.AddAgentConfigRequest) (*cagov1.AddAgentConfigResponse, error) {
+	source := app.ConfigInIdentity
+	switch req.GetSource() {
+	case cagov1.ConfigSource_CONFIG_SOURCE_HOST_HOME:
+		source = app.ConfigFromHostHome
+	case cagov1.ConfigSource_CONFIG_SOURCE_IDENTITY, cagov1.ConfigSource_CONFIG_SOURCE_UNSPECIFIED:
+	}
+	return &cagov1.AddAgentConfigResponse{}, toStatus(s.svc.AddAgentConfig(ctx, req.GetIdentity(), req.GetAgent(), source))
+}
+
+// SetSecret stores a Secret value in the host credential store.
+func (s *Server) SetSecret(ctx context.Context, req *cagov1.SetSecretRequest) (*cagov1.SetSecretResponse, error) {
+	scope, err := toScope(req.GetScope())
+	if err != nil {
+		return nil, err
+	}
+	return &cagov1.SetSecretResponse{}, toStatus(s.svc.SetSecret(ctx, scope, req.GetName(), req.GetValue()))
+}
+
+// DeleteSecret removes a Secret.
+func (s *Server) DeleteSecret(ctx context.Context, req *cagov1.DeleteSecretRequest) (*cagov1.DeleteSecretResponse, error) {
+	scope, err := toScope(req.GetScope())
+	if err != nil {
+		return nil, err
+	}
+	return &cagov1.DeleteSecretResponse{}, toStatus(s.svc.DeleteSecret(ctx, scope, req.GetName()))
+}
+
+// ListTemplates lists built-in and user Templates.
+func (s *Server) ListTemplates(ctx context.Context, _ *cagov1.ListTemplatesRequest) (*cagov1.ListTemplatesResponse, error) {
+	list, problems, err := s.svc.ListTemplates(ctx)
+	if err != nil {
+		return nil, toStatus(err)
+	}
+	resp := &cagov1.ListTemplatesResponse{Problems: toProblems(problems)}
+	for _, t := range list {
+		summary := &cagov1.TemplateSummary{Name: t.Template.Name.String(), Description: t.Template.Description, BuiltIn: t.BuiltIn}
+		for _, a := range t.Template.Machine.Agents {
+			summary.Agents = append(summary.Agents, a.Name.String())
+		}
+		resp.Templates = append(resp.Templates, summary)
+	}
+	return resp, nil
+}
+
+// ListAgents lists the Agent catalog.
+func (s *Server) ListAgents(ctx context.Context, _ *cagov1.ListAgentsRequest) (*cagov1.ListAgentsResponse, error) {
+	list, problems, err := s.svc.ListAgents(ctx)
+	if err != nil {
+		return nil, toStatus(err)
+	}
+	resp := &cagov1.ListAgentsResponse{Problems: toProblems(problems)}
+	for _, a := range list {
+		d := a.Definition
+		summary := &cagov1.AgentSummary{Name: d.Name.String(), Description: d.Description, Command: d.Command, BuiltIn: a.BuiltIn}
+		for _, dir := range d.ConfigDirs {
+			summary.ConfigDirs = append(summary.ConfigDirs, dir.String())
+		}
+		for _, env := range d.RequiredEnv {
+			summary.RequiredEnv = append(summary.RequiredEnv, env.String())
+		}
+		resp.Agents = append(resp.Agents, summary)
+	}
+	return resp, nil
+}
+
+func toScope(s *cagov1.SecretScope) (app.SecretScope, error) {
+	switch owner := s.GetOwner().(type) {
+	case *cagov1.SecretScope_Machine:
+		return app.MachineScope(owner.Machine), nil
+	case *cagov1.SecretScope_Identity:
+		return app.IdentityScope(owner.Identity), nil
+	default:
+		return app.SecretScope{}, status.Error(codes.InvalidArgument, "a secret scope (machine or identity) is required")
+	}
+}
+
+func toMachineSummary(s app.MachineSummary) *cagov1.MachineSummary {
+	m := s.Machine
+	summary := &cagov1.MachineSummary{
+		Name:        m.Name.String(),
+		DisplayName: m.DisplayName,
+		Status:      toStatusEnum(s.Status),
+		Cpus:        int32(m.Resources.CPUs), //nolint:gosec // validated small value
+		Memory:      m.Resources.Memory.String(),
+		Disk:        m.Resources.Disk.String(),
+		EgressMode:  string(m.Egress.Mode()),
+	}
+	if m.Identity != nil {
+		summary.Identity = m.Identity.String()
+	}
+	return summary
+}
+
+func toStatusEnum(s app.Status) cagov1.MachineStatus {
+	switch s {
+	case app.StatusNotCreated:
+		return cagov1.MachineStatus_MACHINE_STATUS_NOT_CREATED
+	case app.StatusStopped:
+		return cagov1.MachineStatus_MACHINE_STATUS_STOPPED
+	case app.StatusRunning:
+		return cagov1.MachineStatus_MACHINE_STATUS_RUNNING
+	default:
+		return cagov1.MachineStatus_MACHINE_STATUS_UNSPECIFIED
+	}
+}
+
+func toProblems(problems []domain.LoadProblem) []*cagov1.LoadProblem {
+	out := make([]*cagov1.LoadProblem, 0, len(problems))
+	for _, p := range problems {
+		out = append(out, &cagov1.LoadProblem{Name: p.Name, Message: p.Err.Error()})
+	}
+	return out
+}

@@ -20,7 +20,11 @@ type Runtime struct {
 	mu       sync.Mutex
 	machines map[domain.MachineName]*instance
 	exitCode int
+	handler  ExecHandler
 }
+
+// ExecHandler simulates a command run through Exec and returns its exit code.
+type ExecHandler func(command []string, stdio app.ExecIO) int
 
 type instance struct {
 	status    app.Status
@@ -93,16 +97,29 @@ func (r *Runtime) LastSpec(name domain.MachineName) app.MachineSpec {
 	return app.MachineSpec{}
 }
 
-// Exec records the call and returns the exit code set with SetExitCode.
-func (r *Runtime) Exec(_ context.Context, name domain.MachineName, workdir domain.GuestPath, command []string, _ app.ExecIO) (int, error) {
+// Exec records the call, then runs the handler set with SetExecHandler, or
+// returns the exit code set with SetExitCode.
+func (r *Runtime) Exec(_ context.Context, name domain.MachineName, workdir domain.GuestPath, command []string, stdio app.ExecIO) (int, error) {
 	r.mu.Lock()
-	defer r.mu.Unlock()
 	inst, ok := r.machines[name]
 	if !ok || inst.status != app.StatusRunning {
+		r.mu.Unlock()
 		return 0, fmt.Errorf("machine %s is not running", name)
 	}
 	inst.lastExec = ExecCall{Workdir: workdir, Command: slices.Clone(command)}
-	return r.exitCode, nil
+	handler, code := r.handler, r.exitCode
+	r.mu.Unlock()
+	if handler != nil {
+		return handler(command, stdio), nil
+	}
+	return code, nil
+}
+
+// SetExecHandler makes Exec run h.
+func (r *Runtime) SetExecHandler(h ExecHandler) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.handler = h
 }
 
 // SetExitCode sets the exit code Exec returns.

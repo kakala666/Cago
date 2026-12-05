@@ -1,0 +1,154 @@
+// SPDX-FileCopyrightText: Copyright The Cago Authors
+// SPDX-License-Identifier: Apache-2.0
+
+package server
+
+import (
+	"errors"
+	"strings"
+
+	"google.golang.org/genproto/googleapis/rpc/errdetails"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
+	"github.com/kakala666/cago/internal/app"
+	"github.com/kakala666/cago/internal/config"
+	"github.com/kakala666/cago/internal/domain"
+)
+
+// errorDomain is the ErrorInfo domain of every Cago error.
+const errorDomain = "cago.v1"
+
+// classified is how an error is reported over the API.
+type classified struct {
+	code     codes.Code
+	reason   string
+	metadata map[string]string
+}
+
+// toStatus converts an error from the app into a gRPC status carrying an
+// ErrorInfo with a stable reason code. The message is the error text, which
+// never contains Secret values or proxy passwords.
+func toStatus(err error) error {
+	if err == nil {
+		return nil
+	}
+	c := classify(err)
+	if fieldErr, ok := errors.AsType[*config.FieldError](err); ok {
+		if c.metadata == nil {
+			c.metadata = map[string]string{}
+		}
+		c.metadata["field"] = fieldErr.Field
+	}
+	st := status.New(c.code, err.Error())
+	if withDetails, derr := st.WithDetails(&errdetails.ErrorInfo{
+		Reason: c.reason, Domain: errorDomain, Metadata: c.metadata,
+	}); derr == nil {
+		st = withDetails
+	}
+	return st.Err()
+}
+
+func invalid(reason string, metadata map[string]string) classified {
+	return classified{code: codes.InvalidArgument, reason: reason, metadata: metadata}
+}
+
+//nolint:gocyclo // a flat table of error types is the clearest form
+func classify(err error) classified {
+	var (
+		machineName   *domain.MachineNameError
+		identityName  *domain.IdentityNameError
+		snapshotName  *domain.SnapshotNameError
+		agentName     *domain.AgentNameError
+		templateName  *domain.TemplateNameError
+		proxyErr      *domain.ProxyError
+		egressErr     *domain.EgressError
+		guestPath     *domain.GuestPathError
+		hostPath      *domain.HostPathError
+		mountConflict *domain.MountConflictError
+		envName       *domain.EnvNameError
+		envConflict   *domain.EnvConflictError
+		localeErr     *domain.LocaleError
+		sizeErr       *domain.SizeError
+		portErr       *domain.PortError
+		forwardErr    *domain.PortForwardConflictError
+		resourcesErr  *domain.ResourcesError
+		workspaceErr  *domain.WorkspaceError
+		machineErr    *domain.MachineError
+		unknownAgent  *domain.UnknownAgentError
+		agentDef      *domain.AgentDefinitionError
+		headerErr     *config.HeaderError
+		stateErr      *app.MachineStateError
+		missingSecret *app.MissingSecretError
+		identityInUse *app.IdentityInUseError
+	)
+	switch {
+	case errors.Is(err, domain.ErrNotFound):
+		return classified{code: codes.NotFound, reason: "not-found"}
+	case errors.Is(err, domain.ErrExists):
+		return classified{code: codes.AlreadyExists, reason: "already-exists"}
+	case errors.As(err, &stateErr):
+		return classified{
+			code: codes.FailedPrecondition, reason: "machine-state",
+			metadata: map[string]string{"machine": stateErr.Machine, "status": string(stateErr.Status)},
+		}
+	case errors.As(err, &missingSecret):
+		return classified{code: codes.FailedPrecondition, reason: "missing-secret", metadata: map[string]string{
+			"name": missingSecret.Name, "origin": string(missingSecret.Origin), "owner": missingSecret.Owner,
+		}}
+	case errors.As(err, &identityInUse):
+		return classified{code: codes.FailedPrecondition, reason: "identity-in-use", metadata: map[string]string{
+			"identity": identityInUse.Identity, "machines": strings.Join(identityInUse.Machines, ","),
+		}}
+	case errors.As(err, &machineName):
+		return invalid("machine-name/"+string(machineName.Reason), nil)
+	case errors.As(err, &identityName):
+		return invalid("identity-name/"+string(identityName.Reason), nil)
+	case errors.As(err, &snapshotName):
+		return invalid("snapshot-name/"+string(snapshotName.Reason), nil)
+	case errors.As(err, &agentName):
+		return invalid("agent-name", nil)
+	case errors.As(err, &templateName):
+		return invalid("template-name", nil)
+	case errors.As(err, &proxyErr):
+		return invalid("proxy/"+string(proxyErr.Reason), nil)
+	case errors.As(err, &egressErr):
+		return invalid("egress/"+string(egressErr.Reason), nil)
+	case errors.As(err, &guestPath):
+		return invalid("guest-path/"+string(guestPath.Reason), nil)
+	case errors.As(err, &hostPath):
+		return invalid("host-path/"+string(hostPath.Reason), nil)
+	case errors.As(err, &mountConflict):
+		return invalid("mount/"+string(mountConflict.Reason), map[string]string{
+			"target": mountConflict.Target.String(), "other": mountConflict.Other.String(),
+		})
+	case errors.As(err, &envName):
+		return invalid("env-name", map[string]string{"name": envName.Input})
+	case errors.As(err, &envConflict):
+		return invalid("env-conflict", map[string]string{"name": envConflict.Name})
+	case errors.As(err, &localeErr):
+		return invalid("locale/"+localeErr.What, nil)
+	case errors.As(err, &sizeErr):
+		return invalid("size", nil)
+	case errors.As(err, &portErr):
+		return invalid("port", nil)
+	case errors.As(err, &forwardErr):
+		return invalid("port-forward-conflict", nil)
+	case errors.As(err, &resourcesErr):
+		return invalid("resources", nil)
+	case errors.As(err, &workspaceErr):
+		return invalid("workspace", map[string]string{"workspace": workspaceErr.Workspace.String()})
+	case errors.As(err, &machineErr):
+		return invalid("machine", nil)
+	case errors.As(err, &unknownAgent):
+		return invalid("unknown-agent", map[string]string{"agent": unknownAgent.Name})
+	case errors.As(err, &agentDef):
+		return invalid("agent-definition", map[string]string{"agent": agentDef.Agent})
+	case errors.As(err, &headerErr):
+		return invalid("config-header", nil)
+	case errors.Is(err, config.ErrSyntax):
+		return invalid("config-syntax", nil)
+	default:
+		return classified{code: codes.Internal, reason: "internal"}
+	}
+}

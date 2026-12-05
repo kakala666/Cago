@@ -1,0 +1,306 @@
+// SPDX-FileCopyrightText: Copyright The Cago Authors
+// SPDX-License-Identifier: Apache-2.0
+
+// The local API of cagod (ADR-0004). The CLI and the desktop UI are clients.
+//
+// Configuration is exchanged as the YAML documents users already know
+// (machine.yaml, identity.yaml, ...), so the API does not repeat every field.
+//
+// Errors use standard gRPC status codes. Their details carry a
+// google.rpc.ErrorInfo with domain "cago.v1" and a stable reason code
+// (e.g. "machine-name/reserved", "not-found"), from which clients build
+// localized messages; metadata holds values such as the field path.
+syntax = "proto3";
+
+package cago.v1;
+
+option go_package = "github.com/kakala666/cago/api/gen/cago/v1;cagov1";
+
+service CagoService {
+  rpc GetVersion(GetVersionRequest) returns (GetVersionResponse);
+
+  // Machines.
+  rpc ListMachines(ListMachinesRequest) returns (ListMachinesResponse);
+  rpc CreateMachine(CreateMachineRequest) returns (CreateMachineResponse);
+  rpc StartMachine(StartMachineRequest) returns (StartMachineResponse);
+  rpc StopMachine(StopMachineRequest) returns (StopMachineResponse);
+  rpc DeleteMachine(DeleteMachineRequest) returns (DeleteMachineResponse);
+  rpc GetMachineConfig(GetMachineConfigRequest) returns (GetMachineConfigResponse);
+  rpc ApplyMachineConfig(ApplyMachineConfigRequest) returns (ApplyMachineConfigResponse);
+
+  // Exec runs a command (or a login shell) in a Machine, starting it if
+  // needed. The first request must carry `start`.
+  rpc Exec(stream ExecRequest) returns (stream ExecResponse);
+
+  // Snapshots of a stopped Machine.
+  rpc ListSnapshots(ListSnapshotsRequest) returns (ListSnapshotsResponse);
+  rpc CreateSnapshot(CreateSnapshotRequest) returns (CreateSnapshotResponse);
+  rpc RestoreSnapshot(RestoreSnapshotRequest) returns (RestoreSnapshotResponse);
+  rpc DeleteSnapshot(DeleteSnapshotRequest) returns (DeleteSnapshotResponse);
+
+  // Identities.
+  rpc ListIdentities(ListIdentitiesRequest) returns (ListIdentitiesResponse);
+  rpc CreateIdentity(CreateIdentityRequest) returns (CreateIdentityResponse);
+  rpc DeleteIdentity(DeleteIdentityRequest) returns (DeleteIdentityResponse);
+  rpc GetIdentityConfig(GetIdentityConfigRequest) returns (GetIdentityConfigResponse);
+  rpc ApplyIdentityConfig(ApplyIdentityConfigRequest) returns (ApplyIdentityConfigResponse);
+  rpc AddAgentConfig(AddAgentConfigRequest) returns (AddAgentConfigResponse);
+
+  // Secrets: values go to the host credential store, never into files.
+  rpc SetSecret(SetSecretRequest) returns (SetSecretResponse);
+  rpc DeleteSecret(DeleteSecretRequest) returns (DeleteSecretResponse);
+
+  // Catalogs.
+  rpc ListTemplates(ListTemplatesRequest) returns (ListTemplatesResponse);
+  rpc ListAgents(ListAgentsRequest) returns (ListAgentsResponse);
+}
+
+message GetVersionRequest {}
+
+message GetVersionResponse {
+  string cago = 1;
+  string lima = 2;
+}
+
+// A file that could not be loaded while listing; the rest of the list is valid.
+message LoadProblem {
+  string name = 1;
+  string message = 2;
+}
+
+enum MachineStatus {
+  MACHINE_STATUS_UNSPECIFIED = 0;
+  MACHINE_STATUS_NOT_CREATED = 1; // configured; the VM is created on first start
+  MACHINE_STATUS_STOPPED = 2;
+  MACHINE_STATUS_RUNNING = 3;
+}
+
+message MachineSummary {
+  string name = 1;
+  string display_name = 2;
+  MachineStatus status = 3;
+  string identity = 4; // empty if none
+  int32 cpus = 5;
+  string memory = 6; // e.g. "4GiB"
+  string disk = 7;
+  string egress_mode = 8; // "direct", "proxy" or "offline"
+}
+
+message ListMachinesRequest {}
+
+message ListMachinesResponse {
+  repeated MachineSummary machines = 1;
+  repeated LoadProblem problems = 2;
+}
+
+message CreateMachineRequest {
+  string name = 1;
+  string display_name = 2;
+  string template = 3; // optional
+  string identity = 4; // optional
+}
+
+message CreateMachineResponse {
+  MachineSummary machine = 1;
+}
+
+message StartMachineRequest {
+  string name = 1;
+}
+
+message StartMachineResponse {}
+
+message StopMachineRequest {
+  string name = 1;
+}
+
+message StopMachineResponse {}
+
+message DeleteMachineRequest {
+  string name = 1;
+}
+
+message DeleteMachineResponse {}
+
+message GetMachineConfigRequest {
+  string name = 1;
+}
+
+message GetMachineConfigResponse {
+  string yaml = 1; // a machine.yaml document
+}
+
+message ApplyMachineConfigRequest {
+  string yaml = 1; // replaces the whole configuration of the Machine it names
+}
+
+message ApplyMachineConfigResponse {}
+
+message ExecRequest {
+  oneof msg {
+    ExecStart start = 1;
+    bytes stdin = 2;
+    TerminalSize resize = 3;
+    bool close_stdin = 4; // end of input
+  }
+}
+
+message ExecStart {
+  string machine = 1;
+  string host_cwd = 2; // the caller's directory on the host
+  repeated string command = 3; // empty: an interactive login shell
+  bool tty = 4;
+  TerminalSize size = 5;
+}
+
+message TerminalSize {
+  uint32 columns = 1;
+  uint32 rows = 2;
+}
+
+message ExecResponse {
+  oneof msg {
+    bytes stdout = 1;
+    bytes stderr = 2;
+    int32 exit_code = 3; // the last message
+  }
+}
+
+message Snapshot {
+  string name = 1;
+  int64 created_unix = 2;
+}
+
+message ListSnapshotsRequest {
+  string machine = 1;
+}
+
+message ListSnapshotsResponse {
+  repeated Snapshot snapshots = 1;
+}
+
+message CreateSnapshotRequest {
+  string machine = 1;
+  string snapshot = 2;
+}
+
+message CreateSnapshotResponse {}
+
+message RestoreSnapshotRequest {
+  string machine = 1;
+  string snapshot = 2;
+}
+
+message RestoreSnapshotResponse {}
+
+message DeleteSnapshotRequest {
+  string machine = 1;
+  string snapshot = 2;
+}
+
+message DeleteSnapshotResponse {}
+
+message IdentitySummary {
+  string name = 1;
+  repeated string secrets = 2; // names only
+  int32 mounts = 3;
+}
+
+message ListIdentitiesRequest {}
+
+message ListIdentitiesResponse {
+  repeated IdentitySummary identities = 1;
+  repeated LoadProblem problems = 2;
+}
+
+message CreateIdentityRequest {
+  string name = 1;
+}
+
+message CreateIdentityResponse {}
+
+message DeleteIdentityRequest {
+  string name = 1;
+}
+
+message DeleteIdentityResponse {}
+
+message GetIdentityConfigRequest {
+  string name = 1;
+}
+
+message GetIdentityConfigResponse {
+  string yaml = 1; // an identity.yaml document
+}
+
+message ApplyIdentityConfigRequest {
+  string yaml = 1;
+}
+
+message ApplyIdentityConfigResponse {}
+
+enum ConfigSource {
+  CONFIG_SOURCE_UNSPECIFIED = 0;
+  CONFIG_SOURCE_IDENTITY = 1; // a directory Cago manages for the Identity
+  CONFIG_SOURCE_HOST_HOME = 2; // the host user's own configuration
+}
+
+message AddAgentConfigRequest {
+  string identity = 1;
+  string agent = 2;
+  ConfigSource source = 3;
+}
+
+message AddAgentConfigResponse {}
+
+message SecretScope {
+  oneof owner {
+    string machine = 1;
+    string identity = 2;
+  }
+}
+
+message SetSecretRequest {
+  SecretScope scope = 1;
+  string name = 2;
+  string value = 3;
+}
+
+message SetSecretResponse {}
+
+message DeleteSecretRequest {
+  SecretScope scope = 1;
+  string name = 2;
+}
+
+message DeleteSecretResponse {}
+
+message TemplateSummary {
+  string name = 1;
+  string description = 2;
+  bool built_in = 3;
+  repeated string agents = 4;
+}
+
+message ListTemplatesRequest {}
+
+message ListTemplatesResponse {
+  repeated TemplateSummary templates = 1;
+  repeated LoadProblem problems = 2;
+}
+
+message AgentSummary {
+  string name = 1;
+  string description = 2;
+  string command = 3;
+  bool built_in = 4;
+  repeated string config_dirs = 5;
+  repeated string required_env = 6;
+}
+
+message ListAgentsRequest {}
+
+message ListAgentsResponse {
+  repeated AgentSummary agents = 1;
+  repeated LoadProblem problems = 2;
+}

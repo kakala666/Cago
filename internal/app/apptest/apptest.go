@@ -1,0 +1,116 @@
+// SPDX-FileCopyrightText: Copyright The Cago Authors
+// SPDX-License-Identifier: Apache-2.0
+
+// Package apptest provides small in-memory implementations of the app
+// interfaces for tests. The Runtime fake lives in internal/runtime/fake.
+package apptest
+
+import (
+	"context"
+	"fmt"
+	"maps"
+	"sync"
+
+	"github.com/kakala666/cago/internal/domain"
+)
+
+// Secrets is an in-memory credential store keyed by "origin/owner/name".
+type Secrets struct {
+	mu sync.Mutex
+	m  map[string]string
+}
+
+// NewSecrets returns an empty Secrets.
+func NewSecrets() *Secrets { return &Secrets{m: map[string]string{}} }
+
+func key(origin domain.SecretOrigin, owner, name string) string {
+	return fmt.Sprintf("%s/%s/%s", origin, owner, name)
+}
+
+// Secret returns a stored value or domain.ErrNotFound.
+func (s *Secrets) Secret(_ context.Context, origin domain.SecretOrigin, owner, name string) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	v, ok := s.m[key(origin, owner, name)]
+	if !ok {
+		return "", domain.ErrNotFound
+	}
+	return v, nil
+}
+
+// SetSecret stores a value.
+func (s *Secrets) SetSecret(_ context.Context, origin domain.SecretOrigin, owner, name, value string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.m[key(origin, owner, name)] = value
+	return nil
+}
+
+// DeleteSecret removes a value or returns domain.ErrNotFound.
+func (s *Secrets) DeleteSecret(_ context.Context, origin domain.SecretOrigin, owner, name string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	k := key(origin, owner, name)
+	if _, ok := s.m[k]; !ok {
+		return domain.ErrNotFound
+	}
+	delete(s.m, k)
+	return nil
+}
+
+// All returns a copy of every stored "origin/owner/name" → value.
+func (s *Secrets) All() map[string]string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return maps.Clone(s.m)
+}
+
+// Image always returns the same test image.
+type Image struct{}
+
+// Image returns a fixed x86_64 image.
+func (Image) Image(context.Context) (domain.Image, error) {
+	return domain.Image{Location: "https://images.example.invalid/debian13.qcow2", Arch: "x86_64", Digest: "sha256:00"}, nil
+}
+
+// Host is a host in China using Chinese, with home C:\Users\me.
+type Host struct{}
+
+// Language returns zh_CN.UTF-8.
+func (Host) Language() domain.Language { return must(domain.ParseLanguage("zh_CN")) }
+
+// Timezone returns Asia/Shanghai.
+func (Host) Timezone() domain.Timezone { return must(domain.ParseTimezone("Asia/Shanghai")) }
+
+// HomeDir returns C:/Users/me.
+func (Host) HomeDir() domain.HostPath { return must(domain.ParseHostPath("C:/Users/me")) }
+
+// Catalog has two Agents (claude-code with ~/.claude, codex without config
+// directories) and one Template, claude-code-dev.
+type Catalog struct{}
+
+// Agents returns the test Agents.
+func (Catalog) Agents() ([]domain.AgentDefinition, error) {
+	return []domain.AgentDefinition{
+		{
+			Name: must(domain.ParseAgentName("claude-code")), Install: "npm i -g claude", Command: "claude",
+			ConfigDirs: []domain.GuestPath{must(domain.ParseGuestPath("~/.claude"))},
+		},
+		{Name: must(domain.ParseAgentName("codex")), Install: "npm i -g codex", Command: "codex"},
+	}, nil
+}
+
+// Templates returns the test Template.
+func (Catalog) Templates() ([]domain.Template, error) {
+	m := domain.NewMachine(domain.MachineName{})
+	m.Agents = []domain.AgentSelection{{Name: must(domain.ParseAgentName("claude-code"))}}
+	return []domain.Template{{Name: must(domain.ParseTemplateName("claude-code-dev")), Machine: m}}, nil
+}
+
+// must unwraps fixture values, which never fail.
+func must[T any](v T, err error) T {
+	if err != nil {
+		panic(err)
+	}
+	return v
+}

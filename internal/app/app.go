@@ -69,9 +69,11 @@ type Store interface {
 	SaveIdentity(id domain.Identity) error
 	LoadIdentity(name domain.IdentityName) (domain.Identity, error)
 	DeleteIdentity(name domain.IdentityName) error
+	ListIdentities() ([]domain.Identity, []domain.LoadProblem)
 	IdentityDir(name domain.IdentityName) domain.HostPath
 	EnsureDir(dir domain.HostPath) error
 	LoadTemplate(name domain.TemplateName) (domain.Template, error)
+	ListTemplates() ([]domain.Template, []domain.LoadProblem)
 	ListAgents() ([]domain.AgentDefinition, []domain.LoadProblem)
 }
 

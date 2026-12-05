@@ -1,0 +1,12 @@
+# Regenerate with: go generate ./api/...
+version: v2
+clean: true
+inputs:
+  - directory: .
+plugins:
+  - local: ["go", "tool", "-modfile=../hack/tools/protoc/go.mod", "protoc-gen-go"]
+    out: gen
+    opt: paths=source_relative
+  - local: ["go", "tool", "-modfile=../hack/tools/protoc/go.mod", "protoc-gen-go-grpc"]
+    out: gen
+    opt: paths=source_relative

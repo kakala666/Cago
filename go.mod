@@ -10,7 +10,11 @@ require (
 	github.com/Microsoft/go-winio v0.6.4
 	github.com/goccy/go-yaml v1.19.2
 	github.com/opencontainers/go-digest v1.0.0
+	google.golang.org/grpc v1.85.0
+	google.golang.org/protobuf v1.36.12
 )
+
+require google.golang.org/genproto/googleapis/rpc v0.0.0-20260928230214-8a89bd6388cc
 
 require (
 	github.com/a8m/envsubst v1.4.3 // indirect

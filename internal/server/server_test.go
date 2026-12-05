@@ -1,0 +1,268 @@
+// SPDX-FileCopyrightText: Copyright The Cago Authors
+// SPDX-License-Identifier: Apache-2.0
+
+package server_test
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"net"
+	"strings"
+	"testing"
+
+	"google.golang.org/genproto/googleapis/rpc/errdetails"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/status"
+	"google.golang.org/grpc/test/bufconn"
+	"gotest.tools/v3/assert"
+
+	cagov1 "github.com/kakala666/cago/api/gen/cago/v1"
+	"github.com/kakala666/cago/internal/app"
+	"github.com/kakala666/cago/internal/app/apptest"
+	"github.com/kakala666/cago/internal/runtime/fake"
+	"github.com/kakala666/cago/internal/server"
+	"github.com/kakala666/cago/internal/store"
+)
+
+type env struct {
+	client  cagov1.CagoServiceClient
+	runtime *fake.Runtime
+	secrets *apptest.Secrets
+}
+
+func newEnv(t *testing.T) env {
+	t.Helper()
+	st, err := store.Open(t.TempDir())
+	assert.NilError(t, err)
+	rt := fake.New()
+	secrets := apptest.NewSecrets()
+	svc := app.New(app.Deps{
+		Store: st, Runtime: rt, Secrets: secrets, Images: apptest.Image{}, Host: apptest.Host{}, Catalog: apptest.Catalog{},
+	})
+
+	lis := bufconn.Listen(1 << 20)
+	srv := grpc.NewServer()
+	cagov1.RegisterCagoServiceServer(srv, server.New(svc, server.Versions{Cago: "1.2.3", Lima: "2.0.0"}))
+	go func() { _ = srv.Serve(lis) }()
+	t.Cleanup(srv.Stop)
+
+	conn, err := grpc.NewClient("passthrough:///bufconn",
+		grpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) { return lis.DialContext(ctx) }),
+		grpc.WithTransportCredentials(insecure.NewCredentials()))
+	assert.NilError(t, err)
+	t.Cleanup(func() { conn.Close() })
+	return env{client: cagov1.NewCagoServiceClient(conn), runtime: rt, secrets: secrets}
+}
+
+// errorInfo returns the status code and ErrorInfo of a gRPC error.
+func errorInfo(t *testing.T, err error) (codes.Code, *errdetails.ErrorInfo) {
+	t.Helper()
+	st, ok := status.FromError(err)
+	assert.Assert(t, ok, "not a gRPC status: %v", err)
+	for _, d := range st.Details() {
+		if info, ok := d.(*errdetails.ErrorInfo); ok {
+			assert.Equal(t, info.GetDomain(), "cago.v1")
+			return st.Code(), info
+		}
+	}
+	t.Fatalf("no ErrorInfo in %v", err) //nolint:forbidigo // need the details to continue
+	return 0, nil
+}
+
+func TestVersion(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	v, err := e.client.GetVersion(t.Context(), &cagov1.GetVersionRequest{})
+	assert.NilError(t, err)
+	assert.Equal(t, v.GetCago(), "1.2.3")
+	assert.Equal(t, v.GetLima(), "2.0.0")
+}
+
+func TestMachineLifecycle(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	ctx := t.Context()
+
+	created, err := e.client.CreateMachine(ctx, &cagov1.CreateMachineRequest{Name: "Work", Template: "claude-code-dev"})
+	assert.NilError(t, err)
+	assert.Equal(t, created.GetMachine().GetName(), "work")
+	assert.Equal(t, created.GetMachine().GetStatus(), cagov1.MachineStatus_MACHINE_STATUS_NOT_CREATED)
+
+	_, err = e.client.StartMachine(ctx, &cagov1.StartMachineRequest{Name: "work"})
+	assert.NilError(t, err)
+	list, err := e.client.ListMachines(ctx, &cagov1.ListMachinesRequest{})
+	assert.NilError(t, err)
+	assert.Equal(t, len(list.GetMachines()), 1)
+	m := list.GetMachines()[0]
+	assert.Equal(t, m.GetStatus(), cagov1.MachineStatus_MACHINE_STATUS_RUNNING)
+	assert.Equal(t, m.GetCpus(), int32(4))
+	assert.Equal(t, m.GetMemory(), "4GiB")
+	assert.Equal(t, m.GetEgressMode(), "direct")
+
+	_, err = e.client.StopMachine(ctx, &cagov1.StopMachineRequest{Name: "work"})
+	assert.NilError(t, err)
+	_, err = e.client.DeleteMachine(ctx, &cagov1.DeleteMachineRequest{Name: "work"})
+	assert.NilError(t, err)
+	list, err = e.client.ListMachines(ctx, &cagov1.ListMachinesRequest{})
+	assert.NilError(t, err)
+	assert.Equal(t, len(list.GetMachines()), 0)
+}
+
+func TestErrorsCarryCodesAndReasons(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	ctx := t.Context()
+
+	_, err := e.client.CreateMachine(ctx, &cagov1.CreateMachineRequest{Name: "ls"})
+	code, info := errorInfo(t, err)
+	assert.Equal(t, code, codes.InvalidArgument)
+	assert.Equal(t, info.GetReason(), "machine-name/reserved")
+
+	_, err = e.client.StartMachine(ctx, &cagov1.StartMachineRequest{Name: "ghost"})
+	code, info = errorInfo(t, err)
+	assert.Equal(t, code, codes.NotFound)
+	assert.Equal(t, info.GetReason(), "not-found")
+
+	_, err = e.client.CreateMachine(ctx, &cagov1.CreateMachineRequest{Name: "work"})
+	assert.NilError(t, err)
+	_, err = e.client.CreateMachine(ctx, &cagov1.CreateMachineRequest{Name: "work"})
+	code, _ = errorInfo(t, err)
+	assert.Equal(t, code, codes.AlreadyExists)
+
+	_, err = e.client.CreateSnapshot(ctx, &cagov1.CreateSnapshotRequest{Machine: "work", Snapshot: "s1"})
+	code, info = errorInfo(t, err)
+	assert.Equal(t, code, codes.FailedPrecondition)
+	assert.Equal(t, info.GetReason(), "machine-state")
+	assert.Equal(t, info.GetMetadata()["status"], "not-created")
+}
+
+func TestMachineConfig_GetEditApply(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	ctx := t.Context()
+	_, err := e.client.CreateMachine(ctx, &cagov1.CreateMachineRequest{Name: "work"})
+	assert.NilError(t, err)
+
+	got, err := e.client.GetMachineConfig(ctx, &cagov1.GetMachineConfigRequest{Name: "work"})
+	assert.NilError(t, err)
+	assert.Assert(t, strings.Contains(got.GetYaml(), "kind: Machine"))
+	edited := strings.Replace(got.GetYaml(), "cpus: 4", "cpus: 2", 1)
+	_, err = e.client.ApplyMachineConfig(ctx, &cagov1.ApplyMachineConfigRequest{Yaml: edited})
+	assert.NilError(t, err)
+	got, err = e.client.GetMachineConfig(ctx, &cagov1.GetMachineConfigRequest{Name: "work"})
+	assert.NilError(t, err)
+	assert.Assert(t, strings.Contains(got.GetYaml(), "cpus: 2"))
+
+	bad := strings.Replace(got.GetYaml(), "mode: direct", "mode: vpn", 1)
+	_, err = e.client.ApplyMachineConfig(ctx, &cagov1.ApplyMachineConfigRequest{Yaml: bad})
+	code, info := errorInfo(t, err)
+	assert.Equal(t, code, codes.InvalidArgument)
+	assert.Equal(t, info.GetReason(), "egress/unknown-mode")
+	assert.Equal(t, info.GetMetadata()["field"], "egress.mode")
+}
+
+func TestExec_StreamsIOAndTheExitCode(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	ctx := t.Context()
+	_, err := e.client.CreateMachine(ctx, &cagov1.CreateMachineRequest{Name: "work"})
+	assert.NilError(t, err)
+	e.runtime.SetExecHandler(func(command []string, stdio app.ExecIO) int {
+		in, _ := io.ReadAll(stdio.Stdin)
+		_, _ = stdio.Stdout.Write(bytes.ToUpper(in))
+		_, _ = stdio.Stderr.Write([]byte("ran " + strings.Join(command, " ")))
+		return 7
+	})
+
+	stream, err := e.client.Exec(ctx)
+	assert.NilError(t, err)
+	assert.NilError(t, stream.Send(&cagov1.ExecRequest{Msg: &cagov1.ExecRequest_Start{Start: &cagov1.ExecStart{
+		Machine: "work", HostCwd: `C:\Users\me`, Command: []string{"tr", "a-z", "A-Z"},
+	}}}))
+	assert.NilError(t, stream.Send(&cagov1.ExecRequest{Msg: &cagov1.ExecRequest_Stdin{Stdin: []byte("hello")}}))
+	assert.NilError(t, stream.Send(&cagov1.ExecRequest{Msg: &cagov1.ExecRequest_CloseStdin{CloseStdin: true}}))
+
+	var stdout, stderr bytes.Buffer
+	exit := int32(-1)
+	for {
+		resp, err := stream.Recv()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		assert.NilError(t, err)
+		switch msg := resp.GetMsg().(type) {
+		case *cagov1.ExecResponse_Stdout:
+			stdout.Write(msg.Stdout)
+		case *cagov1.ExecResponse_Stderr:
+			stderr.Write(msg.Stderr)
+		case *cagov1.ExecResponse_ExitCode:
+			exit = msg.ExitCode
+		}
+	}
+	assert.Equal(t, stdout.String(), "HELLO")
+	assert.Equal(t, stderr.String(), "ran tr a-z A-Z")
+	assert.Equal(t, exit, int32(7))
+}
+
+func TestExec_FirstMessageMustBeStart(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	stream, err := e.client.Exec(t.Context())
+	assert.NilError(t, err)
+	assert.NilError(t, stream.Send(&cagov1.ExecRequest{Msg: &cagov1.ExecRequest_Stdin{Stdin: []byte("x")}}))
+	_, err = stream.Recv()
+	assert.Equal(t, status.Code(err), codes.InvalidArgument)
+}
+
+func TestSecretsAndIdentities(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	ctx := t.Context()
+	_, err := e.client.CreateIdentity(ctx, &cagov1.CreateIdentityRequest{Name: "team"})
+	assert.NilError(t, err)
+	_, err = e.client.AddAgentConfig(ctx, &cagov1.AddAgentConfigRequest{
+		Identity: "team", Agent: "claude-code", Source: cagov1.ConfigSource_CONFIG_SOURCE_HOST_HOME,
+	})
+	assert.NilError(t, err)
+	_, err = e.client.SetSecret(ctx, &cagov1.SetSecretRequest{
+		Scope: &cagov1.SecretScope{Owner: &cagov1.SecretScope_Identity{Identity: "team"}},
+		Name:  "ANTHROPIC_API_KEY", Value: "sk-secret-value",
+	})
+	assert.NilError(t, err)
+	assert.Equal(t, e.secrets.All()["identity/team/ANTHROPIC_API_KEY"], "sk-secret-value")
+
+	ids, err := e.client.ListIdentities(ctx, &cagov1.ListIdentitiesRequest{})
+	assert.NilError(t, err)
+	assert.Equal(t, len(ids.GetIdentities()), 1)
+	assert.DeepEqual(t, ids.GetIdentities()[0].GetSecrets(), []string{"ANTHROPIC_API_KEY"})
+	assert.Equal(t, ids.GetIdentities()[0].GetMounts(), int32(1))
+
+	_, err = e.client.SetSecret(ctx, &cagov1.SetSecretRequest{
+		Scope: &cagov1.SecretScope{Owner: &cagov1.SecretScope_Machine{Machine: "ghost"}},
+		Name:  "TOKEN", Value: "sk-should-not-leak",
+	})
+	assert.Equal(t, status.Code(err), codes.NotFound)
+	assert.Assert(t, !strings.Contains(err.Error(), "sk-should-not-leak"))
+
+	_, err = e.client.SetSecret(ctx, &cagov1.SetSecretRequest{Name: "TOKEN", Value: "x"})
+	assert.Equal(t, status.Code(err), codes.InvalidArgument, "a scope is required")
+}
+
+func TestCatalogs(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	tpls, err := e.client.ListTemplates(t.Context(), &cagov1.ListTemplatesRequest{})
+	assert.NilError(t, err)
+	assert.Equal(t, tpls.GetTemplates()[0].GetName(), "claude-code-dev")
+	assert.Assert(t, tpls.GetTemplates()[0].GetBuiltIn())
+	assert.DeepEqual(t, tpls.GetTemplates()[0].GetAgents(), []string{"claude-code"})
+
+	agents, err := e.client.ListAgents(t.Context(), &cagov1.ListAgentsRequest{})
+	assert.NilError(t, err)
+	assert.Equal(t, agents.GetAgents()[0].GetCommand(), "claude")
+	assert.DeepEqual(t, agents.GetAgents()[0].GetConfigDirs(), []string{"/home/cago/.claude"})
+}

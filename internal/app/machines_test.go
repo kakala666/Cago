@@ -4,14 +4,13 @@
 package app_test
 
 import (
-	"context"
 	"errors"
-	"fmt"
 	"testing"
 
 	"gotest.tools/v3/assert"
 
 	"github.com/kakala666/cago/internal/app"
+	"github.com/kakala666/cago/internal/app/apptest"
 	"github.com/kakala666/cago/internal/domain"
 	"github.com/kakala666/cago/internal/runtime/fake"
 	"github.com/kakala666/cago/internal/store"
@@ -24,75 +23,20 @@ func must[T any](v T, err error) T {
 	return v
 }
 
-// fakeSecrets is an in-memory credential store keyed by "origin/owner/name".
-type fakeSecrets map[string]string
-
-func (f fakeSecrets) Secret(_ context.Context, origin domain.SecretOrigin, owner, name string) (string, error) {
-	v, ok := f[fmt.Sprintf("%s/%s/%s", origin, owner, name)]
-	if !ok {
-		return "", domain.ErrNotFound
-	}
-	return v, nil
-}
-
-func (f fakeSecrets) SetSecret(_ context.Context, origin domain.SecretOrigin, owner, name, value string) error {
-	f[fmt.Sprintf("%s/%s/%s", origin, owner, name)] = value
-	return nil
-}
-
-func (f fakeSecrets) DeleteSecret(_ context.Context, origin domain.SecretOrigin, owner, name string) error {
-	key := fmt.Sprintf("%s/%s/%s", origin, owner, name)
-	if _, ok := f[key]; !ok {
-		return domain.ErrNotFound
-	}
-	delete(f, key)
-	return nil
-}
-
-type fixedImage struct{}
-
-func (fixedImage) Image(context.Context) (domain.Image, error) {
-	return domain.Image{Location: "https://images.example.invalid/debian13.qcow2", Arch: "x86_64", Digest: "sha256:00"}, nil
-}
-
-type fixedHost struct{}
-
-func (fixedHost) Language() domain.Language { return must(domain.ParseLanguage("zh_CN")) }
-func (fixedHost) Timezone() domain.Timezone { return must(domain.ParseTimezone("Asia/Shanghai")) }
-func (fixedHost) HomeDir() domain.HostPath  { return must(domain.ParseHostPath("C:/Users/me")) }
-
-type fixedCatalog struct{}
-
-func (fixedCatalog) Agents() ([]domain.AgentDefinition, error) {
-	return []domain.AgentDefinition{
-		{
-			Name: must(domain.ParseAgentName("claude-code")), Install: "npm i -g claude", Command: "claude",
-			ConfigDirs: []domain.GuestPath{must(domain.ParseGuestPath("~/.claude"))},
-		},
-		{Name: must(domain.ParseAgentName("codex")), Install: "npm i -g codex", Command: "codex"},
-	}, nil
-}
-
-func (fixedCatalog) Templates() ([]domain.Template, error) {
-	m := domain.NewMachine(domain.MachineName{})
-	m.Agents = []domain.AgentSelection{{Name: must(domain.ParseAgentName("claude-code"))}}
-	return []domain.Template{{Name: must(domain.ParseTemplateName("claude-code-dev")), Machine: m}}, nil
-}
-
 type harness struct {
 	svc     *app.Service
 	runtime *fake.Runtime
 	store   *store.Store
-	secrets fakeSecrets
+	secrets *apptest.Secrets
 }
 
 func newHarness(t *testing.T) harness {
 	t.Helper()
 	st := must(store.Open(t.TempDir()))
 	rt := fake.New()
-	secrets := fakeSecrets{}
+	secrets := apptest.NewSecrets()
 	svc := app.New(app.Deps{
-		Store: st, Runtime: rt, Secrets: secrets, Images: fixedImage{}, Host: fixedHost{}, Catalog: fixedCatalog{},
+		Store: st, Runtime: rt, Secrets: secrets, Images: apptest.Image{}, Host: apptest.Host{}, Catalog: apptest.Catalog{},
 	})
 	return harness{svc: svc, runtime: rt, store: st, secrets: secrets}
 }
@@ -160,7 +104,7 @@ func TestStartMachine_AssemblesTheFullSpec(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
 	createIdentity(t, h)
-	h.secrets["identity/work/ANTHROPIC_API_KEY"] = "sk-ant-test"
+	assert.NilError(t, h.secrets.SetSecret(t.Context(), domain.FromIdentity, "work", "ANTHROPIC_API_KEY", "sk-ant-test"))
 	m := must(h.svc.CreateMachine(t.Context(), app.CreateMachineRequest{
 		Name: "work", Template: "claude-code-dev", Identity: "work",
 	}))
