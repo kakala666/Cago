@@ -57,6 +57,7 @@
 - **接口定义在使用方**：只有真的存在第二种实现（包括测试用的假实现）时，才为它定义接口。
 - **不建 `pkg/`、`utils/`、`common/`**：所有代码放在 `internal/`；工具函数跟随使用它的包。
 - **单一 Go 模块**：根目录一个 `go.mod`，`replace github.com/lima-vm/lima/v2 => ./third_party/lima`。
+- **可测试性是分层的目的之一**：领域层是纯函数，应用层通过 Fake 测试，因此默认测试不需要任何真实环境。测试约定见 [TESTING.md](./TESTING.md)（ADR-0012）。
 
 ## 3. 目录结构
 
@@ -89,7 +90,7 @@ Cago/
 ├─ images/debian13/        黄金镜像的 provision 脚本与构建配置
 ├─ third_party/lima/       Lima subtree；CAGO_PATCHES.md 记录每一处改动
 ├─ test/e2e/               端到端测试
-├─ docs/                   ARCHITECTURE.md、adr/
+├─ docs/                   ARCHITECTURE.md、TESTING.md、adr/
 ├─ hack/                   开发脚本：代码生成、lint、发布
 ├─ GLOSSARY.md
 ├─ .golangci.yml
