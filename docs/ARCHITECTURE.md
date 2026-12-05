@@ -110,6 +110,9 @@ Cago/
 - Lima 在 Windows 上不会自动跟随宿主时区（`hostTimeZone()` 返回空），因此"时区跟随宿主"由 Cago 的平台层解析为具体的 IANA 时区名后，再交给翻译层。
 - Cago 使用自己的数据目录作为 `LIMA_HOME`，与用户自行安装的 Lima 互不干扰。Lima 的下载缓存也通过 `LIMA_CACHE_HOME`（Cago 对 Lima 的改动）放在数据目录的 `images/` 下，因此设置 `CAGO_HOME` 就能把镜像、虚拟机磁盘和日志一起放到别的盘。
 - 用户只接触 Cago 的配置格式；`internal/runtime/lima` 负责把它翻译成 `lima.yaml`。
+- **Machine 的网络**（ADR-0003，`internal/egress`）：QEMU 不再使用自带的 slirp。`cago-supervisor` 在 Lima 启动 QEMU 之前，在实例目录的 `net.sock` 上提供 Cago 的用户态网络栈（gVisor netstack，交换机、DHCP、DNS 复用 gvisor-tap-vsock 的公开包），并通过环境变量 `CAGO_NETSTACK_SOCKET` 让 QEMU 驱动以 `-netdev stream` 接入（Cago 对 Lima 的改动，`pkg/driver/qemu/cago_netstack.go`）。地址与 slirp 相同（网段 `192.168.5.0/24`，网关即宿主 `.2`，DNS `.2`/`.3`，Machine `.15`），Lima 的启动脚本无需改动。Machine 发起的每个 TCP 连接都由一个 Dialer 建立，这是 Egress 强制执行的位置；SSH 端口也由该网络栈从宿主转入。
+- **cidata.iso 的临时目录**（Cago 对 Lima 的改动，`pkg/iso9660util`）：上游每次生成 cidata.iso 都在临时目录留下一个与 ISO 同大小（约 30 MB）的工作目录，每启动一次就堆积一个；改为生成后删除。
+- **CI 覆盖**：Lima 是独立的 Go 模块，`go test ./...` 不包含它；CI 的单元测试另外运行被 Cago 改动过的 Lima 包（代码中以 "(Cago)" 标注），新增改动时要把包加入 `.github/workflows/ci.yml` 的列表。
 - **端口转发**（Cago 对 Lima 的改动在 `pkg/portfwd`）：
   - Machine 中新出现的 TCP 监听端口会自动转发到宿主 `127.0.0.1` 的同号端口；若该端口已被宿主程序或另一台 Machine 占用，改用一个空闲端口，并在事件中报告实际地址。用户明确配置的 Port Forward 不会被改端口，占用时直接报告失败。
   - 自动转发跳过 1–1023 端口和系统名称服务（5353 mDNS、5355 LLMNR）；Machine 自己配置的 Port Forward 排在这些规则之前，仍然生效。

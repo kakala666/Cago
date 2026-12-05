@@ -54,6 +54,12 @@ jobs:
       run: go build ./...
     - name: Test
       run: go test -shuffle=on -race ./...
+    # Lima is a separate module, so ./... above does not reach it. Run the
+    # packages Cago changed (marked "(Cago)" in the code).
+    - name: Test Cago's changes to Lima
+      working-directory: third_party/lima
+      shell: bash
+      run: go test -shuffle=on -race ./pkg/portfwd/ ./pkg/osutil/ ./pkg/downloader/ ./pkg/driver/qemu/ ./pkg/instance/ ./pkg/iso9660util/
 
   integration-windows:
     name: Integration tests (Windows)

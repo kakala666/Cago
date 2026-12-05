@@ -93,9 +93,25 @@ func hostagentAction(cmd *cobra.Command, args []string) error {
 	if progress, _ := flags.GetBool("progress"); progress {
 		opts = append(opts, hostagent.WithCloudInitProgress(progress))
 	}
+	inst, err := store.Inspect(ctx, args[0])
+	if err != nil {
+		return err
+	}
+	network, err := startNetwork(ctx, inst)
+	if err != nil {
+		return err
+	}
+	defer network.Close()
 	ha, err := hostagent.New(ctx, args[0], stdout, signalCh, opts...)
 	if err != nil {
 		return err
+	}
+	info, err := ha.Info(ctx)
+	if err != nil {
+		return err
+	}
+	if err := network.exposeSSH(inst.SSHAddress, info.SSHLocalPort); err != nil {
+		return fmt.Errorf("forwarding the SSH port: %w", err)
 	}
 
 	mux := http.NewServeMux()

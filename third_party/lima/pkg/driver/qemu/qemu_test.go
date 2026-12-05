@@ -263,6 +263,15 @@ func TestWHPXUserspaceIRQChip(t *testing.T) {
 	assert.Assert(t, !whpxUserspaceIRQChip(whpxNested{Supported: false, PropertyKnown: false}, semver.New("11.1.0")), "QEMU does not try without the support bit")
 }
 
+// (Cago) With Cago's network stack, the network card connects to it and QEMU's
+// slirp (and its SSH hostfwd, which the network stack takes over) is not used.
+func TestDefaultNetdev(t *testing.T) {
+	assert.Equal(t, defaultNetdev("127.0.0.1", 60022, ""),
+		"user,id=net0,net=192.168.5.0/24,dhcpstart=192.168.5.15,hostfwd=tcp:127.0.0.1:60022-:22")
+	assert.Equal(t, defaultNetdev("127.0.0.1", 60022, `E:\cago\lima\work\net.sock`),
+		`stream,id=net0,server=off,addr.type=unix,addr.path=E:\cago\lima\work\net.sock`)
+}
+
 func TestNestedVirtualizationEnabled(t *testing.T) {
 	if runtime.GOOS == "darwin" && runtime.GOARCH == "arm64" {
 		// Unsupported arch

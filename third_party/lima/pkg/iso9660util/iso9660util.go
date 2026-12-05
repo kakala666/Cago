@@ -56,6 +56,9 @@ func Write(isoPath, label string, layout []Entry, opts ...WriteOpt) error {
 	if err != nil {
 		return err
 	}
+	// (Cago) The workspace is as large as the ISO and was left behind on
+	// every start of an instance.
+	defer os.RemoveAll(workdir)
 	logrus.Debugf("Creating iso file %s", isoFile.Name())
 	logrus.Debugf("Using %s as workspace", workdir)
 	fs, err := iso9660.Create(backendFile, 0, 0, 0, workdir)
