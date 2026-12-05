@@ -1,0 +1,98 @@
+// SPDX-FileCopyrightText: Copyright The Cago Authors
+// SPDX-License-Identifier: Apache-2.0
+
+// Package domain holds Cago's domain model: pure types, validation and
+// defaults, with no I/O. See GLOSSARY.md for the vocabulary.
+package domain
+
+import (
+	"fmt"
+	"strings"
+)
+
+// MachineName is the validated, normalized name of a Machine.
+type MachineName struct {
+	value string
+}
+
+// MachineNameReason is a stable code explaining why a Machine name was rejected.
+// User-facing messages are produced from it by the presentation layer.
+type MachineNameReason string
+
+// Reasons a Machine name can be rejected.
+const (
+	MachineNameEmpty               MachineNameReason = "empty"
+	MachineNameInvalidChar         MachineNameReason = "invalid-char"
+	MachineNameMustStartWithLetter MachineNameReason = "must-start-with-letter"
+	MachineNameEndsWithHyphen      MachineNameReason = "ends-with-hyphen"
+	MachineNameTooLong             MachineNameReason = "too-long"
+	MachineNameReserved            MachineNameReason = "reserved"
+)
+
+// MaxMachineNameLength is the maximum length of a Machine name. Names appear in
+// file paths, host names and command lines, so they are kept short.
+const MaxMachineNameLength = 32
+
+// reservedMachineNames are words a Machine cannot be named, because the CLI
+// uses (or may later use) them as subcommands of `cago` (ADR-0011).
+var reservedMachineNames = map[string]bool{
+	"agent": true, "cp": true, "completion": true, "config": true,
+	"create": true, "daemon": true, "delete": true, "doctor": true,
+	"edit": true, "egress": true, "exec": true, "help": true,
+	"identity": true, "image": true, "info": true, "init": true,
+	"list": true, "login": true, "logs": true, "ls": true,
+	"mount": true, "port": true, "restart": true, "rm": true,
+	"run": true, "shell": true, "snapshot": true, "ssh": true,
+	"start": true, "status": true, "stop": true, "template": true,
+	"update": true, "version": true,
+}
+
+// MachineNameError reports an invalid Machine name.
+type MachineNameError struct {
+	Input  string
+	Reason MachineNameReason
+}
+
+func (e *MachineNameError) Error() string {
+	return fmt.Sprintf("invalid machine name %q: %s", e.Input, e.Reason)
+}
+
+// ParseMachineName validates s as a Machine name and returns its normalized form.
+func ParseMachineName(s string) (MachineName, error) {
+	if s == "" {
+		return MachineName{}, &MachineNameError{Input: s, Reason: MachineNameEmpty}
+	}
+	if len(s) > MaxMachineNameLength {
+		return MachineName{}, &MachineNameError{Input: s, Reason: MachineNameTooLong}
+	}
+	for i := range len(s) {
+		if !isNameChar(s[i]) {
+			return MachineName{}, &MachineNameError{Input: s, Reason: MachineNameInvalidChar}
+		}
+	}
+	if !isLetter(s[0]) {
+		return MachineName{}, &MachineNameError{Input: s, Reason: MachineNameMustStartWithLetter}
+	}
+	if s[len(s)-1] == '-' {
+		return MachineName{}, &MachineNameError{Input: s, Reason: MachineNameEndsWithHyphen}
+	}
+	name := strings.ToLower(s)
+	if reservedMachineNames[name] {
+		return MachineName{}, &MachineNameError{Input: s, Reason: MachineNameReserved}
+	}
+	return MachineName{value: name}, nil
+}
+
+func isLetter(c byte) bool {
+	return 'a' <= c && c <= 'z' || 'A' <= c && c <= 'Z'
+}
+
+// isNameChar reports whether c is an ASCII letter, digit or hyphen.
+func isNameChar(c byte) bool {
+	return isLetter(c) || '0' <= c && c <= '9' || c == '-'
+}
+
+// String returns the normalized name.
+func (n MachineName) String() string {
+	return n.value
+}
