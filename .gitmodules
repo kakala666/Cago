@@ -1,0 +1,12 @@
+[submodule "third_party/lima/hack/bats/lib/bats-core"]
+	path = third_party/lima/hack/bats/lib/bats-core
+	url = https://github.com/bats-core/bats-core.git
+[submodule "third_party/lima/hack/bats/lib/bats-file"]
+	path = third_party/lima/hack/bats/lib/bats-file
+	url = https://github.com/bats-core/bats-file.git
+[submodule "third_party/lima/hack/bats/lib/bats-assert"]
+	path = third_party/lima/hack/bats/lib/bats-assert
+	url = https://github.com/bats-core/bats-assert.git
+[submodule "third_party/lima/hack/bats/lib/bats-support"]
+	path = third_party/lima/hack/bats/lib/bats-support
+	url = https://github.com/bats-core/bats-support.git
