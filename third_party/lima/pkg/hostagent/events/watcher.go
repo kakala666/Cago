@@ -26,10 +26,7 @@ func Watch(ctx context.Context, haStdoutPath, haStderrPath string, begin time.Ti
 	if err != nil {
 		return err
 	}
-	defer func() {
-		_ = haStdoutTail.Stop()
-		// Do NOT call haStdoutTail.Cleanup(), it prevents the process from ever tailing the file again
-	}()
+	defer stopTail(haStdoutTail)
 
 	haStderrTail, err := tail.TailFile(haStderrPath,
 		tail.Config{
@@ -42,10 +39,7 @@ func Watch(ctx context.Context, haStdoutPath, haStderrPath string, begin time.Ti
 	if err != nil {
 		return err
 	}
-	defer func() {
-		_ = haStderrTail.Stop()
-		// Do NOT call haStderrTail.Cleanup(), it prevents the process from ever tailing the file again
-	}()
+	defer stopTail(haStderrTail)
 
 loop:
 	for {
@@ -87,4 +81,13 @@ loop:
 	}
 
 	return nil
+}
+
+// stopTail (Cago) tells t to stop without waiting for it: Tail.Stop also
+// waits for the tailing goroutine, and a caller of Watch on Windows once
+// waited on it for good, past Watch's own deadline, holding up a stop of the
+// instance. The goroutine still ends once it sees the request.
+// Do NOT call t.Cleanup(): it prevents the process from ever tailing the file again.
+func stopTail(t *tail.Tail) {
+	t.Kill(nil)
 }

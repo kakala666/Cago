@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -124,7 +125,13 @@ func attach(t *testing.T, d egress.Dialer) (*egress.Network, *stack.Stack) {
 
 func attachMode(t *testing.T, mode domain.EgressMode, d egress.Dialer) (*egress.Network, *stack.Stack) {
 	t.Helper()
-	n, err := egress.New(egress.Config{Mode: mode, Dialer: d, GuestMAC: guestMAC})
+	return attachConfig(t, egress.Config{Mode: mode, Dialer: d})
+}
+
+func attachConfig(t *testing.T, cfg egress.Config) (*egress.Network, *stack.Stack) {
+	t.Helper()
+	cfg.GuestMAC = guestMAC
+	n, err := egress.New(cfg)
 	assert.NilError(t, err)
 	t.Cleanup(func() { n.Close() })
 	host, inGuest := net.Pipe()
@@ -164,22 +171,30 @@ func TestGuestConnectionsGoThroughTheDialer(t *testing.T) {
 	assert.DeepEqual(t, d.seen(), []string{"tcp 203.0.113.10:443"})
 }
 
-// The gateway is the host, as with QEMU's slirp: host.lima.internal. That
-// traffic never goes through the Egress Dialer, so not through a proxy.
-func TestGatewayReachesTheHostLoopbackDirectly(t *testing.T) {
+// Host Access: the gateway is the host (host.lima.internal), and the Machine
+// reaches only the host ports it is given, in every Egress mode. That traffic
+// never goes through the Egress Dialer, so never through a proxy.
+func TestHostAccess(t *testing.T) {
 	t.Parallel()
 	for _, mode := range []domain.EgressMode{domain.EgressDirect, domain.EgressProxy, domain.EgressOffline} {
 		t.Run(string(mode), func(t *testing.T) {
 			t.Parallel()
-			_, port, err := net.SplitHostPort(echoServer(t))
+			_, allowed, err := net.SplitHostPort(echoServer(t))
+			assert.NilError(t, err)
+			_, other, err := net.SplitHostPort(echoServer(t))
+			assert.NilError(t, err)
+			port, err := strconv.Atoi(allowed)
 			assert.NilError(t, err)
 			d := &dialRecorder{}
-			_, g := attachMode(t, mode, d)
+			_, g := attachConfig(t, egress.Config{Mode: mode, Dialer: d, HostPorts: []uint16{uint16(port)}})
 
-			c, err := dialFromGuest(t, g, egress.GatewayIP+":"+port)
+			c, err := dialFromGuest(t, g, egress.GatewayIP+":"+allowed)
 			assert.NilError(t, err)
 			defer c.Close()
 			roundTrip(t, c, "to the host")
+
+			_, err = dialFromGuest(t, g, egress.GatewayIP+":"+other)
+			assert.Assert(t, err != nil, "a host port not given must be refused")
 			assert.Equal(t, len(d.seen()), 0)
 		})
 	}
@@ -221,7 +236,8 @@ func TestDNSOutsideDirectModeNeverAsksTheHost(t *testing.T) {
 }
 
 // UDP (and ICMP) cannot go through an HTTP or SOCKS5 CONNECT proxy, so the
-// Proxy and Offline modes drop it; the Direct mode forwards it.
+// Proxy and Offline modes drop it; the Direct mode forwards it. To the host,
+// UDP follows Host Access like TCP.
 func TestUDPOnlyInTheDirectMode(t *testing.T) {
 	t.Parallel()
 	port := udpEchoServer(t)
@@ -230,18 +246,28 @@ func TestUDPOnlyInTheDirectMode(t *testing.T) {
 	} {
 		t.Run(string(mode), func(t *testing.T) {
 			t.Parallel()
-			_, g := attachMode(t, mode, &dialRecorder{})
-			c, err := gonet.DialUDP(g, nil, &tcpip.FullAddress{NIC: 1, Addr: tcpip.AddrFrom4Slice(net.ParseIP(egress.GatewayIP).To4()), Port: port}, ipv4.ProtocolNumber)
-			assert.NilError(t, err)
-			defer c.Close()
-			_, err = c.Write([]byte("ping"))
-			assert.NilError(t, err)
-			assert.NilError(t, c.SetReadDeadline(time.Now().Add(2*time.Second)))
-			buf := make([]byte, 16)
-			_, err = c.Read(buf)
-			assert.Equal(t, err == nil, wantReply, "%v", err)
+			_, g := attachConfig(t, egress.Config{Mode: mode, Dialer: &dialRecorder{}, HostPorts: []uint16{port}})
+			assert.Equal(t, udpEchoes(t, g, port), wantReply)
 		})
 	}
+	t.Run("a host port not given", func(t *testing.T) {
+		t.Parallel()
+		_, g := attachConfig(t, egress.Config{Mode: domain.EgressDirect, Dialer: &dialRecorder{}})
+		assert.Assert(t, !udpEchoes(t, g, port))
+	})
+}
+
+// udpEchoes sends a datagram to the host's port and says whether it came back.
+func udpEchoes(t *testing.T, g *stack.Stack, port uint16) bool {
+	t.Helper()
+	c, err := gonet.DialUDP(g, nil, &tcpip.FullAddress{NIC: 1, Addr: tcpip.AddrFrom4Slice(net.ParseIP(egress.GatewayIP).To4()), Port: port}, ipv4.ProtocolNumber)
+	assert.NilError(t, err)
+	defer c.Close()
+	_, err = c.Write([]byte("ping"))
+	assert.NilError(t, err)
+	assert.NilError(t, c.SetReadDeadline(time.Now().Add(2*time.Second)))
+	_, err = c.Read(make([]byte, 16))
+	return err == nil
 }
 
 var fakeRange = func() *net.IPNet {

@@ -47,9 +47,10 @@ func startNetwork(ctx context.Context, inst *limatype.Instance) (*machineNetwork
 	}
 	logrus.Infof("Egress: %s", settings.Mode)
 	n, err := egress.New(egress.Config{
-		Mode:     settings.Mode,
-		Dialer:   dialer,
-		GuestMAC: limayaml.MACAddress(inst.Dir),
+		Mode:      settings.Mode,
+		Dialer:    dialer,
+		HostPorts: settings.HostPorts,
+		GuestMAC:  limayaml.MACAddress(inst.Dir),
 	})
 	if err != nil {
 		return nil, err

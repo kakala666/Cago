@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strconv"
 	"sync"
+	"time"
 
 	"github.com/lima-vm/lima/v2/pkg/instance"
 	"github.com/lima-vm/lima/v2/pkg/limatype"
@@ -23,6 +24,7 @@ import (
 	"github.com/lima-vm/lima/v2/pkg/snapshot"
 	"github.com/lima-vm/lima/v2/pkg/sshutil"
 	"github.com/lima-vm/lima/v2/pkg/store"
+	"github.com/sirupsen/logrus"
 
 	"github.com/kakala666/cago/internal/app"
 	"github.com/kakala666/cago/internal/domain"
@@ -116,7 +118,7 @@ func (r *Runtime) Start(ctx context.Context, spec app.MachineSpec) error {
 	}
 	if inst.Status != limatype.StatusRunning {
 		// cago-supervisor builds the Machine's network from these (ADR-0003).
-		if err := egress.WriteSettings(inst.Dir, egress.SettingsFor(spec.Machine.Egress)); err != nil {
+		if err := egress.WriteSettings(inst.Dir, egress.SettingsFor(spec.Machine.Egress, spec.Machine.HostAccess)); err != nil {
 			return err
 		}
 		// Lima starts the host agent with exec.CommandContext(ctx), which kills
@@ -227,7 +229,17 @@ func (r *Runtime) Stop(ctx context.Context, name domain.MachineName) error {
 	if err != nil || inst == nil || inst.Status != limatype.StatusRunning {
 		return err
 	}
-	return instance.StopGracefully(ctx, inst, false)
+	// Lima waits up to 3m10s for the host agent and 3m for the VM. Past that,
+	// or if the graceful stop fails or hangs, the VM is stopped forcibly, so a
+	// stop always ends and never keeps the Machine's lock.
+	err = within(ctx, 7*time.Minute, func(ctx context.Context) error {
+		return instance.StopGracefully(ctx, inst, false)
+	})
+	if err != nil {
+		logrus.WithError(err).Warnf("Machine %s did not stop gracefully; stopping it forcibly", name)
+		instance.StopForcibly(inst)
+	}
+	return nil
 }
 
 // Delete removes the VM and its disk. A Machine without a VM is a no-op.

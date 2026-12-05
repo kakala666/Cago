@@ -118,7 +118,8 @@ Cago/
   | TCP（宿主以外） | 直连 | 经代理（HTTP CONNECT、HTTPS、SOCKS5），代理不可用即失败 | 拒绝 |
   | DNS | 宿主解析 | A 记录返回 `198.18.0.0/15` 中的替身地址，连接时换回域名交给代理解析；AAAA 无应答；其余拒绝 | 全部拒绝 |
   | UDP、ICMP | 转发 | 丢弃（代理无法承载） | 丢弃 |
-  | 网关（宿主） | 直连宿主 `127.0.0.1`，不经代理（切片 20 按 Host Access 收紧） | 同左 | 同左 |
+  | 网关（宿主） | Host Access：只放行配置的宿主端口（TCP、UDP），直连宿主 `127.0.0.1`，不经代理；默认一个都不放行 | 同左 | 同左 |
+- **停止 Machine 一定会结束**：上游的平滑停止曾在 Windows 上越过自身期限一直阻塞（等待跟踪日志文件的协程退出），并因此一直持有 Machine 的锁。Cago 对 Lima 的改动（`pkg/hostagent/events`）不再等待该协程；适配层另给平滑停止设 7 分钟上限，超时或失败即强制停止。
 - **cidata.iso 的临时目录**（Cago 对 Lima 的改动，`pkg/iso9660util`）：上游每次生成 cidata.iso 都在临时目录留下一个与 ISO 同大小（约 30 MB）的工作目录，每启动一次就堆积一个；改为生成后删除。
 - **CI 覆盖**：Lima 是独立的 Go 模块，`go test ./...` 不包含它；CI 的单元测试另外运行被 Cago 改动过的 Lima 包（代码中以 "(Cago)" 标注），新增改动时要把包加入 `.github/workflows/ci.yml` 的列表。
 - **端口转发**（Cago 对 Lima 的改动在 `pkg/portfwd`）：

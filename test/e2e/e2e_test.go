@@ -80,6 +80,14 @@ func (h harness) cago(ctx context.Context, stdin string, args ...string) (stdout
 	return stdout, stderr, code
 }
 
+// cleanupRm removes a Machine after a test, failed or not. It is bounded, so a
+// hang cannot hold up the cleanup that kills what the test left behind.
+func (h harness) cleanupRm(name string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute) // not t.Context(): cancelled by then
+	defer cancel()
+	h.cago(ctx, "", "rm", name)
+}
+
 func (h harness) mustCago(ctx context.Context, stdin string, args ...string) string {
 	h.t.Helper()
 	out, _, code := h.cago(ctx, stdin, args...)
@@ -232,7 +240,7 @@ func TestMachineLifecycle(t *testing.T) {
 	h := start(t)
 
 	h.mustCago(ctx, "", "create", "e2e", "--template", "e2e-small")
-	t.Cleanup(func() { h.cago(context.Background(), "", "rm", "e2e") }) //nolint:usetesting // t.Context() is cancelled by then
+	t.Cleanup(func() { h.cleanupRm("e2e") })
 
 	out := h.mustCago(ctx, "", "e2e", "uname", "-s")
 	assert.Equal(t, strings.TrimSpace(out), "Linux", "the first command starts the machine")
@@ -301,7 +309,7 @@ func TestEgressProxy(t *testing.T) {
 	assert.NilError(t, os.WriteFile(filepath.Join(h.dataDir, "templates", "e2e-proxy.yaml"), []byte(template), 0o600))
 
 	h.mustCago(ctx, "", "create", "proxied", "--template", "e2e-proxy")
-	t.Cleanup(func() { h.cago(context.Background(), "", "rm", "proxied") }) //nolint:usetesting // t.Context() is cancelled by then
+	t.Cleanup(func() { h.cleanupRm("proxied") })
 	// cago-supervisor reads it from the credential store; the Machine never sees it.
 	h.mustCago(ctx, "s3cret\n", "secret", "set", "--proxy", "proxied")
 

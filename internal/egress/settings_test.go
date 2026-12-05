@@ -22,7 +22,7 @@ func TestSettingsReachTheSupervisorWithoutThePassword(t *testing.T) {
 	dir := t.TempDir()
 	p := proxyAt(t, "socks5://alice:hunter2@proxy.example:1080")
 
-	assert.NilError(t, egress.WriteSettings(dir, egress.SettingsFor(domain.ProxyEgress(p))))
+	assert.NilError(t, egress.WriteSettings(dir, egress.SettingsFor(domain.ProxyEgress(p), domain.HostAccess{})))
 	data, err := os.ReadFile(filepath.Join(dir, egress.SettingsFile))
 	assert.NilError(t, err)
 	assert.Assert(t, !strings.Contains(string(data), "hunter2"), "the password must never be written: %s", data)
@@ -37,6 +37,18 @@ func TestSettingsReachTheSupervisorWithoutThePassword(t *testing.T) {
 	assert.Equal(t, got.Password(), "")
 }
 
+func TestSettingsCarryHostAccess(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	access, err := domain.NewHostAccess([]int{8080, 5432})
+	assert.NilError(t, err)
+
+	assert.NilError(t, egress.WriteSettings(dir, egress.SettingsFor(domain.DirectEgress(), access)))
+	s, err := egress.ReadSettings(dir)
+	assert.NilError(t, err)
+	assert.DeepEqual(t, s.HostPorts, []uint16{5432, 8080})
+}
+
 func TestSettingsWithoutAFileAreDirect(t *testing.T) {
 	t.Parallel()
 	s, err := egress.ReadSettings(t.TempDir())
@@ -48,24 +60,24 @@ func TestSettingsMakeTheModesDialer(t *testing.T) {
 	t.Parallel()
 	noPassword := func() (string, error) { return "", nil }
 
-	d, err := egress.SettingsFor(domain.DirectEgress()).Dialer(noPassword)
+	d, err := egress.SettingsFor(domain.DirectEgress(), domain.HostAccess{}).Dialer(noPassword)
 	assert.NilError(t, err)
 	_, direct := d.(*net.Dialer)
 	assert.Assert(t, direct)
 
-	d, err = egress.SettingsFor(domain.OfflineEgress()).Dialer(noPassword)
+	d, err = egress.SettingsFor(domain.OfflineEgress(), domain.HostAccess{}).Dialer(noPassword)
 	assert.NilError(t, err)
 	assert.Equal(t, d, egress.Offline)
 
 	asked := false
-	_, err = egress.SettingsFor(domain.ProxyEgress(proxyAt(t, "http://alice@proxy.example:3128"))).Dialer(func() (string, error) {
+	_, err = egress.SettingsFor(domain.ProxyEgress(proxyAt(t, "http://alice@proxy.example:3128")), domain.HostAccess{}).Dialer(func() (string, error) {
 		asked = true
 		return "s3cret", nil
 	})
 	assert.NilError(t, err)
 	assert.Assert(t, asked, "a proxy with a username needs its password")
 
-	_, err = egress.SettingsFor(domain.ProxyEgress(proxyAt(t, "http://alice@proxy.example:3128"))).Dialer(func() (string, error) {
+	_, err = egress.SettingsFor(domain.ProxyEgress(proxyAt(t, "http://alice@proxy.example:3128")), domain.HostAccess{}).Dialer(func() (string, error) {
 		return "", errors.New("not in the credential store")
 	})
 	assert.ErrorContains(t, err, "not in the credential store")

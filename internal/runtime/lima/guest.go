@@ -4,12 +4,14 @@
 package lima
 
 import (
+	"context"
 	"encoding/base64"
 	"errors"
 	"fmt"
 	"maps"
 	"slices"
 	"strings"
+	"time"
 
 	"al.essio.dev/pkg/shellescape"
 	"github.com/lima-vm/lima/v2/pkg/limatype"
@@ -33,6 +35,22 @@ func statusFromLima(s limatype.Status) app.Status {
 		return app.StatusStopped
 	default:
 		return app.StatusBroken
+	}
+}
+
+// within runs f with a context that ends after d, and returns once f does or,
+// if f ignores its context, once d has passed (context.DeadlineExceeded);
+// f then keeps running in the background.
+func within(ctx context.Context, d time.Duration, f func(context.Context) error) error {
+	ctx, cancel := context.WithTimeout(ctx, d)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- f(ctx) }()
+	select {
+	case err := <-done:
+		return err
+	case <-ctx.Done():
+		return ctx.Err()
 	}
 }
 

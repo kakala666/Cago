@@ -62,8 +62,11 @@ type Config struct {
 	Mode domain.EgressMode
 	// Dialer makes the Machine's connections beyond the host: a net.Dialer
 	// (Direct), ProxyDialer (Proxy) or Offline.
-	Dialer   Dialer
-	GuestMAC string // the MAC address of the Machine's network card
+	Dialer Dialer
+	// HostPorts are the host's ports the Machine may reach at the gateway
+	// (Host Access); every other one is refused.
+	HostPorts []uint16
+	GuestMAC  string // the MAC address of the Machine's network card
 }
 
 // Network is one Machine's network.
@@ -72,6 +75,7 @@ type Network struct {
 	sw     *tap.Switch
 	dialer Dialer
 	fake   *fakeIPs // Proxy mode: stand-in addresses for names
+	host   map[uint16]bool
 	ctx    context.Context
 	cancel context.CancelFunc
 
@@ -109,7 +113,10 @@ func New(cfg Config) (*Network, error) {
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	n := &Network{stack: s, sw: sw, dialer: cfg.Dialer, ctx: ctx, cancel: cancel}
+	n := &Network{stack: s, sw: sw, dialer: cfg.Dialer, host: map[uint16]bool{}, ctx: ctx, cancel: cancel}
+	for _, p := range cfg.HostPorts {
+		n.host[p] = true
+	}
 	mode := cfg.Mode
 	if mode == "" {
 		mode = domain.EgressDirect
@@ -124,7 +131,13 @@ func New(cfg Config) (*Network, error) {
 		// forwards them; otherwise the stack drops them.
 		var natMu sync.Mutex
 		nat := map[tcpip.Address]tcpip.Address{ipv4Addr(GatewayIP): ipv4Addr("127.0.0.1")}
-		s.SetTransportProtocolHandler(udp.ProtocolNumber, forwarder.UDP(s, nat, &natMu, false).HandlePacket)
+		udpForwarder := forwarder.UDP(s, nat, &natMu, false)
+		s.SetTransportProtocolHandler(udp.ProtocolNumber, func(id stack.TransportEndpointID, pkt *stack.PacketBuffer) bool {
+			if id.LocalAddress == ipv4Addr(GatewayIP) && !n.host[id.LocalPort] {
+				return true // dropped: Host Access does not give this port
+			}
+			return udpForwarder.HandlePacket(id, pkt)
+		})
 		s.SetTransportProtocolHandler(icmp.ProtocolNumber4, forwarder.ICMP(s, nat, &natMu).HandlePacket)
 	}
 
@@ -215,7 +228,11 @@ func (n *Network) tcpForwarder() *tcp.Forwarder {
 		dialer := n.dialer
 		address := net.JoinHostPort(id.LocalAddress.String(), port)
 		if id.LocalAddress == ipv4Addr(GatewayIP) {
-			// The gateway is the host; reaching it is not Egress.
+			// The gateway is the host; reaching it is Host Access, not Egress.
+			if !n.host[id.LocalPort] {
+				r.Complete(true)
+				return
+			}
 			dialer = &net.Dialer{}
 			address = net.JoinHostPort("127.0.0.1", port)
 		} else if name, fake, known := n.fake.nameFor(id.LocalAddress); fake {

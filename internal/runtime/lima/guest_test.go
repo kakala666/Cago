@@ -4,10 +4,12 @@
 package lima
 
 import (
+	"context"
 	"encoding/base64"
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/lima-vm/lima/v2/pkg/limatype"
 	"gotest.tools/v3/assert"
@@ -27,6 +29,25 @@ func TestStatusFromLima(t *testing.T) {
 	} {
 		assert.Equal(t, statusFromLima(in), want, in)
 	}
+}
+
+// Lima's graceful stop once blocked past its own deadline; the runtime must
+// get control back regardless, to stop the VM forcibly and release the
+// Machine's lock.
+func TestWithin(t *testing.T) {
+	t.Parallel()
+	assert.NilError(t, within(t.Context(), time.Second, func(context.Context) error { return nil }))
+	assert.ErrorContains(t, within(t.Context(), time.Second, func(context.Context) error { return errors.New("boom") }), "boom")
+
+	start := time.Now()
+	block := make(chan struct{})
+	defer close(block)
+	err := within(t.Context(), 50*time.Millisecond, func(context.Context) error {
+		<-block // ignores its context
+		return nil
+	})
+	assert.Assert(t, errors.Is(err, context.DeadlineExceeded), "%v", err)
+	assert.Assert(t, time.Since(start) < 5*time.Second)
 }
 
 func TestStartable(t *testing.T) {

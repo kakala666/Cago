@@ -26,11 +26,16 @@ const SettingsFile = "egress.json"
 type Settings struct {
 	Mode  domain.EgressMode `json:"mode"`
 	Proxy string            `json:"proxy,omitempty"` // URL, never with a password
+	// HostPorts are the host ports the Machine may reach (Host Access).
+	HostPorts []uint16 `json:"hostPorts,omitempty"`
 }
 
-// SettingsFor returns the Settings of e.
-func SettingsFor(e domain.Egress) Settings {
+// SettingsFor returns the Settings of a Machine's Egress and Host Access.
+func SettingsFor(e domain.Egress, access domain.HostAccess) Settings {
 	s := Settings{Mode: e.Mode()}
+	for _, p := range access.Ports() {
+		s.HostPorts = append(s.HostPorts, p.Number())
+	}
 	if p, ok := e.Proxy(); ok {
 		u := url.URL{Scheme: string(p.Scheme()), Host: net.JoinHostPort(p.Host(), strconv.Itoa(int(p.Port())))}
 		if p.Username() != "" {
