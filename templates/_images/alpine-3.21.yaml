@@ -1,0 +1,7 @@
+images:
+- location: "https://dl-cdn.alpinelinux.org/alpine/v3.21/releases/cloud/alpine-3.21.10-x86_64-uefi-cloudinit-r0.qcow2"
+  arch: "x86_64"
+  digest: "sha512:8fe750d54fbd5bb63850b1b15b1aa89e8e26edccc0d895db077b6389bdf43d68abfc0c3c3d3d86d01c97a389b86c47c645707480fc8536c97779ea61cb16bee5"
+- location: "https://dl-cdn.alpinelinux.org/alpine/v3.21/releases/cloud/alpine-3.21.10-aarch64-uefi-cloudinit-r0.qcow2"
+  arch: "aarch64"
+  digest: "sha512:c204836c321f94e64acee3c125dd42eceb01d208e9bc19b24e9cd69cf12c2405f3a17e3b144f2f8688b6dd28a32b41d02cd55d4d2944744cc27ed5c8d8db5041"

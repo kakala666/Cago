@@ -1,0 +1,11 @@
+# nerdctl version must be >= 2.1.6 since Lima v2.0.0.
+# Port forwarding in rootful mode no longer works with older versions of nerdctl.
+archives:
+- location: https://github.com/containerd/nerdctl/releases/download/v2.4.3/nerdctl-full-2.4.3-linux-amd64.tar.gz
+  arch: x86_64
+  digest: sha256:6147145ab338c5ab599491160e9257c5bffe0b038412a09e54e2cf31fdfd098d
+- location: https://github.com/containerd/nerdctl/releases/download/v2.4.3/nerdctl-full-2.4.3-linux-arm64.tar.gz
+  arch: aarch64
+  digest: sha256:9f62470ce6ed42ec72db5389f861d7af35b67dfb66ff123c5827fac64eda6162
+# No arm-v7
+# No riscv64
