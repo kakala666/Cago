@@ -1,0 +1,134 @@
+# End-to-end tests on real VMs. They are slow, so they run nightly, on
+# demand, and on pushes that touch the runtime path, not on every push.
+name: E2E
+
+on:
+  schedule:
+  - cron: "0 18 * * *"  # 02:00 China Standard Time
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+    - "cmd/**"
+    - "internal/runtime/**"
+    - "internal/supervisor/**"
+    - "internal/images/**"
+    - "internal/app/**"
+    - "internal/server/**"
+    - "internal/cli/**"
+    - "internal/platform/**"
+    - "test/e2e/**"
+    - "hack/build/**"
+    - "third_party/lima/**"
+    - "go.mod"
+    - "go.sum"
+    - ".github/workflows/e2e.yml"
+
+permissions:
+  contents: read
+
+env:
+  CAGO_GUEST_ARCHES: amd64  # CI runners are x86_64; arm64 is built for releases
+
+jobs:
+  linux:
+    name: E2E (Linux, QEMU/KVM)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      with:
+        persist-credentials: false
+    - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
+      with:
+        go-version-file: go.mod
+        cache: false  # managed below, with fallback to older entries
+    - name: Go cache paths
+      id: go
+      run: |
+        echo "build=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+        echo "mod=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
+    - name: Cache Go builds and modules
+      uses: actions/cache@668228422ae6a00e4ad889ee87cd7109ec5666a7  # v5.0.4
+      with:
+        path: |
+          ${{ steps.go.outputs.build }}
+          ${{ steps.go.outputs.mod }}
+        key: e2e-go-${{ runner.os }}-${{ hashFiles('go.sum', 'third_party/lima/go.sum') }}
+        restore-keys: e2e-go-${{ runner.os }}-
+    - name: Cache the VM image
+      uses: actions/cache@668228422ae6a00e4ad889ee87cd7109ec5666a7  # v5.0.4
+      with:
+        path: ~/.cache/lima/download
+        key: e2e-image-${{ runner.os }}-${{ hashFiles('internal/images/images.go') }}
+    - name: Install QEMU and enable KVM
+      run: |
+        sudo apt-get update
+        sudo ./third_party/lima/hack/install-qemu.sh
+    - name: Build
+      run: go run ./hack/build
+    - name: E2E tests
+      run: go test -tags=e2e -v -timeout 50m ./test/e2e/ 2>&1 | tee e2e.log
+    - name: Report failure
+      if: failure()
+      run: go run ./hack/annotate e2e.log
+
+  windows:
+    name: E2E (Windows, QEMU/WHPX)
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+    - name: Keep LF line endings
+      run: |
+        git config --global core.autocrlf false
+        git config --global core.eol lf
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      with:
+        persist-credentials: false
+    - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
+      with:
+        go-version-file: go.mod
+        cache: false
+    - name: Go cache paths
+      id: go
+      run: |
+        echo "build=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+        echo "mod=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
+        echo "download=$LOCALAPPDATA\\lima\\download" >> "$GITHUB_OUTPUT"
+    - name: Cache Go builds and modules
+      uses: actions/cache@668228422ae6a00e4ad889ee87cd7109ec5666a7  # v5.0.4
+      with:
+        path: |
+          ${{ steps.go.outputs.build }}
+          ${{ steps.go.outputs.mod }}
+        key: e2e-go-${{ runner.os }}-${{ hashFiles('go.sum', 'third_party/lima/go.sum') }}
+        restore-keys: e2e-go-${{ runner.os }}-
+    - name: Cache the VM image
+      uses: actions/cache@668228422ae6a00e4ad889ee87cd7109ec5666a7  # v5.0.4
+      with:
+        path: ${{ steps.go.outputs.download }}
+        key: e2e-image-${{ runner.os }}-${{ hashFiles('internal/images/images.go') }}
+    - name: Cache QEMU
+      id: qemu-cache
+      uses: actions/cache@668228422ae6a00e4ad889ee87cd7109ec5666a7  # v5.0.4
+      with:
+        path: C:\Program Files\QEMU
+        key: e2e-qemu-windows-v1
+    - name: Install QEMU
+      if: steps.qemu-cache.outputs.cache-hit != 'true'
+      shell: pwsh
+      run: |
+        winget install --silent --accept-source-agreements --accept-package-agreements --disable-interactivity SoftwareFreedomConservancy.QEMU
+        if ($LASTEXITCODE -ne 0) { throw "winget install QEMU failed: $LASTEXITCODE" }
+    - name: Build
+      run: go run ./hack/build
+    - name: E2E tests
+      env:
+        CAGO_E2E_HOME: C:\cagoe2e  # Lima's socket paths must fit in 108 characters
+      run: go test -tags=e2e -v -timeout 50m ./test/e2e/ 2>&1 | tee e2e.log
+    - name: Report failure
+      if: failure()
+      run: go run ./hack/annotate e2e.log

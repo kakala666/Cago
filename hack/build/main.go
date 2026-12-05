@@ -7,7 +7,8 @@
 //
 // It builds cago, cagod and cago-supervisor for the host, and Lima's guest
 // agent for Linux guests (amd64 and arm64), gzipped as Lima expects:
-// lima-guestagent.Linux-<arch>.gz next to cagod.
+// lima-guestagent.Linux-<arch>.gz next to cagod. CAGO_GUEST_ARCHES (e.g.
+// "amd64") limits the guest agent architectures, to save time in CI.
 package main
 
 import (
@@ -18,6 +19,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
+	"strings"
 )
 
 func main() {
@@ -45,6 +48,9 @@ func build() error {
 		}
 	}
 	for goarch, limaArch := range map[string]string{"amd64": "x86_64", "arm64": "aarch64"} {
+		if want := os.Getenv("CAGO_GUEST_ARCHES"); want != "" && !slices.Contains(strings.Split(want, ","), goarch) {
+			continue
+		}
 		raw := filepath.Join(out, "lima-guestagent.Linux-"+limaArch)
 		env := []string{"GOOS=linux", "GOARCH=" + goarch, "CGO_ENABLED=0"}
 		if err := goBuild("third_party/lima", env, raw, "./cmd/lima-guestagent"); err != nil {
