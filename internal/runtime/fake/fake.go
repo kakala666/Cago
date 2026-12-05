@@ -23,9 +23,10 @@ type Runtime struct {
 }
 
 type instance struct {
-	status   app.Status
-	last     app.MachineSpec
-	lastExec ExecCall
+	status    app.Status
+	last      app.MachineSpec
+	lastExec  ExecCall
+	snapshots []domain.Snapshot
 }
 
 // ExecCall records a command run through Exec.
@@ -119,4 +120,64 @@ func (r *Runtime) LastExec(name domain.MachineName) ExecCall {
 		return inst.lastExec
 	}
 	return ExecCall{}
+}
+
+// CreateSnapshot records a Snapshot.
+func (r *Runtime) CreateSnapshot(_ context.Context, name domain.MachineName, snap domain.SnapshotName) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	inst, ok := r.machines[name]
+	if !ok {
+		return fmt.Errorf("machine %s: %w", name, domain.ErrNotFound)
+	}
+	if slices.ContainsFunc(inst.snapshots, func(s domain.Snapshot) bool { return s.Name == snap }) {
+		return fmt.Errorf("snapshot %s: %w", snap, domain.ErrExists)
+	}
+	inst.snapshots = append(inst.snapshots, domain.Snapshot{Name: snap})
+	return nil
+}
+
+// ApplySnapshot checks that the Snapshot exists.
+func (r *Runtime) ApplySnapshot(_ context.Context, name domain.MachineName, snap domain.SnapshotName) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if _, err := r.snapshotIndex(name, snap); err != nil {
+		return err
+	}
+	return nil
+}
+
+// DeleteSnapshot forgets a Snapshot.
+func (r *Runtime) DeleteSnapshot(_ context.Context, name domain.MachineName, snap domain.SnapshotName) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	i, err := r.snapshotIndex(name, snap)
+	if err != nil {
+		return err
+	}
+	inst := r.machines[name]
+	inst.snapshots = slices.Delete(inst.snapshots, i, i+1)
+	return nil
+}
+
+// ListSnapshots returns the Snapshots in creation order.
+func (r *Runtime) ListSnapshots(_ context.Context, name domain.MachineName) ([]domain.Snapshot, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if inst, ok := r.machines[name]; ok {
+		return slices.Clone(inst.snapshots), nil
+	}
+	return nil, nil
+}
+
+func (r *Runtime) snapshotIndex(name domain.MachineName, snap domain.SnapshotName) (int, error) {
+	inst, ok := r.machines[name]
+	if !ok {
+		return 0, fmt.Errorf("machine %s: %w", name, domain.ErrNotFound)
+	}
+	i := slices.IndexFunc(inst.snapshots, func(s domain.Snapshot) bool { return s.Name == snap })
+	if i < 0 {
+		return 0, fmt.Errorf("snapshot %s: %w", snap, domain.ErrNotFound)
+	}
+	return i, nil
 }

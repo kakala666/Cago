@@ -1,0 +1,43 @@
+// SPDX-FileCopyrightText: Copyright The Cago Authors
+// SPDX-License-Identifier: Apache-2.0
+
+package domain
+
+import (
+	"fmt"
+	"strings"
+	"time"
+)
+
+// SnapshotName identifies a Snapshot of a Machine. It follows the Machine name
+// syntax and is normalized to lowercase.
+type SnapshotName struct {
+	value string
+}
+
+// SnapshotNameError reports an invalid Snapshot name.
+type SnapshotNameError struct {
+	Input  string
+	Reason MachineNameReason
+}
+
+func (e *SnapshotNameError) Error() string {
+	return fmt.Sprintf("invalid snapshot name %q: %s", e.Input, e.Reason)
+}
+
+// ParseSnapshotName validates and normalizes a Snapshot name.
+func ParseSnapshotName(s string) (SnapshotName, error) {
+	if reason := nameSyntaxProblem(s); reason != "" {
+		return SnapshotName{}, &SnapshotNameError{Input: s, Reason: reason}
+	}
+	return SnapshotName{value: strings.ToLower(s)}, nil
+}
+
+// String returns the normalized name.
+func (n SnapshotName) String() string { return n.value }
+
+// Snapshot is a saved disk state of a Machine (see GLOSSARY.md).
+type Snapshot struct {
+	Name    SnapshotName
+	Created time.Time
+}

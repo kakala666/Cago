@@ -42,6 +42,12 @@ type Runtime interface {
 	// Exec runs command (an interactive login shell if empty) in a running
 	// Machine and returns its exit code.
 	Exec(ctx context.Context, name domain.MachineName, workdir domain.GuestPath, command []string, stdio ExecIO) (int, error)
+	// Snapshot operations require a stopped Machine; a missing snapshot is
+	// domain.ErrNotFound and a duplicate one domain.ErrExists.
+	CreateSnapshot(ctx context.Context, name domain.MachineName, snap domain.SnapshotName) error
+	ApplySnapshot(ctx context.Context, name domain.MachineName, snap domain.SnapshotName) error
+	DeleteSnapshot(ctx context.Context, name domain.MachineName, snap domain.SnapshotName) error
+	ListSnapshots(ctx context.Context, name domain.MachineName) ([]domain.Snapshot, error)
 }
 
 // ExecIO connects a command to the caller's terminal or streams.
