@@ -1,0 +1,7 @@
+Cago
+Copyright The Cago Authors.
+
+This product includes software developed by The Lima Authors
+(https://github.com/lima-vm/lima), licensed under the Apache License 2.0.
+Lima is vendored under third_party/lima; its own NOTICE file is at
+third_party/lima/NOTICE.

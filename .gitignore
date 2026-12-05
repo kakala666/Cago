@@ -1,0 +1,18 @@
+# 编译产物
+/_output/
+/bin/
+*.exe
+*.test
+
+# 测试与覆盖率输出
+*.out
+coverage.*
+
+# 模糊测试的本地语料缓存（testdata/fuzz 下的用例需要提交）
+/fuzz-cache/
+
+# 编辑器与系统文件
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

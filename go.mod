@@ -1,0 +1,7 @@
+module github.com/kakala666/cago
+
+go 1.26.8
+
+replace github.com/lima-vm/lima/v2 => ./third_party/lima
+
+require github.com/lima-vm/lima/v2 v2.0.0-00010101000000-000000000000

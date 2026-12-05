@@ -1,0 +1,146 @@
+# golangci-lint configuration (v2), adapted from third_party/lima/.golangci.yml.
+# Dependency rules (depguard) mirror docs/ARCHITECTURE.md §2.
+version: "2"
+linters:
+  default: none
+  enable:
+  - copyloopvar
+  - depguard
+  - errcheck
+  - errorlint
+  - forbidigo
+  - gocritic
+  - govet
+  - ineffassign
+  - intrange
+  - misspell
+  - modernize
+  - nolintlint
+  - revive
+  - staticcheck
+  - unconvert
+  - unused
+  - usetesting
+  - whitespace
+  settings:
+    depguard:
+      rules:
+        # 全局：标准库替代品。
+        base:
+          deny:
+          - pkg: golang.org/x/net/context
+            desc: use the 'context' package from the standard library
+          - pkg: math/rand$
+            desc: use the 'math/rand/v2' package
+        # 只有 Lima 适配层与 Supervisor 可以 import Lima（ADR-0001）。
+        lima-confined:
+          files:
+          - $all
+          - "!**/internal/runtime/lima/**"
+          - "!**/internal/supervisor/**"
+          deny:
+          - pkg: github.com/lima-vm/lima
+            desc: only internal/runtime/lima and internal/supervisor may import Lima (docs/ARCHITECTURE.md §2)
+        # 领域层只依赖标准库（测试文件除外）。
+        domain-pure:
+          files:
+          - "**/internal/domain/**"
+          - "!$test"
+          allow:
+          - $gostd
+        # 应用层只依赖领域层与自身。
+        app-layer:
+          files:
+          - "**/internal/app/**"
+          - "!$test"
+          allow:
+          - $gostd
+          - github.com/kakala666/cago/internal/domain
+          - github.com/kakala666/cago/internal/app
+        # 服务层必须经由应用层，不能直接访问适配层。
+        server-layer:
+          files:
+          - "**/internal/server/**"
+          deny:
+          - pkg: github.com/kakala666/cago/internal/runtime
+            desc: internal/server must go through internal/app
+          - pkg: github.com/kakala666/cago/internal/store
+            desc: internal/server must go through internal/app
+        # CLI 只通过 gRPC 客户端与 cagod 通信。
+        cli-layer:
+          files:
+          - "**/internal/cli/**"
+          deny:
+          - pkg: github.com/kakala666/cago/internal/app
+            desc: the CLI talks to cagod only via internal/client
+          - pkg: github.com/kakala666/cago/internal/domain
+            desc: the CLI talks to cagod only via internal/client
+          - pkg: github.com/kakala666/cago/internal/runtime
+            desc: the CLI talks to cagod only via internal/client
+          - pkg: github.com/kakala666/cago/internal/store
+            desc: the CLI talks to cagod only via internal/client
+          - pkg: github.com/kakala666/cago/internal/server
+            desc: the CLI talks to cagod only via internal/client
+    errorlint:
+      asserts: false
+    forbidigo:
+      forbid:
+      - pattern: ^print(ln)?$
+        msg: Do not use builtin print functions.
+      - pattern: ^fmt\.Print.*$
+        msg: Do not use fmt.Print statements; write to an explicit io.Writer.
+      - pattern: ^testing.T.Fatal.*$
+        msg: Use assert functions from the gotest.tools/v3/assert package instead.
+      - pattern: ^sort.*$
+        msg: Use sorting functions from the slices package instead.
+      analyze-types: true
+    gocritic:
+      enabled-tags:
+      - diagnostic
+      - performance
+      - style
+      disabled-checks:
+      - hugeParam
+      - rangeValCopy
+    revive:
+      rules:
+      - name: blank-imports
+      - name: context-as-argument
+      - name: dot-imports
+      - name: error-naming
+      - name: error-return
+      - name: error-strings
+      - name: errorf
+      - name: indent-error-flow
+      - name: receiver-naming
+      - name: redefines-builtin-id
+      - name: superfluous-else
+      - name: unreachable-code
+      - name: unused-parameter
+      - name: use-any
+      - name: var-naming
+    staticcheck:
+      checks:
+      - all
+      - -ST1000
+    usetesting:
+      os-temp-dir: true
+      context-background: true
+      context-todo: true
+  exclusions:
+    presets:
+    - common-false-positives
+    - std-error-handling
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0
+formatters:
+  enable:
+  - gci
+  - gofumpt
+  settings:
+    gci:
+      sections:
+      - standard
+      - default
+      - localmodule
