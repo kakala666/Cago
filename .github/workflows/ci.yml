@@ -87,7 +87,10 @@ jobs:
     - name: Build
       run: go run ./hack/build
     - name: E2E tests
-      run: go test -tags=e2e -v -timeout 50m ./test/e2e/
+      run: go test -tags=e2e -v -timeout 50m ./test/e2e/ 2>&1 | tee e2e.log
+    - name: Report failure
+      if: failure()
+      run: go run ./hack/annotate e2e.log
 
   e2e-windows:
     name: E2E (Windows, QEMU/WHPX)
@@ -113,4 +116,8 @@ jobs:
     - name: E2E tests
       env:
         CAGO_E2E_HOME: C:\cagoe2e
-      run: go test -tags=e2e -v -timeout 50m ./test/e2e/
+      shell: bash
+      run: go test -tags=e2e -v -timeout 50m ./test/e2e/ 2>&1 | tee e2e.log
+    - name: Report failure
+      if: failure()
+      run: go run ./hack/annotate e2e.log
