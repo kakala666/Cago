@@ -7,6 +7,8 @@ package domain
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 )
 
@@ -42,7 +44,7 @@ var reservedMachineNames = map[string]bool{
 	"identity": true, "image": true, "info": true, "init": true,
 	"list": true, "login": true, "logs": true, "ls": true,
 	"mount": true, "port": true, "restart": true, "rm": true,
-	"run": true, "shell": true, "snapshot": true, "ssh": true,
+	"run": true, "secret": true, "shell": true, "snapshot": true, "ssh": true,
 	"start": true, "status": true, "stop": true, "template": true,
 	"update": true, "version": true,
 }
@@ -105,4 +107,10 @@ func isNameChar(c byte) bool {
 // String returns the normalized name.
 func (n MachineName) String() string {
 	return n.value
+}
+
+// ReservedMachineNames returns the words a Machine cannot be named, sorted.
+// Every `cago` subcommand must be in this list (ADR-0011).
+func ReservedMachineNames() []string {
+	return slices.Sorted(maps.Keys(reservedMachineNames))
 }

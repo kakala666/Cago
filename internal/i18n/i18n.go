@@ -1,0 +1,127 @@
+// SPDX-FileCopyrightText: Copyright The Cago Authors
+// SPDX-License-Identifier: Apache-2.0
+
+// Package i18n holds the Chinese and English texts of the CLI. Identifiers,
+// API reason codes and log fields stay in English (docs/ARCHITECTURE.md §8).
+package i18n
+
+import (
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+)
+
+// Lang is a user interface language.
+type Lang string
+
+// Supported languages.
+const (
+	English Lang = "en"
+	Chinese Lang = "zh"
+)
+
+// Detect picks the language: CAGO_LANG if set ("zh..." or "en..."), otherwise
+// the host language (a POSIX locale name such as "zh_CN.UTF-8"), English by default.
+func Detect(getenv func(string) string, hostLanguage string) Lang {
+	for _, v := range []string{getenv("CAGO_LANG"), hostLanguage} {
+		switch {
+		case strings.HasPrefix(v, "zh"):
+			return Chinese
+		case strings.HasPrefix(v, "en"):
+			return English
+		}
+	}
+	return English
+}
+
+// Printer formats messages in one language.
+type Printer struct {
+	lang Lang
+}
+
+// New returns a Printer for lang.
+func New(lang Lang) Printer { return Printer{lang: lang} }
+
+// Lang returns the Printer's language.
+func (p Printer) Lang() Lang { return p.lang }
+
+// T formats the message key with args; an unknown key is returned as is.
+func (p Printer) T(key string, args ...any) string {
+	tmpl := p.Raw(key)
+	if tmpl == "" {
+		return key
+	}
+	if len(args) == 0 {
+		return tmpl
+	}
+	return fmt.Sprintf(tmpl, args...)
+}
+
+// Raw returns the unformatted message, or "" if the key is unknown.
+func (p Printer) Raw(key string) string {
+	m, ok := catalog[key]
+	if !ok {
+		return ""
+	}
+	if p.lang == Chinese {
+		return m.zh
+	}
+	return m.en
+}
+
+// Keys returns every message key.
+func Keys() []string { return slices.Sorted(maps.Keys(catalog)) }
+
+type message struct{ en, zh string }
+
+var catalog = map[string]message{
+	"machines.header":    {"NAME\tSTATUS\tIDENTITY\tCPUS\tMEMORY\tDISK\tEGRESS", "名称\t状态\t身份\tCPU\t内存\t磁盘\t出口"},
+	"status.not-created": {"not created", "未创建"},
+	"status.stopped":     {"stopped", "已停止"},
+	"status.running":     {"running", "运行中"},
+	"status.unknown":     {"unknown", "未知"},
+
+	"identities.header": {"NAME\tSECRETS\tMOUNTS", "名称\t机密\t挂载"},
+	"templates.header":  {"NAME\tSOURCE\tAGENTS\tDESCRIPTION", "名称\t来源\t智能体\t说明"},
+	"agents.header":     {"NAME\tSOURCE\tCOMMAND\tDESCRIPTION", "名称\t来源\t命令\t说明"},
+	"snapshots.header":  {"NAME\tCREATED", "名称\t创建时间"},
+	"source.built-in":   {"built-in", "内置"},
+	"source.user":       {"user", "用户"},
+
+	"machine.created":  {"Created machine %s.", "已创建机器 %s。"},
+	"machine.started":  {"Started machine %s.", "已启动机器 %s。"},
+	"machine.stopped":  {"Stopped machine %s.", "已停止机器 %s。"},
+	"machine.deleted":  {"Deleted machine %s.", "已删除机器 %s。"},
+	"config.saved":     {"Saved %s; changes take effect on the next start.", "已保存 %s，下次启动时生效。"},
+	"config.unchanged": {"No changes.", "没有修改。"},
+	"config.kept":      {"Your edits are kept in %s.", "你的修改保存在 %s。"},
+	"identity.created": {"Created identity %s.", "已创建身份 %s。"},
+	"identity.deleted": {"Deleted identity %s.", "已删除身份 %s。"},
+	"identity.agent":   {"Added the %s configuration to identity %s.", "已为身份 %[2]s 添加 %[1]s 的配置。"},
+	"secret.prompt":    {"Value for %s (input hidden): ", "请输入 %s 的值（输入不会显示）："},
+	"secret.saved":     {"Saved secret %s.", "已保存机密 %s。"},
+	"secret.deleted":   {"Deleted secret %s.", "已删除机密 %s。"},
+	"secret.no-arg": {
+		"Do not pass a secret value as an argument: it would stay in your shell history. Enter it when prompted, or pipe it in.",
+		"不要把机密的值写在命令参数里：它会留在 shell 历史记录中。请在提示时输入，或通过管道传入。",
+	},
+	"snapshot.created":  {"Created snapshot %s.", "已创建快照 %s。"},
+	"snapshot.restored": {"Restored snapshot %s.", "已恢复到快照 %s。"},
+	"snapshot.deleted":  {"Deleted snapshot %s.", "已删除快照 %s。"},
+	"version":           {"cago %s (lima %s)", "cago %s（lima %s）"},
+
+	"error.cagod-unavailable": {"Cannot reach cagod. Is it running?", "无法连接 cagod，它是否在运行？"},
+	"error.not-found":         {"%s does not exist.", "%s 不存在。"},
+	"error.already-exists":    {"%s already exists.", "%s 已存在。"},
+	"error.reserved":          {"\"%s\" is a reserved word and cannot be used as a name.", "“%s”是保留字，不能用作名称。"},
+	"error.invalid-name": {
+		"Invalid name \"%s\": use 1-32 letters, digits and '-', starting with a letter and not ending with '-'.",
+		"名称“%s”无效：只能使用 1～32 个字母、数字和“-”，以字母开头，且不能以“-”结尾。",
+	},
+	"error.machine-state":   {"Machine %s is %s; this needs a stopped machine.", "机器 %s 当前%s，此操作需要先停止机器。"},
+	"error.missing-secret":  {"Secret %s of %s %s has no value. Set it with: cago secret set", "%[2]s %[3]s 的机密 %[1]s 还没有值，请用 cago secret set 设置"},
+	"error.identity-in-use": {"Identity %s is still used by: %s", "身份 %s 仍被这些机器使用：%s"},
+	"error.invalid-config":  {"Invalid configuration: %s", "配置无效：%s"},
+	"error.generic":         {"Error: %s", "错误：%s"},
+}

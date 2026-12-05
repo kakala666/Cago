@@ -1,0 +1,189 @@
+// SPDX-FileCopyrightText: Copyright The Cago Authors
+// SPDX-License-Identifier: Apache-2.0
+
+package cli_test
+
+import (
+	"bytes"
+	"context"
+	"io"
+	"net"
+	"os"
+	"strings"
+	"testing"
+
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/test/bufconn"
+	"gotest.tools/v3/assert"
+
+	cagov1 "github.com/kakala666/cago/api/gen/cago/v1"
+	"github.com/kakala666/cago/internal/app"
+	"github.com/kakala666/cago/internal/app/apptest"
+	"github.com/kakala666/cago/internal/cli"
+	"github.com/kakala666/cago/internal/domain"
+	"github.com/kakala666/cago/internal/i18n"
+	"github.com/kakala666/cago/internal/runtime/fake"
+	"github.com/kakala666/cago/internal/server"
+	"github.com/kakala666/cago/internal/store"
+)
+
+type rig struct {
+	client  cagov1.CagoServiceClient
+	runtime *fake.Runtime
+	secrets *apptest.Secrets
+}
+
+func newRig(t *testing.T) rig {
+	t.Helper()
+	st, err := store.Open(t.TempDir())
+	assert.NilError(t, err)
+	rt := fake.New()
+	secrets := apptest.NewSecrets()
+	svc := app.New(app.Deps{
+		Store: st, Runtime: rt, Secrets: secrets, Images: apptest.Image{}, Host: apptest.Host{}, Catalog: apptest.Catalog{},
+	})
+	lis := bufconn.Listen(1 << 20)
+	srv := grpc.NewServer()
+	cagov1.RegisterCagoServiceServer(srv, server.New(svc, server.Versions{Cago: "1.2.3", Lima: "2.0.0"}))
+	go func() { _ = srv.Serve(lis) }()
+	t.Cleanup(srv.Stop)
+	conn, err := grpc.NewClient("passthrough:///bufconn",
+		grpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) { return lis.DialContext(ctx) }),
+		grpc.WithTransportCredentials(insecure.NewCredentials()))
+	assert.NilError(t, err)
+	t.Cleanup(func() { conn.Close() })
+	return rig{client: cagov1.NewCagoServiceClient(conn), runtime: rt, secrets: secrets}
+}
+
+type result struct {
+	code           int
+	stdout, stderr string
+}
+
+// run executes the CLI with args, in English unless lang is given.
+func (r rig) run(t *testing.T, stdin string, lang i18n.Lang, args ...string) result {
+	t.Helper()
+	var stdout, stderr bytes.Buffer
+	code := cli.Run(t.Context(), cli.Env{
+		Args:   args,
+		Stdin:  strings.NewReader(stdin),
+		Stdout: &stdout,
+		Stderr: &stderr,
+		Cwd:    `C:\Users\me`,
+		Lang:   lang,
+		Connect: func(context.Context) (cagov1.CagoServiceClient, func(), error) {
+			return r.client, func() {}, nil
+		},
+		Edit: func(path string) error {
+			data, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			return os.WriteFile(path, bytes.Replace(data, []byte("cpus: 4"), []byte("cpus: 2"), 1), 0o600)
+		},
+	})
+	return result{code: code, stdout: stdout.String(), stderr: stderr.String()}
+}
+
+func TestCreateAndList(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+
+	res := r.run(t, "", i18n.English, "create", "work", "--template", "claude-code-dev")
+	assert.Equal(t, res.code, 0, res.stderr)
+	assert.Assert(t, strings.Contains(res.stdout, "work"), res.stdout)
+
+	res = r.run(t, "", i18n.English, "ls")
+	assert.Equal(t, res.code, 0, res.stderr)
+	assert.Assert(t, strings.Contains(res.stdout, "NAME"), res.stdout)
+	assert.Assert(t, strings.Contains(res.stdout, "work"), res.stdout)
+	assert.Assert(t, strings.Contains(res.stdout, "not created"), res.stdout)
+
+	res = r.run(t, "", i18n.Chinese, "ls")
+	assert.Assert(t, strings.Contains(res.stdout, "名称"), res.stdout)
+	assert.Assert(t, strings.Contains(res.stdout, "未创建"), res.stdout)
+}
+
+func TestMachineFirstExec(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	assert.Equal(t, r.run(t, "", i18n.English, "create", "work").code, 0)
+	r.runtime.SetExecHandler(func(command []string, stdio app.ExecIO) int {
+		in, _ := io.ReadAll(stdio.Stdin)
+		_, _ = stdio.Stdout.Write([]byte(strings.Join(command, " ") + ":" + string(in)))
+		_, _ = stdio.Stderr.Write([]byte("warn"))
+		return 5
+	})
+
+	res := r.run(t, "input", i18n.English, "work", "claude", "--help")
+	assert.Equal(t, res.code, 5, "the command's exit code: %s", res.stderr)
+	assert.Equal(t, res.stdout, "claude --help:input")
+	assert.Equal(t, res.stderr, "warn")
+
+	res = r.run(t, "", i18n.English, "run", "work", "--", "ls", "-la")
+	assert.Equal(t, res.code, 5)
+	assert.Equal(t, res.stdout, "ls -la:")
+}
+
+func TestUnknownMachineIsALocalizedError(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	res := r.run(t, "", i18n.English, "ghost", "true")
+	assert.Equal(t, res.code, 1)
+	assert.Assert(t, strings.Contains(res.stderr, "does not exist"), res.stderr)
+
+	res = r.run(t, "", i18n.Chinese, "ghost", "true")
+	assert.Assert(t, strings.Contains(res.stderr, "不存在"), res.stderr)
+
+	res = r.run(t, "", i18n.Chinese, "create", "ls")
+	assert.Equal(t, res.code, 1)
+	assert.Assert(t, strings.Contains(res.stderr, "保留"), res.stderr)
+}
+
+func TestSecretValueComesFromStdinOnly(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	assert.Equal(t, r.run(t, "", i18n.English, "create", "work").code, 0)
+
+	res := r.run(t, "sk-from-stdin\n", i18n.English, "secret", "set", "work", "GH_TOKEN")
+	assert.Equal(t, res.code, 0, res.stderr)
+	assert.Equal(t, r.secrets.All()["machine/work/GH_TOKEN"], "sk-from-stdin", "the trailing newline is dropped")
+	assert.Assert(t, !strings.Contains(res.stdout+res.stderr, "sk-from-stdin"))
+
+	res = r.run(t, "", i18n.English, "secret", "set", "work", "GH_TOKEN", "sk-on-the-command-line")
+	assert.Equal(t, res.code, 2, "a value on the command line would end up in shell history")
+}
+
+func TestEdit(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	assert.Equal(t, r.run(t, "", i18n.English, "create", "work").code, 0)
+
+	res := r.run(t, "", i18n.English, "edit", "work")
+	assert.Equal(t, res.code, 0, res.stderr)
+
+	cfg, err := r.client.GetMachineConfig(t.Context(), &cagov1.GetMachineConfigRequest{Name: "work"})
+	assert.NilError(t, err)
+	assert.Assert(t, strings.Contains(cfg.GetYaml(), "cpus: 2"), cfg.GetYaml())
+}
+
+func TestEverySubcommandIsAReservedMachineName(t *testing.T) {
+	t.Parallel()
+	reserved := map[string]bool{}
+	for _, n := range domain.ReservedMachineNames() {
+		reserved[n] = true
+	}
+	for _, name := range cli.Subcommands() {
+		assert.Assert(t, reserved[name], "subcommand %q must be reserved in domain (ADR-0011)", name)
+	}
+}
+
+func TestVersion(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	res := r.run(t, "", i18n.English, "version")
+	assert.Equal(t, res.code, 0)
+	assert.Assert(t, strings.Contains(res.stdout, "1.2.3"), res.stdout)
+	assert.Assert(t, strings.Contains(res.stdout, "2.0.0"), res.stdout)
+}

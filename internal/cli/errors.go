@@ -1,0 +1,58 @@
+// SPDX-FileCopyrightText: Copyright The Cago Authors
+// SPDX-License-Identifier: Apache-2.0
+
+package cli
+
+import (
+	"fmt"
+	"strings"
+
+	"google.golang.org/genproto/googleapis/rpc/errdetails"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+)
+
+func sprintf(format string, a ...any) string { return fmt.Sprintf(format, a...) }
+
+// describe turns an API error into a localized message, using the ErrorInfo
+// reason code and, where helpful, the subject the user named.
+func (c *cmdCtx) describe(err error, subject string) string {
+	st, ok := status.FromError(err)
+	if !ok {
+		return c.p.T("error.generic", err.Error())
+	}
+	if st.Code() == codes.Unavailable {
+		return c.p.T("error.cagod-unavailable")
+	}
+	var info *errdetails.ErrorInfo
+	for _, d := range st.Details() {
+		if i, ok := d.(*errdetails.ErrorInfo); ok {
+			info = i
+		}
+	}
+	if info == nil {
+		return c.p.T("error.generic", st.Message())
+	}
+	meta := info.GetMetadata()
+	reason := info.GetReason()
+	switch {
+	case reason == "not-found" && subject != "":
+		return c.p.T("error.not-found", subject)
+	case reason == "already-exists" && subject != "":
+		return c.p.T("error.already-exists", subject)
+	case strings.HasSuffix(reason, "/reserved"):
+		return c.p.T("error.reserved", subject)
+	case strings.HasSuffix(reason, "-name") || strings.Contains(reason, "-name/"):
+		return c.p.T("error.invalid-name", subject)
+	case reason == "machine-state":
+		return c.p.T("error.machine-state", meta["machine"], c.p.T("status."+meta["status"]))
+	case reason == "missing-secret":
+		return c.p.T("error.missing-secret", meta["name"], meta["origin"], meta["owner"])
+	case reason == "identity-in-use":
+		return c.p.T("error.identity-in-use", meta["identity"], meta["machines"])
+	case st.Code() == codes.InvalidArgument:
+		return c.p.T("error.invalid-config", st.Message())
+	default:
+		return c.p.T("error.generic", st.Message())
+	}
+}

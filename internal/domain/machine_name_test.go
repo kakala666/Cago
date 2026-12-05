@@ -88,3 +88,16 @@ func FuzzParseMachineName(f *testing.F) {
 		assert.Equal(t, again.String(), name)
 	})
 }
+
+func TestReservedMachineNames_AreSortedAndRejected(t *testing.T) {
+	t.Parallel()
+	names := domain.ReservedMachineNames()
+	assert.Assert(t, len(names) > 10)
+	for i, n := range names {
+		if i > 0 {
+			assert.Assert(t, names[i-1] < n, "sorted")
+		}
+		_, err := domain.ParseMachineName(n)
+		assert.Assert(t, err != nil, "%s must be rejected", n)
+	}
+}

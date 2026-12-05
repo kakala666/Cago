@@ -1,23 +1,91 @@
 // SPDX-FileCopyrightText: Copyright The Cago Authors
 // SPDX-License-Identifier: Apache-2.0
 
+// Command cago is Cago's command-line client: `cago <machine> [command...]`
+// runs a command in a machine; `cago help` lists the subcommands.
 package main
 
 import (
-	"flag"
-	"fmt"
+	"context"
 	"os"
+	"os/exec"
+	"os/signal"
+	"runtime"
+	"strings"
 
-	"github.com/kakala666/cago/internal/version"
+	"golang.org/x/term"
+
+	"github.com/kakala666/cago/internal/cli"
+	"github.com/kakala666/cago/internal/client"
+	"github.com/kakala666/cago/internal/i18n"
+	"github.com/kakala666/cago/internal/platform"
 )
 
 func main() {
-	showVersion := flag.Bool("version", false, "print version and exit")
-	flag.Parse()
-	if *showVersion {
-		fmt.Fprintf(os.Stdout, "cago %s\n", version.Version)
-		return
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	code := run(ctx)
+	stop()
+	os.Exit(code)
+}
+
+func run(ctx context.Context) int {
+	cwd, _ := os.Getwd()
+	hostLanguage := ""
+	if h, err := platform.DetectHost(); err == nil {
+		hostLanguage = h.Language().String()
 	}
-	fmt.Fprintln(os.Stderr, "cago: not implemented yet")
-	os.Exit(1)
+	env := cli.Env{
+		Args:    os.Args[1:],
+		Stdin:   os.Stdin,
+		Stdout:  os.Stdout,
+		Stderr:  os.Stderr,
+		Cwd:     cwd,
+		Lang:    i18n.Detect(os.Getenv, hostLanguage),
+		Connect: client.Connect,
+		Edit:    edit,
+	}
+	if fd := int(os.Stdin.Fd()); term.IsTerminal(fd) { //nolint:gosec // file descriptors fit in int
+		env.Terminal = terminal{fd: fd}
+		env.ReadSecret = func(prompt string) (string, error) {
+			_, _ = os.Stderr.WriteString(prompt)
+			b, err := term.ReadPassword(fd)
+			_, _ = os.Stderr.WriteString("\n")
+			return string(b), err
+		}
+		enableVirtualTerminal()
+	}
+	return cli.Run(ctx, env)
+}
+
+// edit opens path in $VISUAL or $EDITOR (Notepad on Windows, vi elsewhere).
+func edit(path string) error {
+	editor := os.Getenv("VISUAL")
+	if editor == "" {
+		editor = os.Getenv("EDITOR")
+	}
+	if editor == "" {
+		editor = "vi"
+		if runtime.GOOS == "windows" {
+			editor = "notepad"
+		}
+	}
+	parts := strings.Fields(editor)
+	cmd := exec.Command(parts[0], append(parts[1:], path)...) //nolint:gosec // the user's chosen editor
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	return cmd.Run()
+}
+
+type terminal struct{ fd int }
+
+func (t terminal) MakeRaw() (func(), error) {
+	state, err := term.MakeRaw(t.fd)
+	if err != nil {
+		return nil, err
+	}
+	return func() { _ = term.Restore(t.fd, state) }, nil
+}
+
+func (t terminal) Size() (columns, rows uint32, err error) {
+	w, h, err := term.GetSize(t.fd)
+	return uint32(w), uint32(h), err //nolint:gosec // terminal sizes are small
 }
