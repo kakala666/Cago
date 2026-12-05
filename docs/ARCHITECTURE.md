@@ -116,7 +116,23 @@ Cago/
 |---|---|
 | Windows | `%LOCALAPPDATA%\Cago` |
 | macOS | `~/Library/Application Support/Cago` |
-| Linux | `$XDG_DATA_HOME/cago` |
+| Linux | `$XDG_DATA_HOME/cago`（默认 `~/.local/share/cago`） |
+
+环境变量 `CAGO_HOME` 可以覆盖数据目录。
+
+### cagod 的本地端点
+
+| 平台 | 端点 | 访问控制 |
+|---|---|---|
+| Windows | 命名管道 `\\.\pipe\cago-<用户名>` | 受保护的 DACL，只授权当前用户的 SID；拒绝远程客户端 |
+| macOS | `<数据目录>/cagod.sock` | socket 所在目录 `0700`，socket 文件 `0600` |
+| Linux | `$XDG_RUNTIME_DIR/cago/cagod.sock`（没有时放在数据目录） | 同上 |
+
+同一个端点只能有一个 `cagod` 监听。
+
+### 宿主信息
+
+"跟随宿主"的语言和时区，在 `cagod` 启动时检测一次：Windows 上读取 `GetUserDefaultLocaleName` 和注册表中的 `TimeZoneKeyName`，再按 Unicode CLDR 的 `windowsZones.xml` 转换为 IANA 时区名（`hack/gen-windowszones` 负责生成映射表）；其他平台读取 `LC_ALL`/`LANG`、`TZ` 和 `/etc/localtime`。检测不到时保持未解析，Machine 使用镜像的默认值。
 
 ```
 <数据目录>/

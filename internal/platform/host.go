@@ -1,0 +1,87 @@
+// SPDX-FileCopyrightText: Copyright The Cago Authors
+// SPDX-License-Identifier: Apache-2.0
+
+package platform
+
+import (
+	"os"
+	"strings"
+
+	"github.com/kakala666/cago/internal/domain"
+)
+
+// Host implements app.Host with values detected once at start-up. A language
+// or time zone that could not be detected is the zero value, which leaves the
+// Machine on the image's default.
+type Host struct {
+	language domain.Language
+	timezone domain.Timezone
+	home     domain.HostPath
+}
+
+// Language returns the host's language.
+func (h Host) Language() domain.Language { return h.language }
+
+// Timezone returns the host's time zone.
+func (h Host) Timezone() domain.Timezone { return h.timezone }
+
+// HomeDir returns the host user's home directory.
+func (h Host) HomeDir() domain.HostPath { return h.home }
+
+// DetectHost reads the host's language, time zone and home directory.
+func DetectHost() (Host, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return Host{}, err
+	}
+	h, err := domain.ParseHostPath(home)
+	if err != nil {
+		return Host{}, err
+	}
+	return Host{language: detectLanguage(), timezone: detectTimezone(), home: h}, nil
+}
+
+// LanguageFromLocaleName converts a Windows locale name ("zh-CN",
+// "zh-Hans-CN") or a POSIX locale ("zh_CN.UTF-8", "de_DE@euro") to a Language.
+// "C", "POSIX" and unrecognized names give the zero Language.
+func LanguageFromLocaleName(s string) domain.Language {
+	s, _, _ = strings.Cut(s, "@")
+	s, _, _ = strings.Cut(s, ".")
+	parts := strings.Split(strings.ReplaceAll(s, "-", "_"), "_")
+	if len(parts) == 3 && len(parts[1]) == 4 { // drop a script subtag such as "Hans"
+		parts = []string{parts[0], parts[2]}
+	}
+	if len(parts) != 2 {
+		return domain.Language{}
+	}
+	lang, err := domain.ParseLanguage(parts[0] + "_" + parts[1])
+	if err != nil {
+		return domain.Language{}
+	}
+	return lang
+}
+
+// TimezoneFromWindows converts a Windows time zone ID ("China Standard Time")
+// to its canonical IANA zone using CLDR data; unknown IDs give the zero value.
+func TimezoneFromWindows(id string) domain.Timezone {
+	tz, err := domain.ParseTimezone(windowsZones[id])
+	if err != nil {
+		return domain.Timezone{}
+	}
+	return tz
+}
+
+// TimezoneFromZoneinfoPath extracts the zone from a path such as
+// "/usr/share/zoneinfo/Asia/Shanghai", the target of /etc/localtime.
+func TimezoneFromZoneinfoPath(p string) domain.Timezone {
+	const marker = "/zoneinfo/"
+	i := strings.LastIndex(p, marker)
+	if i < 0 {
+		return domain.Timezone{}
+	}
+	tz, err := domain.ParseTimezone(p[i+len(marker):])
+	if err != nil {
+		return domain.Timezone{}
+	}
+	return tz
+}
