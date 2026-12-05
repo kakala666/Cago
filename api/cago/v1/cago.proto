@@ -47,6 +47,8 @@ service CagoService {
   rpc AddAgentConfig(AddAgentConfigRequest) returns (AddAgentConfigResponse);
 
   // Secrets: values go to the host credential store, never into files.
+  // ListPorts lists a running Machine's Port Forwards as they are.
+  rpc ListPorts(ListPortsRequest) returns (ListPortsResponse);
   rpc SetSecret(SetSecretRequest) returns (SetSecretResponse);
   rpc DeleteSecret(DeleteSecretRequest) returns (DeleteSecretResponse);
 
@@ -253,6 +255,24 @@ message AddAgentConfigRequest {
 }
 
 message AddAgentConfigResponse {}
+
+message ListPortsRequest {
+  string machine = 1;
+}
+
+message ListPortsResponse {
+  repeated PortStatus ports = 1;
+}
+
+// PortStatus is one Port Forward as it is. host_address is where it really
+// listens, which may differ from the port asked for when that one was taken;
+// error is set when it could not listen at all.
+message PortStatus {
+  string protocol = 1;
+  string guest_address = 2;
+  string host_address = 3;
+  string error = 4;
+}
 
 message SecretScope {
   oneof owner {

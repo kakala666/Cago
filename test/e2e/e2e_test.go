@@ -251,6 +251,34 @@ func TestMachineLifecycle(t *testing.T) {
 	out = h.mustCago(ctx, "", "e2e", "whoami")
 	assert.Equal(t, strings.TrimSpace(out), "cago", "ADR-0009")
 
+	// A port the Machine listens on is forwarded to the host; the host's
+	// port of the same number is taken here, so it lands on another one,
+	// which `cago ports` tells.
+	var lc net.ListenConfig
+	taken, err := lc.Listen(ctx, "tcp", "127.0.0.1:8765")
+	assert.NilError(t, err)
+	defer taken.Close()
+	h.mustCago(ctx, "", "e2e", "sh", "-c", "mkdir -p /tmp/www && echo served-from-the-machine > /tmp/www/index.html && "+
+		"nohup python3 -m http.server 8765 --directory /tmp/www >/dev/null 2>&1 &")
+	var hostAddr string
+	deadline := time.Now().Add(2 * time.Minute)
+	for hostAddr == "" {
+		assert.Assert(t, time.Now().Before(deadline), "port 8765 was not forwarded")
+		out := h.mustCago(ctx, "", "ports", "e2e")
+		for line := range strings.Lines(out) {
+			if f := strings.Fields(line); len(f) == 3 && strings.HasSuffix(f[1], ":8765") {
+				hostAddr = f[2]
+			}
+		}
+		time.Sleep(2 * time.Second)
+	}
+	assert.Assert(t, hostAddr != "127.0.0.1:8765", "the taken port must not be reused: %s", hostAddr)
+	resp, err := http.Get("http://" + hostAddr + "/") //nolint:noctx // bounded by the client's default transport and the test
+	assert.NilError(t, err)
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	assert.Assert(t, strings.Contains(string(body), "served-from-the-machine"), string(body))
+
 	h.mustCago(ctx, "it's a $ecret\n", "secret", "set", "e2e", "E2E_TOKEN")
 	h.mustCago(ctx, "", "stop", "e2e")
 	out = h.mustCago(ctx, "", "e2e", "printenv", "E2E_TOKEN")

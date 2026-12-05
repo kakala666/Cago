@@ -49,6 +49,19 @@ type Runtime interface {
 	ApplySnapshot(ctx context.Context, name domain.MachineName, snap domain.SnapshotName) error
 	DeleteSnapshot(ctx context.Context, name domain.MachineName, snap domain.SnapshotName) error
 	ListSnapshots(ctx context.Context, name domain.MachineName) ([]domain.Snapshot, error)
+	// Ports lists the ports a running Machine has forwarded to the host
+	// (none if it is not running).
+	Ports(ctx context.Context, name domain.MachineName) ([]PortStatus, error)
+}
+
+// PortStatus is one of a running Machine's Port Forwards as it is: Host is
+// where it really listens, which may differ from the port asked for when
+// that one was taken. Error is set when it could not listen at all.
+type PortStatus struct {
+	Protocol string // "tcp" or "udp"
+	Guest    string // address in the Machine, e.g. "0.0.0.0:3000"
+	Host     string // address on the host, e.g. "127.0.0.1:3000"
+	Error    string
 }
 
 // ExecIO connects a command to the caller's terminal or streams.

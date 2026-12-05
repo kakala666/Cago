@@ -86,6 +86,24 @@ func (c *cmdCtx) stopCmd() *cobra.Command {
 	})
 }
 
+func (c *cmdCtx) portsCmd() *cobra.Command {
+	return c.simple("ports NAME", "List a running machine's port forwards: where each listens on the host", func(client cagov1.CagoServiceClient, name string) error {
+		resp, err := client.ListPorts(c.ctx, &cagov1.ListPortsRequest{Machine: name})
+		if err != nil {
+			return err
+		}
+		w := c.table("ports.header")
+		for _, p := range resp.GetPorts() {
+			host := p.GetHostAddress()
+			if e := p.GetError(); e != "" {
+				host += "  " + c.p.T("ports.failed", e)
+			}
+			c.printf(w, "%s\t%s\t%s\n", p.GetProtocol(), p.GetGuestAddress(), host)
+		}
+		return w.Flush()
+	})
+}
+
 func (c *cmdCtx) deleteCmd() *cobra.Command {
 	cmd := c.simple("rm NAME", "Delete a machine, its VM and its secrets", func(client cagov1.CagoServiceClient, name string) error {
 		if _, err := client.DeleteMachine(c.ctx, &cagov1.DeleteMachineRequest{Name: name}); err != nil {

@@ -21,6 +21,7 @@ type Runtime struct {
 	machines map[domain.MachineName]*instance
 	exitCode int
 	handler  ExecHandler
+	ports    map[domain.MachineName][]app.PortStatus
 }
 
 // ExecHandler simulates a command run through Exec and returns its exit code.
@@ -127,6 +128,23 @@ func (r *Runtime) SetExitCode(code int) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.exitCode = code
+}
+
+// SetPorts sets the Port Forwards a running Machine reports.
+func (r *Runtime) SetPorts(name domain.MachineName, ports []app.PortStatus) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.ports = map[domain.MachineName][]app.PortStatus{name: ports}
+}
+
+// Ports returns what SetPorts set, while the Machine runs.
+func (r *Runtime) Ports(_ context.Context, name domain.MachineName) ([]app.PortStatus, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if inst, ok := r.machines[name]; !ok || inst.status != app.StatusRunning {
+		return nil, nil
+	}
+	return r.ports[name], nil
 }
 
 // LastExec returns the Machine's most recent Exec call.

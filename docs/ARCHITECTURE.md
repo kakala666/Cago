@@ -124,6 +124,7 @@ Cago/
 - **CI 覆盖**：Lima 是独立的 Go 模块，`go test ./...` 不包含它；CI 的单元测试另外运行被 Cago 改动过的 Lima 包（代码中以 "(Cago)" 标注），新增改动时要把包加入 `.github/workflows/ci.yml` 的列表。
 - **端口转发**（Cago 对 Lima 的改动在 `pkg/portfwd`）：
   - Machine 中新出现的 TCP 监听端口会自动转发到宿主 `127.0.0.1` 的同号端口；若该端口已被宿主程序或另一台 Machine 占用，改用一个空闲端口，并在事件中报告实际地址。用户明确配置的 Port Forward 不会被改端口，占用时直接报告失败。
+  - `cago ports MACHINE` 列出运行中 Machine 的实际映射：cagod 回放实例目录中 hostagent 的事件日志（`ha.stdout.log`，每次启动重建）里的端口转发事件，因此能显示换过的端口和失败的转发。
   - 自动转发跳过 1–1023 端口和系统名称服务（5353 mDNS、5355 LLMNR）；Machine 自己配置的 Port Forward 排在这些规则之前，仍然生效。
   - Windows 上监听使用 `SO_EXCLUSIVEADDRUSE` 而不是上游的 `SO_REUSEADDR`：后者在 Windows 上允许抢占别人正在监听的端口，两台 Machine 会"同时成功"监听同一端口并分摊连接。
 

@@ -159,6 +159,37 @@ func TestTooLittleMemoryIsALocalizedError(t *testing.T) {
 	assert.Assert(t, strings.Contains(res.stderr, "work 需要 4GiB 内存，但宿主机只剩 3000MiB 可用"), res.stderr)
 }
 
+func TestPorts(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	assert.Equal(t, r.run(t, "", i18n.English, "create", "work").code, 0)
+
+	res := r.run(t, "", i18n.English, "ports", "work")
+	assert.Equal(t, res.code, 1)
+	assert.Assert(t, strings.Contains(res.stderr, "Machine work is not running"), res.stderr)
+
+	assert.Equal(t, r.run(t, "", i18n.English, "work", "true").code, 0) // starts it
+	work, err := domain.ParseMachineName("work")
+	assert.NilError(t, err)
+	r.runtime.SetPorts(work, []app.PortStatus{
+		{Protocol: "tcp", Guest: "0.0.0.0:3000", Host: "127.0.0.1:52011"},
+		{Protocol: "tcp", Guest: "0.0.0.0:5432", Host: "127.0.0.1:15432", Error: "address already in use"},
+	})
+	res = r.run(t, "", i18n.English, "ports", "work")
+	assert.Equal(t, res.code, 0, res.stderr)
+	lines := strings.Split(strings.TrimSpace(res.stdout), "\n")
+	assert.Equal(t, len(lines), 3, res.stdout)
+	assert.Assert(t, strings.Fields(lines[0])[0] == "PROTOCOL", res.stdout)
+	assert.DeepEqual(t, strings.Fields(lines[1]), []string{"tcp", "0.0.0.0:3000", "127.0.0.1:52011"})
+	assert.Assert(t, strings.Contains(lines[2], "127.0.0.1:15432") && strings.Contains(lines[2], "failed: address already in use"), lines[2])
+
+	res = r.run(t, "", i18n.Chinese, "ports", "work")
+	assert.Assert(t, strings.Contains(res.stdout, "失败：address already in use"), res.stdout)
+
+	res = r.run(t, "", i18n.English, "ports", "ghost")
+	assert.Assert(t, strings.Contains(res.stderr, "does not exist"), res.stderr)
+}
+
 func TestProxyPassword(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)

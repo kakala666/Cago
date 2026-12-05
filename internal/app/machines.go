@@ -42,6 +42,32 @@ func (e *InsufficientMemoryError) Error() string {
 	return fmt.Sprintf("machine %s needs %s of memory, but the host has only %s free", e.Machine, e.Needed, e.Available)
 }
 
+// NotRunningError reports an operation that needs a running Machine.
+type NotRunningError struct {
+	Machine string
+}
+
+func (e *NotRunningError) Error() string {
+	return fmt.Sprintf("machine %s is not running", e.Machine)
+}
+
+// MachinePorts lists a running Machine's Port Forwards as they are: where
+// each really listens on the host, and those that could not.
+func (s *Service) MachinePorts(ctx context.Context, name string) ([]PortStatus, error) {
+	m, err := s.load(name)
+	if err != nil {
+		return nil, err
+	}
+	status, err := s.d.Runtime.Status(ctx, m.Name)
+	if err != nil {
+		return nil, err
+	}
+	if status != StatusRunning {
+		return nil, &NotRunningError{Machine: m.Name.String()}
+	}
+	return s.d.Runtime.Ports(ctx, m.Name)
+}
+
 // MachineSummary is a Machine with its run-time status.
 type MachineSummary struct {
 	Machine domain.Machine

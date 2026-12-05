@@ -43,7 +43,7 @@ var reservedMachineNames = map[string]bool{
 	"edit": true, "egress": true, "exec": true, "help": true,
 	"identity": true, "image": true, "info": true, "init": true,
 	"list": true, "login": true, "logs": true, "ls": true,
-	"mount": true, "port": true, "restart": true, "rm": true,
+	"mount": true, "port": true, "ports": true, "restart": true, "rm": true,
 	"run": true, "secret": true, "shell": true, "snapshot": true, "ssh": true,
 	"start": true, "status": true, "stop": true, "template": true,
 	"update": true, "version": true,

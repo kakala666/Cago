@@ -51,6 +51,7 @@ const (
 	CagoService_GetIdentityConfig_FullMethodName   = "/cago.v1.CagoService/GetIdentityConfig"
 	CagoService_ApplyIdentityConfig_FullMethodName = "/cago.v1.CagoService/ApplyIdentityConfig"
 	CagoService_AddAgentConfig_FullMethodName      = "/cago.v1.CagoService/AddAgentConfig"
+	CagoService_ListPorts_FullMethodName           = "/cago.v1.CagoService/ListPorts"
 	CagoService_SetSecret_FullMethodName           = "/cago.v1.CagoService/SetSecret"
 	CagoService_DeleteSecret_FullMethodName        = "/cago.v1.CagoService/DeleteSecret"
 	CagoService_ListTemplates_FullMethodName       = "/cago.v1.CagoService/ListTemplates"
@@ -86,6 +87,8 @@ type CagoServiceClient interface {
 	ApplyIdentityConfig(ctx context.Context, in *ApplyIdentityConfigRequest, opts ...grpc.CallOption) (*ApplyIdentityConfigResponse, error)
 	AddAgentConfig(ctx context.Context, in *AddAgentConfigRequest, opts ...grpc.CallOption) (*AddAgentConfigResponse, error)
 	// Secrets: values go to the host credential store, never into files.
+	// ListPorts lists a running Machine's Port Forwards as they are.
+	ListPorts(ctx context.Context, in *ListPortsRequest, opts ...grpc.CallOption) (*ListPortsResponse, error)
 	SetSecret(ctx context.Context, in *SetSecretRequest, opts ...grpc.CallOption) (*SetSecretResponse, error)
 	DeleteSecret(ctx context.Context, in *DeleteSecretRequest, opts ...grpc.CallOption) (*DeleteSecretResponse, error)
 	// Catalogs.
@@ -294,6 +297,16 @@ func (c *cagoServiceClient) AddAgentConfig(ctx context.Context, in *AddAgentConf
 	return out, nil
 }
 
+func (c *cagoServiceClient) ListPorts(ctx context.Context, in *ListPortsRequest, opts ...grpc.CallOption) (*ListPortsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListPortsResponse)
+	err := c.cc.Invoke(ctx, CagoService_ListPorts_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *cagoServiceClient) SetSecret(ctx context.Context, in *SetSecretRequest, opts ...grpc.CallOption) (*SetSecretResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(SetSecretResponse)
@@ -363,6 +376,8 @@ type CagoServiceServer interface {
 	ApplyIdentityConfig(context.Context, *ApplyIdentityConfigRequest) (*ApplyIdentityConfigResponse, error)
 	AddAgentConfig(context.Context, *AddAgentConfigRequest) (*AddAgentConfigResponse, error)
 	// Secrets: values go to the host credential store, never into files.
+	// ListPorts lists a running Machine's Port Forwards as they are.
+	ListPorts(context.Context, *ListPortsRequest) (*ListPortsResponse, error)
 	SetSecret(context.Context, *SetSecretRequest) (*SetSecretResponse, error)
 	DeleteSecret(context.Context, *DeleteSecretRequest) (*DeleteSecretResponse, error)
 	// Catalogs.
@@ -434,6 +449,9 @@ func (UnimplementedCagoServiceServer) ApplyIdentityConfig(context.Context, *Appl
 }
 func (UnimplementedCagoServiceServer) AddAgentConfig(context.Context, *AddAgentConfigRequest) (*AddAgentConfigResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method AddAgentConfig not implemented")
+}
+func (UnimplementedCagoServiceServer) ListPorts(context.Context, *ListPortsRequest) (*ListPortsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListPorts not implemented")
 }
 func (UnimplementedCagoServiceServer) SetSecret(context.Context, *SetSecretRequest) (*SetSecretResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method SetSecret not implemented")
@@ -799,6 +817,24 @@ func _CagoService_AddAgentConfig_Handler(srv interface{}, ctx context.Context, d
 	return interceptor(ctx, in, info, handler)
 }
 
+func _CagoService_ListPorts_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListPortsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CagoServiceServer).ListPorts(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CagoService_ListPorts_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CagoServiceServer).ListPorts(ctx, req.(*ListPortsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _CagoService_SetSecret_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(SetSecretRequest)
 	if err := dec(in); err != nil {
@@ -949,6 +985,10 @@ var CagoService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "AddAgentConfig",
 			Handler:    _CagoService_AddAgentConfig_Handler,
+		},
+		{
+			MethodName: "ListPorts",
+			Handler:    _CagoService_ListPorts_Handler,
 		},
 		{
 			MethodName: "SetSecret",

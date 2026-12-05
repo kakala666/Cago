@@ -125,6 +125,9 @@ var catalog = map[string]message{
 	"error.machine-state":   {"Machine %s is %s; this needs a stopped machine.", "机器 %s 当前%s，此操作需要先停止机器。"},
 	"error.missing-secret":  {"Secret %s of %s %s has no value. Set it with: cago secret set", "%[2]s %[3]s 的机密 %[1]s 还没有值，请用 cago secret set 设置"},
 	"error.identity-in-use": {"Identity %s is still used by: %s", "身份 %s 仍被这些机器使用：%s"},
+	"error.not-running":     {"Machine %s is not running. Start it with: cago start %[1]s", "机器 %s 没有在运行。请用 cago start %[1]s 启动。"},
+	"ports.header":          {"PROTOCOL\tMACHINE\tHOST", "协议\t机器内\t宿主机"},
+	"ports.failed":          {"failed: %s", "失败：%s"},
 	"error.no-proxy-user": {
 		"Machine %s has no proxy with a username, so it needs no proxy password. Set egress.proxy to a URL with a username first (cago edit %[1]s).",
 		"机器 %s 没有配置带用户名的代理，因此不需要代理密码。请先把 egress.proxy 设为带用户名的地址（cago edit %[1]s）。",

@@ -189,6 +189,21 @@ func (s *Server) AddAgentConfig(ctx context.Context, req *cagov1.AddAgentConfigR
 	return &cagov1.AddAgentConfigResponse{}, toStatus(s.svc.AddAgentConfig(ctx, req.GetIdentity(), req.GetAgent(), source))
 }
 
+// ListPorts lists a running Machine's Port Forwards as they are.
+func (s *Server) ListPorts(ctx context.Context, req *cagov1.ListPortsRequest) (*cagov1.ListPortsResponse, error) {
+	ports, err := s.svc.MachinePorts(ctx, req.GetMachine())
+	if err != nil {
+		return nil, toStatus(err)
+	}
+	resp := &cagov1.ListPortsResponse{}
+	for _, p := range ports {
+		resp.Ports = append(resp.Ports, &cagov1.PortStatus{
+			Protocol: p.Protocol, GuestAddress: p.Guest, HostAddress: p.Host, Error: p.Error,
+		})
+	}
+	return resp, nil
+}
+
 // SetSecret stores a Secret value in the host credential store.
 func (s *Server) SetSecret(ctx context.Context, req *cagov1.SetSecretRequest) (*cagov1.SetSecretResponse, error) {
 	if machine, ok := req.GetScope().GetOwner().(*cagov1.SecretScope_Proxy); ok {
