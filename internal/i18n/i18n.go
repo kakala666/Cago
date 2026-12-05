@@ -123,6 +123,10 @@ var catalog = map[string]message{
 	"error.machine-state":   {"Machine %s is %s; this needs a stopped machine.", "机器 %s 当前%s，此操作需要先停止机器。"},
 	"error.missing-secret":  {"Secret %s of %s %s has no value. Set it with: cago secret set", "%[2]s %[3]s 的机密 %[1]s 还没有值，请用 cago secret set 设置"},
 	"error.identity-in-use": {"Identity %s is still used by: %s", "身份 %s 仍被这些机器使用：%s"},
-	"error.invalid-config":  {"Invalid configuration: %s", "配置无效：%s"},
-	"error.generic":         {"Error: %s", "错误：%s"},
+	"error.insufficient-memory": {
+		"Machine %s needs %s of memory, but only %s is free. Stop another machine or give this one less memory (cago edit %[1]s).",
+		"机器 %s 需要 %s 内存，但宿主机只剩 %s 可用。请先停止其他机器，或调小这台机器的内存（cago edit %[1]s）。",
+	},
+	"error.invalid-config": {"Invalid configuration: %s", "配置无效：%s"},
+	"error.generic":        {"Error: %s", "错误：%s"},
 }

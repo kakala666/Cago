@@ -120,13 +120,22 @@ Cago/
 
 环境变量 `CAGO_HOME` 可以覆盖数据目录。
 
+### Installation 的命名空间
+
+一个数据目录就是一个 Installation（见 GLOSSARY）。所有在宿主上全局可见的名字都由它的命名空间派生，因此不同数据目录下的 Cago 互不可见：
+
+- 默认数据目录的命名空间是 `cago`；
+- 其他数据目录是 `cago-` 加上数据目录路径 SHA-256 的前 8 个十六进制字符（Windows 上路径不区分大小写）。
+
+由命名空间派生的有：cagod 的端点（见下表），以及系统凭据存储中 Secret 的服务名（Windows 凭据管理器里显示为 `<命名空间>:<来源>/<所属>/<名称>`）。
+
 ### cagod 的本地端点
 
 | 平台 | 端点 | 访问控制 |
 |---|---|---|
-| Windows | 命名管道 `\\.\pipe\cago-<用户名>` | 受保护的 DACL，只授权当前用户的 SID；拒绝远程客户端 |
+| Windows | 命名管道 `\\.\pipe\<命名空间>-<用户名>` | 受保护的 DACL，只授权当前用户的 SID；拒绝远程客户端 |
 | macOS | `<数据目录>/cagod.sock` | socket 所在目录 `0700`，socket 文件 `0600` |
-| Linux | `$XDG_RUNTIME_DIR/cago/cagod.sock`（没有时放在数据目录） | 同上 |
+| Linux | `$XDG_RUNTIME_DIR/<命名空间>/cagod.sock`（没有时放在数据目录） | 同上 |
 
 同一个端点只能有一个 `cagod` 监听。
 

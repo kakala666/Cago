@@ -60,6 +60,10 @@ func run(ctx context.Context) error {
 	if err := os.MkdirAll(dataDir, 0o700); err != nil {
 		return err
 	}
+	namespace, err := platform.Namespace(env)
+	if err != nil {
+		return err
+	}
 	for name, value := range limaruntime.Env(dataDir) {
 		if err := os.Setenv(name, value); err != nil {
 			return err
@@ -89,7 +93,7 @@ func run(ctx context.Context) error {
 	svc := app.New(app.Deps{
 		Store:   st,
 		Runtime: rt,
-		Secrets: secrets.NewKeyring(),
+		Secrets: secrets.NewKeyring(namespace),
 		Images:  images.Debian13{GOARCH: runtime.GOARCH},
 		Host:    host,
 		Catalog: builtin.Catalog{},

@@ -5,6 +5,7 @@ package platform
 
 import (
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/kakala666/cago/internal/domain"
@@ -27,6 +28,33 @@ func (h Host) Timezone() domain.Timezone { return h.timezone }
 
 // HomeDir returns the host user's home directory.
 func (h Host) HomeDir() domain.HostPath { return h.home }
+
+// AvailableMemory returns the memory available now, rounded down to whole
+// MiB; false where it cannot be read (macOS for now).
+func (Host) AvailableMemory() (domain.Size, bool) {
+	bytes, ok := availableMemory()
+	if !ok || bytes < 1<<20 {
+		return domain.Size{}, false
+	}
+	return domain.MiB(bytes >> 20), true
+}
+
+// MemAvailableFromMeminfo reads MemAvailable from Linux's /proc/meminfo,
+// rounded down to whole MiB. Kernels before 3.14 do not report it.
+func MemAvailableFromMeminfo(meminfo string) (domain.Size, bool) {
+	for line := range strings.Lines(meminfo) {
+		rest, ok := strings.CutPrefix(line, "MemAvailable:")
+		if !ok {
+			continue
+		}
+		kb, err := strconv.ParseUint(strings.TrimSuffix(strings.TrimSpace(rest), " kB"), 10, 64)
+		if err != nil || kb < 1024 {
+			return domain.Size{}, false
+		}
+		return domain.MiB(kb >> 10), true
+	}
+	return domain.Size{}, false
+}
 
 // DetectHost reads the host's language, time zone and home directory.
 func DetectHost() (Host, error) {

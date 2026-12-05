@@ -80,3 +80,10 @@ func TestResources_DiskCanOnlyGrow(t *testing.T) {
 	var resErr *domain.ResourcesError
 	assert.Assert(t, errors.As(domain.ValidateResourceChange(before, shrunk), &resErr))
 }
+
+func TestMiB(t *testing.T) {
+	t.Parallel()
+	assert.Equal(t, domain.MiB(3481).String(), "3481MiB")
+	assert.Equal(t, domain.MiB(4096).String(), "4GiB")
+	assert.Equal(t, domain.MiB(1).Bytes(), uint64(1<<20))
+}

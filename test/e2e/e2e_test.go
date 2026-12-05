@@ -17,12 +17,28 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"gotest.tools/v3/assert"
+
+	"github.com/kakala666/cago/internal/domain"
+	"github.com/kakala666/cago/internal/platform"
+	"github.com/kakala666/cago/internal/secrets"
 )
+
+// smallTemplate keeps the test machine small: it may run beside real Machines.
+const smallTemplate = `apiVersion: cago/v1
+kind: Template
+name: e2e-small
+description: E2E test machine
+resources:
+  cpus: 2
+  memory: 2GiB
+  disk: 20GiB
+`
 
 type harness struct {
 	t       *testing.T
@@ -39,22 +55,22 @@ func (h harness) exe(name string) string {
 }
 
 // cago runs the CLI and returns stdout, stderr and the exit code.
-func (h harness) cago(ctx context.Context, stdin string, args ...string) (string, string, int) {
+func (h harness) cago(ctx context.Context, stdin string, args ...string) (stdout, stderr string, code int) {
 	h.t.Helper()
 	cmd := exec.CommandContext(ctx, h.exe("cago"), args...)
 	cmd.Env = h.env
 	cmd.Stdin = strings.NewReader(stdin)
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	var outBuf, errBuf bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &outBuf, &errBuf
 	err := cmd.Run()
-	code := 0
 	if exitErr, ok := err.(*exec.ExitError); ok {
 		code = exitErr.ExitCode()
 	} else {
 		assert.NilError(h.t, err)
 	}
-	h.t.Logf("cago %s -> %d\nstdout: %s\nstderr: %s", strings.Join(args, " "), code, stdout.String(), stderr.String())
-	return stdout.String(), stderr.String(), code
+	stdout, stderr = outBuf.String(), errBuf.String()
+	h.t.Logf("cago %s -> %d\nstdout: %s\nstderr: %s", strings.Join(args, " "), code, stdout, stderr)
+	return stdout, stderr, code
 }
 
 func (h harness) mustCago(ctx context.Context, stdin string, args ...string) string {
@@ -78,9 +94,26 @@ func start(t *testing.T) harness {
 		env:     append(os.Environ(), "CAGO_HOME="+dataDir, "CAGO_LANG=en"),
 		dataDir: dataDir,
 	}
-	logPath := filepath.Join(dataDir, "cagod.log")
+	// Never touch a real Installation: the test must have a namespace (pipe
+	// or socket, credential store) of its own.
+	hostEnv, err := platform.CurrentEnv()
+	assert.NilError(t, err)
+	hostEnv.Getenv = func(k string) string {
+		if k == "CAGO_HOME" {
+			return dataDir
+		}
+		return os.Getenv(k)
+	}
+	namespace, err := platform.Namespace(hostEnv)
+	assert.NilError(t, err)
+	assert.Assert(t, namespace != "cago", "CAGO_E2E_HOME %s is the default data directory of real use", dataDir)
+
 	assert.NilError(t, os.MkdirAll(dataDir, 0o700))
-	logFile, err := os.Create(logPath)
+	cleanUp(t, dataDir, namespace) // what a previous, failed run left behind
+	assert.NilError(t, os.MkdirAll(filepath.Join(dataDir, "templates"), 0o700))
+	assert.NilError(t, os.WriteFile(filepath.Join(dataDir, "templates", "e2e-small.yaml"), []byte(smallTemplate), 0o600))
+
+	logFile, err := os.Create(filepath.Join(dataDir, "cagod.log"))
 	assert.NilError(t, err)
 	cagod := exec.Command(h.exe("cagod"))
 	cagod.Env = h.env
@@ -93,6 +126,7 @@ func start(t *testing.T) harness {
 		if t.Failed() {
 			dumpLogs(t, dataDir)
 		}
+		cleanUp(t, dataDir, namespace)
 	})
 
 	deadline := time.Now().Add(30 * time.Second)
@@ -104,6 +138,64 @@ func start(t *testing.T) harness {
 		assert.Assert(t, time.Now().Before(deadline), "cagod did not come up")
 		time.Sleep(500 * time.Millisecond)
 	}
+}
+
+// cleanUp leaves only the image cache and Lima's SSH key in dataDir: it
+// kills every VM and host agent process the PID files name, removes all
+// other data, and forgets the test's Secrets.
+func cleanUp(t *testing.T, dataDir, namespace string) {
+	t.Helper()
+	limaHome := filepath.Join(dataDir, "lima")
+	instances, _ := os.ReadDir(limaHome)
+	for _, inst := range instances {
+		if !inst.IsDir() || strings.HasPrefix(inst.Name(), "_") {
+			continue
+		}
+		dir := filepath.Join(limaHome, inst.Name())
+		for _, pidFile := range []string{"qemu.pid", "ha.pid"} { // the VM first: it holds the disks
+			killPIDFile(t, filepath.Join(dir, pidFile))
+		}
+		removeAll(t, dir)
+	}
+	entries, _ := os.ReadDir(dataDir)
+	for _, e := range entries {
+		switch e.Name() {
+		case "images", "lima":
+		default:
+			removeAll(t, filepath.Join(dataDir, e.Name()))
+		}
+	}
+	keyring := secrets.NewKeyring(namespace)
+	_ = keyring.DeleteSecret(context.Background(), //nolint:usetesting // runs in Cleanup, after t.Context() is cancelled
+		domain.FromMachine, "e2e", "E2E_TOKEN")
+}
+
+func killPIDFile(t *testing.T, path string) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(string(data)))
+	if err != nil {
+		return
+	}
+	if p, err := os.FindProcess(pid); err == nil && p.Kill() == nil {
+		t.Logf("killed process %d left behind (%s)", pid, path)
+		_, _ = p.Wait()
+	}
+}
+
+// removeAll retries for a while: on Windows a killed process's files stay
+// locked until it has fully exited.
+func removeAll(t *testing.T, path string) {
+	var err error
+	for range 20 {
+		if err = os.RemoveAll(path); err == nil {
+			return
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+	t.Errorf("cleaning up: %v", err)
 }
 
 // dumpLogs prints cagod's log and every Lima instance log after a failure.
@@ -130,8 +222,8 @@ func TestMachineLifecycle(t *testing.T) {
 	defer cancel()
 	h := start(t)
 
-	h.mustCago(ctx, "", "create", "e2e")
-	t.Cleanup(func() { h.cago(context.Background(), "", "rm", "e2e") })
+	h.mustCago(ctx, "", "create", "e2e", "--template", "e2e-small")
+	t.Cleanup(func() { h.cago(context.Background(), "", "rm", "e2e") }) //nolint:usetesting // t.Context() is cancelled by then
 
 	out := h.mustCago(ctx, "", "e2e", "uname", "-s")
 	assert.Equal(t, strings.TrimSpace(out), "Linux", "the first command starts the machine")

@@ -36,12 +36,17 @@ type rig struct {
 
 func newRig(t *testing.T) rig {
 	t.Helper()
+	return newRigOn(t, apptest.Host{})
+}
+
+func newRigOn(t *testing.T, host apptest.Host) rig {
+	t.Helper()
 	st, err := store.Open(t.TempDir())
 	assert.NilError(t, err)
 	rt := fake.New()
 	secrets := apptest.NewSecrets()
 	svc := app.New(app.Deps{
-		Store: st, Runtime: rt, Secrets: secrets, Images: apptest.Image{}, Host: apptest.Host{}, Catalog: apptest.Catalog{},
+		Store: st, Runtime: rt, Secrets: secrets, Images: apptest.Image{}, Host: host, Catalog: apptest.Catalog{},
 	})
 	lis := bufconn.Listen(1 << 20)
 	srv := grpc.NewServer()
@@ -139,6 +144,19 @@ func TestUnknownMachineIsALocalizedError(t *testing.T) {
 	res = r.run(t, "", i18n.Chinese, "create", "ls")
 	assert.Equal(t, res.code, 1)
 	assert.Assert(t, strings.Contains(res.stderr, "保留"), res.stderr)
+}
+
+func TestTooLittleMemoryIsALocalizedError(t *testing.T) {
+	t.Parallel()
+	r := newRigOn(t, apptest.Host{FreeMemory: domain.MiB(3000)})
+	assert.Equal(t, r.run(t, "", i18n.English, "create", "work").code, 0)
+
+	res := r.run(t, "", i18n.English, "work", "true")
+	assert.Equal(t, res.code, 1)
+	assert.Assert(t, strings.Contains(res.stderr, "work needs 4GiB of memory, but only 3000MiB is free"), res.stderr)
+
+	res = r.run(t, "", i18n.Chinese, "work", "true")
+	assert.Assert(t, strings.Contains(res.stderr, "work 需要 4GiB 内存，但宿主机只剩 3000MiB 可用"), res.stderr)
 }
 
 func TestSecretValueComesFromStdinOnly(t *testing.T) {

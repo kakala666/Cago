@@ -19,7 +19,7 @@ import (
 // TestKeyring_RealCredentialStore round-trips a value through the host
 // credential store (Windows Credential Manager in CI).
 func TestKeyring_RealCredentialStore(t *testing.T) {
-	k := secrets.NewKeyring()
+	k := secrets.NewKeyring("cago-integration-test")
 	owner := "cago-test-" + rand.Text()[:12]
 	t.Cleanup(func() { _ = k.DeleteSecret(t.Context(), domain.FromMachine, owner, "TOKEN") })
 

@@ -53,4 +53,6 @@ func (b *MemoryBackend) Keys() []string {
 	return slices.Sorted(maps.Keys(b.m))
 }
 
-func NewKeyringWithBackend(b *MemoryBackend) *Keyring { return &Keyring{b: b} }
+func NewKeyringWithBackend(b *MemoryBackend, namespace string) *Keyring {
+	return &Keyring{b: b, service: namespace}
+}

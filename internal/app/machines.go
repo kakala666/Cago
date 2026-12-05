@@ -30,6 +30,18 @@ func (e *MissingSecretError) Error() string {
 	return fmt.Sprintf("secret %s of %s %q has no value in the credential store", e.Name, e.Origin, e.Owner)
 }
 
+// InsufficientMemoryError reports that the host has less free memory than a
+// Machine about to start needs.
+type InsufficientMemoryError struct {
+	Machine   string
+	Needed    domain.Size
+	Available domain.Size
+}
+
+func (e *InsufficientMemoryError) Error() string {
+	return fmt.Sprintf("machine %s needs %s of memory, but the host has only %s free", e.Machine, e.Needed, e.Available)
+}
+
 // MachineSummary is a Machine with its run-time status.
 type MachineSummary struct {
 	Machine domain.Machine
@@ -67,6 +79,21 @@ func (s *Service) CreateMachine(_ context.Context, req CreateMachineRequest) (do
 	return m, nil
 }
 
+// checkMemory refuses to start a stopped Machine the host has too little free
+// memory for: starting it anyway would make both the host and the Machine
+// swap. A running Machine already has its memory; unknown free memory is not checked.
+func (s *Service) checkMemory(ctx context.Context, m domain.Machine) error {
+	free, known := s.d.Host.AvailableMemory()
+	if !known || m.Resources.Memory.Bytes() <= free.Bytes() {
+		return nil
+	}
+	status, err := s.d.Runtime.Status(ctx, m.Name)
+	if err != nil || status == StatusRunning {
+		return err
+	}
+	return &InsufficientMemoryError{Machine: m.Name.String(), Needed: m.Resources.Memory, Available: free}
+}
+
 // StartMachine starts a Machine, creating its VM on first start.
 func (s *Service) StartMachine(ctx context.Context, name string) error {
 	m, err := s.load(name)
@@ -75,6 +102,9 @@ func (s *Service) StartMachine(ctx context.Context, name string) error {
 	}
 	spec, err := s.spec(ctx, m)
 	if err != nil {
+		return err
+	}
+	if err := s.checkMemory(ctx, m); err != nil {
 		return err
 	}
 	return s.d.Runtime.Start(ctx, spec)

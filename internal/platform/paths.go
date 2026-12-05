@@ -7,6 +7,8 @@
 package platform
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"os"
 	"path"
@@ -38,6 +40,39 @@ func DataDir(e Env) (string, error) {
 	if dir := e.Getenv("CAGO_HOME"); dir != "" {
 		return dir, nil
 	}
+	return defaultDataDir(e)
+}
+
+// Namespace names the Installation for everything host-wide: cagod's pipe or
+// socket and the credential store. The default data directory is "cago";
+// any other is "cago-" and 8 hex digits of its path's hash, so Installations
+// in different data directories (a test run beside real use) never meet.
+func Namespace(e Env) (string, error) {
+	dir, err := DataDir(e)
+	if err != nil {
+		return "", err
+	}
+	def, err := defaultDataDir(e)
+	if err != nil {
+		return "", err
+	}
+	if key := pathKey(e.GOOS, dir); key != pathKey(e.GOOS, def) {
+		sum := sha256.Sum256([]byte(key))
+		return "cago-" + hex.EncodeToString(sum[:4]), nil
+	}
+	return "cago", nil
+}
+
+// pathKey normalizes a path for comparison: no trailing separator, and on
+// Windows one separator style and case-insensitive.
+func pathKey(goos, p string) string {
+	if goos == "windows" {
+		return strings.ToLower(strings.TrimRight(strings.ReplaceAll(p, "/", `\`), `\`))
+	}
+	return path.Clean(p)
+}
+
+func defaultDataDir(e Env) (string, error) {
 	if e.Home == "" {
 		return "", errors.New("cannot determine the home directory")
 	}
@@ -63,17 +98,21 @@ type Endpoint struct {
 	Address string
 }
 
-// EndpointFor returns cagod's endpoint. On Windows there is one pipe per user;
-// the listener must also restrict access to that user.
+// EndpointFor returns cagod's endpoint. On Windows there is one pipe per user
+// and Installation; the listener must also restrict access to that user.
 func EndpointFor(e Env, dataDir string) (Endpoint, error) {
+	ns, err := Namespace(e)
+	if err != nil {
+		return Endpoint{}, err
+	}
 	switch e.GOOS {
 	case "windows":
-		return Endpoint{Network: "pipe", Address: `\\.\pipe\cago-` + sanitize(e.Getenv("USERNAME"))}, nil
+		return Endpoint{Network: "pipe", Address: `\\.\pipe\` + ns + "-" + sanitize(e.Getenv("USERNAME"))}, nil
 	case "darwin":
 		return Endpoint{Network: "unix", Address: join(e.GOOS, dataDir, "cagod.sock")}, nil
 	default:
 		if run := e.Getenv("XDG_RUNTIME_DIR"); run != "" {
-			return Endpoint{Network: "unix", Address: join(e.GOOS, run, "cago", "cagod.sock")}, nil
+			return Endpoint{Network: "unix", Address: join(e.GOOS, run, ns, "cagod.sock")}, nil
 		}
 		return Endpoint{Network: "unix", Address: join(e.GOOS, dataDir, "cagod.sock")}, nil
 	}

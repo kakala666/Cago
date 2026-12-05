@@ -97,6 +97,9 @@ type Host interface {
 	Language() domain.Language
 	Timezone() domain.Timezone
 	HomeDir() domain.HostPath
+	// AvailableMemory is the memory the host can give a starting Machine
+	// without swapping; false if the platform cannot tell.
+	AvailableMemory() (domain.Size, bool)
 }
 
 // Catalog provides the built-in Agents and Templates.

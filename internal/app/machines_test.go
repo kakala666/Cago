@@ -32,11 +32,16 @@ type harness struct {
 
 func newHarness(t *testing.T) harness {
 	t.Helper()
+	return newHarnessOn(t, apptest.Host{})
+}
+
+func newHarnessOn(t *testing.T, host apptest.Host) harness {
+	t.Helper()
 	st := must(store.Open(t.TempDir()))
 	rt := fake.New()
 	secrets := apptest.NewSecrets()
 	svc := app.New(app.Deps{
-		Store: st, Runtime: rt, Secrets: secrets, Images: apptest.Image{}, Host: apptest.Host{}, Catalog: apptest.Catalog{},
+		Store: st, Runtime: rt, Secrets: secrets, Images: apptest.Image{}, Host: host, Catalog: apptest.Catalog{},
 	})
 	return harness{svc: svc, runtime: rt, store: st, secrets: secrets}
 }
@@ -135,6 +140,47 @@ func TestStartMachine_RefusesWhenASecretIsMissing(t *testing.T) {
 	assert.Equal(t, missing.Name, "ANTHROPIC_API_KEY")
 	assert.Equal(t, missing.Origin, domain.FromIdentity)
 	assert.Equal(t, must(h.runtime.Status(t.Context(), m.Name)), app.StatusNotCreated, "nothing was started")
+}
+
+func TestStartMachine_RefusesWhenTheHostLacksMemory(t *testing.T) {
+	t.Parallel()
+	h := newHarnessOn(t, apptest.Host{FreeMemory: must(domain.ParseSize("3GiB"))})
+	m := must(h.svc.CreateMachine(t.Context(), app.CreateMachineRequest{Name: "work"})) // 4GiB by default
+
+	err := h.svc.StartMachine(t.Context(), "work")
+
+	var short *app.InsufficientMemoryError
+	assert.Assert(t, errors.As(err, &short), "got %v", err)
+	assert.Equal(t, short.Machine, "work")
+	assert.Equal(t, short.Needed.String(), "4GiB")
+	assert.Equal(t, short.Available.String(), "3GiB")
+	assert.Equal(t, must(h.runtime.Status(t.Context(), m.Name)), app.StatusNotCreated, "nothing was started")
+}
+
+func TestStartMachine_StartsWhenTheHostHasMemory(t *testing.T) {
+	t.Parallel()
+	h := newHarnessOn(t, apptest.Host{FreeMemory: must(domain.ParseSize("5GiB"))})
+	m := must(h.svc.CreateMachine(t.Context(), app.CreateMachineRequest{Name: "work"}))
+
+	assert.NilError(t, h.svc.StartMachine(t.Context(), "work"))
+	assert.Equal(t, must(h.runtime.Status(t.Context(), m.Name)), app.StatusRunning)
+}
+
+func TestStartMachine_DoesNotCheckMemoryOfARunningMachine(t *testing.T) {
+	t.Parallel()
+	h := newHarnessOn(t, apptest.Host{FreeMemory: must(domain.ParseSize("1GiB"))})
+	m := must(h.svc.CreateMachine(t.Context(), app.CreateMachineRequest{Name: "work"}))
+	assert.NilError(t, h.runtime.Start(t.Context(), app.MachineSpec{Machine: m}))
+
+	// It already has its memory; starting it again refreshes its Secrets.
+	assert.NilError(t, h.svc.StartMachine(t.Context(), "work"))
+}
+
+func TestStartMachine_UnknownFreeMemoryIsNotChecked(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t) // apptest.Host{} cannot tell how much memory is free
+	must(h.svc.CreateMachine(t.Context(), app.CreateMachineRequest{Name: "work"}))
+	assert.NilError(t, h.svc.StartMachine(t.Context(), "work"))
 }
 
 func TestStopAndDeleteMachine(t *testing.T) {

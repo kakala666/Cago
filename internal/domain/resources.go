@@ -46,6 +46,9 @@ func ParseSize(s string) (Size, error) {
 	return Size{}, &SizeError{Input: s}
 }
 
+// MiB returns a size of n mebibytes.
+func MiB(n uint64) Size { return Size{bytes: n << 20} }
+
 // Bytes returns the size in bytes.
 func (s Size) Bytes() uint64 { return s.bytes }
 

@@ -48,6 +48,8 @@ func (c *cmdCtx) describe(err error, subject string) string {
 		return c.p.T("error.machine-state", meta["machine"], c.p.T("status."+meta["status"]))
 	case reason == "missing-secret":
 		return c.p.T("error.missing-secret", meta["name"], meta["origin"], meta["owner"])
+	case reason == "insufficient-memory":
+		return c.p.T("error.insufficient-memory", meta["machine"], meta["needed"], meta["available"])
 	case reason == "identity-in-use":
 		return c.p.T("error.identity-in-use", meta["identity"], meta["machines"])
 	case st.Code() == codes.InvalidArgument:

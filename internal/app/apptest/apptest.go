@@ -73,8 +73,14 @@ func (Image) Image(context.Context) (domain.Image, error) {
 	return domain.Image{Location: "https://images.example.invalid/debian13.qcow2", Arch: "x86_64", Digest: "sha256:00"}, nil
 }
 
-// Host is a host in China using Chinese, with home C:\Users\me.
-type Host struct{}
+// Host is a host in China using Chinese, with home C:\Users\me and
+// FreeMemory available (zero: unknown).
+type Host struct {
+	FreeMemory domain.Size
+}
+
+// AvailableMemory returns FreeMemory, unknown if zero.
+func (h Host) AvailableMemory() (domain.Size, bool) { return h.FreeMemory, h.FreeMemory.Bytes() > 0 }
 
 // Language returns zh_CN.UTF-8.
 func (Host) Language() domain.Language { return must(domain.ParseLanguage("zh_CN")) }

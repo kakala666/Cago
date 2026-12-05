@@ -15,10 +15,6 @@ import (
 	"github.com/kakala666/cago/internal/domain"
 )
 
-// service is the credential store namespace. On Windows the credential target
-// is "cago:<origin>/<owner>/<name>", e.g. "cago:identity/work/ANTHROPIC_API_KEY".
-const service = "cago"
-
 // maxValueLen is Windows Credential Manager's limit, applied on every platform
 // so a configuration behaves the same everywhere.
 const maxValueLen = 2560
@@ -39,11 +35,16 @@ func (systemKeyring) Delete(s, u string) error        { return keyring.Delete(s,
 // Keyring implements app.SecretStore on the host credential store.
 type Keyring struct {
 	b backend
+	// service is the Installation's namespace (platform.Namespace). On
+	// Windows the credential target is "<service>:<origin>/<owner>/<name>",
+	// e.g. "cago:identity/work/ANTHROPIC_API_KEY".
+	service string
 }
 
-// NewKeyring returns a Keyring backed by the host credential store.
-func NewKeyring() *Keyring {
-	return &Keyring{b: systemKeyring{}}
+// NewKeyring returns a Keyring backed by the host credential store, keeping
+// the Secrets of the Installation named namespace.
+func NewKeyring(namespace string) *Keyring {
+	return &Keyring{b: systemKeyring{}, service: namespace}
 }
 
 func user(origin domain.SecretOrigin, owner, name string) string {
@@ -53,7 +54,7 @@ func user(origin domain.SecretOrigin, owner, name string) string {
 // Secret reads a Secret value; a missing one is domain.ErrNotFound.
 func (k *Keyring) Secret(_ context.Context, origin domain.SecretOrigin, owner, name string) (string, error) {
 	u := user(origin, owner, name)
-	v, err := k.b.Get(service, u)
+	v, err := k.b.Get(k.service, u)
 	return v, mapErr(u, err)
 }
 
@@ -63,13 +64,13 @@ func (k *Keyring) SetSecret(_ context.Context, origin domain.SecretOrigin, owner
 	if len(value) > maxValueLen {
 		return fmt.Errorf("secret %s is too large: at most %d bytes", u, maxValueLen)
 	}
-	return mapErr(u, k.b.Set(service, u, value))
+	return mapErr(u, k.b.Set(k.service, u, value))
 }
 
 // DeleteSecret removes a Secret value; a missing one is domain.ErrNotFound.
 func (k *Keyring) DeleteSecret(_ context.Context, origin domain.SecretOrigin, owner, name string) error {
 	u := user(origin, owner, name)
-	return mapErr(u, k.b.Delete(service, u))
+	return mapErr(u, k.b.Delete(k.service, u))
 }
 
 // mapErr names the key, never the value, and maps "not found" to the domain error.

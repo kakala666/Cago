@@ -55,3 +55,14 @@ func TestTimezoneFromZoneinfoPath(t *testing.T) {
 		assert.Equal(t, platform.TimezoneFromZoneinfoPath(p).String(), want, p)
 	}
 }
+
+func TestMemAvailableFromMeminfo(t *testing.T) {
+	t.Parallel()
+	const meminfo = "MemTotal:       16314700 kB\nMemFree:          812344 kB\nMemAvailable:    3565000 kB\nBuffers:          120000 kB\n"
+	free, ok := platform.MemAvailableFromMeminfo(meminfo)
+	assert.Assert(t, ok)
+	assert.Equal(t, free.String(), "3481MiB", "rounded down to whole MiB")
+
+	_, ok = platform.MemAvailableFromMeminfo("MemTotal: 16314700 kB\n") // kernels before 3.14
+	assert.Assert(t, !ok)
+}

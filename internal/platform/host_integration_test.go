@@ -6,6 +6,7 @@
 package platform_test
 
 import (
+	"runtime"
 	"testing"
 
 	"gotest.tools/v3/assert"
@@ -18,5 +19,9 @@ func TestDetectHost(t *testing.T) {
 	h, err := platform.DetectHost()
 	assert.NilError(t, err)
 	assert.Assert(t, h.HomeDir().String() != "")
-	t.Logf("language=%q timezone=%q home=%q", h.Language(), h.Timezone(), h.HomeDir())
+	free, known := h.AvailableMemory()
+	if runtime.GOOS != "darwin" {
+		assert.Assert(t, known && free.Bytes() > 0, "available memory is read on Windows and Linux")
+	}
+	t.Logf("language=%q timezone=%q home=%q free=%s", h.Language(), h.Timezone(), h.HomeDir(), free)
 }

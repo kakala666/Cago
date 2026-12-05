@@ -81,6 +81,7 @@ func classify(err error) classified {
 		stateErr      *app.MachineStateError
 		missingSecret *app.MissingSecretError
 		identityInUse *app.IdentityInUseError
+		lowMemory     *app.InsufficientMemoryError
 	)
 	switch {
 	case errors.Is(err, domain.ErrNotFound):
@@ -95,6 +96,10 @@ func classify(err error) classified {
 	case errors.As(err, &missingSecret):
 		return classified{code: codes.FailedPrecondition, reason: "missing-secret", metadata: map[string]string{
 			"name": missingSecret.Name, "origin": string(missingSecret.Origin), "owner": missingSecret.Owner,
+		}}
+	case errors.As(err, &lowMemory):
+		return classified{code: codes.ResourceExhausted, reason: "insufficient-memory", metadata: map[string]string{
+			"machine": lowMemory.Machine, "needed": lowMemory.Needed.String(), "available": lowMemory.Available.String(),
 		}}
 	case errors.As(err, &identityInUse):
 		return classified{code: codes.FailedPrecondition, reason: "identity-in-use", metadata: map[string]string{

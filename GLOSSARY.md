@@ -71,3 +71,9 @@ _避免使用_：Loopback（回环）
 **Port Forward**（端口转发）：
 把 Machine 中的一个监听端口暴露到宿主上，默认自动建立，并且只对本机开放。
 _避免使用_：Port Mapping（端口映射）、Expose（暴露）
+
+## 安装
+
+**Installation**（安装实例）：
+一套独立运行的 Cago，由它的数据目录确定。不同数据目录下的 Installation 互不可见：各自的 Machine、Secret 与后台服务完全分开，例如测试使用的 Installation 不会触及日常使用的那一套。
+_避免使用_：Instance（实例）、Profile（配置档）、Workspace（工作区，已另有含义）
