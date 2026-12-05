@@ -107,6 +107,10 @@ Cago/
 - Lima 在 Windows 上不会自动跟随宿主时区（`hostTimeZone()` 返回空），因此"时区跟随宿主"由 Cago 的平台层解析为具体的 IANA 时区名后，再交给翻译层。
 - Cago 使用自己的数据目录作为 `LIMA_HOME`，与用户自行安装的 Lima 互不干扰。Lima 的下载缓存也通过 `LIMA_CACHE_HOME`（Cago 对 Lima 的改动）放在数据目录的 `images/` 下，因此设置 `CAGO_HOME` 就能把镜像、虚拟机磁盘和日志一起放到别的盘。
 - 用户只接触 Cago 的配置格式；`internal/runtime/lima` 负责把它翻译成 `lima.yaml`。
+- **端口转发**（Cago 对 Lima 的改动在 `pkg/portfwd`）：
+  - Machine 中新出现的 TCP 监听端口会自动转发到宿主 `127.0.0.1` 的同号端口；若该端口已被宿主程序或另一台 Machine 占用，改用一个空闲端口，并在事件中报告实际地址。用户明确配置的 Port Forward 不会被改端口，占用时直接报告失败。
+  - 自动转发跳过 1–1023 端口和系统名称服务（5353 mDNS、5355 LLMNR）；Machine 自己配置的 Port Forward 排在这些规则之前，仍然生效。
+  - Windows 上监听使用 `SO_EXCLUSIVEADDRUSE` 而不是上游的 `SO_REUSEADDR`：后者在 Windows 上允许抢占别人正在监听的端口，两台 Machine 会"同时成功"监听同一端口并分摊连接。
 
 ## 5. 数据与配置
 

@@ -80,8 +80,27 @@ func Translate(spec Spec) ([]byte, error) {
 		}
 		y.PortForwards = append(y.PortForwards, rule)
 	}
+	y.PortForwards = append(y.PortForwards, notForwarded()...)
 	y.Provision = provisions(spec)
 	return limayaml.Marshal(&y, false)
+}
+
+// notForwarded are the guest ports automatic forwarding leaves out: the
+// privileged ports and the name services systemd-resolved listens on (mDNS
+// 5353, LLMNR 5355). They are never the user's, and on the host they belong
+// to the host's own services. They follow the Machine's Port Forwards, so an
+// explicit forward of such a port still applies (Lima uses the first match).
+func notForwarded() []limatype.PortForward {
+	ignore := func(from, to int) limatype.PortForward {
+		return limatype.PortForward{
+			GuestIP:           net.IPv4zero,
+			GuestIPMustBeZero: new(false), // any guest address, not only 0.0.0.0
+			GuestPortRange:    [2]int{from, to},
+			Proto:             limatype.ProtoAny,
+			Ignore:            true,
+		}
+	}
+	return []limatype.PortForward{ignore(1, 1023), ignore(5353, 5353), ignore(5355, 5355)}
 }
 
 // provisions orders the guest scripts: locale, user Provision Scripts, Agent

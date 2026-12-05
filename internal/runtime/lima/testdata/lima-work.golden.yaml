@@ -44,6 +44,36 @@ portForwards:
   hostPortRange:
   - 0
   - 0
+- guestIPMustBeZero: false
+  guestIP: 0.0.0.0
+  guestPortRange:
+  - 1
+  - 1023
+  hostPortRange:
+  - 0
+  - 0
+  proto: any
+  ignore: true
+- guestIPMustBeZero: false
+  guestIP: 0.0.0.0
+  guestPortRange:
+  - 5353
+  - 5353
+  hostPortRange:
+  - 0
+  - 0
+  proto: any
+  ignore: true
+- guestIPMustBeZero: false
+  guestIP: 0.0.0.0
+  guestPortRange:
+  - 5355
+  - 5355
+  hostPortRange:
+  - 0
+  - 0
+  proto: any
+  ignore: true
 env:
   GIT_EDITOR: nano
 propagateProxyEnv: false

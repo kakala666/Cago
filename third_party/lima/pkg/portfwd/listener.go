@@ -98,7 +98,23 @@ func (p *ClosableListeners) Remove(_ context.Context, protocol, hostAddress, gue
 }
 
 func (p *ClosableListeners) forwardTCP(ctx context.Context, dialContext func(ctx context.Context, network string, addr string) (net.Conn, error), hostAddress, guestAddress string) {
+	p.forwardTCPWith(ctx, dialContext, hostAddress, guestAddress, false, nil)
+}
+
+// forwardTCPAnyPort (Cago) forwards like forwardTCP, but when hostAddress is
+// already in use it listens on another free port of the same IP. bound is
+// called once the listener is registered, with the address listened on, or
+// with the error if listening failed; not at all for a duplicate forward.
+// The forward stays keyed by hostAddress, so Remove takes the original address.
+func (p *ClosableListeners) forwardTCPAnyPort(ctx context.Context, dialContext func(ctx context.Context, network string, addr string) (net.Conn, error), hostAddress, guestAddress string, bound func(addr string, err error)) {
+	p.forwardTCPWith(ctx, dialContext, hostAddress, guestAddress, true, bound)
+}
+
+func (p *ClosableListeners) forwardTCPWith(ctx context.Context, dialContext func(ctx context.Context, network string, addr string) (net.Conn, error), hostAddress, guestAddress string, anyPort bool, bound func(string, error)) {
 	key := key("tcp", hostAddress, guestAddress)
+	if bound == nil {
+		bound = func(string, error) {}
+	}
 
 	p.listenersRW.Lock()
 	_, ok := p.listeners[key]
@@ -107,14 +123,21 @@ func (p *ClosableListeners) forwardTCP(ctx context.Context, dialContext func(ctx
 		return
 	}
 	tcpLis, err := Listen(ctx, p.listenConfig, hostAddress)
+	if err != nil && anyPort && osutil.IsAddrInUse(err) {
+		if host, _, splitErr := net.SplitHostPort(hostAddress); splitErr == nil {
+			tcpLis, err = Listen(ctx, p.listenConfig, net.JoinHostPort(host, "0"))
+		}
+	}
 	if err != nil {
 		logListenError(err, "tcp", hostAddress)
 		p.listenersRW.Unlock()
+		bound("", err)
 		return
 	}
 	defer p.Remove(ctx, "tcp", hostAddress, guestAddress)
 	p.listeners[key] = tcpLis
 	p.listenersRW.Unlock()
+	bound(tcpLis.Addr().String(), nil)
 	for {
 		conn, err := tcpLis.Accept()
 		if err != nil {

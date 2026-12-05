@@ -55,7 +55,7 @@ func (fw *Forwarder) OnEvent(ctx context.Context, dialContext func(ctx context.C
 		if fw.isPortStaticallyForwarded(f) {
 			continue
 		}
-		local, remote := fw.forwardingAddresses(f)
+		rule, local, remote := fw.forwardingRule(f)
 		if local == "" {
 			if !fw.ignoreTCP && f.Protocol == "tcp" {
 				logrus.Infof("Not forwarding TCP %s", remote)
@@ -73,6 +73,10 @@ func (fw *Forwarder) OnEvent(ctx context.Context, dialContext func(ctx context.C
 					GuestAddr: remote,
 				})
 			}
+			continue
+		}
+		if f.Protocol == limatype.ProtoTCP && rule != nil && rule.HostSocket == "" {
+			fw.forwardTCP(ctx, dialContext, rule, local, remote)
 			continue
 		}
 		logrus.Infof("Forwarding %s from %s to %s", strings.ToUpper(f.Protocol), remote, local)
@@ -100,17 +104,56 @@ func (fw *Forwarder) OnEvent(ctx context.Context, dialContext func(ctx context.C
 	}
 }
 
+// forwardTCP (Cago) forwards a TCP port and reports it once the host side
+// listens. A rule covering a range of ports (automatic forwarding, by default
+// to the same port number) moves to another free port when that one is
+// taken, so Machines and host programs using the same port do not collide; a
+// rule for one port (an explicit mapping) fails visibly instead.
+func (fw *Forwarder) forwardTCP(ctx context.Context, dialContext func(ctx context.Context, network string, addr string) (net.Conn, error), rule *limatype.PortForward, local, remote string) {
+	anyPort := rule.GuestPortRange[0] != rule.GuestPortRange[1]
+	go fw.closableListeners.forwardTCPWith(ctx, dialContext, local, remote, anyPort, func(actual string, err error) {
+		if err != nil {
+			fw.emitEvent(&events.PortForwardEvent{
+				Type:      events.PortForwardEventFailed,
+				Protocol:  limatype.ProtoTCP,
+				GuestAddr: remote,
+				HostAddr:  local,
+				Error:     err.Error(),
+			})
+			return
+		}
+		if actual != local {
+			logrus.Infof("Host address %s is in use; forwarding TCP from %s to %s instead", local, remote, actual)
+		} else {
+			logrus.Infof("Forwarding TCP from %s to %s", remote, actual)
+		}
+		fw.emitEvent(&events.PortForwardEvent{
+			Type:      events.PortForwardEventForwarding,
+			Protocol:  limatype.ProtoTCP,
+			GuestAddr: remote,
+			HostAddr:  actual,
+		})
+	})
+}
+
 func (fw *Forwarder) forwardingAddresses(guest *api.IPPort) (hostAddr, guestAddr string) {
+	_, hostAddr, guestAddr = fw.forwardingRule(guest)
+	return hostAddr, guestAddr
+}
+
+// forwardingRule returns the rule forwarding guest, if any, with the addresses.
+func (fw *Forwarder) forwardingRule(guest *api.IPPort) (rule *limatype.PortForward, hostAddr, guestAddr string) {
 	// rule.Proto is limited to tcp, udp and any by limayaml validation, and the guest
 	// agent only ever reports tcp or udp. Without this check any other value would
 	// match none of the rules that name a protocol, so it would skip an `ignore` rule
 	// and then be forwarded by the catch-all rule the caller appends last.
 	if guest.Protocol != limatype.ProtoTCP && guest.Protocol != limatype.ProtoUDP {
 		logrus.Debugf("Not forwarding %s: unsupported protocol %#q", guest.HostString(), guest.Protocol)
-		return "", guest.HostString()
+		return nil, "", guest.HostString()
 	}
 	guestIP := net.ParseIP(guest.Ip)
-	for _, rule := range fw.rules {
+	for i := range fw.rules {
+		rule := &fw.rules[i]
 		if rule.GuestSocket != "" {
 			continue
 		}
@@ -136,9 +179,9 @@ func (fw *Forwarder) forwardingAddresses(guest *api.IPPort) (hostAddr, guestAddr
 			}
 			break
 		}
-		return hostAddress(rule, guest), guest.HostString()
+		return rule, hostAddress(*rule, guest), guest.HostString()
 	}
-	return "", guest.HostString()
+	return nil, "", guest.HostString()
 }
 
 func (fw *Forwarder) isPortStaticallyForwarded(guest *api.IPPort) bool {

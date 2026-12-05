@@ -42,6 +42,11 @@ func IsEACCES(err error) bool {
 	return errors.Is(err, unix.EACCES)
 }
 
+// IsAddrInUse reports whether err is "address already in use" (Cago).
+func IsAddrInUse(err error) bool {
+	return errors.Is(err, unix.EADDRINUSE)
+}
+
 // ProcessAlive reports whether the process with the given PID is still running.
 func ProcessAlive(pid int) bool {
 	err := syscall.Kill(pid, 0)

@@ -105,6 +105,35 @@ func TestTranslate_IsAcceptedByLima(t *testing.T) {
 	assert.NilError(t, limayaml.Validate(&y, false))
 }
 
+// Automatic forwarding leaves out privileged ports and system services the
+// guest listens on (mDNS, LLMNR): they are never the user's, and only collide
+// with the host's own. Explicit Port Forwards come first, so they still win.
+func TestTranslate_AutomaticForwardingSkipsSystemPorts(t *testing.T) {
+	t.Parallel()
+	out, err := limaruntime.Translate(spec(t, `D:\code`))
+	assert.NilError(t, err)
+	rules := limaUnmarshal(t, out).PortForwards
+
+	assert.Equal(t, rules[0].GuestPort, 5432, "the Machine's own Port Forwards first")
+	assert.Equal(t, rules[1].GuestPort, 3000)
+	type ignored struct {
+		From, To int
+		Proto    limatype.Proto
+	}
+	var got []ignored
+	for _, r := range rules[2:] {
+		assert.Assert(t, r.Ignore, "%+v", r)
+		assert.Assert(t, r.GuestIP.IsUnspecified() && r.GuestIPMustBeZero != nil && !*r.GuestIPMustBeZero,
+			"matches the port on every guest address: %+v", r)
+		got = append(got, ignored{r.GuestPortRange[0], r.GuestPortRange[1], r.Proto})
+	}
+	assert.DeepEqual(t, got, []ignored{
+		{1, 1023, limatype.ProtoAny},
+		{5353, 5353, limatype.ProtoAny}, // mDNS
+		{5355, 5355, limatype.ProtoAny}, // LLMNR
+	})
+}
+
 func TestTranslate_NeverWritesSecretsOrProxyEnv(t *testing.T) {
 	t.Parallel()
 	out, err := limaruntime.Translate(spec(t, `D:\code`))

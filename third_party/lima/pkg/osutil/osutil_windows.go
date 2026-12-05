@@ -79,3 +79,12 @@ func Sysctl(_ context.Context, _ string) (string, error) {
 func IsEACCES(err error) bool {
 	return errors.Is(err, syscall.ERROR_ACCESS_DENIED) || errors.Is(err, syscall.WSAEACCES)
 }
+
+// IsAddrInUse reports whether err means the address cannot be had because
+// something else holds it. (Cago) Windows reports a port held exclusively by
+// another socket, or reserved for Hyper-V (netsh int ipv4 show
+// excludedportrange), as WSAEACCES rather than WSAEADDRINUSE. Windows has no
+// privileged ports, so WSAEACCES has no other meaning here.
+func IsAddrInUse(err error) bool {
+	return errors.Is(err, windows.WSAEADDRINUSE) || errors.Is(err, windows.WSAEACCES)
+}
