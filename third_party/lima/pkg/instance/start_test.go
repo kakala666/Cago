@@ -7,10 +7,9 @@ import (
 	"bytes"
 	"testing"
 
+	hostagentevents "github.com/lima-vm/lima/v2/pkg/hostagent/events"
 	"github.com/sirupsen/logrus"
 	"gotest.tools/v3/assert"
-
-	hostagentevents "github.com/lima-vm/lima/v2/pkg/hostagent/events"
 )
 
 func TestRenderRequirementProgressTTY(t *testing.T) {

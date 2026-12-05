@@ -9,9 +9,8 @@ import (
 	"errors"
 	"os/exec"
 
-	"github.com/modelcontextprotocol/go-sdk/mcp"
-
 	"github.com/lima-vm/lima/v2/pkg/mcp/msi"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 func (ts *ToolSet) RunShellCommand(ctx context.Context,

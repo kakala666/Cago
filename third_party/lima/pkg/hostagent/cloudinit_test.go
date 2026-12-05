@@ -10,9 +10,8 @@ import (
 	"testing"
 	"unicode"
 
-	"gotest.tools/v3/assert"
-
 	"github.com/lima-vm/lima/v2/pkg/hostagent/events"
+	"gotest.tools/v3/assert"
 )
 
 func TestEmitCloudInitProgressEventStripsControlChars(t *testing.T) {

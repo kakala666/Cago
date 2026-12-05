@@ -11,9 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"gotest.tools/v3/assert"
-
 	"github.com/lima-vm/lima/v2/pkg/freeport"
+	"gotest.tools/v3/assert"
 )
 
 func hasUDPListener(p *ClosableListeners, k string) bool {

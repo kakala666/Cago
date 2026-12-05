@@ -4,10 +4,9 @@
 package main
 
 import (
+	"github.com/lima-vm/lima/v2/pkg/copytool"
 	"github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
-
-	"github.com/lima-vm/lima/v2/pkg/copytool"
 )
 
 const copyHelp = `Copy files between host and guest

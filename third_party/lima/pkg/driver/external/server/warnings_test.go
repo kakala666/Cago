@@ -11,14 +11,13 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/lima-vm/lima/v2/pkg/driver"
+	pb "github.com/lima-vm/lima/v2/pkg/driver/external"
+	"github.com/lima-vm/lima/v2/pkg/driver/external/client"
 	"github.com/sirupsen/logrus"
 	logrustest "github.com/sirupsen/logrus/hooks/test"
 	"google.golang.org/grpc"
 	"gotest.tools/v3/assert"
-
-	"github.com/lima-vm/lima/v2/pkg/driver"
-	pb "github.com/lima-vm/lima/v2/pkg/driver/external"
-	"github.com/lima-vm/lima/v2/pkg/driver/external/client"
 )
 
 type warningDriver struct {

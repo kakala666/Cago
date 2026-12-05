@@ -12,10 +12,9 @@ import (
 	"strings"
 	"testing"
 
-	"gotest.tools/v3/assert"
-
 	"github.com/lima-vm/lima/v2/pkg/networks"
 	"github.com/lima-vm/lima/v2/pkg/sudoers"
+	"gotest.tools/v3/assert"
 )
 
 func TestRenderSudoersOmitsBlockDeviceByDefault(t *testing.T) {

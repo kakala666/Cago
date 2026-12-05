@@ -12,13 +12,12 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/lima-vm/lima/v2/pkg/localpathutil"
+	"github.com/lima-vm/lima/v2/pkg/registry"
 	"github.com/pbnjay/memory"
 	"github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
 	flag "github.com/spf13/pflag"
-
-	"github.com/lima-vm/lima/v2/pkg/localpathutil"
-	"github.com/lima-vm/lima/v2/pkg/registry"
 )
 
 // RegisterSetAndParam registers the `--set` and `--param` flags, which modify a template or an instance configuration in place.

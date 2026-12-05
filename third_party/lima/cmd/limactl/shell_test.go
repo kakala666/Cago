@@ -16,12 +16,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/spf13/cobra"
-	"gotest.tools/v3/assert"
-
 	"github.com/lima-vm/lima/v2/pkg/copytool"
 	"github.com/lima-vm/lima/v2/pkg/limatype"
 	"github.com/lima-vm/lima/v2/pkg/uiutil"
+	"github.com/spf13/cobra"
+	"gotest.tools/v3/assert"
 )
 
 // TestPathDepth covers both host path forms, because `limactl shell --sync`

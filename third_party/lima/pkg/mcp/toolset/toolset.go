@@ -13,15 +13,14 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/pkg/sftp"
-	"github.com/sirupsen/logrus"
-
 	"github.com/lima-vm/lima/v2/pkg/instance/hostname"
 	"github.com/lima-vm/lima/v2/pkg/limatype"
 	"github.com/lima-vm/lima/v2/pkg/limatype/filenames"
 	"github.com/lima-vm/lima/v2/pkg/mcp/msi"
 	"github.com/lima-vm/lima/v2/pkg/sshutil"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/pkg/sftp"
+	"github.com/sirupsen/logrus"
 )
 
 func New(limactl string) (*ToolSet, error) {

@@ -17,11 +17,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/sirupsen/logrus"
-	"golang.org/x/sys/unix"
-
 	"github.com/lima-vm/lima/v2/pkg/networks"
 	"github.com/lima-vm/lima/v2/pkg/osutil"
+	"github.com/sirupsen/logrus"
+	"golang.org/x/sys/unix"
 )
 
 const sysClassNet = "/sys/class/net"

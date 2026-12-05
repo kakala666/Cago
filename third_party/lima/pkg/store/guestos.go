@@ -9,9 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/sirupsen/logrus"
-
 	"github.com/lima-vm/lima/v2/pkg/limatype/filenames"
+	"github.com/sirupsen/logrus"
 )
 
 // ReadGuestOSVersion returns the macOS version (e.g. "27.0.0") and build

@@ -7,9 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"gotest.tools/v3/assert"
-
 	"github.com/lima-vm/lima/v2/pkg/limatype"
+	"gotest.tools/v3/assert"
 )
 
 func TestOverlappingMountWarningsWindows(t *testing.T) {

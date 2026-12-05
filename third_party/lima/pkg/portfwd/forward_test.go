@@ -7,11 +7,10 @@ import (
 	"net"
 	"testing"
 
-	"gotest.tools/v3/assert"
-
 	"github.com/lima-vm/lima/v2/pkg/guestagent/api"
 	"github.com/lima-vm/lima/v2/pkg/limatype"
 	"github.com/lima-vm/lima/v2/pkg/limayaml"
+	"gotest.tools/v3/assert"
 )
 
 // testForwarder returns a forwarder configured to disable TCP forwarding, followed

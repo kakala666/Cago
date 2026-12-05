@@ -12,11 +12,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/lima-vm/sshocker/pkg/ssh"
-	"gotest.tools/v3/assert"
-
 	"github.com/lima-vm/lima/v2/pkg/limatype"
 	"github.com/lima-vm/lima/v2/pkg/portfwd"
+	"github.com/lima-vm/sshocker/pkg/ssh"
+	"gotest.tools/v3/assert"
 )
 
 // Regression test for https://github.com/lima-vm/lima/issues/2227.

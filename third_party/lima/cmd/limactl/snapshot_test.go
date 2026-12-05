@@ -11,11 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/spf13/cobra"
-	"gotest.tools/v3/assert"
-
 	"github.com/lima-vm/lima/v2/pkg/driver"
 	"github.com/lima-vm/lima/v2/pkg/limatype/filenames"
+	"github.com/spf13/cobra"
+	"gotest.tools/v3/assert"
 )
 
 func TestPrintSnapshots(t *testing.T) {

@@ -14,13 +14,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/rjeczalik/notify"
-	"github.com/sirupsen/logrus"
-	"github.com/spf13/cobra"
-
 	"github.com/lima-vm/lima/v2/pkg/hostagent/events"
 	"github.com/lima-vm/lima/v2/pkg/limatype/filenames"
 	"github.com/lima-vm/lima/v2/pkg/store"
+	"github.com/rjeczalik/notify"
+	"github.com/sirupsen/logrus"
+	"github.com/spf13/cobra"
 )
 
 func newWatchCommand() *cobra.Command {

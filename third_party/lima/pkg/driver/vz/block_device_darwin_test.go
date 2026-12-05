@@ -13,11 +13,10 @@ import (
 	"testing"
 
 	"github.com/coreos/go-semver/semver"
-	"gotest.tools/v3/assert"
-
 	"github.com/lima-vm/lima/v2/pkg/limatype"
 	"github.com/lima-vm/lima/v2/pkg/limayaml"
 	"github.com/lima-vm/lima/v2/pkg/osutil"
+	"gotest.tools/v3/assert"
 )
 
 func TestConfigureDeleteWithoutPrivilegedHelper(t *testing.T) {

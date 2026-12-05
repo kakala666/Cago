@@ -11,11 +11,10 @@ import (
 	"testing"
 
 	"github.com/goccy/go-yaml"
-	"gotest.tools/v3/assert"
-
 	"github.com/lima-vm/lima/v2/pkg/cidata/cloudinittypes"
 	"github.com/lima-vm/lima/v2/pkg/iso9660util"
 	"github.com/lima-vm/lima/v2/pkg/limatype"
+	"gotest.tools/v3/assert"
 )
 
 var defaultRemoveDefaults = false

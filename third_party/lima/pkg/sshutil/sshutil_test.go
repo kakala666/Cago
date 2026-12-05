@@ -13,11 +13,10 @@ import (
 	"time"
 
 	"github.com/coreos/go-semver/semver"
-	"gotest.tools/v3/assert"
-
 	"github.com/lima-vm/lima/v2/pkg/limatype/dirnames"
 	"github.com/lima-vm/lima/v2/pkg/limatype/filenames"
 	"github.com/lima-vm/lima/v2/pkg/lockutil"
+	"gotest.tools/v3/assert"
 )
 
 func TestDefaultPubKeys(t *testing.T) {

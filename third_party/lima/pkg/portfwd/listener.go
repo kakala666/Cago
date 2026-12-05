@@ -16,9 +16,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/sirupsen/logrus"
-
 	"github.com/lima-vm/lima/v2/pkg/osutil"
+	"github.com/sirupsen/logrus"
 )
 
 type ClosableListeners struct {

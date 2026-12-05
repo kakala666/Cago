@@ -23,9 +23,6 @@ import (
 
 	"github.com/docker/go-units"
 	"github.com/goccy/go-yaml"
-	"github.com/pbnjay/memory"
-	"github.com/sirupsen/logrus"
-
 	"github.com/lima-vm/lima/v2/pkg/fsutil"
 	"github.com/lima-vm/lima/v2/pkg/instance/hostname"
 	"github.com/lima-vm/lima/v2/pkg/limatype"
@@ -36,6 +33,8 @@ import (
 	"github.com/lima-vm/lima/v2/pkg/networks"
 	"github.com/lima-vm/lima/v2/pkg/osutil"
 	"github.com/lima-vm/lima/v2/pkg/version"
+	"github.com/pbnjay/memory"
+	"github.com/sirupsen/logrus"
 )
 
 const (

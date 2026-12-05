@@ -10,9 +10,8 @@ import (
 	"io"
 	"testing"
 
-	"gotest.tools/v3/assert"
-
 	"github.com/lima-vm/lima/v2/pkg/textutil"
+	"gotest.tools/v3/assert"
 )
 
 // TestPlistTemplatesEscapeDynamicValues renders both templates with XML metacharacters in every

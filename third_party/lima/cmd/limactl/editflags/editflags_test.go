@@ -7,11 +7,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/spf13/cobra"
-	"gotest.tools/v3/assert"
-
 	"github.com/lima-vm/lima/v2/pkg/localpathutil"
 	"github.com/lima-vm/lima/v2/pkg/yqutil"
+	"github.com/spf13/cobra"
+	"gotest.tools/v3/assert"
 )
 
 func TestCompleteCPUs(t *testing.T) {

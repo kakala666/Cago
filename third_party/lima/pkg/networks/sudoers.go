@@ -11,10 +11,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/sirupsen/logrus"
-
 	"github.com/lima-vm/lima/v2/pkg/osutil"
 	"github.com/lima-vm/lima/v2/pkg/sudoers"
+	"github.com/sirupsen/logrus"
 )
 
 // sudoersDaemon is an installed daemon, resolved for rendering its grants.

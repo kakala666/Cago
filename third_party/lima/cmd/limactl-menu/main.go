@@ -18,14 +18,13 @@ import (
 
 	"github.com/docker/go-units"
 	"github.com/gdamore/tcell/v2"
-	"github.com/rivo/tview"
-	"github.com/sirupsen/logrus"
-	"github.com/spf13/cobra"
-
 	"github.com/lima-vm/lima/v2/pkg/gendoc"
 	"github.com/lima-vm/lima/v2/pkg/limactlutil"
 	"github.com/lima-vm/lima/v2/pkg/limatype"
 	"github.com/lima-vm/lima/v2/pkg/version"
+	"github.com/rivo/tview"
+	"github.com/sirupsen/logrus"
+	"github.com/spf13/cobra"
 )
 
 var (

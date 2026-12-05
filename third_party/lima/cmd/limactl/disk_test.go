@@ -8,11 +8,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/spf13/cobra"
-	"gotest.tools/v3/assert"
-
 	"github.com/lima-vm/lima/v2/pkg/limatype/filenames"
 	"github.com/lima-vm/lima/v2/pkg/store"
+	"github.com/spf13/cobra"
+	"gotest.tools/v3/assert"
 )
 
 func TestDiskDeleteActionBatchErrorAccumulation(t *testing.T) {

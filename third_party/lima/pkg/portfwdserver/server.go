@@ -12,9 +12,8 @@ import (
 	"time"
 
 	"github.com/inetaf/tcpproxy"
-	"github.com/sirupsen/logrus"
-
 	"github.com/lima-vm/lima/v2/pkg/guestagent/api"
+	"github.com/sirupsen/logrus"
 )
 
 type TunnelServer struct{}

@@ -15,12 +15,11 @@ import (
 	"time"
 
 	"github.com/Code-Hex/vz/v3"
-	"github.com/sirupsen/logrus"
-
 	"github.com/lima-vm/lima/v2/pkg/limatype"
 	"github.com/lima-vm/lima/v2/pkg/limatype/filenames"
 	"github.com/lima-vm/lima/v2/pkg/osutil"
 	"github.com/lima-vm/lima/v2/pkg/progressbar"
+	"github.com/sirupsen/logrus"
 )
 
 func getMacMachineIdentifier(identifier string) (machineIdentifier, error) {

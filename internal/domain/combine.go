@@ -14,9 +14,37 @@ import (
 // combined when the Machine runs: environment variables, Mounts and scripts.
 type Layer struct {
 	Env              map[string]string
+	Secrets          []string // names of environment variables kept in the host credential store
 	Mounts           []Mount
 	ProvisionScripts []Script // run once, after the Machine is created
 	StartupScripts   []Script // run every time the Machine starts
+}
+
+// Combined is the result of combining an Identity with a Machine.
+type Combined struct {
+	Env              map[string]string
+	Secrets          map[string]SecretOrigin // Secret name → whose credential store entry holds the value
+	Mounts           []Mount
+	ProvisionScripts []Script
+	StartupScripts   []Script
+}
+
+// SecretOrigin tells whether a Secret's value belongs to the Identity or the Machine.
+type SecretOrigin string
+
+// Secret origins.
+const (
+	FromIdentity SecretOrigin = "identity"
+	FromMachine  SecretOrigin = "machine"
+)
+
+// EnvConflictError reports a name that is both a plain variable and a Secret in one layer.
+type EnvConflictError struct {
+	Name string
+}
+
+func (e *EnvConflictError) Error() string {
+	return fmt.Sprintf("%s is both an environment variable and a secret", e.Name)
 }
 
 // Mount makes a host directory available inside a Machine.
@@ -57,17 +85,16 @@ type Script struct {
 
 // Combine merges the Identity bound to a Machine (nil if none) with the
 // Machine's own configuration. The Machine takes precedence.
-func Combine(identity *Layer, machine Layer) (Layer, error) {
-	env := map[string]string{}
-	if identity != nil {
-		maps.Copy(env, identity.Env)
+func Combine(identity *Layer, machine Layer) (Combined, error) {
+	env, secrets, err := combineEnv(identity, machine)
+	if err != nil {
+		return Combined{}, err
 	}
-	maps.Copy(env, machine.Env)
 	mounts, err := combineMounts(identity, machine)
 	if err != nil {
-		return Layer{}, err
+		return Combined{}, err
 	}
-	combined := Layer{Env: env, Mounts: mounts}
+	combined := Combined{Env: env, Secrets: secrets, Mounts: mounts}
 	if identity != nil {
 		combined.ProvisionScripts = append(combined.ProvisionScripts, identity.ProvisionScripts...)
 		combined.StartupScripts = append(combined.StartupScripts, identity.StartupScripts...)
@@ -75,6 +102,38 @@ func Combine(identity *Layer, machine Layer) (Layer, error) {
 	combined.ProvisionScripts = append(combined.ProvisionScripts, machine.ProvisionScripts...)
 	combined.StartupScripts = append(combined.StartupScripts, machine.StartupScripts...)
 	return combined, nil
+}
+
+// combineEnv merges plain variables and Secrets; on the same name, the
+// Machine's entry (plain or Secret) replaces the Identity's.
+func combineEnv(identity *Layer, machine Layer) (env map[string]string, secrets map[string]SecretOrigin, err error) {
+	env = map[string]string{}
+	secrets = map[string]SecretOrigin{}
+	apply := func(l Layer, origin SecretOrigin) error {
+		for _, name := range l.Secrets {
+			if _, ok := l.Env[name]; ok {
+				return &EnvConflictError{Name: name}
+			}
+		}
+		for name, value := range l.Env {
+			env[name] = value
+			delete(secrets, name)
+		}
+		for _, name := range l.Secrets {
+			secrets[name] = origin
+			delete(env, name)
+		}
+		return nil
+	}
+	if identity != nil {
+		if err := apply(*identity, FromIdentity); err != nil {
+			return nil, nil, err
+		}
+	}
+	if err := apply(machine, FromMachine); err != nil {
+		return nil, nil, err
+	}
+	return env, secrets, nil
 }
 
 // combineMounts returns the Machine's Mounts plus the Identity's Mounts whose

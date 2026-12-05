@@ -16,11 +16,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/lima-vm/lima/v2/pkg/limatype/filenames"
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/knownhosts"
 	"gotest.tools/v3/assert"
-
-	"github.com/lima-vm/lima/v2/pkg/limatype/filenames"
 )
 
 func generateHostKey(t *testing.T) ssh.Signer {

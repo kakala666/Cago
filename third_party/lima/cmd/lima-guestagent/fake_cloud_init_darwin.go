@@ -4,9 +4,8 @@
 package main
 
 import (
-	"github.com/spf13/cobra"
-
 	"github.com/lima-vm/lima/v2/pkg/guestagent/fakecloudinit"
+	"github.com/spf13/cobra"
 )
 
 func newFakeCloudInitCommand() *cobra.Command {

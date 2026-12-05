@@ -12,8 +12,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sirupsen/logrus"
-
 	"github.com/lima-vm/lima/v2/pkg/autostart"
 	"github.com/lima-vm/lima/v2/pkg/driver/external/server"
 	hostagentevents "github.com/lima-vm/lima/v2/pkg/hostagent/events"
@@ -21,6 +19,7 @@ import (
 	"github.com/lima-vm/lima/v2/pkg/limatype/filenames"
 	"github.com/lima-vm/lima/v2/pkg/osutil"
 	"github.com/lima-vm/lima/v2/pkg/store"
+	"github.com/sirupsen/logrus"
 )
 
 func StopGracefully(ctx context.Context, inst *limatype.Instance, isRestart bool) error {

@@ -31,10 +31,6 @@ import (
 	rawImage "github.com/lima-vm/go-qcow2reader/image/raw"
 	"github.com/lima-vm/go-qcow2reader/image/vhdx"
 	"github.com/lima-vm/go-qcow2reader/image/vmdk"
-	"github.com/sirupsen/logrus"
-	"github.com/spakin/netpbm"
-	"golang.org/x/image/bmp"
-
 	"github.com/lima-vm/lima/v2/pkg/driver"
 	"github.com/lima-vm/lima/v2/pkg/driver/qemu/entitlementutil"
 	"github.com/lima-vm/lima/v2/pkg/executil"
@@ -45,6 +41,9 @@ import (
 	"github.com/lima-vm/lima/v2/pkg/osutil"
 	"github.com/lima-vm/lima/v2/pkg/reflectutil"
 	"github.com/lima-vm/lima/v2/pkg/version/versionutil"
+	"github.com/sirupsen/logrus"
+	"github.com/spakin/netpbm"
+	"golang.org/x/image/bmp"
 )
 
 type LimaQemuDriver struct {

@@ -6,9 +6,8 @@ package store
 import (
 	"testing"
 
-	"gotest.tools/v3/assert"
-
 	"github.com/lima-vm/lima/v2/pkg/limatype/dirnames"
+	"gotest.tools/v3/assert"
 )
 
 func TestValidateInstName(t *testing.T) {

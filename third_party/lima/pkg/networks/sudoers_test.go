@@ -11,9 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"gotest.tools/v3/assert"
-
 	"github.com/lima-vm/lima/v2/pkg/osutil"
+	"gotest.tools/v3/assert"
 )
 
 // The daemons are passed in, so the grants are asserted on every host,

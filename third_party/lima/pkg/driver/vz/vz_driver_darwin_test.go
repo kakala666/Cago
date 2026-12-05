@@ -12,10 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"gotest.tools/v3/assert"
-
 	"github.com/lima-vm/lima/v2/pkg/limatype"
 	"github.com/lima-vm/lima/v2/pkg/limatype/filenames"
+	"gotest.tools/v3/assert"
 )
 
 func TestWaitForStopped(t *testing.T) {

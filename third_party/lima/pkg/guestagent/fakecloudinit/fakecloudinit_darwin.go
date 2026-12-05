@@ -19,11 +19,10 @@ import (
 	"text/template"
 
 	"github.com/goccy/go-yaml"
-	"github.com/sethvargo/go-password/password"
-	"github.com/sirupsen/logrus"
-
 	"github.com/lima-vm/lima/v2/pkg/cidata/cloudinittypes"
 	"github.com/lima-vm/lima/v2/pkg/osutil"
+	"github.com/sethvargo/go-password/password"
+	"github.com/sirupsen/logrus"
 )
 
 func Run(ctx context.Context) error {

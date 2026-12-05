@@ -18,10 +18,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/lima-vm/lima/v2/pkg/osutil"
 	"golang.org/x/sys/unix"
 	"gotest.tools/v3/assert"
-
-	"github.com/lima-vm/lima/v2/pkg/osutil"
 )
 
 // sha256 of the empty helper written by writeEmptyHelper.

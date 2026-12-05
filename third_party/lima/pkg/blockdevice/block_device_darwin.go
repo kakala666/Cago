@@ -28,11 +28,10 @@ import (
 	"unsafe"
 
 	"github.com/balajiv113/fd"
-	"github.com/sirupsen/logrus"
-	"golang.org/x/sys/unix"
-
 	"github.com/lima-vm/lima/v2/pkg/osutil"
 	"github.com/lima-vm/lima/v2/pkg/sudoers"
+	"github.com/sirupsen/logrus"
+	"golang.org/x/sys/unix"
 )
 
 // PrivilegedHelperName is the dedicated helper that opens a host block device

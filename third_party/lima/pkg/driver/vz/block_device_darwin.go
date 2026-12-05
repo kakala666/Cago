@@ -14,12 +14,11 @@ import (
 	"strings"
 
 	vzapi "github.com/Code-Hex/vz/v3"
-	"golang.org/x/sys/unix"
-
 	"github.com/lima-vm/lima/v2/pkg/blockdevice"
 	"github.com/lima-vm/lima/v2/pkg/limatype"
 	"github.com/lima-vm/lima/v2/pkg/limatype/filenames"
 	"github.com/lima-vm/lima/v2/pkg/lockutil"
+	"golang.org/x/sys/unix"
 )
 
 // attachHostBlockDevices runs while Lima is building the VZ storage device

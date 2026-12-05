@@ -16,14 +16,13 @@ import (
 	"strings"
 	"unsafe"
 
-	"github.com/sirupsen/logrus"
-	"golang.org/x/sys/windows"
-
 	"github.com/lima-vm/lima/v2/pkg/executil"
 	"github.com/lima-vm/lima/v2/pkg/limatype"
 	"github.com/lima-vm/lima/v2/pkg/limatype/filenames"
 	"github.com/lima-vm/lima/v2/pkg/textutil"
 	limawindows "github.com/lima-vm/lima/v2/pkg/windows"
+	"github.com/sirupsen/logrus"
+	"golang.org/x/sys/windows"
 )
 
 var (

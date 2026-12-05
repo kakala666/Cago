@@ -13,11 +13,10 @@ import (
 	"syscall"
 	"testing"
 
-	"gotest.tools/v3/assert"
-
 	guestagentclient "github.com/lima-vm/lima/v2/pkg/guestagent/api/client"
 	"github.com/lima-vm/lima/v2/pkg/osutil"
 	"github.com/lima-vm/lima/v2/pkg/portfwdserver"
+	"gotest.tools/v3/assert"
 )
 
 func TestForwardUnixSocketIsOwnerOnly(t *testing.T) {

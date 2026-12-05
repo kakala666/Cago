@@ -11,9 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"gotest.tools/v3/assert"
-
 	"github.com/lima-vm/lima/v2/pkg/guestagent/api"
+	"gotest.tools/v3/assert"
 )
 
 // recvOnlyTunnelServer implements only Recv of the bidi stream; the other

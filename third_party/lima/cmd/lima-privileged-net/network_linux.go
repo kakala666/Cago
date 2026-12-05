@@ -19,10 +19,9 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/sirupsen/logrus"
-
 	"github.com/lima-vm/lima/v2/pkg/identifiers"
 	"github.com/lima-vm/lima/v2/pkg/networks"
+	"github.com/sirupsen/logrus"
 )
 
 // netConfig is the fully resolved description of a Lima network. Every value is

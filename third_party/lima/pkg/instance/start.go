@@ -21,9 +21,6 @@ import (
 	"github.com/docker/go-units"
 	"github.com/lima-vm/go-qcow2reader"
 	"github.com/lima-vm/go-qcow2reader/image/vhdx"
-	"github.com/mattn/go-isatty"
-	"github.com/sirupsen/logrus"
-
 	"github.com/lima-vm/lima/v2/pkg/autostart"
 	"github.com/lima-vm/lima/v2/pkg/cacheutil"
 	"github.com/lima-vm/lima/v2/pkg/driver"
@@ -39,6 +36,8 @@ import (
 	"github.com/lima-vm/lima/v2/pkg/registry"
 	"github.com/lima-vm/lima/v2/pkg/store"
 	"github.com/lima-vm/lima/v2/pkg/usrlocal"
+	"github.com/mattn/go-isatty"
+	"github.com/sirupsen/logrus"
 )
 
 // DefaultWatchHostAgentEventsTimeout is the duration to wait for the instance

@@ -14,9 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"gotest.tools/v3/assert"
-
 	hostagentclient "github.com/lima-vm/lima/v2/pkg/hostagent/api/client"
+	"gotest.tools/v3/assert"
 )
 
 // shortTempDir returns a temp dir short enough to hold a unix socket: the sockaddr_un path

@@ -17,8 +17,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/sirupsen/logrus"
-
 	"github.com/lima-vm/lima/v2/pkg/limatype"
 	"github.com/lima-vm/lima/v2/pkg/limatype/dirnames"
 	"github.com/lima-vm/lima/v2/pkg/networks"
@@ -26,6 +24,7 @@ import (
 	"github.com/lima-vm/lima/v2/pkg/osutil"
 	"github.com/lima-vm/lima/v2/pkg/store"
 	pkgsudoers "github.com/lima-vm/lima/v2/pkg/sudoers"
+	"github.com/sirupsen/logrus"
 )
 
 func Reconcile(ctx context.Context, newInst string) error {

@@ -12,7 +12,6 @@ import (
 	"slices"
 
 	"github.com/coreos/go-semver/semver"
-
 	"github.com/lima-vm/lima/v2/pkg/limatype"
 	"github.com/lima-vm/lima/v2/pkg/sshutil"
 )

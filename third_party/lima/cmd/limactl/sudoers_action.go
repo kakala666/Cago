@@ -13,12 +13,11 @@ import (
 	"os"
 	"runtime"
 
-	"github.com/sirupsen/logrus"
-	"github.com/spf13/cobra"
-
 	"github.com/lima-vm/lima/v2/pkg/blockdevice"
 	"github.com/lima-vm/lima/v2/pkg/networks"
 	"github.com/lima-vm/lima/v2/pkg/sudoers"
+	"github.com/sirupsen/logrus"
+	"github.com/spf13/cobra"
 )
 
 func sudoersAction(cmd *cobra.Command, args []string) error {

@@ -9,9 +9,8 @@ import (
 	"text/template"
 
 	"github.com/goccy/go-yaml"
-	"gotest.tools/v3/assert"
-
 	"github.com/lima-vm/lima/v2/pkg/limatype"
+	"gotest.tools/v3/assert"
 )
 
 func dumpYAML(t *testing.T, d any) string {

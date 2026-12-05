@@ -10,13 +10,12 @@ import (
 	"os"
 	"os/exec"
 
-	"github.com/sirupsen/logrus"
-	"github.com/spf13/cobra"
-
 	"github.com/lima-vm/lima/v2/pkg/autostart"
 	"github.com/lima-vm/lima/v2/pkg/autostart/launchd"
 	"github.com/lima-vm/lima/v2/pkg/store"
 	"github.com/lima-vm/lima/v2/pkg/textutil"
+	"github.com/sirupsen/logrus"
+	"github.com/spf13/cobra"
 )
 
 func autostartEnableAction(cmd *cobra.Command, args []string) error {

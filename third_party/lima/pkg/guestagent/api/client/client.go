@@ -9,12 +9,11 @@ import (
 	"net"
 	"time"
 
+	"github.com/lima-vm/lima/v2/pkg/guestagent/api"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/resolver"
 	"google.golang.org/protobuf/types/known/emptypb"
 	"google.golang.org/protobuf/types/known/timestamppb"
-
-	"github.com/lima-vm/lima/v2/pkg/guestagent/api"
 )
 
 type GuestAgentClient struct {

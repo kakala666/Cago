@@ -6,10 +6,9 @@ package hostagent
 import (
 	"testing"
 
-	"gotest.tools/v3/assert"
-
 	"github.com/lima-vm/lima/v2/pkg/guestagent/api"
 	"github.com/lima-vm/lima/v2/pkg/limatype"
+	"gotest.tools/v3/assert"
 )
 
 func testPortForwarder(sshLocalPort int) *portForwarder {

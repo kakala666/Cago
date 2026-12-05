@@ -12,9 +12,8 @@ import (
 	"syscall"
 	"testing"
 
-	"gotest.tools/v3/assert"
-
 	"github.com/lima-vm/lima/v2/pkg/store"
+	"gotest.tools/v3/assert"
 )
 
 // TestDiskImportCopyFailure checks that a failed copy fails the import and removes the disk

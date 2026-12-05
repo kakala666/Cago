@@ -13,11 +13,10 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/pkg/sftp"
-	"gotest.tools/v3/assert"
-
 	"github.com/lima-vm/lima/v2/pkg/limatype"
 	"github.com/lima-vm/lima/v2/pkg/mcp/msi"
+	"github.com/pkg/sftp"
+	"gotest.tools/v3/assert"
 )
 
 func TestReplaceExact(t *testing.T) {

@@ -224,3 +224,41 @@ func TestCombine_RejectsInconsistentNestedMounts(t *testing.T) {
 		})
 	}
 }
+
+func TestCombine_SecretsRecordWhereTheirValueLives(t *testing.T) {
+	t.Parallel()
+	identity := &domain.Layer{
+		Env:     map[string]string{"GIT_EDITOR": "vim"},
+		Secrets: []string{"ANTHROPIC_API_KEY", "OPENAI_API_KEY"},
+	}
+	machine := domain.Layer{
+		Env:     map[string]string{"OPENAI_API_KEY": "sk-local-dev"},
+		Secrets: []string{"GIT_EDITOR", "GH_TOKEN"},
+	}
+
+	got, err := domain.Combine(identity, machine)
+
+	assert.NilError(t, err)
+	assert.DeepEqual(t, got.Env, map[string]string{"OPENAI_API_KEY": "sk-local-dev"})
+	assert.DeepEqual(t, got.Secrets, map[string]domain.SecretOrigin{
+		"ANTHROPIC_API_KEY": domain.FromIdentity,
+		"GIT_EDITOR":        domain.FromMachine,
+		"GH_TOKEN":          domain.FromMachine,
+	})
+}
+
+func TestCombine_RejectsANameThatIsBothEnvAndSecretInOneLayer(t *testing.T) {
+	t.Parallel()
+	layer := domain.Layer{Env: map[string]string{"TOKEN": "x"}, Secrets: []string{"TOKEN"}}
+	for name, run := range map[string]func() error{
+		"identity": func() error { _, err := domain.Combine(&layer, domain.Layer{}); return err },
+		"machine":  func() error { _, err := domain.Combine(nil, layer); return err },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var envErr *domain.EnvConflictError
+			assert.Assert(t, errors.As(run(), &envErr))
+			assert.Equal(t, envErr.Name, "TOKEN")
+		})
+	}
+}

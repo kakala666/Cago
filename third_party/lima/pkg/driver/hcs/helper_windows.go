@@ -17,9 +17,8 @@ import (
 	"syscall"
 
 	"github.com/Microsoft/hcsshim/hcn"
-	"github.com/sirupsen/logrus"
-
 	"github.com/lima-vm/lima/v2/pkg/limayaml"
+	"github.com/sirupsen/logrus"
 )
 
 const (

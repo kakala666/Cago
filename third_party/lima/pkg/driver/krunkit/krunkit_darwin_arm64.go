@@ -20,8 +20,6 @@ import (
 	"github.com/docker/go-units"
 	"github.com/inetaf/tcpproxy"
 	"github.com/lima-vm/go-qcow2reader/image/raw"
-	"github.com/sirupsen/logrus"
-
 	"github.com/lima-vm/lima/v2/pkg/acceptloop"
 	"github.com/lima-vm/lima/v2/pkg/driver/vz"
 	"github.com/lima-vm/lima/v2/pkg/imgutil/proxyimgutil"
@@ -31,6 +29,7 @@ import (
 	"github.com/lima-vm/lima/v2/pkg/networks"
 	"github.com/lima-vm/lima/v2/pkg/networks/usernet"
 	"github.com/lima-vm/lima/v2/pkg/store"
+	"github.com/sirupsen/logrus"
 )
 
 const logLevelInfo = "3"

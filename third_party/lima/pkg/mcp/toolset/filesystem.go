@@ -13,10 +13,9 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/lima-vm/lima/v2/pkg/mcp/msi"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/pkg/sftp"
-
-	"github.com/lima-vm/lima/v2/pkg/mcp/msi"
 )
 
 // readLimitBytes is how much ReadFile returns of a file, and the maximum size

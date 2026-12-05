@@ -19,10 +19,9 @@ import (
 	"github.com/containers/gvisor-tap-vsock/pkg/transport"
 	"github.com/containers/gvisor-tap-vsock/pkg/types"
 	"github.com/containers/gvisor-tap-vsock/pkg/virtualnetwork"
+	"github.com/lima-vm/lima/v2/pkg/acceptloop"
 	"github.com/sirupsen/logrus"
 	"golang.org/x/sync/errgroup"
-
-	"github.com/lima-vm/lima/v2/pkg/acceptloop"
 )
 
 type GVisorNetstackOpts struct {

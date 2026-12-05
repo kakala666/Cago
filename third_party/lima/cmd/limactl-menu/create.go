@@ -13,10 +13,6 @@ import (
 	"strings"
 
 	"github.com/gdamore/tcell/v2"
-	"github.com/rivo/tview"
-	"github.com/spf13/cobra"
-	"github.com/spf13/pflag"
-
 	"github.com/lima-vm/lima/v2/cmd/limactl/editflags"
 	"github.com/lima-vm/lima/v2/pkg/editutil"
 	"github.com/lima-vm/lima/v2/pkg/identifiers"
@@ -24,6 +20,9 @@ import (
 	"github.com/lima-vm/lima/v2/pkg/limatype"
 	"github.com/lima-vm/lima/v2/pkg/limayaml"
 	"github.com/lima-vm/lima/v2/pkg/yqutil"
+	"github.com/rivo/tview"
+	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 )
 
 const (

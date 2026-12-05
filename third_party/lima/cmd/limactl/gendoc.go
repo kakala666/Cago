@@ -14,12 +14,11 @@ import (
 	"time"
 
 	"github.com/cpuguy83/go-md2man/v2/md2man"
+	"github.com/lima-vm/lima/v2/pkg/gendoc"
+	"github.com/lima-vm/lima/v2/pkg/plugins"
 	"github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
 	"github.com/spf13/cobra/doc"
-
-	"github.com/lima-vm/lima/v2/pkg/gendoc"
-	"github.com/lima-vm/lima/v2/pkg/plugins"
 )
 
 func newGenDocCommand() *cobra.Command {

@@ -16,15 +16,14 @@ import (
 	"strings"
 
 	"github.com/cheggaaa/pb/v3/termutil"
-	"github.com/mikefarah/yq/v4/pkg/yqlib"
-	"github.com/sirupsen/logrus"
-	"github.com/spf13/cobra"
-
 	"github.com/lima-vm/lima/v2/pkg/limatype"
 	"github.com/lima-vm/lima/v2/pkg/limatype/dirnames"
 	"github.com/lima-vm/lima/v2/pkg/store"
 	"github.com/lima-vm/lima/v2/pkg/uiutil"
 	"github.com/lima-vm/lima/v2/pkg/yqutil"
+	"github.com/mikefarah/yq/v4/pkg/yqlib"
+	"github.com/sirupsen/logrus"
+	"github.com/spf13/cobra"
 )
 
 func fieldNames() []string {

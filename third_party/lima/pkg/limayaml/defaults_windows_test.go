@@ -9,9 +9,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"gotest.tools/v3/assert"
-
 	"github.com/lima-vm/lima/v2/pkg/limatype"
+	"gotest.tools/v3/assert"
 )
 
 func TestFillDefaultWSL2RejectedMount(t *testing.T) {

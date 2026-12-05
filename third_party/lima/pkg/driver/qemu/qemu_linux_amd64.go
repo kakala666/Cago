@@ -11,9 +11,8 @@ import (
 	"strings"
 
 	"github.com/coreos/go-semver/semver"
-	"github.com/sirupsen/logrus"
-
 	"github.com/lima-vm/lima/v2/pkg/limatype"
+	"github.com/sirupsen/logrus"
 )
 
 // nestedVirtualizationEnabled reports whether the host can provide nested virtualization

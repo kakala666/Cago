@@ -11,9 +11,8 @@ import (
 	"os/exec"
 	"sync"
 
-	"github.com/sirupsen/logrus"
-
 	"github.com/lima-vm/lima/v2/pkg/limatype"
+	"github.com/sirupsen/logrus"
 )
 
 //go:embed io.lima-vm.autostart.INSTANCE.plist

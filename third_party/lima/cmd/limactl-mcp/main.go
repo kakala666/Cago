@@ -13,16 +13,15 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/lima-vm/lima/v2/pkg/gendoc"
+	"github.com/lima-vm/lima/v2/pkg/limactlutil"
+	"github.com/lima-vm/lima/v2/pkg/mcp/toolset"
+	"github.com/lima-vm/lima/v2/pkg/version"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
 	"golang.org/x/text/cases"
 	"golang.org/x/text/language"
-
-	"github.com/lima-vm/lima/v2/pkg/gendoc"
-	"github.com/lima-vm/lima/v2/pkg/limactlutil"
-	"github.com/lima-vm/lima/v2/pkg/mcp/toolset"
-	"github.com/lima-vm/lima/v2/pkg/version"
 )
 
 func main() {

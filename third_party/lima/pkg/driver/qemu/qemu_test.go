@@ -14,13 +14,12 @@ import (
 	"testing"
 
 	"github.com/coreos/go-semver/semver"
-	"github.com/sirupsen/logrus"
-	"gotest.tools/v3/assert"
-
 	"github.com/lima-vm/lima/v2/pkg/driver"
 	"github.com/lima-vm/lima/v2/pkg/limatype"
 	"github.com/lima-vm/lima/v2/pkg/limatype/filenames"
 	"github.com/lima-vm/lima/v2/pkg/osutil"
+	"github.com/sirupsen/logrus"
+	"gotest.tools/v3/assert"
 )
 
 func TestFindSnapshotTagByID(t *testing.T) {

@@ -9,11 +9,10 @@ import (
 	"fmt"
 	"sync"
 
+	pb "github.com/lima-vm/lima/v2/pkg/driver/external"
 	"github.com/sirupsen/logrus"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/metadata"
-
-	pb "github.com/lima-vm/lima/v2/pkg/driver/external"
 )
 
 // warningCollector is a logrus hook that collects warnings.

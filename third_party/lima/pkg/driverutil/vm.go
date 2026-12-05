@@ -12,10 +12,9 @@ import (
 	"os/exec"
 	"slices"
 
-	"github.com/sirupsen/logrus"
-
 	"github.com/lima-vm/lima/v2/pkg/limatype"
 	"github.com/lima-vm/lima/v2/pkg/registry"
+	"github.com/sirupsen/logrus"
 )
 
 // ResolveVMType sets y.VMType to the appropriate default if it is nil.

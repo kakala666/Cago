@@ -10,12 +10,11 @@ import (
 	"os"
 
 	"github.com/invopop/jsonschema"
+	"github.com/lima-vm/lima/v2/pkg/jsonschemautil"
+	"github.com/lima-vm/lima/v2/pkg/limatype"
 	orderedmap "github.com/pb33f/ordered-map/v2"
 	"github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
-
-	"github.com/lima-vm/lima/v2/pkg/jsonschemautil"
-	"github.com/lima-vm/lima/v2/pkg/limatype"
 )
 
 func newGenSchemaCommand() *cobra.Command {

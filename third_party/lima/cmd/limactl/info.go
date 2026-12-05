@@ -7,12 +7,11 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/mikefarah/yq/v4/pkg/yqlib"
-	"github.com/spf13/cobra"
-
 	"github.com/lima-vm/lima/v2/pkg/limainfo"
 	"github.com/lima-vm/lima/v2/pkg/uiutil"
 	"github.com/lima-vm/lima/v2/pkg/yqutil"
+	"github.com/mikefarah/yq/v4/pkg/yqlib"
+	"github.com/spf13/cobra"
 )
 
 func newInfoCommand() *cobra.Command {

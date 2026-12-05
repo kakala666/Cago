@@ -12,10 +12,9 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/lima-vm/lima/v2/pkg/limatype"
 	"github.com/lima-vm/sshocker/pkg/ssh"
 	"gotest.tools/v3/assert"
-
-	"github.com/lima-vm/lima/v2/pkg/limatype"
 )
 
 func TestSSHCommandCapsNofile(t *testing.T) {

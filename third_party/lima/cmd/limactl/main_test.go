@@ -6,10 +6,9 @@ package main
 import (
 	"testing"
 
+	"github.com/lima-vm/lima/v2/pkg/osutil"
 	"github.com/spf13/cobra"
 	"gotest.tools/v3/assert"
-
-	"github.com/lima-vm/lima/v2/pkg/osutil"
 )
 
 func TestIsAllowedUnderRosetta(t *testing.T) {

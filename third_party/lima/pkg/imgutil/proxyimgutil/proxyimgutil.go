@@ -11,7 +11,6 @@ import (
 
 	"github.com/lima-vm/go-qcow2reader/image"
 	"github.com/lima-vm/go-qcow2reader/image/raw"
-
 	"github.com/lima-vm/lima/v2/pkg/imgutil"
 	"github.com/lima-vm/lima/v2/pkg/imgutil/nativeimgutil"
 	"github.com/lima-vm/lima/v2/pkg/qemuimgutil"

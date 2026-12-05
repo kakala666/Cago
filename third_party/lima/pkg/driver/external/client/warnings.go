@@ -6,10 +6,9 @@ package client
 import (
 	"encoding/json"
 
+	pb "github.com/lima-vm/lima/v2/pkg/driver/external"
 	"github.com/sirupsen/logrus"
 	"google.golang.org/grpc/metadata"
-
-	pb "github.com/lima-vm/lima/v2/pkg/driver/external"
 )
 
 // relayWarnings prints the warnings relayed from the external driver via the gRPC trailer.

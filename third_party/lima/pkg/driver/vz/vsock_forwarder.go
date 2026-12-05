@@ -10,9 +10,8 @@ import (
 	"net"
 
 	"github.com/inetaf/tcpproxy"
-	"github.com/sirupsen/logrus"
-
 	"github.com/lima-vm/lima/v2/pkg/acceptloop"
+	"github.com/sirupsen/logrus"
 )
 
 func (m *virtualMachineWrapper) startVsockForwarder(ctx context.Context, vsockPort uint32, hostAddress string) error {

@@ -11,9 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"gotest.tools/v3/assert"
-
 	"github.com/lima-vm/lima/v2/pkg/autostart/launchd"
+	"gotest.tools/v3/assert"
 )
 
 // TestPlistExitTimeOutExceedsGracefulStopTimeout guards the stop budget of autostarted

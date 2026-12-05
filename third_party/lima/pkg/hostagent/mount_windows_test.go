@@ -9,10 +9,9 @@ import (
 	"runtime"
 	"testing"
 
-	"gotest.tools/v3/assert"
-
 	"github.com/lima-vm/lima/v2/pkg/limatype"
 	"github.com/lima-vm/lima/v2/pkg/sshutil"
+	"gotest.tools/v3/assert"
 )
 
 // TestMountPathAndSftpServer: the mount path stays native whatever the

@@ -11,11 +11,10 @@ import (
 	"strings"
 	"testing"
 
-	"gotest.tools/v3/assert"
-
 	"github.com/lima-vm/lima/v2/pkg/iso9660util"
 	"github.com/lima-vm/lima/v2/pkg/limatype"
 	"github.com/lima-vm/lima/v2/pkg/networks"
+	"gotest.tools/v3/assert"
 )
 
 func fakeLookupIP(_ string) []net.IP {

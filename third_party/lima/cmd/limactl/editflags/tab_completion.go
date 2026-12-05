@@ -8,9 +8,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/spf13/cobra"
-
 	"github.com/lima-vm/lima/v2/pkg/limatype"
+	"github.com/spf13/cobra"
 )
 
 var (

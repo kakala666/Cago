@@ -15,11 +15,10 @@ import (
 	"strings"
 
 	"al.essio.dev/pkg/shellescape"
-	"github.com/sirupsen/logrus"
-
 	"github.com/lima-vm/lima/v2/pkg/fsutil"
 	"github.com/lima-vm/lima/v2/pkg/limatype"
 	"github.com/lima-vm/lima/v2/pkg/sshutil"
+	"github.com/sirupsen/logrus"
 )
 
 type rsyncTool struct {

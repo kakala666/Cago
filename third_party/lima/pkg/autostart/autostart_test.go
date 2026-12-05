@@ -12,10 +12,9 @@ import (
 	"strings"
 	"testing"
 
-	"gotest.tools/v3/assert"
-
 	"github.com/lima-vm/lima/v2/pkg/autostart/launchd"
 	"github.com/lima-vm/lima/v2/pkg/autostart/systemd"
+	"gotest.tools/v3/assert"
 )
 
 var (

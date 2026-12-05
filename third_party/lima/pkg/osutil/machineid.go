@@ -16,9 +16,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/sirupsen/logrus"
-
 	"github.com/lima-vm/lima/v2/pkg/plist"
+	"github.com/sirupsen/logrus"
 )
 
 var MachineID = sync.OnceValue(func() string {

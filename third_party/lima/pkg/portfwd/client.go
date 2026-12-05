@@ -13,10 +13,9 @@ import (
 
 	"github.com/containers/gvisor-tap-vsock/pkg/services/forwarder"
 	"github.com/inetaf/tcpproxy"
-	"github.com/sirupsen/logrus"
-
 	"github.com/lima-vm/lima/v2/pkg/guestagent/api"
 	guestagentclient "github.com/lima-vm/lima/v2/pkg/guestagent/api/client"
+	"github.com/sirupsen/logrus"
 )
 
 func HandleTCPConnection(_ context.Context, dialContext func(ctx context.Context, network string, addr string) (net.Conn, error), conn net.Conn, guestAddr string) {

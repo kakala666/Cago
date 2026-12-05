@@ -12,9 +12,8 @@ import (
 	"path/filepath"
 	"runtime"
 
-	"github.com/sirupsen/logrus"
-
 	"github.com/lima-vm/lima/v2/pkg/sshutil"
+	"github.com/sirupsen/logrus"
 )
 
 func writeJoliet(isoPath, label string, layout []Entry) error {

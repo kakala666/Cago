@@ -11,9 +11,8 @@ import (
 	"runtime"
 	"testing"
 
-	"gotest.tools/v3/assert"
-
 	"github.com/lima-vm/lima/v2/pkg/limatype"
+	"gotest.tools/v3/assert"
 )
 
 func dumpJSON(t *testing.T, d any) string {

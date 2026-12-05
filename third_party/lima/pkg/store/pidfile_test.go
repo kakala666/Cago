@@ -10,11 +10,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	"gotest.tools/v3/assert"
-
 	"github.com/lima-vm/lima/v2/pkg/limatype"
 	"github.com/lima-vm/lima/v2/pkg/limatype/filenames"
 	"github.com/lima-vm/lima/v2/pkg/osutil"
+	"gotest.tools/v3/assert"
 )
 
 // fakeBootSessionID replaces the source of the boot session ID for the duration of the test.
