@@ -59,28 +59,38 @@ func (e *MachineNameError) Error() string {
 
 // ParseMachineName validates s as a Machine name and returns its normalized form.
 func ParseMachineName(s string) (MachineName, error) {
-	if s == "" {
-		return MachineName{}, &MachineNameError{Input: s, Reason: MachineNameEmpty}
-	}
-	if len(s) > MaxMachineNameLength {
-		return MachineName{}, &MachineNameError{Input: s, Reason: MachineNameTooLong}
-	}
-	for i := range len(s) {
-		if !isNameChar(s[i]) {
-			return MachineName{}, &MachineNameError{Input: s, Reason: MachineNameInvalidChar}
-		}
-	}
-	if !isLetter(s[0]) {
-		return MachineName{}, &MachineNameError{Input: s, Reason: MachineNameMustStartWithLetter}
-	}
-	if s[len(s)-1] == '-' {
-		return MachineName{}, &MachineNameError{Input: s, Reason: MachineNameEndsWithHyphen}
+	if reason := nameSyntaxProblem(s); reason != "" {
+		return MachineName{}, &MachineNameError{Input: s, Reason: reason}
 	}
 	name := strings.ToLower(s)
 	if reservedMachineNames[name] {
 		return MachineName{}, &MachineNameError{Input: s, Reason: MachineNameReserved}
 	}
 	return MachineName{value: name}, nil
+}
+
+// nameSyntaxProblem checks the syntax shared by Machine and Agent names:
+// 1-32 ASCII letters, digits or '-', starting with a letter and not ending
+// with '-'. Letters of either case are accepted here. It returns "" if valid.
+func nameSyntaxProblem(s string) MachineNameReason {
+	switch {
+	case s == "":
+		return MachineNameEmpty
+	case len(s) > MaxMachineNameLength:
+		return MachineNameTooLong
+	}
+	for i := range len(s) {
+		if !isNameChar(s[i]) {
+			return MachineNameInvalidChar
+		}
+	}
+	switch {
+	case !isLetter(s[0]):
+		return MachineNameMustStartWithLetter
+	case s[len(s)-1] == '-':
+		return MachineNameEndsWithHyphen
+	}
+	return ""
 }
 
 func isLetter(c byte) bool {
