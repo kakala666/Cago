@@ -1,0 +1,161 @@
+// SPDX-FileCopyrightText: Copyright The Cago Authors
+// SPDX-License-Identifier: Apache-2.0
+
+package lima_test
+
+import (
+	"encoding/base64"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/lima-vm/lima/v2/pkg/limatype"
+	"github.com/lima-vm/lima/v2/pkg/limayaml"
+	"gotest.tools/v3/assert"
+	"gotest.tools/v3/golden"
+
+	"github.com/kakala666/cago/internal/domain"
+	limaruntime "github.com/kakala666/cago/internal/runtime/lima"
+)
+
+// limaUnmarshalMu serializes limayaml.Unmarshal: it is not safe for concurrent
+// use (yqutil.ValidateContent replaces a global logging backend on each call).
+var limaUnmarshalMu sync.Mutex
+
+func limaUnmarshal(t *testing.T, data []byte) limatype.LimaYAML {
+	t.Helper()
+	limaUnmarshalMu.Lock()
+	defer limaUnmarshalMu.Unlock()
+	var y limatype.LimaYAML
+	assert.NilError(t, limayaml.Unmarshal(data, &y, "translated"))
+	return y
+}
+
+// must unwraps a (value, error) pair from test fixtures, which never fail.
+func must[T any](v T, err error) T {
+	if err != nil {
+		panic(err)
+	}
+	return v
+}
+
+// spec builds a representative Spec whose mounts live under hostRoot.
+func spec(t *testing.T, hostRoot string) limaruntime.Spec {
+	t.Helper()
+	m := domain.NewMachine(must(domain.ParseMachineName("work")))
+	m.Resources = domain.Resources{CPUs: 6, Memory: must(domain.ParseSize("8GiB")), Disk: must(domain.ParseSize("120GiB"))}
+	m.PortForwards = []domain.PortForward{
+		must(domain.NewPortForward(5432, 15432, true)),
+		must(domain.NewPortForward(3000, 0, false)),
+	}
+	m.Locale = domain.Locale{
+		Language: must(domain.ParseLanguage("zh_CN")),
+		Timezone: must(domain.ParseTimezone("Asia/Shanghai")),
+	}
+	combined := domain.Combined{
+		Env:     map[string]string{"GIT_EDITOR": "nano"},
+		Secrets: map[string]domain.SecretOrigin{"ANTHROPIC_API_KEY": domain.FromIdentity},
+		Mounts: []domain.Mount{{
+			Host:     must(domain.ParseHostPath(filepath.Join(hostRoot, "app"))),
+			Target:   must(domain.ParseGuestPath("/work/app")),
+			Writable: true,
+		}},
+		ProvisionScripts: []domain.Script{{Content: "apt-get install -y ripgrep {{not a template}}\n", AsRoot: true}},
+		StartupScripts:   []domain.Script{{Content: "#!/usr/bin/env python3\nprint('hi')\n"}},
+	}
+	claude := domain.AgentDefinition{
+		Name:    must(domain.ParseAgentName("claude-code")),
+		Install: "npm install -g @anthropic-ai/claude-code",
+		Update:  "npm install -g @anthropic-ai/claude-code@latest",
+		Command: "claude",
+	}
+	return limaruntime.Spec{
+		Machine:  m,
+		Combined: combined,
+		Agents:   []domain.ResolvedAgent{{Definition: claude, AutoUpdate: true}},
+		Image: limaruntime.Image{
+			Location: "https://images.example.invalid/cago-debian13-amd64.qcow2",
+			Arch:     "x86_64",
+			Digest:   "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+		},
+		VMType:    "qemu",
+		MountType: "reverse-sshfs",
+	}
+}
+
+func TestTranslate_Golden(t *testing.T) {
+	t.Parallel()
+	out, err := limaruntime.Translate(spec(t, `D:\code`))
+	assert.NilError(t, err)
+	golden.Assert(t, string(out), "lima-work.golden.yaml") // refresh with -update; review the diff
+}
+
+func TestTranslate_IsAcceptedByLima(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	out, err := limaruntime.Translate(spec(t, dir))
+	assert.NilError(t, err)
+
+	y := limaUnmarshal(t, out)
+	var none limatype.LimaYAML
+	limayaml.FillDefault(t.Context(), &y, &none, &none, filepath.Join(dir, "lima.yaml"), false)
+	assert.NilError(t, limayaml.Validate(&y, false))
+}
+
+func TestTranslate_NeverWritesSecretsOrProxyEnv(t *testing.T) {
+	t.Parallel()
+	out, err := limaruntime.Translate(spec(t, `D:\code`))
+	assert.NilError(t, err)
+	assert.Assert(t, !strings.Contains(string(out), "ANTHROPIC_API_KEY"), "secrets are injected at run time, never into lima.yaml")
+	assert.Assert(t, strings.Contains(string(out), "propagateProxyEnv: false"))
+}
+
+var embedded = regexp.MustCompile(`echo '([A-Za-z0-9+/=]+)' \| base64 -d`)
+
+// scriptsIn decodes the user scripts embedded in the generated provision entries.
+func scriptsIn(t *testing.T, out []byte) []string {
+	t.Helper()
+	var found []string
+	for _, m := range embedded.FindAllStringSubmatch(string(out), -1) {
+		decoded, err := base64.StdEncoding.DecodeString(m[1])
+		assert.NilError(t, err)
+		found = append(found, string(decoded))
+	}
+	return found
+}
+
+func TestTranslate_EmbedsUserScriptsVerbatim(t *testing.T) {
+	t.Parallel()
+	out, err := limaruntime.Translate(spec(t, `D:\code`))
+	assert.NilError(t, err)
+
+	scripts := scriptsIn(t, out)
+
+	assert.Assert(t, slices.Contains(scripts, "apt-get install -y ripgrep {{not a template}}\n"),
+		"Lima templating must not touch user scripts: %q", scripts)
+	assert.Assert(t, slices.Contains(scripts, "#!/usr/bin/env python3\nprint('hi')\n"))
+	assert.Assert(t, slices.Contains(scripts, "npm install -g @anthropic-ai/claude-code"))
+	assert.Assert(t, slices.Contains(scripts, "npm install -g @anthropic-ai/claude-code@latest"))
+}
+
+func TestTranslate_ProvisionScriptsRunOnceStartupScriptsEveryBoot(t *testing.T) {
+	t.Parallel()
+	out, err := limaruntime.Translate(spec(t, `D:\code`))
+	assert.NilError(t, err)
+	y := limaUnmarshal(t, out)
+
+	var once, everyBoot int
+	for _, p := range y.Provision {
+		if strings.Contains(*p.Script, "cago-provisioned") {
+			once++
+		} else {
+			everyBoot++
+		}
+	}
+	// once: locale, the user provision script, the Agent install; every boot: startup script, Agent update.
+	assert.Equal(t, once, 3)
+	assert.Equal(t, everyBoot, 2)
+}

@@ -1,0 +1,168 @@
+// SPDX-FileCopyrightText: Copyright The Cago Authors
+// SPDX-License-Identifier: Apache-2.0
+
+package lima
+
+import (
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"fmt"
+	"maps"
+	"net"
+	"strings"
+
+	"github.com/lima-vm/lima/v2/pkg/limatype"
+	"github.com/lima-vm/lima/v2/pkg/limayaml"
+	"github.com/opencontainers/go-digest"
+
+	"github.com/kakala666/cago/internal/domain"
+)
+
+// GuestUser is the default user inside every Machine (ADR-0009).
+const GuestUser = "cago"
+
+// Image is the disk image a Machine boots from.
+type Image struct {
+	Location string // URL or local path
+	Arch     string // Lima architecture name, e.g. "x86_64", "aarch64"
+	Digest   string // e.g. "sha256:..."
+}
+
+// Spec is everything needed to describe a Machine to Lima. The app layer
+// assembles it: the Machine's Locale must already be resolved (a language or
+// time zone that follows the host is replaced by the host's actual value),
+// because Lima cannot detect the host time zone on Windows.
+type Spec struct {
+	Machine   domain.Machine
+	Combined  domain.Combined // the Machine combined with its Identity
+	Agents    []domain.ResolvedAgent
+	Image     Image
+	VMType    string // "qemu" or "vz"
+	MountType string // e.g. "reverse-sshfs", "virtiofs"
+}
+
+// Translate renders spec as a lima.yaml document. Secrets are never written:
+// lima.yaml is stored on disk and copied into the cloud-init image, so Secret
+// values are injected at run time instead. Egress and Host Access are applied
+// by the Supervisor's network stack, not here.
+func Translate(spec Spec) ([]byte, error) {
+	m := spec.Machine
+	y := limatype.LimaYAML{
+		VMType: new(spec.VMType),
+		Arch:   new(spec.Image.Arch),
+		Images: []limatype.Image{{File: limatype.File{
+			Location: spec.Image.Location,
+			Arch:     spec.Image.Arch,
+			Digest:   digest.Digest(spec.Image.Digest),
+		}}},
+		CPUs:              new(m.Resources.CPUs),
+		Memory:            new(m.Resources.Memory.String()),
+		Disk:              new(m.Resources.Disk.String()),
+		MountType:         new(spec.MountType),
+		User:              limatype.User{Name: new(GuestUser), Home: new(domain.GuestHome)},
+		Containerd:        limatype.Containerd{System: new(false), User: new(false)},
+		PropagateProxyEnv: new(false),
+	}
+	if len(spec.Combined.Env) > 0 {
+		y.Env = maps.Clone(spec.Combined.Env)
+	}
+	if tz := m.Locale.Timezone; !tz.FollowsHost() {
+		y.TimeZone = new(tz.String())
+	}
+	for _, mt := range spec.Combined.Mounts {
+		y.Mounts = append(y.Mounts, limatype.Mount{
+			Location:   mt.Host.String(),
+			MountPoint: new(mt.Target.String()),
+			Writable:   new(mt.Writable),
+		})
+	}
+	for _, pf := range m.PortForwards {
+		rule := limatype.PortForward{GuestPort: int(pf.Guest.Number()), HostPort: int(pf.Host.Number())}
+		if pf.LAN {
+			rule.HostIP = net.IPv4zero
+		}
+		y.PortForwards = append(y.PortForwards, rule)
+	}
+	y.Provision = provisions(spec)
+	return limayaml.Marshal(&y, false)
+}
+
+// provisions orders the guest scripts: locale, user Provision Scripts, Agent
+// installs (all once), then Startup Scripts and Agent updates (every boot).
+func provisions(spec Spec) []limatype.Provision {
+	var out []limatype.Provision
+	if lang := spec.Machine.Locale.Language; !lang.FollowsHost() {
+		out = append(out, once(limatype.ProvisionModeSystem, localeScript(lang)))
+	}
+	for _, s := range spec.Combined.ProvisionScripts {
+		out = append(out, once(mode(s), s.Content))
+	}
+	for _, a := range spec.Agents {
+		out = append(out, once(limatype.ProvisionModeUser, a.Definition.Install))
+	}
+	for _, s := range spec.Combined.StartupScripts {
+		out = append(out, everyBoot(mode(s), s.Content))
+	}
+	for _, a := range spec.Agents {
+		if a.AutoUpdate && a.Definition.Update != "" {
+			out = append(out, everyBoot(limatype.ProvisionModeUser, a.Definition.Update))
+		}
+	}
+	return out
+}
+
+func mode(s domain.Script) limatype.ProvisionMode {
+	if s.AsRoot {
+		return limatype.ProvisionModeSystem
+	}
+	return limatype.ProvisionModeUser
+}
+
+// localeScript generates and selects the locale, installing CJK fonts when needed.
+func localeScript(lang domain.Language) string {
+	var b strings.Builder
+	b.WriteString("set -eu\nexport DEBIAN_FRONTEND=noninteractive\n")
+	fmt.Fprintf(&b, "sed -i 's/^# *\\(%s UTF-8\\)/\\1/' /etc/locale.gen\n", lang)
+	b.WriteString("locale-gen\n")
+	fmt.Fprintf(&b, "update-locale LANG=%s\n", lang)
+	if lang.NeedsCJKFonts() {
+		b.WriteString("apt-get update\napt-get install -y fonts-noto-cjk\n")
+	}
+	return b.String()
+}
+
+// everyBoot wraps a user script so Lima's templating and YAML quoting never
+// touch it: the content travels base64-encoded and runs from a temporary file,
+// honouring its own #! line (bash otherwise).
+func everyBoot(m limatype.ProvisionMode, content string) limatype.Provision {
+	return limatype.Provision{Mode: m, Script: new(wrapper(content, ""))}
+}
+
+// once is everyBoot guarded by a marker named after the script's content, so a
+// Provision Script runs once per Machine (Lima may run provisioning on every boot)
+// and runs again only if its content changes.
+func once(m limatype.ProvisionMode, content string) limatype.Provision {
+	sum := sha256.Sum256([]byte(content))
+	dir := `"$HOME/.local/state/cago-provisioned"`
+	if m == limatype.ProvisionModeSystem {
+		dir = "/var/lib/cago-provisioned"
+	}
+	return limatype.Provision{Mode: m, Script: new(wrapper(content, dir+"/"+hex.EncodeToString(sum[:8])))}
+}
+
+func wrapper(content, marker string) string {
+	var b strings.Builder
+	b.WriteString("#!/bin/bash\nset -eu -o pipefail\n")
+	if marker != "" {
+		fmt.Fprintf(&b, "marker=%s\n[ -e \"$marker\" ] && exit 0\n", marker)
+	}
+	b.WriteString("script=$(mktemp)\ntrap 'rm -f \"$script\"' EXIT\n")
+	fmt.Fprintf(&b, "echo '%s' | base64 -d >\"$script\"\n", base64.StdEncoding.EncodeToString([]byte(content)))
+	b.WriteString("chmod +x \"$script\"\n")
+	b.WriteString("if head -c2 \"$script\" | grep -q '^#!'; then \"$script\"; else bash \"$script\"; fi\n")
+	if marker != "" {
+		b.WriteString("mkdir -p \"$(dirname \"$marker\")\"\ntouch \"$marker\"\n")
+	}
+	return b.String()
+}

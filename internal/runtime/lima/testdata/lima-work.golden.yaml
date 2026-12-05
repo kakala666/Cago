@@ -1,0 +1,53 @@
+vmType: qemu
+arch: x86_64
+images:
+- location: https://images.example.invalid/cago-debian13-amd64.qcow2
+  arch: x86_64
+  digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+cpus: 6
+memory: 8GiB
+disk: 120GiB
+mounts:
+- location: "D:\\code\\app"
+  mountPoint: /work/app
+  writable: true
+mountType: reverse-sshfs
+provision:
+- mode: system
+  script: "#!/bin/bash\nset -eu -o pipefail\nmarker=/var/lib/cago-provisioned/9efacc8e71c7a238\n[ -e \"$marker\" ] && exit 0\nscript=$(mktemp)\ntrap 'rm -f \"$script\"' EXIT\necho 'c2V0IC1ldQpleHBvcnQgREVCSUFOX0ZST05URU5EPW5vbmludGVyYWN0aXZlCnNlZCAtaSAncy9eIyAqXCh6aF9DTi5VVEYtOCBVVEYtOFwpL1wxLycgL2V0Yy9sb2NhbGUuZ2VuCmxvY2FsZS1nZW4KdXBkYXRlLWxvY2FsZSBMQU5HPXpoX0NOLlVURi04CmFwdC1nZXQgdXBkYXRlCmFwdC1nZXQgaW5zdGFsbCAteSBmb250cy1ub3RvLWNqawo=' | base64 -d >\"$script\"\nchmod +x \"$script\"\nif head -c2 \"$script\" | grep -q '^#!'; then \"$script\"; else bash \"$script\"; fi\nmkdir -p \"$(dirname \"$marker\")\"\ntouch \"$marker\"\n"
+- mode: system
+  script: "#!/bin/bash\nset -eu -o pipefail\nmarker=/var/lib/cago-provisioned/d35ba7b42da90634\n[ -e \"$marker\" ] && exit 0\nscript=$(mktemp)\ntrap 'rm -f \"$script\"' EXIT\necho 'YXB0LWdldCBpbnN0YWxsIC15IHJpcGdyZXAge3tub3QgYSB0ZW1wbGF0ZX19Cg==' | base64 -d >\"$script\"\nchmod +x \"$script\"\nif head -c2 \"$script\" | grep -q '^#!'; then \"$script\"; else bash \"$script\"; fi\nmkdir -p \"$(dirname \"$marker\")\"\ntouch \"$marker\"\n"
+- mode: user
+  script: "#!/bin/bash\nset -eu -o pipefail\nmarker=\"$HOME/.local/state/cago-provisioned\"/ea20fb261fee49d5\n[ -e \"$marker\" ] && exit 0\nscript=$(mktemp)\ntrap 'rm -f \"$script\"' EXIT\necho 'bnBtIGluc3RhbGwgLWcgQGFudGhyb3BpYy1haS9jbGF1ZGUtY29kZQ==' | base64 -d >\"$script\"\nchmod +x \"$script\"\nif head -c2 \"$script\" | grep -q '^#!'; then \"$script\"; else bash \"$script\"; fi\nmkdir -p \"$(dirname \"$marker\")\"\ntouch \"$marker\"\n"
+- mode: user
+  script: "#!/bin/bash\nset -eu -o pipefail\nscript=$(mktemp)\ntrap 'rm -f \"$script\"' EXIT\necho 'IyEvdXNyL2Jpbi9lbnYgcHl0aG9uMwpwcmludCgnaGknKQo=' | base64 -d >\"$script\"\nchmod +x \"$script\"\nif head -c2 \"$script\" | grep -q '^#!'; then \"$script\"; else bash \"$script\"; fi\n"
+- mode: user
+  script: "#!/bin/bash\nset -eu -o pipefail\nscript=$(mktemp)\ntrap 'rm -f \"$script\"' EXIT\necho 'bnBtIGluc3RhbGwgLWcgQGFudGhyb3BpYy1haS9jbGF1ZGUtY29kZUBsYXRlc3Q=' | base64 -d >\"$script\"\nchmod +x \"$script\"\nif head -c2 \"$script\" | grep -q '^#!'; then \"$script\"; else bash \"$script\"; fi\n"
+containerd:
+  system: false
+  user: false
+portForwards:
+- guestPort: 5432
+  guestPortRange:
+  - 0
+  - 0
+  hostIP: 0.0.0.0
+  hostPort: 15432
+  hostPortRange:
+  - 0
+  - 0
+- guestPort: 3000
+  guestPortRange:
+  - 0
+  - 0
+  hostPort: 3000
+  hostPortRange:
+  - 0
+  - 0
+env:
+  GIT_EDITOR: nano
+propagateProxyEnv: false
+timezone: Asia/Shanghai
+user:
+  name: cago
+  home: /home/cago

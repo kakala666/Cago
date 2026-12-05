@@ -103,6 +103,8 @@ Cago/
 - 同步上游：`git subtree pull --prefix=third_party/lima https://github.com/lima-vm/lima master --squash`，大约每月一次。
 - 对 Lima 的改动要小而集中，逐条记录在 `third_party/lima/CAGO_PATCHES.md`；通用的改进优先提交给上游。
 - Lima 仓库含有 git 子模块（`hack/bats/lib/*`，Lima 自身集成测试用的 bats 库）。subtree 会带入这些子模块指针，因此 Cago 根目录的 `.gitmodules` 为它们登记了路径；Cago 不需要初始化这些子模块。Lima 新增子模块时，要同步更新 `.gitmodules`，否则 CI 的检出会失败。
+- **已知上游问题**：`limayaml.Unmarshal` 不能并发调用（内部的 `yqutil.ValidateContent` 每次都会替换一个全局日志后端）。适配层调用它时必须加锁；这个问题适合提交给 Lima 上游修复。
+- Lima 在 Windows 上不会自动跟随宿主时区（`hostTimeZone()` 返回空），因此"时区跟随宿主"由 Cago 的平台层解析为具体的 IANA 时区名后，再交给翻译层。
 - Cago 使用自己的数据目录作为 `LIMA_HOME`，与用户自行安装的 Lima 互不干扰。
 - 用户只接触 Cago 的配置格式；`internal/runtime/lima` 负责把它翻译成 `lima.yaml`。
 
