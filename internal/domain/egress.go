@@ -43,3 +43,35 @@ func ParseEgressMode(s string) (EgressMode, error) {
 		return "", &EgressError{Input: s, Reason: EgressUnknownMode}
 	}
 }
+
+// Egress is a Machine's Egress setting. The zero value is Direct.
+type Egress struct {
+	mode  EgressMode
+	proxy *Proxy
+}
+
+// DirectEgress returns the Direct mode: ordinary NAT access.
+func DirectEgress() Egress { return Egress{mode: EgressDirect} }
+
+// OfflineEgress returns the Offline mode: no access to external networks.
+func OfflineEgress() Egress { return Egress{mode: EgressOffline} }
+
+// ProxyEgress returns the Proxy mode: all traffic is forced through p,
+// and the Machine has no network when p is unreachable (ADR-0003).
+func ProxyEgress(p Proxy) Egress { return Egress{mode: EgressProxy, proxy: &p} }
+
+// Mode returns the Egress mode.
+func (e Egress) Mode() EgressMode {
+	if e.mode == "" {
+		return EgressDirect
+	}
+	return e.mode
+}
+
+// Proxy returns the proxy of the Proxy mode.
+func (e Egress) Proxy() (Proxy, bool) {
+	if e.proxy == nil {
+		return Proxy{}, false
+	}
+	return *e.proxy, true
+}

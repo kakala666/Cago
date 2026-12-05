@@ -1,0 +1,46 @@
+apiVersion: cago/v1
+kind: Machine
+name: work
+displayName: 工作环境
+identity: work
+resources:
+  cpus: 8
+  memory: 16GiB
+  disk: 200GiB
+egress:
+  mode: proxy
+  proxy: socks5://alice@127.0.0.1:7890
+hostAccess:
+  - 5432
+  - 11434
+portForwards:
+  - guest: 3000
+  - guest: 5432
+    host: 15432
+    lan: true
+locale:
+  language: zh_CN.UTF-8
+  timezone: Asia/Shanghai
+agents:
+  - name: claude-code
+  - name: codex
+    autoUpdate: true
+workspace: /work/app
+env:
+  GIT_EDITOR: nano
+secrets:
+  - GH_TOKEN
+mounts:
+  - host: D:/code/app
+    target: /work/app
+    writable: true
+  - host: D:/datasets
+    target: /data
+provisionScripts:
+  - content: |
+      apt-get install -y ripgrep
+    asRoot: true
+startupScripts:
+  - content: echo started
+autoStart: true
+idleStop: 30m

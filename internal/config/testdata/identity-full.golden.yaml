@@ -1,0 +1,19 @@
+apiVersion: cago/v1
+kind: Identity
+name: work
+git:
+  userName: kakala666
+  email: someone@example.com
+ssh:
+  keys:
+    - C:/Users/me/.ssh/id_ed25519_work
+env:
+  CLAUDE_CODE_USE_BEDROCK: "0"
+secrets:
+  - ANTHROPIC_API_KEY
+mounts:
+  - host: C:/Users/me/AppData/Local/Cago/identities/work/claude-code/.claude
+    target: /home/cago/.claude
+    writable: true
+startupScripts:
+  - content: echo hello

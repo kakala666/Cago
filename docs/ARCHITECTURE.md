@@ -130,7 +130,9 @@ Cago/
 
 ### 配置文件约定
 
-- 所有配置都是人能读懂的 YAML，带 `apiVersion`（例如 `cago.dev/v1`）；格式变更时必须提供自动迁移。
+- 所有配置都是人能读懂的 YAML，带 `apiVersion: cago/v1` 和 `kind`（`Machine`、`Identity` 等）；格式变更时必须提供自动迁移。不使用 `cago.dev/v1` 这类域名形式，因为项目并不拥有对应的域名。
+- 读取时拒绝未知字段，错误中指出字段路径（如 `egress.proxy`）或行号；YAML 中的 Windows 路径以正斜杠写出（`D:/code/app`），免去转义。
+- 代理地址中的密码不得写入 YAML，应作为 Secret 存入系统凭据存储。
 - 用户可以直接编辑这些文件，或者用 `cago edit <machine>`；保存和加载时都要做校验。
 - Secret 不写入 YAML，YAML 中只保存对系统凭据存储的引用：Windows 凭据管理器、macOS 钥匙串、Linux Secret Service。
 - Template 包含 Machine 的全部配置，但只记录"建议绑定的 Identity 名称"，不包含 Identity 的内容；可以导出和导入为单个 YAML 文件。

@@ -86,3 +86,9 @@ func (p HostPath) join(rel string) HostPath {
 	}
 	return HostPath{value: strings.TrimSuffix(p.value, `\`) + `\` + strings.ReplaceAll(rel, "/", `\`), windows: true}
 }
+
+// Slash returns the path with forward slashes ("C:/Users/me"), the form used
+// in configuration files because it needs no escaping.
+func (p HostPath) Slash() string {
+	return strings.ReplaceAll(p.value, `\`, "/")
+}

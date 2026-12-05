@@ -86,3 +86,19 @@ func TestHostPath_Equal(t *testing.T) {
 		})
 	}
 }
+
+func TestHostPath_Slash(t *testing.T) {
+	t.Parallel()
+	for input, want := range map[string]string{
+		`C:\Users\me\.claude`: "C:/Users/me/.claude",
+		`D:\`:                 "D:/",
+		"/home/me":            "/home/me",
+	} {
+		p, err := domain.ParseHostPath(input)
+		assert.NilError(t, err)
+		assert.Equal(t, p.Slash(), want)
+		back, err := domain.ParseHostPath(p.Slash())
+		assert.NilError(t, err)
+		assert.Assert(t, back.Equal(p), "Slash form must parse back to the same path")
+	}
+}

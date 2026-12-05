@@ -86,3 +86,11 @@ func TestParseTimezone(t *testing.T) {
 		assert.Assert(t, errors.As(err, &localeErr), "expected *LocaleError for %q, got %v", input, err)
 	}
 }
+
+func TestLanguage_ZeroValueFollowsHost(t *testing.T) {
+	t.Parallel()
+	assert.Assert(t, domain.Language{}.FollowsHost())
+	lang, err := domain.ParseLanguage("zh_CN")
+	assert.NilError(t, err)
+	assert.Assert(t, !lang.FollowsHost())
+}

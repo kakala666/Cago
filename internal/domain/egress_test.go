@@ -44,3 +44,21 @@ func TestParseEgressMode_RejectsUnknownModes(t *testing.T) {
 		})
 	}
 }
+
+func TestEgressConstructors(t *testing.T) {
+	t.Parallel()
+	assert.Equal(t, domain.DirectEgress().Mode(), domain.EgressDirect)
+	assert.Equal(t, domain.OfflineEgress().Mode(), domain.EgressOffline)
+	_, hasProxy := domain.DirectEgress().Proxy()
+	assert.Assert(t, !hasProxy)
+
+	p, err := domain.ParseProxy("socks5://127.0.0.1:1080")
+	assert.NilError(t, err)
+	e := domain.ProxyEgress(p)
+	assert.Equal(t, e.Mode(), domain.EgressProxy)
+	got, hasProxy := e.Proxy()
+	assert.Assert(t, hasProxy)
+	assert.Equal(t, got.String(), "socks5://127.0.0.1:1080")
+
+	assert.Equal(t, domain.Egress{}.Mode(), domain.EgressDirect, "the zero Egress is Direct")
+}

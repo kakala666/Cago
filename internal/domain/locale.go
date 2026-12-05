@@ -9,6 +9,7 @@ import (
 )
 
 // Language is a POSIX locale name with UTF-8 encoding, such as "zh_CN.UTF-8".
+// The zero value follows the host's language.
 type Language struct {
 	value string
 }
@@ -52,8 +53,11 @@ func ParseLanguage(s string) (Language, error) {
 	return Language{value: lang + "_" + country + ".UTF-8"}, nil
 }
 
-// String returns the normalized locale name.
+// String returns the normalized locale name, or "" when following the host.
 func (l Language) String() string { return l.value }
+
+// FollowsHost reports whether the Machine uses the host's language.
+func (l Language) FollowsHost() bool { return l.value == "" }
 
 // NeedsCJKFonts reports whether the language needs Chinese, Japanese or Korean fonts.
 func (l Language) NeedsCJKFonts() bool {
