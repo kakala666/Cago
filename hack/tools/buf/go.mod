@@ -1,6 +1,6 @@
 module github.com/kakala666/cago/hack/tools/buf
 
-go 1.27.2
+go 1.26.8
 
 tool github.com/bufbuild/buf/cmd/buf
 

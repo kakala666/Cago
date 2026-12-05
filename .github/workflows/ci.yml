@@ -26,8 +26,12 @@ jobs:
         version: v2.15.0
     - name: Generated API code is up to date
       run: |
-        go generate ./api/...
-        git diff --exit-code -- api/
+        go generate ./api/... 2>&1 | tee /tmp/generate.log || { echo "::error title=go generate failed::$(tail -c 2000 /tmp/generate.log | tr '\n' ' ')"; exit 1; }
+        if ! git diff --quiet -- api/; then
+          git status --short -- api/
+          echo "::error title=Generated code differs::$(git status --short -- api/ | tr '\n' ' ') $(git diff -- api/ | head -c 1500 | tr '\n' ' ')"
+          exit 1
+        fi
 
   unit:
     name: Unit tests (${{ matrix.os }})

@@ -1,6 +1,6 @@
 module github.com/kakala666/cago/hack/tools/protoc
 
-go 1.27.2
+go 1.26.8
 
 tool (
 	google.golang.org/grpc/cmd/protoc-gen-go-grpc
