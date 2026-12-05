@@ -13,12 +13,18 @@ package e2e
 import (
 	"bytes"
 	"context"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -243,4 +249,72 @@ func TestMachineLifecycle(t *testing.T) {
 	h.mustCago(ctx, "", "rm", "e2e")
 	out = h.mustCago(ctx, "", "ls")
 	assert.Assert(t, !strings.Contains(out, "e2e"), out)
+}
+
+// TestEgressProxy checks ADR-0003 on a real Machine: with a proxy, the
+// Machine's connections reach the proxy by name, and without the proxy the
+// Machine has no network rather than a direct one.
+func TestEgressProxy(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 40*time.Minute)
+	defer cancel()
+	h := start(t)
+
+	// The proxy answers every CONNECT with a tiny web server of its own, so
+	// the test needs no Internet.
+	var mu sync.Mutex
+	var asked []string
+	web := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, "hello-through-the-proxy")
+	}))
+	defer web.Close()
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		asked = append(asked, r.Host)
+		mu.Unlock()
+		var d net.Dialer
+		out, err := d.DialContext(r.Context(), "tcp", web.Listener.Addr().String())
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+		w.(http.Flusher).Flush()
+		in, buf, err := http.NewResponseController(w).Hijack()
+		if err != nil {
+			out.Close()
+			return
+		}
+		go func() { _, _ = io.Copy(out, buf); out.Close() }()
+		_, _ = io.Copy(in, out)
+		in.Close()
+	}))
+	template := "apiVersion: cago/v1\nkind: Template\nname: e2e-proxy\nresources:\n  cpus: 2\n  memory: 2GiB\n  disk: 20GiB\n" +
+		"egress:\n  mode: proxy\n  proxy: http://" + proxy.Listener.Addr().String() + "\n"
+	assert.NilError(t, os.WriteFile(filepath.Join(h.dataDir, "templates", "e2e-proxy.yaml"), []byte(template), 0o600))
+
+	h.mustCago(ctx, "", "create", "proxied", "--template", "e2e-proxy")
+	t.Cleanup(func() { h.cago(context.Background(), "", "rm", "proxied") }) //nolint:usetesting // t.Context() is cancelled by then
+
+	// bash's /dev/tcp resolves with the system resolver, i.e. the Machine's DNS.
+	const get = `exec 3<>/dev/tcp/example.test/80 && printf 'GET / HTTP/1.0\r\nHost: example.test\r\n\r\n' >&3 && cat <&3`
+	out := h.mustCago(ctx, "", "proxied", "bash", "-c", get)
+	assert.Assert(t, strings.Contains(out, "hello-through-the-proxy"), out)
+	// Everything the Machine reaches goes through the proxy (apt's package
+	// downloads at first boot too), and always by name: the host resolves
+	// none of the Machine's names.
+	mu.Lock()
+	assert.Assert(t, slices.Contains(asked, "example.test:80"), "%v", asked)
+	for _, dest := range asked {
+		host, _, err := net.SplitHostPort(dest)
+		assert.NilError(t, err)
+		assert.Assert(t, net.ParseIP(host) == nil, "the proxy was given an address, not a name: %v", asked)
+	}
+	mu.Unlock()
+
+	proxy.Close()
+	_, _, code := h.cago(ctx, "", "proxied", "bash", "-c", get)
+	assert.Assert(t, code != 0, "without its proxy the Machine has no network")
+
+	h.mustCago(ctx, "", "stop", "proxied")
+	h.mustCago(ctx, "", "rm", "proxied")
 }

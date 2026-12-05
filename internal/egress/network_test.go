@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/miekg/dns"
 	"gotest.tools/v3/assert"
 	"gvisor.dev/gvisor/pkg/buffer"
 	"gvisor.dev/gvisor/pkg/tcpip"
@@ -24,7 +25,9 @@ import (
 	"gvisor.dev/gvisor/pkg/tcpip/network/ipv4"
 	"gvisor.dev/gvisor/pkg/tcpip/stack"
 	"gvisor.dev/gvisor/pkg/tcpip/transport/tcp"
+	"gvisor.dev/gvisor/pkg/tcpip/transport/udp"
 
+	"github.com/kakala666/cago/internal/domain"
 	"github.com/kakala666/cago/internal/egress"
 )
 
@@ -70,7 +73,7 @@ func guest(t *testing.T, conn net.Conn) *stack.Stack {
 	ch := channel.New(256, 1500, tcpip.LinkAddress(mac))
 	s := stack.New(stack.Options{
 		NetworkProtocols:   []stack.NetworkProtocolFactory{ipv4.NewProtocol, arp.NewProtocol},
-		TransportProtocols: []stack.TransportProtocolFactory{tcp.NewProtocol},
+		TransportProtocols: []stack.TransportProtocolFactory{tcp.NewProtocol, udp.NewProtocol},
 	})
 	t.Cleanup(func() { s.Close(); conn.Close() })
 	nicErr := s.CreateNIC(1, ethernet.New(ch))
@@ -113,10 +116,15 @@ func guest(t *testing.T, conn net.Conn) *stack.Stack {
 	return s
 }
 
-// attach connects a guest to a new Network that dials with d.
+// attach connects a guest to a new Direct-mode Network that dials with d.
 func attach(t *testing.T, d egress.Dialer) (*egress.Network, *stack.Stack) {
 	t.Helper()
-	n, err := egress.New(egress.Config{Dialer: d, GuestMAC: guestMAC})
+	return attachMode(t, domain.EgressDirect, d)
+}
+
+func attachMode(t *testing.T, mode domain.EgressMode, d egress.Dialer) (*egress.Network, *stack.Stack) {
+	t.Helper()
+	n, err := egress.New(egress.Config{Mode: mode, Dialer: d, GuestMAC: guestMAC})
 	assert.NilError(t, err)
 	t.Cleanup(func() { n.Close() })
 	host, inGuest := net.Pipe()
@@ -156,17 +164,133 @@ func TestGuestConnectionsGoThroughTheDialer(t *testing.T) {
 	assert.DeepEqual(t, d.seen(), []string{"tcp 203.0.113.10:443"})
 }
 
-// The gateway is the host, as with QEMU's slirp: host.lima.internal.
-func TestGatewayReachesTheHostLoopback(t *testing.T) {
+// The gateway is the host, as with QEMU's slirp: host.lima.internal. That
+// traffic never goes through the Egress Dialer, so not through a proxy.
+func TestGatewayReachesTheHostLoopbackDirectly(t *testing.T) {
+	t.Parallel()
+	for _, mode := range []domain.EgressMode{domain.EgressDirect, domain.EgressProxy, domain.EgressOffline} {
+		t.Run(string(mode), func(t *testing.T) {
+			t.Parallel()
+			_, port, err := net.SplitHostPort(echoServer(t))
+			assert.NilError(t, err)
+			d := &dialRecorder{}
+			_, g := attachMode(t, mode, d)
+
+			c, err := dialFromGuest(t, g, egress.GatewayIP+":"+port)
+			assert.NilError(t, err)
+			defer c.Close()
+			roundTrip(t, c, "to the host")
+			assert.Equal(t, len(d.seen()), 0)
+		})
+	}
+}
+
+// In the Proxy mode the Machine's DNS answers are stand-in addresses, and a
+// connection to one reaches the proxy as the name: the host never resolves
+// the Machine's names, and the proxy's own rules for names apply.
+func TestProxyModeHandsNamesToTheProxy(t *testing.T) {
 	t.Parallel()
 	d := &dialRecorder{}
-	_, g := attach(t, d)
+	_, g := attachMode(t, domain.EgressProxy, d)
 
-	c, err := dialFromGuest(t, g, egress.GatewayIP+":8080")
+	ip := lookupA(t, g, "example.test.")
+	assert.Assert(t, fakeRange.Contains(ip), "%s is not a stand-in address", ip)
+	assert.Assert(t, lookupA(t, g, "Example.TEST.").Equal(ip), "the same name gets the same address")
+	assert.Assert(t, !lookupA(t, g, "other.test.").Equal(ip))
+
+	c, err := dialFromGuest(t, g, net.JoinHostPort(ip.String(), "443"))
 	assert.NilError(t, err)
 	defer c.Close()
-	roundTrip(t, c, "x")
-	assert.DeepEqual(t, d.seen(), []string{"tcp 127.0.0.1:8080"})
+	roundTrip(t, c, "by name")
+	assert.DeepEqual(t, d.seen(), []string{"tcp example.test:443"})
+}
+
+// Nothing but A queries is answered in the Proxy mode, and nothing at all
+// offline: other queries would have to be resolved on the host.
+func TestDNSOutsideDirectModeNeverAsksTheHost(t *testing.T) {
+	t.Parallel()
+	_, g := attachMode(t, domain.EgressProxy, &dialRecorder{})
+	r := query(t, g, "example.test.", dns.TypeAAAA)
+	assert.Equal(t, r.Rcode, dns.RcodeSuccess)
+	assert.Equal(t, len(r.Answer), 0, "no IPv6: the stand-in addresses are IPv4")
+	assert.Equal(t, query(t, g, "example.test.", dns.TypeTXT).Rcode, dns.RcodeRefused)
+	assert.Equal(t, query(t, g, "15.5.168.192.in-addr.arpa.", dns.TypePTR).Rcode, dns.RcodeRefused)
+
+	_, g = attachMode(t, domain.EgressOffline, egress.Offline)
+	assert.Equal(t, query(t, g, "example.test.", dns.TypeA).Rcode, dns.RcodeRefused)
+}
+
+// UDP (and ICMP) cannot go through an HTTP or SOCKS5 CONNECT proxy, so the
+// Proxy and Offline modes drop it; the Direct mode forwards it.
+func TestUDPOnlyInTheDirectMode(t *testing.T) {
+	t.Parallel()
+	port := udpEchoServer(t)
+	for mode, wantReply := range map[domain.EgressMode]bool{
+		domain.EgressDirect: true, domain.EgressProxy: false, domain.EgressOffline: false,
+	} {
+		t.Run(string(mode), func(t *testing.T) {
+			t.Parallel()
+			_, g := attachMode(t, mode, &dialRecorder{})
+			c, err := gonet.DialUDP(g, nil, &tcpip.FullAddress{NIC: 1, Addr: tcpip.AddrFrom4Slice(net.ParseIP(egress.GatewayIP).To4()), Port: port}, ipv4.ProtocolNumber)
+			assert.NilError(t, err)
+			defer c.Close()
+			_, err = c.Write([]byte("ping"))
+			assert.NilError(t, err)
+			assert.NilError(t, c.SetReadDeadline(time.Now().Add(2*time.Second)))
+			buf := make([]byte, 16)
+			_, err = c.Read(buf)
+			assert.Equal(t, err == nil, wantReply, "%v", err)
+		})
+	}
+}
+
+var fakeRange = func() *net.IPNet {
+	_, n, _ := net.ParseCIDR("198.18.0.0/15")
+	return n
+}()
+
+func udpEchoServer(t *testing.T) uint16 {
+	t.Helper()
+	var lc net.ListenConfig
+	pc, err := lc.ListenPacket(t.Context(), "udp", "127.0.0.1:0")
+	assert.NilError(t, err)
+	t.Cleanup(func() { pc.Close() })
+	go func() {
+		buf := make([]byte, 1500)
+		for {
+			n, addr, err := pc.ReadFrom(buf)
+			if err != nil {
+				return
+			}
+			_, _ = pc.WriteTo(buf[:n], addr)
+		}
+	}()
+	return uint16(pc.LocalAddr().(*net.UDPAddr).Port)
+}
+
+func query(t *testing.T, g *stack.Stack, name string, qtype uint16) *dns.Msg {
+	t.Helper()
+	c, err := gonet.DialUDP(g, nil, &tcpip.FullAddress{NIC: 1, Addr: tcpip.AddrFrom4Slice(net.ParseIP(egress.GatewayIP).To4()), Port: 53}, ipv4.ProtocolNumber)
+	assert.NilError(t, err)
+	defer c.Close()
+	assert.NilError(t, c.SetDeadline(time.Now().Add(5*time.Second)))
+	m := new(dns.Msg)
+	m.SetQuestion(name, qtype)
+	conn := &dns.Conn{Conn: c}
+	assert.NilError(t, conn.WriteMsg(m))
+	r, err := conn.ReadMsg()
+	assert.NilError(t, err)
+	return r
+}
+
+func lookupA(t *testing.T, g *stack.Stack, name string) net.IP {
+	t.Helper()
+	r := query(t, g, name, dns.TypeA)
+	assert.Equal(t, r.Rcode, dns.RcodeSuccess)
+	assert.Equal(t, len(r.Answer), 1)
+	a, ok := r.Answer[0].(*dns.A)
+	assert.Assert(t, ok, "%v", r.Answer[0])
+	return a.A
 }
 
 func TestAFailedDialRefusesTheGuestConnection(t *testing.T) {

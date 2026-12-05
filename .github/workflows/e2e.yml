@@ -12,6 +12,7 @@ on:
     - "cmd/**"
     - "internal/runtime/**"
     - "internal/supervisor/**"
+    - "internal/egress/**"
     - "internal/images/**"
     - "internal/app/**"
     - "internal/server/**"

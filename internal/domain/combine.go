@@ -36,7 +36,14 @@ type SecretOrigin string
 const (
 	FromIdentity SecretOrigin = "identity"
 	FromMachine  SecretOrigin = "machine"
+	// FromProxy is the password of a Machine's proxy (owner: the Machine,
+	// name: ProxyPasswordName). Unlike the others it is never given to the
+	// Machine: only the host side uses it to reach the proxy.
+	FromProxy SecretOrigin = "proxy"
 )
+
+// ProxyPasswordName is the name of the proxy password Secret.
+const ProxyPasswordName = "password"
 
 // EnvConflictError reports a name that is both a plain variable and a Secret in one layer.
 type EnvConflictError struct {

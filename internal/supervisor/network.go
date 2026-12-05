@@ -16,7 +16,10 @@ import (
 	"github.com/lima-vm/lima/v2/pkg/limayaml"
 	"github.com/sirupsen/logrus"
 
+	"github.com/kakala666/cago/internal/domain"
 	"github.com/kakala666/cago/internal/egress"
+	"github.com/kakala666/cago/internal/platform"
+	"github.com/kakala666/cago/internal/secrets"
 )
 
 // netSocket is the network stack's socket in the instance directory; QEMU's
@@ -34,8 +37,18 @@ type machineNetwork struct {
 // runs in this process, to connect the network card to it. It must run
 // before the host agent starts QEMU.
 func startNetwork(ctx context.Context, inst *limatype.Instance) (*machineNetwork, error) {
+	settings, err := egress.ReadSettings(inst.Dir)
+	if err != nil {
+		return nil, err
+	}
+	dialer, err := settings.Dialer(func() (string, error) { return proxyPassword(ctx, inst.Name) })
+	if err != nil {
+		return nil, err
+	}
+	logrus.Infof("Egress: %s", settings.Mode)
 	n, err := egress.New(egress.Config{
-		Dialer:   &net.Dialer{}, // Direct
+		Mode:     settings.Mode,
+		Dialer:   dialer,
 		GuestMAC: limayaml.MACAddress(inst.Dir),
 	})
 	if err != nil {
@@ -75,6 +88,21 @@ func startNetwork(ctx context.Context, inst *limatype.Instance) (*machineNetwork
 		}
 	}()
 	return &machineNetwork{net: n, ln: ln}, nil
+}
+
+// proxyPassword reads the Machine's proxy password from the host credential
+// store, in the Installation cagod belongs to: the supervisor inherits
+// cagod's environment, so it finds the same namespace.
+func proxyPassword(ctx context.Context, machine string) (string, error) {
+	env, err := platform.CurrentEnv()
+	if err != nil {
+		return "", err
+	}
+	ns, err := platform.Namespace(env)
+	if err != nil {
+		return "", err
+	}
+	return secrets.NewKeyring(ns).Secret(ctx, domain.FromProxy, machine, domain.ProxyPasswordName)
 }
 
 // exposeSSH forwards the host's SSH port of the Machine to its sshd, which

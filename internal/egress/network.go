@@ -22,6 +22,7 @@ import (
 	"github.com/containers/gvisor-tap-vsock/pkg/services/forwarder"
 	"github.com/containers/gvisor-tap-vsock/pkg/tap"
 	"github.com/containers/gvisor-tap-vsock/pkg/types"
+	miekgdns "github.com/miekg/dns"
 	"github.com/sirupsen/logrus"
 	"gvisor.dev/gvisor/pkg/tcpip"
 	"gvisor.dev/gvisor/pkg/tcpip/adapters/gonet"
@@ -32,6 +33,8 @@ import (
 	"gvisor.dev/gvisor/pkg/tcpip/transport/tcp"
 	"gvisor.dev/gvisor/pkg/tcpip/transport/udp"
 	"gvisor.dev/gvisor/pkg/waiter"
+
+	"github.com/kakala666/cago/internal/domain"
 )
 
 // The Machine's network, the same as QEMU's slirp gave it, so nothing in
@@ -55,6 +58,10 @@ type Dialer interface {
 
 // Config configures a Network.
 type Config struct {
+	// Mode is the Machine's Egress mode; empty is Direct.
+	Mode domain.EgressMode
+	// Dialer makes the Machine's connections beyond the host: a net.Dialer
+	// (Direct), ProxyDialer (Proxy) or Offline.
 	Dialer   Dialer
 	GuestMAC string // the MAC address of the Machine's network card
 }
@@ -64,6 +71,7 @@ type Network struct {
 	stack  *stack.Stack
 	sw     *tap.Switch
 	dialer Dialer
+	fake   *fakeIPs // Proxy mode: stand-in addresses for names
 	ctx    context.Context
 	cancel context.CancelFunc
 
@@ -102,14 +110,23 @@ func New(cfg Config) (*Network, error) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	n := &Network{stack: s, sw: sw, dialer: cfg.Dialer, ctx: ctx, cancel: cancel}
+	mode := cfg.Mode
+	if mode == "" {
+		mode = domain.EgressDirect
+	}
+	if mode == domain.EgressProxy {
+		n.fake = newFakeIPs()
+	}
 
-	// UDP and ICMP still go out directly; they are enforced together with
-	// the Proxy and Offline modes.
-	var natMu sync.Mutex
-	nat := map[tcpip.Address]tcpip.Address{ipv4Addr(GatewayIP): ipv4Addr("127.0.0.1")}
 	s.SetTransportProtocolHandler(tcp.ProtocolNumber, n.tcpForwarder().HandlePacket)
-	s.SetTransportProtocolHandler(udp.ProtocolNumber, forwarder.UDP(s, nat, &natMu, false).HandlePacket)
-	s.SetTransportProtocolHandler(icmp.ProtocolNumber4, forwarder.ICMP(s, nat, &natMu).HandlePacket)
+	if mode == domain.EgressDirect {
+		// UDP and ICMP cannot go through a proxy, so only the Direct mode
+		// forwards them; otherwise the stack drops them.
+		var natMu sync.Mutex
+		nat := map[tcpip.Address]tcpip.Address{ipv4Addr(GatewayIP): ipv4Addr("127.0.0.1")}
+		s.SetTransportProtocolHandler(udp.ProtocolNumber, forwarder.UDP(s, nat, &natMu, false).HandlePacket)
+		s.SetTransportProtocolHandler(icmp.ProtocolNumber4, forwarder.ICMP(s, nat, &natMu).HandlePacket)
+	}
 
 	server, err := dhcp.New(&types.Configuration{Subnet: Subnet, GatewayIP: GatewayIP, MTU: mtu}, s, pool)
 	if err != nil {
@@ -122,7 +139,7 @@ func New(cfg Config) (*Network, error) {
 		}
 	}()
 	for _, ip := range []string{GatewayIP, DNSIP} {
-		if err := n.serveDNS(ip); err != nil {
+		if err := n.serveDNS(ip, mode); err != nil {
 			n.Close()
 			return nil, err
 		}
@@ -161,7 +178,9 @@ func newStack(ep stack.LinkEndpoint) (*stack.Stack, error) {
 	return s, nil
 }
 
-func (n *Network) serveDNS(ip string) error {
+// serveDNS answers DNS on ip. In the Direct mode the host resolves the
+// names; otherwise the host is never asked (see dnsHandler).
+func (n *Network) serveDNS(ip string, mode domain.EgressMode) error {
 	addr := tcpip.FullAddress{NIC: nic, Addr: ipv4Addr(ip), Port: 53}
 	udpConn, err := gonet.DialUDP(n.stack, &addr, nil, ipv4.ProtocolNumber)
 	if err != nil {
@@ -170,6 +189,12 @@ func (n *Network) serveDNS(ip string) error {
 	tcpLn, err := gonet.ListenTCP(n.stack, addr, ipv4.ProtocolNumber)
 	if err != nil {
 		return err
+	}
+	if mode != domain.EgressDirect {
+		h := dnsHandler{fake: n.fake}
+		go func() { _ = (&miekgdns.Server{PacketConn: udpConn, Handler: h}).ActivateAndServe() }()
+		go func() { _ = (&miekgdns.Server{Listener: tcpLn, Handler: h}).ActivateAndServe() }()
+		return nil
 	}
 	server, err := dns.New(udpConn, tcpLn, nil)
 	if err != nil {
@@ -186,13 +211,22 @@ func (n *Network) serveDNS(ip string) error {
 func (n *Network) tcpForwarder() *tcp.Forwarder {
 	return tcp.NewForwarder(n.stack, 0, 128, func(r *tcp.ForwarderRequest) {
 		id := r.ID()
-		dst := id.LocalAddress
-		if dst == ipv4Addr(GatewayIP) {
-			dst = ipv4Addr("127.0.0.1") // the gateway is the host
+		port := strconv.Itoa(int(id.LocalPort))
+		dialer := n.dialer
+		address := net.JoinHostPort(id.LocalAddress.String(), port)
+		if id.LocalAddress == ipv4Addr(GatewayIP) {
+			// The gateway is the host; reaching it is not Egress.
+			dialer = &net.Dialer{}
+			address = net.JoinHostPort("127.0.0.1", port)
+		} else if name, fake, known := n.fake.nameFor(id.LocalAddress); fake {
+			if !known {
+				r.Complete(true) // a stand-in address no name was given
+				return
+			}
+			address = net.JoinHostPort(name, port)
 		}
-		address := net.JoinHostPort(dst.String(), strconv.Itoa(int(id.LocalPort)))
 		ctx, cancel := context.WithTimeout(n.ctx, dialTimeout)
-		out, err := n.dialer.DialContext(ctx, "tcp", address)
+		out, err := dialer.DialContext(ctx, "tcp", address)
 		cancel()
 		if err != nil {
 			logrus.WithError(err).Debugf("egress: refusing the Machine's connection to %s", address)

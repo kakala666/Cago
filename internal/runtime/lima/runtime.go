@@ -26,6 +26,7 @@ import (
 
 	"github.com/kakala666/cago/internal/app"
 	"github.com/kakala666/cago/internal/domain"
+	"github.com/kakala666/cago/internal/egress"
 )
 
 // Runtime implements app.Runtime with Lima. LIMA_HOME must point inside
@@ -114,6 +115,10 @@ func (r *Runtime) Start(ctx context.Context, spec app.MachineSpec) error {
 		}
 	}
 	if inst.Status != limatype.StatusRunning {
+		// cago-supervisor builds the Machine's network from these (ADR-0003).
+		if err := egress.WriteSettings(inst.Dir, egress.SettingsFor(spec.Machine.Egress)); err != nil {
+			return err
+		}
 		// Lima starts the host agent with exec.CommandContext(ctx), which kills
 		// it when ctx is done. In limactl ctx lives as long as the command; here
 		// it is one request's, so the host agent would die with the request and
