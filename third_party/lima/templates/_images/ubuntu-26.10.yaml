@@ -1,0 +1,94 @@
+images:
+# Try to use release-yyyyMMdd image if available. Note that release-yyyyMMdd will be removed after several months.
+
+- location: "https://cloud-images.ubuntu.com/releases/stonking/release-20261203/ubuntu-26.10-server-cloudimg-amd64.img"
+  arch: "x86_64"
+  digest: "sha256:6a412b880c4ba62ce0a4834eebaf62dcc922471f186198871694284799e18680"
+  variant: "server"
+# x86-64-v3 optimized image. Still runs as x86_64, distinguished by archVariant.
+# Select it with `limactl start --arch-variant v3`.
+- location: "https://cloud-images.ubuntu.com/releases/stonking/release-20261203/ubuntu-26.10-server-cloudimg-amd64v3.img"
+  arch: "x86_64"
+  digest: "sha256:497e8d1379485b36d39a52f463afa565236029cf480aa45a3744a6c070dd9510"
+  variant: "server"
+  archVariant: "v3"
+- location: "https://cloud-images.ubuntu.com/releases/stonking/release-20261203/ubuntu-26.10-server-cloudimg-arm64.img"
+  arch: "aarch64"
+  digest: "sha256:542e71c57dabd6c9a2b87c92f6d65b39f01334218634bcdbeb43b6fa81b7d588"
+  variant: "server"
+- location: "https://cloud-images.ubuntu.com/releases/stonking/release-20261203/ubuntu-26.10-server-cloudimg-riscv64.img"
+  arch: "riscv64"
+  digest: "sha256:41a3c1bdfd84d611e94ff1c007b130bf67e8a22fd8a1e22fb66d39d3025f7fc5"
+  variant: "server"
+- location: "https://cloud-images.ubuntu.com/releases/stonking/release-20261203/ubuntu-26.10-server-cloudimg-armhf.img"
+  arch: "armv7l"
+  digest: "sha256:d77088c885d08cc1f7c339d9dd099153392cb265f4a75c40d5ac4d4a1735c931"
+  variant: "server"
+- location: "https://cloud-images.ubuntu.com/releases/stonking/release-20261203/ubuntu-26.10-server-cloudimg-s390x.img"
+  arch: "s390x"
+  digest: "sha256:47eaf659aa7dd8c1f06196a5ec311d95a62d2a67a1bdc642971977ae9e617ec0"
+  variant: "server"
+- location: "https://cloud-images.ubuntu.com/releases/stonking/release-20261203/ubuntu-26.10-server-cloudimg-ppc64el.img"
+  arch: "ppc64le"
+  digest: "sha256:479b5a769e87591ba436d74dea8c7cdede1bea67181cc192848c300654a9bc6c"
+  variant: "server"
+# Fallback to the latest release image.
+# Hint: run `limactl prune` to invalidate the cache
+
+- location: https://cloud-images.ubuntu.com/releases/stonking/release/ubuntu-26.10-server-cloudimg-amd64.img
+  arch: x86_64
+  variant: "server"
+
+- location: https://cloud-images.ubuntu.com/releases/stonking/release/ubuntu-26.10-server-cloudimg-amd64v3.img
+  arch: x86_64
+  variant: "server"
+  archVariant: "v3"
+
+- location: https://cloud-images.ubuntu.com/releases/stonking/release/ubuntu-26.10-server-cloudimg-arm64.img
+  arch: aarch64
+  variant: "server"
+
+- location: https://cloud-images.ubuntu.com/releases/stonking/release/ubuntu-26.10-server-cloudimg-riscv64.img
+  arch: riscv64
+  variant: "server"
+
+- location: https://cloud-images.ubuntu.com/releases/stonking/release/ubuntu-26.10-server-cloudimg-armhf.img
+  arch: armv7l
+  variant: "server"
+
+- location: https://cloud-images.ubuntu.com/releases/stonking/release/ubuntu-26.10-server-cloudimg-s390x.img
+  arch: s390x
+  variant: "server"
+
+- location: https://cloud-images.ubuntu.com/releases/stonking/release/ubuntu-26.10-server-cloudimg-ppc64el.img
+  arch: ppc64le
+  variant: "server"
+
+# Try to use release-yyyyMMdd minimal image if available.
+- location: "https://cloud-images.ubuntu.com/minimal/releases/stonking/release-20261124/ubuntu-26.10-minimal-cloudimg-amd64.img"
+  arch: "x86_64"
+  digest: "sha256:4e420b4f8043a6c302e99a065ed14a93c0790414bd5ce2a4a9efd3278a81bda6"
+  variant: "minimal"
+- location: "https://cloud-images.ubuntu.com/minimal/releases/stonking/release-20261124/ubuntu-26.10-minimal-cloudimg-arm64.img"
+  arch: "aarch64"
+  digest: "sha256:8bb76865e4876f990bf03e16c459ff3aa447aba4bae7a8a1c5cda01d3345fe57"
+  variant: "minimal"
+
+# Fallback minimal images
+- location: "https://cloud-images.ubuntu.com/minimal/releases/stonking/release/ubuntu-26.10-minimal-cloudimg-amd64.img"
+  arch: "x86_64"
+  variant: "minimal"
+
+- location: "https://cloud-images.ubuntu.com/minimal/releases/stonking/release/ubuntu-26.10-minimal-cloudimg-arm64.img"
+  arch: "aarch64"
+  variant: "minimal"
+
+# # NOTE: Intel Mac with macOS prior to 15.5 requires setting vmType to qemu
+# # https://github.com/lima-vm/lima/issues/3334
+# vmType: qemu
+
+# Do not require Lima NICs for systemd-networkd-wait-online: the first-boot
+# rename to eth0 fails on 26.04 and later (LP: #2136392) and would block boot for 120s.
+# Lima's cidata bootcmd renames the NIC and waits for it instead.
+param:
+  internal_netplanOptional: "true"

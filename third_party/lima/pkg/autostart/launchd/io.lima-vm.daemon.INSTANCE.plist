@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>io.lima-vm.daemon.{{ .Instance | xml }}</string>
+	<key>UserName</key>
+	<string>{{ .UserName | xml }}</string>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>LIMA_HOME</key>
+		<string>{{ .LimaHome | xml }}</string>
+{{- if .Path }}
+		<key>PATH</key>
+		<string>{{ .Path | xml }}</string>
+{{- end }}
+	</dict>
+	<key>ProgramArguments</key>
+	<array>
+		<string>{{ .Binary | xml }}</string>
+		<string>start</string>
+		<string>{{ .Instance | xml }}</string>
+		<string>--foreground</string>
+	</array>
+	<key>RunAtLoad</key>
+	<true/>
+{{- if .KeepAlive }}
+	<key>KeepAlive</key>
+	<dict>
+		<key>SuccessfulExit</key>
+		<false/>
+	</dict>
+{{- end }}
+	<key>StandardErrorPath</key>
+	<string>launchd.stderr.log</string>
+	<key>StandardOutPath</key>
+	<string>launchd.stdout.log</string>
+	<key>WorkingDirectory</key>
+	<string>{{ .WorkDir | xml }}</string>
+	<key>ExitTimeOut</key>
+	<integer>60</integer>
+	<key>ProcessType</key>
+	<string>Background</string>
+</dict>
+</plist>

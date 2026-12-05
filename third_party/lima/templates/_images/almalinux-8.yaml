@@ -1,0 +1,38 @@
+# NOTE: EL8-based distros are known not to work on M1 chips: https://github.com/lima-vm/lima/issues/841
+# EL9-based distros are known to work.
+images:
+- location: "https://repo.almalinux.org/almalinux/8.10/cloud/x86_64/images/AlmaLinux-8-GenericCloud-8.10-20261123.x86_64.qcow2"
+  arch: "x86_64"
+  digest: "sha256:5c3f62b9649fd5649faaaa204c763d0ce671ba7a3012168f73a20df7a219d9c2"
+- location: "https://repo.almalinux.org/almalinux/8.10/cloud/aarch64/images/AlmaLinux-8-GenericCloud-8.10-20261123.aarch64.qcow2"
+  arch: "aarch64"
+  digest: "sha256:6ba57ec8dca368820e949f8d1cb74ce397ba34c83d4cd6cd86ddcbef8a3d4399"
+- location: "https://repo.almalinux.org/almalinux/8.10/cloud/s390x/images/AlmaLinux-8-GenericCloud-8.10-20261123.s390x.qcow2"
+  arch: "s390x"
+  digest: "sha256:71c1e6350e10f5ee692299c99cf0b0736e04f64c8229d087f67524f524634df5"
+- location: "https://repo.almalinux.org/almalinux/8.10/cloud/ppc64le/images/AlmaLinux-8-GenericCloud-8.10-20261123.ppc64le.qcow2"
+  arch: "ppc64le"
+  digest: "sha256:59e13bfb8b59d000c1d75c744700f99647319fb666abd5003fca317905fb3525"
+# Fallback to the latest release image.
+# Hint: run `limactl prune` to invalidate the cache
+
+- location: https://repo.almalinux.org/almalinux/8/cloud/x86_64/images/AlmaLinux-8-GenericCloud-latest.x86_64.qcow2
+  arch: x86_64
+
+- location: https://repo.almalinux.org/almalinux/8/cloud/aarch64/images/AlmaLinux-8-GenericCloud-latest.aarch64.qcow2
+  arch: aarch64
+
+- location: https://repo.almalinux.org/almalinux/8/cloud/s390x/images/AlmaLinux-8-GenericCloud-latest.s390x.qcow2
+  arch: s390x
+
+- location: https://repo.almalinux.org/almalinux/8/cloud/ppc64le/images/AlmaLinux-8-GenericCloud-latest.ppc64le.qcow2
+  arch: ppc64le
+
+mountTypesUnsupported: [9p]
+
+vmOpts:
+  qemu:
+    cpuType:
+      # Workaround for "vmx_write_mem: mmu_gva_to_gpa XXXXXXXXXXXXXXXX failed" on Intel Mac
+      # https://bugs.launchpad.net/qemu/+bug/1838390
+      x86_64: Haswell-v4
