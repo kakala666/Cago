@@ -5,6 +5,8 @@ package lima
 
 import (
 	"encoding/base64"
+	"errors"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -32,6 +34,16 @@ func statusFromLima(s limatype.Status) app.Status {
 	default:
 		return app.StatusBroken
 	}
+}
+
+// startable reports whether a VM that is not running may be started. A
+// broken one may not: its processes are in an unknown state, and Lima's own
+// complaint ("seems running") would hide the reason, which is returned instead.
+func startable(inst *limatype.Instance) error {
+	if inst.Status != limatype.StatusBroken {
+		return nil
+	}
+	return fmt.Errorf("machine %s is in a broken state: %w", inst.Name, errors.Join(inst.Errors...))
 }
 
 // wireCommand encodes script for ssh's command line. On Windows the ssh

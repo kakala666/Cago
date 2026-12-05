@@ -103,6 +103,9 @@ func (r *Runtime) Start(ctx context.Context, spec app.MachineSpec) error {
 			return err
 		}
 	case inst.Status != limatype.StatusRunning:
+		if err := startable(inst); err != nil {
+			return err
+		}
 		if err := writeConfig(ctx, inst.Dir, doc); err != nil {
 			return err
 		}
@@ -224,16 +227,6 @@ func (r *Runtime) Delete(ctx context.Context, name domain.MachineName) error {
 	inst, err := inspect(ctx, name)
 	if err != nil || inst == nil {
 		return err
-	}
-	if inst.Status == limatype.StatusRunning {
-		// On Windows QEMU holds its files open until it exits; a forced
-		// delete of a running VM fails on cidata.iso. A failed graceful stop
-		// still falls through to the forced delete.
-		if err := instance.StopGracefully(ctx, inst, false); err == nil {
-			if inst, err = inspect(ctx, name); err != nil || inst == nil {
-				return err
-			}
-		}
 	}
 	return instance.Delete(ctx, inst, true)
 }

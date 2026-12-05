@@ -5,6 +5,7 @@ package lima
 
 import (
 	"encoding/base64"
+	"errors"
 	"strings"
 	"testing"
 
@@ -26,6 +27,22 @@ func TestStatusFromLima(t *testing.T) {
 	} {
 		assert.Equal(t, statusFromLima(in), want, in)
 	}
+}
+
+func TestStartable(t *testing.T) {
+	t.Parallel()
+	assert.NilError(t, startable(&limatype.Instance{Status: limatype.StatusStopped}))
+
+	// A broken instance is not started over: Lima would refuse with a
+	// misleading "seems running", and the reason it is broken would be lost.
+	broken := &limatype.Instance{
+		Name:   "work",
+		Status: limatype.StatusBroken,
+		Errors: []error{errors.New("host agent is running but driver is not")},
+	}
+	err := startable(broken)
+	assert.ErrorContains(t, err, "work")
+	assert.ErrorContains(t, err, "host agent is running but driver is not")
 }
 
 func TestRemoteScript(t *testing.T) {
