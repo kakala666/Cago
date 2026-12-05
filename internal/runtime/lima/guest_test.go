@@ -4,6 +4,7 @@
 package lima
 
 import (
+	"encoding/base64"
 	"strings"
 	"testing"
 
@@ -45,6 +46,31 @@ func TestRemoteScript(t *testing.T) {
 	assert.Equal(t, len(words), 5)
 	// The -c command line splits back into the exact arguments.
 	assert.DeepEqual(t, shellWords(t, words[4]), args)
+}
+
+func TestWireCommand(t *testing.T) {
+	t.Parallel()
+	script := `cd '/work/my app' || cd ~; exec bash -l -c 'printf "%s\n" "it'"'"'s \ $HOME"'`
+	wire := wireCommand(script)
+
+	// Windows argv parsers (MSVC and Cygwin/MSYS ssh clients) rewrite quotes
+	// and backslashes, so the command line must contain neither.
+	for _, c := range wire {
+		ok := c == ' ' || strings.ContainsRune(";=$()|+/-", c) ||
+			('a' <= c && c <= 'z') || ('A' <= c && c <= 'Z') || ('0' <= c && c <= '9')
+		assert.Assert(t, ok, "unsafe character %q in %q", c, wire)
+	}
+
+	// It is: set -f;IFS=;eval $(echo <base64>|base64 -d)
+	const head, tail = "set -f;IFS=;eval $(echo ", "|base64 -d)"
+	payload, ok := strings.CutPrefix(wire, head)
+	assert.Assert(t, ok, wire)
+	payload, ok = strings.CutSuffix(payload, tail)
+	assert.Assert(t, ok, wire)
+	decoded, err := base64.StdEncoding.DecodeString(payload)
+	assert.NilError(t, err)
+	// The decoded text first restores word splitting and globbing.
+	assert.Equal(t, string(decoded), "unset IFS;set +f;"+script)
 }
 
 func TestSecretsEnvFile(t *testing.T) {

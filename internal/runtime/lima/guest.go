@@ -4,6 +4,7 @@
 package lima
 
 import (
+	"encoding/base64"
 	"maps"
 	"slices"
 	"strings"
@@ -31,6 +32,16 @@ func statusFromLima(s limatype.Status) app.Status {
 	default:
 		return app.StatusBroken
 	}
+}
+
+// wireCommand encodes script for ssh's command line. On Windows the ssh
+// client re-parses its command line, and Cygwin/MSYS clients treat single
+// quotes as quoting too, so a script with quotes arrives mangled. The script
+// travels as base64 instead; with IFS empty and globbing off, the command
+// substitution is one field, which eval runs after restoring both.
+func wireCommand(script string) string {
+	payload := base64.StdEncoding.EncodeToString([]byte("unset IFS;set +f;" + script))
+	return "set -f;IFS=;eval $(echo " + payload + "|base64 -d)"
 }
 
 // remoteScript is the shell command run over SSH: change to workdir (or ~),

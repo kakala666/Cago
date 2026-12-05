@@ -183,7 +183,7 @@ func sshCommand(ctx context.Context, inst *limatype.Instance, remote string, tty
 	} else {
 		args = append(args, "-T")
 	}
-	args = append(args, "-o", "LogLevel=ERROR", "-p", strconv.Itoa(inst.SSHLocalPort), inst.SSHAddress, "--", remote)
+	args = append(args, "-o", "LogLevel=ERROR", "-p", strconv.Itoa(inst.SSHLocalPort), inst.SSHAddress, "--", wireCommand(remote))
 	return exec.CommandContext(ctx, sshExe.Exe, args...), nil //nolint:gosec // ssh with Lima's own options
 }
 
@@ -224,6 +224,16 @@ func (r *Runtime) Delete(ctx context.Context, name domain.MachineName) error {
 	inst, err := inspect(ctx, name)
 	if err != nil || inst == nil {
 		return err
+	}
+	if inst.Status == limatype.StatusRunning {
+		// On Windows QEMU holds its files open until it exits; a forced
+		// delete of a running VM fails on cidata.iso. A failed graceful stop
+		// still falls through to the forced delete.
+		if err := instance.StopGracefully(ctx, inst, false); err == nil {
+			if inst, err = inspect(ctx, name); err != nil || inst == nil {
+				return err
+			}
+		}
 	}
 	return instance.Delete(ctx, inst, true)
 }
