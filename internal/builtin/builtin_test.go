@@ -8,6 +8,7 @@ import (
 
 	"gotest.tools/v3/assert"
 
+	"github.com/kakala666/cago/internal/app"
 	"github.com/kakala666/cago/internal/builtin"
 	"github.com/kakala666/cago/internal/domain"
 )
@@ -44,3 +45,5 @@ func TestTemplates_AreValidAndUseBuiltInAgents(t *testing.T) {
 	}
 	assert.DeepEqual(t, names, []string{"claude-code-dev", "codex-dev", "offline-analysis"})
 }
+
+var _ app.Catalog = builtin.Catalog{}

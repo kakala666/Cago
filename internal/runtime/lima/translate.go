@@ -23,11 +23,7 @@ import (
 const GuestUser = "cago"
 
 // Image is the disk image a Machine boots from.
-type Image struct {
-	Location string // URL or local path
-	Arch     string // Lima architecture name, e.g. "x86_64", "aarch64"
-	Digest   string // e.g. "sha256:..."
-}
+type Image = domain.Image
 
 // Spec is everything needed to describe a Machine to Lima. The app layer
 // assembles it: the Machine's Locale must already be resolved (a language or

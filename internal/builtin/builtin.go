@@ -59,3 +59,13 @@ func parseAll[T any](fsys embed.FS, dir string, parse func([]byte) (T, error)) (
 	}
 	return out, nil
 }
+
+// Catalog exposes the built-in Agents and Templates through the
+// app.Catalog interface.
+type Catalog struct{}
+
+// Agents returns the built-in Agent definitions.
+func (Catalog) Agents() ([]domain.AgentDefinition, error) { return Agents() }
+
+// Templates returns the built-in Templates.
+func (Catalog) Templates() ([]domain.Template, error) { return Templates() }

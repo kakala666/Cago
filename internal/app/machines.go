@@ -1,0 +1,270 @@
+// SPDX-FileCopyrightText: Copyright The Cago Authors
+// SPDX-License-Identifier: Apache-2.0
+
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/kakala666/cago/internal/domain"
+)
+
+// CreateMachineRequest describes a new Machine. Template and Identity are optional.
+type CreateMachineRequest struct {
+	Name        string
+	DisplayName string
+	Template    string
+	Identity    string
+}
+
+// MissingSecretError reports a Secret without a value in the credential store.
+type MissingSecretError struct {
+	Name   string
+	Origin domain.SecretOrigin
+	Owner  string
+}
+
+func (e *MissingSecretError) Error() string {
+	return fmt.Sprintf("secret %s of %s %q has no value in the credential store", e.Name, e.Origin, e.Owner)
+}
+
+// MachineSummary is a Machine with its run-time status.
+type MachineSummary struct {
+	Machine domain.Machine
+	Status  Status
+}
+
+// CreateMachine stores a new Machine configuration. The VM is created on first start.
+func (s *Service) CreateMachine(_ context.Context, req CreateMachineRequest) (domain.Machine, error) {
+	name, err := domain.ParseMachineName(req.Name)
+	if err != nil {
+		return domain.Machine{}, err
+	}
+	m := domain.NewMachine(name)
+	if req.Template != "" {
+		tpl, err := s.template(req.Template)
+		if err != nil {
+			return domain.Machine{}, err
+		}
+		m = tpl.Instantiate(name)
+	}
+	m.DisplayName = req.DisplayName
+	if req.Identity != "" {
+		id, err := domain.ParseIdentityName(req.Identity)
+		if err != nil {
+			return domain.Machine{}, err
+		}
+		m.Identity = &id
+	}
+	if err := s.check(m); err != nil {
+		return domain.Machine{}, err
+	}
+	if err := s.d.Store.CreateMachine(m); err != nil {
+		return domain.Machine{}, err
+	}
+	return m, nil
+}
+
+// StartMachine starts a Machine, creating its VM on first start.
+func (s *Service) StartMachine(ctx context.Context, name string) error {
+	m, err := s.load(name)
+	if err != nil {
+		return err
+	}
+	spec, err := s.spec(ctx, m)
+	if err != nil {
+		return err
+	}
+	return s.d.Runtime.Start(ctx, spec)
+}
+
+// StopMachine stops a Machine.
+func (s *Service) StopMachine(ctx context.Context, name string) error {
+	m, err := s.load(name)
+	if err != nil {
+		return err
+	}
+	return s.d.Runtime.Stop(ctx, m.Name)
+}
+
+// DeleteMachine stops (if needed) and deletes a Machine's VM and configuration.
+func (s *Service) DeleteMachine(ctx context.Context, name string) error {
+	m, err := s.load(name)
+	if err != nil {
+		return err
+	}
+	status, err := s.d.Runtime.Status(ctx, m.Name)
+	if err != nil {
+		return err
+	}
+	if status == StatusRunning {
+		if err := s.d.Runtime.Stop(ctx, m.Name); err != nil {
+			return err
+		}
+	}
+	if err := s.d.Runtime.Delete(ctx, m.Name); err != nil {
+		return err
+	}
+	return s.d.Store.DeleteMachine(m.Name)
+}
+
+// UpdateMachine applies change to a Machine's configuration and saves it if
+// the result is valid. Changes take effect on the next start.
+func (s *Service) UpdateMachine(_ context.Context, name string, change func(*domain.Machine) error) error {
+	before, err := s.load(name)
+	if err != nil {
+		return err
+	}
+	after := before
+	if err := change(&after); err != nil {
+		return err
+	}
+	if after.Name != before.Name {
+		return errors.New("a Machine cannot be renamed")
+	}
+	if err := domain.ValidateResourceChange(before.Resources, after.Resources); err != nil {
+		return err
+	}
+	if err := s.check(after); err != nil {
+		return err
+	}
+	return s.d.Store.SaveMachine(after)
+}
+
+// ListMachines lists Machines with their status. Configuration files that
+// cannot be loaded are reported as problems.
+func (s *Service) ListMachines(ctx context.Context) ([]MachineSummary, []domain.LoadProblem, error) {
+	machines, problems := s.d.Store.ListMachines()
+	list := make([]MachineSummary, 0, len(machines))
+	for _, m := range machines {
+		status, err := s.d.Runtime.Status(ctx, m.Name)
+		if err != nil {
+			return nil, nil, err
+		}
+		list = append(list, MachineSummary{Machine: m, Status: status})
+	}
+	return list, problems, nil
+}
+
+func (s *Service) load(name string) (domain.Machine, error) {
+	n, err := domain.ParseMachineName(name)
+	if err != nil {
+		return domain.Machine{}, err
+	}
+	return s.d.Store.LoadMachine(n)
+}
+
+// template finds a user Template first, then a built-in one.
+func (s *Service) template(name string) (domain.Template, error) {
+	n, err := domain.ParseTemplateName(name)
+	if err != nil {
+		return domain.Template{}, err
+	}
+	tpl, err := s.d.Store.LoadTemplate(n)
+	if !errors.Is(err, domain.ErrNotFound) {
+		return tpl, err
+	}
+	builtins, err := s.d.Catalog.Templates()
+	if err != nil {
+		return domain.Template{}, err
+	}
+	for _, t := range builtins {
+		if t.Name == n {
+			return t, nil
+		}
+	}
+	return domain.Template{}, fmt.Errorf("template %s: %w", name, domain.ErrNotFound)
+}
+
+// agentCatalog merges the built-in Agents with the user's. User files that
+// cannot be loaded are skipped; selecting such an Agent reports it as unknown.
+func (s *Service) agentCatalog() ([]domain.AgentDefinition, error) {
+	builtin, err := s.d.Catalog.Agents()
+	if err != nil {
+		return nil, err
+	}
+	user, _ := s.d.Store.ListAgents()
+	return domain.MergeAgentCatalogs(builtin, user)
+}
+
+// identityLayer loads the Machine's Identity layer, or nil if none is bound.
+func (s *Service) identityLayer(m domain.Machine) (*domain.Layer, error) {
+	if m.Identity == nil {
+		return nil, nil
+	}
+	id, err := s.d.Store.LoadIdentity(*m.Identity)
+	if err != nil {
+		return nil, err
+	}
+	return &id.Layer, nil
+}
+
+// check validates a Machine together with its Identity and the Agent catalog.
+func (s *Service) check(m domain.Machine) error {
+	if err := m.Validate(); err != nil {
+		return err
+	}
+	_, _, err := s.resolve(m)
+	return err
+}
+
+// resolve combines the Machine with its Identity and resolves its Agents.
+func (s *Service) resolve(m domain.Machine) (domain.Combined, []domain.ResolvedAgent, error) {
+	layer, err := s.identityLayer(m)
+	if err != nil {
+		return domain.Combined{}, nil, err
+	}
+	combined, err := domain.Combine(layer, m.Layer)
+	if err != nil {
+		return domain.Combined{}, nil, err
+	}
+	if err := domain.ValidateWorkspace(m.Workspace, combined.Mounts); err != nil {
+		return domain.Combined{}, nil, err
+	}
+	catalog, err := s.agentCatalog()
+	if err != nil {
+		return domain.Combined{}, nil, err
+	}
+	agents, err := domain.ResolveAgents(m.Agents, catalog)
+	if err != nil {
+		return domain.Combined{}, nil, err
+	}
+	return combined, agents, nil
+}
+
+// spec assembles the MachineSpec: combined layers, resolved Agents and
+// Locale, the image and the Secret values.
+func (s *Service) spec(ctx context.Context, m domain.Machine) (MachineSpec, error) {
+	combined, agents, err := s.resolve(m)
+	if err != nil {
+		return MachineSpec{}, err
+	}
+	if m.Locale.Language.FollowsHost() {
+		m.Locale.Language = s.d.Host.Language()
+	}
+	if m.Locale.Timezone.FollowsHost() {
+		m.Locale.Timezone = s.d.Host.Timezone()
+	}
+	image, err := s.d.Images.Image(ctx)
+	if err != nil {
+		return MachineSpec{}, err
+	}
+	secrets := map[string]string{}
+	for name, origin := range combined.Secrets {
+		owner := m.Name.String()
+		if origin == domain.FromIdentity {
+			owner = m.Identity.String()
+		}
+		value, err := s.d.Secrets.Secret(ctx, origin, owner, name)
+		if errors.Is(err, domain.ErrNotFound) {
+			return MachineSpec{}, &MissingSecretError{Name: name, Origin: origin, Owner: owner}
+		}
+		if err != nil {
+			return MachineSpec{}, err
+		}
+		secrets[name] = value
+	}
+	return MachineSpec{Machine: m, Combined: combined, Agents: agents, Image: image, Secrets: secrets}, nil
+}

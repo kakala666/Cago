@@ -79,8 +79,8 @@ func (p HostPath) Equal(o HostPath) bool {
 	return p.value == o.value
 }
 
-// join appends a '/'-separated relative path to p.
-func (p HostPath) join(rel string) HostPath {
+// Join appends a '/'-separated relative path to p.
+func (p HostPath) Join(rel string) HostPath {
 	if !p.windows {
 		return HostPath{value: path.Join(p.value, rel)}
 	}

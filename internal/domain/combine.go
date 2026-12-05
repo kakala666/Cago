@@ -165,7 +165,7 @@ func collapseNested(mounts []Mount) ([]Mount, error) {
 			kept = append(kept, m)
 			continue
 		}
-		if !m.Host.Equal(outer.Host.join(rel)) || m.Writable != outer.Writable {
+		if !m.Host.Equal(outer.Host.Join(rel)) || m.Writable != outer.Writable {
 			return nil, &MountConflictError{Reason: MountOverlapping, Target: m.Target, Other: outer.Target}
 		}
 	}

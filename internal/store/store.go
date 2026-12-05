@@ -24,11 +24,11 @@ import (
 	"github.com/kakala666/cago/internal/domain"
 )
 
-// ErrNotFound reports a missing Machine, Identity or Template.
-var ErrNotFound = errors.New("not found")
-
-// ErrExists reports an attempt to create something that already exists.
-var ErrExists = errors.New("already exists")
+// ErrNotFound and ErrExists are the domain's sentinel errors, re-exported for callers.
+var (
+	ErrNotFound = domain.ErrNotFound
+	ErrExists   = domain.ErrExists
+)
 
 // NameMismatchError reports a file whose name field differs from its directory
 // or file name, e.g. after a directory was copied by hand.
@@ -42,10 +42,7 @@ func (e *NameMismatchError) Error() string {
 }
 
 // Problem is a file that could not be loaded while listing.
-type Problem struct {
-	Name string
-	Err  error
-}
+type Problem = domain.LoadProblem
 
 // Store reads and writes configuration files under a data directory.
 type Store struct {
@@ -100,7 +97,7 @@ func (s *Store) DeleteMachine(name domain.MachineName) error {
 
 // ListMachines loads every Machine, sorted by name. Files that cannot be
 // loaded are reported as problems instead of failing the whole list.
-func (s *Store) ListMachines() ([]domain.Machine, []Problem) {
+func (s *Store) ListMachines() (machines []domain.Machine, problems []Problem) {
 	return listDirs(s.path("machines"), func(dir string) (domain.Machine, error) {
 		name, err := domain.ParseMachineName(dir)
 		if err != nil {
@@ -141,7 +138,7 @@ func (s *Store) DeleteIdentity(name domain.IdentityName) error {
 }
 
 // ListIdentities loads every Identity, sorted by name.
-func (s *Store) ListIdentities() ([]domain.Identity, []Problem) {
+func (s *Store) ListIdentities() (identities []domain.Identity, problems []Problem) {
 	return listDirs(s.path("identities"), func(dir string) (domain.Identity, error) {
 		name, err := domain.ParseIdentityName(dir)
 		if err != nil {
@@ -190,12 +187,12 @@ func (s *Store) DeleteTemplate(name domain.TemplateName) error {
 }
 
 // ListTemplates loads every user Template, sorted by name.
-func (s *Store) ListTemplates() ([]domain.Template, []Problem) {
+func (s *Store) ListTemplates() (templates []domain.Template, problems []Problem) {
 	return listFiles(s.path("templates"), config.ParseTemplate, func(t domain.Template) string { return t.Name.String() })
 }
 
 // ListAgents loads the user's Agent definitions (agents/*.yaml), sorted by name.
-func (s *Store) ListAgents() ([]domain.AgentDefinition, []Problem) {
+func (s *Store) ListAgents() (agents []domain.AgentDefinition, problems []Problem) {
 	return listFiles(s.path("agents"), config.ParseAgent, func(d domain.AgentDefinition) string { return d.Name.String() })
 }
 
@@ -270,7 +267,7 @@ func removeDir(dir string) error {
 	return os.RemoveAll(dir)
 }
 
-func listDirs[T any](parent string, load func(dir string) (T, error), nameOf func(T) string) ([]T, []Problem) {
+func listDirs[T any](parent string, load func(dir string) (T, error), nameOf func(T) string) (items []T, problems []Problem) {
 	entries, err := os.ReadDir(parent)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
@@ -278,8 +275,6 @@ func listDirs[T any](parent string, load func(dir string) (T, error), nameOf fun
 	if err != nil {
 		return nil, []Problem{{Name: parent, Err: err}}
 	}
-	var items []T
-	var problems []Problem
 	for _, e := range entries {
 		if !e.IsDir() {
 			continue
@@ -295,7 +290,7 @@ func listDirs[T any](parent string, load func(dir string) (T, error), nameOf fun
 	return items, problems
 }
 
-func listFiles[T any](dir string, parse func([]byte) (T, error), nameOf func(T) string) ([]T, []Problem) {
+func listFiles[T any](dir string, parse func([]byte) (T, error), nameOf func(T) string) (items []T, problems []Problem) {
 	entries, err := os.ReadDir(dir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
@@ -303,8 +298,6 @@ func listFiles[T any](dir string, parse func([]byte) (T, error), nameOf func(T) 
 	if err != nil {
 		return nil, []Problem{{Name: dir, Err: err}}
 	}
-	var items []T
-	var problems []Problem
 	for _, e := range entries {
 		base, isYAML := strings.CutSuffix(e.Name(), ".yaml")
 		if e.IsDir() || !isYAML {
@@ -319,4 +312,9 @@ func listFiles[T any](dir string, parse func([]byte) (T, error), nameOf func(T) 
 	}
 	slices.SortFunc(items, func(a, b T) int { return cmp.Compare(nameOf(a), nameOf(b)) })
 	return items, problems
+}
+
+// EnsureDir creates dir (and its parents) on the host if it does not exist.
+func (s *Store) EnsureDir(dir domain.HostPath) error {
+	return os.MkdirAll(dir.String(), 0o755)
 }

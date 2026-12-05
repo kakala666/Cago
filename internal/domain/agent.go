@@ -146,7 +146,7 @@ func (d AgentDefinition) ConfigMountsUnder(base HostPath, writable bool) []Mount
 	mounts := make([]Mount, 0, len(d.ConfigDirs))
 	for _, dir := range d.ConfigDirs {
 		rel, _ := dir.relativeTo(home) // Validate guarantees dirs lie inside ~
-		mounts = append(mounts, Mount{Host: base.join(rel), Target: dir, Writable: writable})
+		mounts = append(mounts, Mount{Host: base.Join(rel), Target: dir, Writable: writable})
 	}
 	return mounts
 }

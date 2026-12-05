@@ -1,0 +1,102 @@
+// SPDX-FileCopyrightText: Copyright The Cago Authors
+// SPDX-License-Identifier: Apache-2.0
+
+// Package app holds Cago's use cases. It depends only on the domain and on the
+// interfaces declared here; adapters (store, runtime, credential store, ...)
+// implement them (docs/ARCHITECTURE.md §2).
+package app
+
+import (
+	"context"
+
+	"github.com/kakala666/cago/internal/domain"
+)
+
+// Status is the run-time state of a Machine's VM.
+type Status string
+
+// Machine statuses.
+const (
+	StatusNotCreated Status = "not-created" // configured, but the VM has never started
+	StatusStopped    Status = "stopped"
+	StatusRunning    Status = "running"
+)
+
+// MachineSpec is everything a Runtime needs to start a Machine.
+type MachineSpec struct {
+	Machine  domain.Machine  // Locale resolved: nothing follows the host any more
+	Combined domain.Combined // the Machine combined with its Identity
+	Agents   []domain.ResolvedAgent
+	Image    domain.Image
+	Secrets  map[string]string // Secret values, injected at run time only
+}
+
+// Runtime runs Machines. Start creates the VM on first use and applies the
+// current configuration on every start.
+type Runtime interface {
+	Start(ctx context.Context, spec MachineSpec) error
+	Stop(ctx context.Context, name domain.MachineName) error
+	Delete(ctx context.Context, name domain.MachineName) error // no error if never created
+	Status(ctx context.Context, name domain.MachineName) (Status, error)
+}
+
+// Store keeps configuration files.
+type Store interface {
+	CreateMachine(m domain.Machine) error
+	SaveMachine(m domain.Machine) error
+	LoadMachine(name domain.MachineName) (domain.Machine, error)
+	DeleteMachine(name domain.MachineName) error
+	ListMachines() ([]domain.Machine, []domain.LoadProblem)
+	CreateIdentity(id domain.Identity) error
+	SaveIdentity(id domain.Identity) error
+	LoadIdentity(name domain.IdentityName) (domain.Identity, error)
+	DeleteIdentity(name domain.IdentityName) error
+	IdentityDir(name domain.IdentityName) domain.HostPath
+	EnsureDir(dir domain.HostPath) error
+	LoadTemplate(name domain.TemplateName) (domain.Template, error)
+	ListAgents() ([]domain.AgentDefinition, []domain.LoadProblem)
+}
+
+// SecretStore reads Secret values from the host credential store. owner is
+// the name of the Identity or Machine the Secret belongs to.
+type SecretStore interface {
+	Secret(ctx context.Context, origin domain.SecretOrigin, owner, name string) (string, error)
+}
+
+// ImageResolver provides the image new and existing Machines boot from.
+type ImageResolver interface {
+	Image(ctx context.Context) (domain.Image, error)
+}
+
+// Host reports host settings that Machines may follow.
+type Host interface {
+	Language() domain.Language
+	Timezone() domain.Timezone
+	HomeDir() domain.HostPath
+}
+
+// Catalog provides the built-in Agents and Templates.
+type Catalog interface {
+	Agents() ([]domain.AgentDefinition, error)
+	Templates() ([]domain.Template, error)
+}
+
+// Deps are the Service's collaborators.
+type Deps struct {
+	Store   Store
+	Runtime Runtime
+	Secrets SecretStore
+	Images  ImageResolver
+	Host    Host
+	Catalog Catalog
+}
+
+// Service implements the use cases.
+type Service struct {
+	d Deps
+}
+
+// New returns a Service.
+func New(d Deps) *Service {
+	return &Service{d: d}
+}
