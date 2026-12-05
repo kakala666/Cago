@@ -168,6 +168,9 @@ Cago/
 
 一个 Agent 定义包含：名称与说明、安装命令、更新命令（可选）、配置目录预设（Machine 内的路径，供 Identity 一键挂载）、所需的环境变量名、启动命令。内置 Agent 与用户自定义的 Agent 地位相同。Agent 在创建 Machine 时安装（ADR-0006），默认不自动更新，可以按 Agent 单独设置。
 
+- 配置目录必须位于 `~` 之内；一键挂载时，`~/<相对路径>` 映射到宿主基准目录下的 `<相对路径>`（基准目录为 Cago 管理的 Identity 目录，或宿主用户的家目录）。
+- 内置 Agent 与内置 Template 以 YAML 文件形式放在 `internal/builtin/`，编译进程序。内置 Agent 用 `npm install -g` 安装且不带 `sudo`：**黄金镜像必须把 npm 全局目录设在 `~` 之内**，这样无需 root 权限，Agent 也能自我更新。
+
 ### 配置修改
 
 - 可以修改：CPU、内存、Mount、Workspace、Egress、Host Access、Identity、Locale、脚本、环境变量。**下次启动 Machine 时生效。**

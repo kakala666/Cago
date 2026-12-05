@@ -1,0 +1,6 @@
+apiVersion: cago/v1
+kind: Template
+name: offline-analysis
+description: 离线安全分析：不能访问外部网络 (offline analysis, no external network)
+egress:
+  mode: offline

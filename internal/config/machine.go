@@ -14,10 +14,15 @@ import (
 )
 
 type machineFile struct {
-	APIVersion   string            `yaml:"apiVersion"`
-	Kind         string            `yaml:"kind"`
-	Name         string            `yaml:"name"`
-	DisplayName  string            `yaml:"displayName,omitempty"`
+	APIVersion  string `yaml:"apiVersion"`
+	Kind        string `yaml:"kind"`
+	Name        string `yaml:"name"`
+	DisplayName string `yaml:"displayName,omitempty"`
+	MachineBody `yaml:",inline"`
+}
+
+// MachineBody is the part of a Machine shared by machine.yaml and template files.
+type MachineBody struct {
 	Identity     string            `yaml:"identity,omitempty"`
 	Resources    *resourcesFile    `yaml:"resources,omitempty"`
 	Egress       *egressFile       `yaml:"egress,omitempty"`
@@ -94,15 +99,8 @@ func ParseMachine(data []byte) (domain.Machine, error) {
 	}
 	m := domain.NewMachine(name)
 	m.DisplayName = f.DisplayName
-	m.AutoStart = f.AutoStart
-	steps := []func(*domain.Machine, machineFile) error{
-		applyIdentity, applyResources, applyEgress, applyNetwork, applyLocale,
-		applyAgents, applyMachineLayer, applyWorkspace, applyIdleStop,
-	}
-	for _, step := range steps {
-		if err := step(&m, f); err != nil {
-			return domain.Machine{}, err
-		}
+	if err := applyBody(&m, f.MachineBody); err != nil {
+		return domain.Machine{}, err
 	}
 	if err := m.Validate(); err != nil {
 		return domain.Machine{}, err
@@ -110,7 +108,22 @@ func ParseMachine(data []byte) (domain.Machine, error) {
 	return m, nil
 }
 
-func applyIdentity(m *domain.Machine, f machineFile) error {
+// applyBody converts the shared Machine fields onto m.
+func applyBody(m *domain.Machine, f MachineBody) error {
+	m.AutoStart = f.AutoStart
+	steps := []func(*domain.Machine, MachineBody) error{
+		applyIdentity, applyResources, applyEgress, applyNetwork, applyLocale,
+		applyAgents, applyMachineLayer, applyWorkspace, applyIdleStop,
+	}
+	for _, step := range steps {
+		if err := step(m, f); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func applyIdentity(m *domain.Machine, f MachineBody) error {
 	if f.Identity == "" {
 		return nil
 	}
@@ -122,7 +135,7 @@ func applyIdentity(m *domain.Machine, f machineFile) error {
 	return nil
 }
 
-func applyResources(m *domain.Machine, f machineFile) error {
+func applyResources(m *domain.Machine, f MachineBody) error {
 	if f.Resources == nil {
 		return nil
 	}
@@ -148,7 +161,7 @@ func applyResources(m *domain.Machine, f machineFile) error {
 	return nil
 }
 
-func applyEgress(m *domain.Machine, f machineFile) error {
+func applyEgress(m *domain.Machine, f MachineBody) error {
 	if f.Egress == nil {
 		return nil
 	}
@@ -179,7 +192,7 @@ func applyEgress(m *domain.Machine, f machineFile) error {
 	return nil
 }
 
-func applyNetwork(m *domain.Machine, f machineFile) error {
+func applyNetwork(m *domain.Machine, f MachineBody) error {
 	access, err := domain.NewHostAccess(f.HostAccess)
 	if err != nil {
 		return fieldErr("hostAccess", err)
@@ -199,7 +212,7 @@ func applyNetwork(m *domain.Machine, f machineFile) error {
 	return nil
 }
 
-func applyLocale(m *domain.Machine, f machineFile) error {
+func applyLocale(m *domain.Machine, f MachineBody) error {
 	if f.Locale == nil {
 		return nil
 	}
@@ -218,7 +231,7 @@ func applyLocale(m *domain.Machine, f machineFile) error {
 	return nil
 }
 
-func applyAgents(m *domain.Machine, f machineFile) error {
+func applyAgents(m *domain.Machine, f MachineBody) error {
 	for i, a := range f.Agents {
 		name, err := domain.ParseAgentName(a.Name)
 		if err != nil {
@@ -229,7 +242,7 @@ func applyAgents(m *domain.Machine, f machineFile) error {
 	return nil
 }
 
-func applyMachineLayer(m *domain.Machine, f machineFile) error {
+func applyMachineLayer(m *domain.Machine, f MachineBody) error {
 	layer, err := parseLayer(f.LayerFile)
 	if err != nil {
 		return err
@@ -238,7 +251,7 @@ func applyMachineLayer(m *domain.Machine, f machineFile) error {
 	return nil
 }
 
-func applyWorkspace(m *domain.Machine, f machineFile) error {
+func applyWorkspace(m *domain.Machine, f MachineBody) error {
 	if f.Workspace == "" {
 		return nil
 	}
@@ -250,7 +263,7 @@ func applyWorkspace(m *domain.Machine, f machineFile) error {
 	return nil
 }
 
-func applyIdleStop(m *domain.Machine, f machineFile) error {
+func applyIdleStop(m *domain.Machine, f MachineBody) error {
 	if f.IdleStop == "" {
 		return nil
 	}

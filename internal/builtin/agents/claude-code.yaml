@@ -1,0 +1,8 @@
+apiVersion: cago/v1
+kind: Agent
+name: claude-code
+description: Anthropic Claude Code
+install: npm install -g @anthropic-ai/claude-code
+update: npm install -g @anthropic-ai/claude-code@latest
+configDirs: [~/.claude]
+command: claude

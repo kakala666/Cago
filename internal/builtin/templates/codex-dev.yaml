@@ -1,0 +1,6 @@
+apiVersion: cago/v1
+kind: Template
+name: codex-dev
+description: Codex 开发环境 (Codex development)
+agents:
+  - name: codex

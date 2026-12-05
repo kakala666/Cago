@@ -1,0 +1,8 @@
+apiVersion: cago/v1
+kind: Agent
+name: opencode
+description: opencode
+install: npm install -g opencode-ai
+update: npm install -g opencode-ai@latest
+configDirs: [~/.config/opencode, ~/.local/share/opencode]
+command: opencode

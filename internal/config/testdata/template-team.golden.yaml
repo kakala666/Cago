@@ -1,0 +1,19 @@
+apiVersion: cago/v1
+kind: Template
+name: team-dev
+description: 团队统一的开发环境
+identity: work
+resources:
+  cpus: 6
+  memory: 8GiB
+  disk: 100GiB
+egress:
+  mode: direct
+locale:
+  language: zh_CN.UTF-8
+agents:
+  - name: claude-code
+  - name: codex
+provisionScripts:
+  - content: |
+      sudo apt-get install -y ripgrep fd-find

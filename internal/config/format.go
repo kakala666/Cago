@@ -16,11 +16,18 @@ import (
 // FormatMachine renders a Machine as a machine.yaml document. Resources and the
 // Egress mode are always written so the file shows the effective settings.
 func FormatMachine(m domain.Machine) ([]byte, error) {
-	f := machineFile{
+	return encode(machineFile{
 		APIVersion:  APIVersion,
 		Kind:        "Machine",
 		Name:        m.Name.String(),
 		DisplayName: m.DisplayName,
+		MachineBody: formatBody(m),
+	})
+}
+
+// formatBody converts the shared Machine fields.
+func formatBody(m domain.Machine) MachineBody {
+	f := MachineBody{
 		Resources: &resourcesFile{
 			CPUs:   m.Resources.CPUs,
 			Memory: m.Resources.Memory.String(),
@@ -54,7 +61,7 @@ func FormatMachine(m domain.Machine) ([]byte, error) {
 	for _, a := range m.Agents {
 		f.Agents = append(f.Agents, agentFile{Name: a.Name.String(), AutoUpdate: a.AutoUpdate})
 	}
-	return encode(f)
+	return f
 }
 
 // FormatIdentity renders an Identity as an identity.yaml document.
