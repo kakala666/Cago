@@ -8,6 +8,7 @@ package app
 
 import (
 	"context"
+	"io"
 
 	"github.com/kakala666/cago/internal/domain"
 )
@@ -38,6 +39,17 @@ type Runtime interface {
 	Stop(ctx context.Context, name domain.MachineName) error
 	Delete(ctx context.Context, name domain.MachineName) error // no error if never created
 	Status(ctx context.Context, name domain.MachineName) (Status, error)
+	// Exec runs command (an interactive login shell if empty) in a running
+	// Machine and returns its exit code.
+	Exec(ctx context.Context, name domain.MachineName, workdir domain.GuestPath, command []string, stdio ExecIO) (int, error)
+}
+
+// ExecIO connects a command to the caller's terminal or streams.
+type ExecIO struct {
+	Stdin  io.Reader
+	Stdout io.Writer
+	Stderr io.Writer
+	TTY    bool // allocate a terminal (interactive use)
 }
 
 // Store keeps configuration files.

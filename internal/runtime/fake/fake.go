@@ -7,6 +7,8 @@ package fake
 
 import (
 	"context"
+	"fmt"
+	"slices"
 	"sync"
 
 	"github.com/kakala666/cago/internal/app"
@@ -17,11 +19,19 @@ import (
 type Runtime struct {
 	mu       sync.Mutex
 	machines map[domain.MachineName]*instance
+	exitCode int
 }
 
 type instance struct {
-	status app.Status
-	last   app.MachineSpec
+	status   app.Status
+	last     app.MachineSpec
+	lastExec ExecCall
+}
+
+// ExecCall records a command run through Exec.
+type ExecCall struct {
+	Workdir domain.GuestPath
+	Command []string
 }
 
 var _ app.Runtime = (*Runtime)(nil)
@@ -35,7 +45,12 @@ func New() *Runtime {
 func (r *Runtime) Start(_ context.Context, spec app.MachineSpec) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.machines[spec.Machine.Name] = &instance{status: app.StatusRunning, last: spec}
+	inst, ok := r.machines[spec.Machine.Name]
+	if !ok {
+		inst = &instance{}
+		r.machines[spec.Machine.Name] = inst
+	}
+	inst.status, inst.last = app.StatusRunning, spec
 	return nil
 }
 
@@ -75,4 +90,33 @@ func (r *Runtime) LastSpec(name domain.MachineName) app.MachineSpec {
 		return inst.last
 	}
 	return app.MachineSpec{}
+}
+
+// Exec records the call and returns the exit code set with SetExitCode.
+func (r *Runtime) Exec(_ context.Context, name domain.MachineName, workdir domain.GuestPath, command []string, _ app.ExecIO) (int, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	inst, ok := r.machines[name]
+	if !ok || inst.status != app.StatusRunning {
+		return 0, fmt.Errorf("machine %s is not running", name)
+	}
+	inst.lastExec = ExecCall{Workdir: workdir, Command: slices.Clone(command)}
+	return r.exitCode, nil
+}
+
+// SetExitCode sets the exit code Exec returns.
+func (r *Runtime) SetExitCode(code int) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.exitCode = code
+}
+
+// LastExec returns the Machine's most recent Exec call.
+func (r *Runtime) LastExec(name domain.MachineName) ExecCall {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if inst, ok := r.machines[name]; ok {
+		return inst.lastExec
+	}
+	return ExecCall{}
 }

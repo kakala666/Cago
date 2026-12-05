@@ -92,3 +92,26 @@ func (p HostPath) Join(rel string) HostPath {
 func (p HostPath) Slash() string {
 	return strings.ReplaceAll(p.value, `\`, "/")
 }
+
+// RelativeTo returns p relative to base, with '/' separators, if p is base or
+// lies inside it. Windows paths compare case-insensitively.
+func (p HostPath) RelativeTo(base HostPath) (string, bool) {
+	if p.windows != base.windows {
+		return "", false
+	}
+	sep := "/"
+	if p.windows {
+		sep = `\`
+	}
+	value, prefix := p.value, strings.TrimSuffix(base.value, sep)
+	if p.windows {
+		value, prefix = strings.ToLower(value), strings.ToLower(prefix)
+	}
+	if value == prefix {
+		return "", true
+	}
+	if !strings.HasPrefix(value, prefix+sep) {
+		return "", false
+	}
+	return strings.ReplaceAll(p.value[len(prefix)+len(sep):], `\`, "/"), true
+}
