@@ -1220,3 +1220,11 @@ func TestDownloadCompressedTruncated(t *testing.T) {
 	t.Run("external", func(t *testing.T) { check(t, false) })
 	t.Run("built-in", func(t *testing.T) { check(t, true) })
 }
+
+func TestWithCacheHonoursLimaCacheHome(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("LIMA_CACHE_HOME", dir)
+	var o options
+	assert.NilError(t, o.apply([]Opt{WithCache()}))
+	assert.Equal(t, o.cacheDir, dir)
+}

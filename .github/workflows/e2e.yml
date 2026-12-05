@@ -35,6 +35,8 @@ jobs:
     name: E2E (Linux, QEMU/KVM)
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    env:
+      CAGO_E2E_HOME: /home/runner/cagoe2e  # fixed, so the image cache below can be restored
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       with:
@@ -59,7 +61,7 @@ jobs:
     - name: Cache the VM image
       uses: actions/cache@668228422ae6a00e4ad889ee87cd7109ec5666a7  # v5.0.4
       with:
-        path: ~/.cache/lima/download
+        path: /home/runner/cagoe2e/images
         key: e2e-image-${{ runner.os }}-${{ hashFiles('internal/images/images.go') }}
     - name: Install QEMU and enable KVM
       run: |
@@ -77,6 +79,8 @@ jobs:
     name: E2E (Windows, QEMU/WHPX)
     runs-on: windows-2025
     timeout-minutes: 60
+    env:
+      CAGO_E2E_HOME: C:/cagoe2e  # short: Lima's socket paths must fit in 108 characters
     defaults:
       run:
         shell: bash
@@ -97,7 +101,6 @@ jobs:
       run: |
         echo "build=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
         echo "mod=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
-        echo "download=$LOCALAPPDATA\\lima\\download" >> "$GITHUB_OUTPUT"
     - name: Cache Go builds and modules
       uses: actions/cache@668228422ae6a00e4ad889ee87cd7109ec5666a7  # v5.0.4
       with:
@@ -109,7 +112,7 @@ jobs:
     - name: Cache the VM image
       uses: actions/cache@668228422ae6a00e4ad889ee87cd7109ec5666a7  # v5.0.4
       with:
-        path: ${{ steps.go.outputs.download }}
+        path: C:/cagoe2e/images
         key: e2e-image-${{ runner.os }}-${{ hashFiles('internal/images/images.go') }}
     - name: Cache QEMU
       id: qemu-cache
@@ -126,8 +129,6 @@ jobs:
     - name: Build
       run: go run ./hack/build
     - name: E2E tests
-      env:
-        CAGO_E2E_HOME: C:\cagoe2e  # Lima's socket paths must fit in 108 characters
       run: go test -tags=e2e -v -timeout 50m ./test/e2e/ 2>&1 | tee e2e.log
     - name: Report failure
       if: failure()

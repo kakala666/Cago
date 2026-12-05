@@ -60,9 +60,10 @@ func run(ctx context.Context) error {
 	if err := os.MkdirAll(dataDir, 0o700); err != nil {
 		return err
 	}
-	// Lima keeps its instances under LIMA_HOME; it must be set before any Lima code runs.
-	if err := os.Setenv("LIMA_HOME", filepath.Join(dataDir, "lima")); err != nil {
-		return err
+	for name, value := range limaruntime.Env(dataDir) {
+		if err := os.Setenv(name, value); err != nil {
+			return err
+		}
 	}
 	ensureQEMUOnPath()
 

@@ -81,9 +81,14 @@ func (o *options) apply(opts []Opt) error {
 
 type Opt func(*options) error
 
-// WithCache enables caching using filepath.Join(os.UserCacheDir(), "lima") as the cache dir.
+// WithCache enables caching using $LIMA_CACHE_HOME, or else
+// filepath.Join(os.UserCacheDir(), "lima"), as the cache dir.
+// (Cago: LIMA_CACHE_HOME lets an embedding program keep the cache in its own data dir.)
 func WithCache() Opt {
 	return func(o *options) error {
+		if dir := os.Getenv("LIMA_CACHE_HOME"); dir != "" {
+			return WithCacheDir(dir)(o)
+		}
 		ucd, err := os.UserCacheDir()
 		if err != nil {
 			return err

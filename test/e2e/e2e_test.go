@@ -5,8 +5,9 @@
 
 // Package e2e runs the built binaries against a real VM: cagod, the CLI and
 // cago-supervisor with Lima and QEMU. It runs in CI only. Build first with
-// `go run ./hack/build`; set CAGO_E2E_HOME to a short directory on Windows
-// (Lima's sockets must fit in 108 characters).
+// `go run ./hack/build`. Set CAGO_E2E_HOME to a short, fixed directory: Lima's
+// sockets must fit in 108 characters, and the downloaded image is cached in
+// its images/ subdirectory, so a fixed directory downloads it only once.
 package e2e
 
 import (
