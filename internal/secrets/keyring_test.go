@@ -53,4 +53,3 @@ func TestKeyring_ErrorsNeverContainTheValue(t *testing.T) {
 	assert.Assert(t, !errors.Is(err, domain.ErrNotFound))
 	assert.Assert(t, !strings.Contains(fmt.Sprintf("%+v", err), value))
 }
-
