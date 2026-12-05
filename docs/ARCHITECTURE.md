@@ -1,0 +1,204 @@
+# Cago 架构
+
+本文描述 Cago 的整体结构、分层与依赖规则、目录划分以及核心行为约定。术语以 [GLOSSARY.md](../GLOSSARY.md) 为准，每项重要决策的背景见 [docs/adr/](./adr/)。
+
+## 1. 进程模型
+
+```
+┌─ 桌面 UI（Tauri）─┐   ┌─ cago CLI ─┐
+└────────┬─────────┘   └─────┬──────┘
+         └── 本地 gRPC API（Windows：命名管道；macOS/Linux：Unix socket）──┐
+                                                                         ▼
+                         cagod（常驻服务，随用户登录启动）
+                         ├─ Machine / Identity / Template / Agent 的管理
+                         ├─ Image 的下载、校验与缓存
+                         ├─ Secret 的读写（系统凭据存储）
+                         └─ 为每台运行中的 Machine 拉起一个 Supervisor ──┐
+                                                                         ▼
+                         cago-supervisor（每台 Machine 一个）
+                         ├─ 虚拟机进程（QEMU+WHPX / Virtualization.framework / QEMU+KVM）
+                         ├─ 用户态网络与 Egress 强制执行
+                         ├─ Mount、Port Forward、ssh-agent 转发
+                         └─ 与 Machine 内 guest agent 的控制通道
+                                                                         ▼
+                         Machine（Debian 13 黄金镜像 + Lima guest agent）
+```
+
+- Machine 的生命周期独立于 UI 和 CLI：关闭 UI 后，Machine 照常运行（ADR-0004）。
+- `cagod` 是唯一的状态持有者，CLI 与 UI 都不直接读写数据目录。
+- Supervisor 基于 Lima 的 hostagent 实现，Lima 的 `StartWithPaths` 允许由调用方指定其可执行文件路径。
+
+## 2. 分层与依赖规则
+
+```
+入口层     cmd/*、internal/cli、internal/server、ui/
+   ↓
+应用层     internal/app          用例编排；在这里定义它所需的接口
+   ↓
+领域层     internal/domain       纯模型、校验、默认值；不做 IO
+   ↑ 按接口反向依赖
+适配层     internal/runtime/lima、internal/images、internal/store、internal/platform ……
+```
+
+依赖规则由 golangci-lint 的 `depguard` 在 CI 中强制检查：
+
+| 包 | 允许依赖 |
+|---|---|
+| `internal/domain` | 只用标准库 |
+| `internal/app` | `domain`，以及自己定义的接口 |
+| `internal/runtime/lima`、`internal/supervisor` | `domain`、Lima |
+| `internal/server` | `app`、`api` |
+| `internal/cli` | `client`、`api` |
+| 其他所有包 | **禁止 import Lima**（`github.com/lima-vm/lima/...`） |
+
+其他约定：
+- **Lima 的类型不得越过适配层**：`limatype.Instance` 等类型不能出现在 `app`、`api` 或 UI 中。
+- **平台差异集中处理**：路径、IPC、系统服务注册、凭据存储等放在 `internal/platform`，用 build tag 区分；业务代码中不出现 `runtime.GOOS` 判断。
+- **接口定义在使用方**：只有真的存在第二种实现（包括测试用的假实现）时，才为它定义接口。
+- **不建 `pkg/`、`utils/`、`common/`**：所有代码放在 `internal/`；工具函数跟随使用它的包。
+- **单一 Go 模块**：根目录一个 `go.mod`，`replace github.com/lima-vm/lima/v2 => ./third_party/lima`。
+
+## 3. 目录结构
+
+```
+Cago/
+├─ api/cago/v1/            gRPC/proto 定义（对外契约）；生成的代码放在 api/gen/
+├─ cmd/                    只放 main：组装依赖，然后交给 internal
+│  ├─ cago/                CLI
+│  ├─ cagod/               常驻服务
+│  └─ cago-supervisor/     每台 Machine 一个的宿主侧进程
+├─ internal/
+│  ├─ domain/              Machine、Identity、Template、Agent、Mount、Egress …… 的模型与校验
+│  ├─ app/                 用例：创建/启动/停止/执行命令/快照 ……
+│  ├─ config/              YAML 的解析、apiVersion 迁移、JSON Schema 生成
+│  ├─ runtime/
+│  │  ├─ lima/             ★ Lima 适配层：domain → lima.yaml，以及生命周期操作
+│  │  └─ fake/             测试用的假运行时
+│  ├─ supervisor/          ★ 基于 Lima hostagent 的 Supervisor 实现与 Cago 扩展
+│  ├─ egress/              Egress 强制执行（基于 gvisor-tap-vsock，可插拔代理协议）
+│  ├─ images/              Image 的多源下载、校验、缓存
+│  ├─ secrets/             Secret 的存取，ssh-agent 转发
+│  ├─ agents/              内置 Agent 目录，以及与用户定义的合并
+│  ├─ store/               配置文件与运行时状态的持久化
+│  ├─ server/              gRPC 服务实现（薄层：API ↔ app）
+│  ├─ client/              gRPC 客户端
+│  ├─ cli/                 CLI 命令定义（薄层：只调用 client）
+│  ├─ i18n/                中英文文案
+│  └─ platform/            平台差异（build tag）
+├─ ui/                     Tauri 应用：src/（前端）、src-tauri/（很薄的 Rust 外壳）
+├─ images/debian13/        黄金镜像的 provision 脚本与构建配置
+├─ third_party/lima/       Lima subtree；CAGO_PATCHES.md 记录每一处改动
+├─ test/e2e/               端到端测试
+├─ docs/                   ARCHITECTURE.md、adr/
+├─ hack/                   开发脚本：代码生成、lint、发布
+├─ GLOSSARY.md
+├─ .golangci.yml
+└─ go.mod
+```
+
+## 4. 与 Lima 的关系
+
+- Lima 以 `git subtree --squash` 并入 `third_party/lima`，不改模块路径（ADR-0001）。
+- 同步上游：`git subtree pull --prefix=third_party/lima https://github.com/lima-vm/lima master --squash`，大约每月一次。
+- 对 Lima 的改动要小而集中，逐条记录在 `third_party/lima/CAGO_PATCHES.md`；通用的改进优先提交给上游。
+- Cago 使用自己的数据目录作为 `LIMA_HOME`，与用户自行安装的 Lima 互不干扰。
+- 用户只接触 Cago 的配置格式；`internal/runtime/lima` 负责把它翻译成 `lima.yaml`。
+
+## 5. 数据与配置
+
+### 数据目录
+
+| 平台 | 位置 |
+|---|---|
+| Windows | `%LOCALAPPDATA%\Cago` |
+| macOS | `~/Library/Application Support/Cago` |
+| Linux | `$XDG_DATA_HOME/cago` |
+
+```
+<数据目录>/
+├─ machines/<name>/machine.yaml     Machine 配置
+├─ identities/<name>/identity.yaml  Identity 配置
+├─ identities/<name>/<…>/           由 Cago 管理的 Identity 挂载目录（默认位置）
+├─ templates/<name>.yaml            用户的 Template
+├─ agents/<name>.yaml               用户自定义或覆盖的 Agent 定义
+├─ images/                          Image 缓存
+├─ state/                           运行时状态（与配置分开）
+└─ lima/                            LIMA_HOME（内部使用，用户不应直接操作）
+```
+
+### 配置文件约定
+
+- 所有配置都是人能读懂的 YAML，带 `apiVersion`（例如 `cago.dev/v1`）；格式变更时必须提供自动迁移。
+- 用户可以直接编辑这些文件，或者用 `cago edit <machine>`；保存和加载时都要做校验。
+- Secret 不写入 YAML，YAML 中只保存对系统凭据存储的引用：Windows 凭据管理器、macOS 钥匙串、Linux Secret Service。
+- Template 包含 Machine 的全部配置，但只记录"建议绑定的 Identity 名称"，不包含 Identity 的内容；可以导出和导入为单个 YAML 文件。
+- 从 Template 创建 Machine 时，配置是复制过来的，之后两者互不影响。
+- 内置 Template 与内置 Agent 定义随 Cago 版本一起发布；用户的覆盖和自定义保存在数据目录中，升级时不会被覆盖。
+
+## 6. 核心行为约定
+
+### CLI（ADR-0011）
+
+- `cago <machine>`：进入 Machine 的 shell。
+- `cago <machine> <command...>`：在 Machine 中执行任意命令，例如 `cago work claude`。
+- `cago run <machine> -- <command...>`：无歧义的完整写法，供脚本使用。
+- 子命令优先；Machine 名称不能使用保留字。名称不区分大小写，统一存为小写，只能包含 `[a-z0-9-]`，以字母开头。
+- 退出码、标准输入输出、TTY 原样透传。
+
+### 执行命令
+
+- Machine 未运行时自动启动并显示进度；命令结束后 Machine 继续运行。可以选择开启"空闲自动停止"，默认关闭。
+- 工作目录依次按以下规则确定：宿主当前目录位于某个 Mount 内 → 进入 Machine 内的对应路径；否则进入 Workspace；都没有则进入家目录。
+- Machine 内的默认用户是 `cago`，家目录为 `/home/cago`（ADR-0009）。
+
+### Identity 与 Machine 的合并
+
+- 一台 Machine 最多绑定一个 Identity；新建 Machine 默认不绑定任何 Identity（ADR-0007）。
+- 环境变量：同名时 Machine 覆盖 Identity。
+- Mount：两层的 Mount 合并在一起；挂载目标相同时，与环境变量一致，Machine 优先。
+- 脚本：先执行 Identity 的，再执行 Machine 的。Provision Script 只在创建后执行一次，Startup Script 每次启动都执行；默认以 `cago` 用户运行，可以单独设为以 root 运行。
+- 多台 Machine 共用同一个 Identity 时，其挂载目录实时共享读写；也可以设为只读。
+- SSH 私钥默认通过 ssh-agent 转发使用，不以文件形式进入 Machine；用户也可以显式挂载 `~/.ssh`，Cago 不加阻止（ADR-0007）。
+
+### Agent
+
+一个 Agent 定义包含：名称与说明、安装命令、更新命令（可选）、配置目录预设（Machine 内的路径，供 Identity 一键挂载）、所需的环境变量名、启动命令。内置 Agent 与用户自定义的 Agent 地位相同。Agent 在创建 Machine 时安装（ADR-0006），默认不自动更新，可以按 Agent 单独设置。
+
+### 配置修改
+
+- 可以修改：CPU、内存、Mount、Workspace、Egress、Host Access、Identity、Locale、脚本、环境变量。**下次启动 Machine 时生效。**
+- Port Forward 的修改在运行中立即生效。
+- 不可修改：Image 与 CPU 架构；磁盘只能扩容，不能缩小。
+
+### Locale
+
+包括系统语言、时区和对应的字体包；时区默认跟随宿主。
+
+## 7. 网络
+
+- **Egress**：取值为 Direct、Proxy、Offline。Proxy 模式在宿主侧的用户态网络中强制执行，代理不可用即断网，DNS 也经由代理解析（ADR-0003）。第一版支持 HTTP、HTTPS、SOCKS5（含认证，认证信息作为 Secret 保存），协议实现可插拔，以后会扩展。代理地址可以填宿主的 `127.0.0.1`。
+- **Host Access**：默认关闭，按端口开放；Proxy 模式下，访问宿主的流量不经过代理。
+- **Port Forward**：默认自动转发到宿主 `127.0.0.1` 上的同一端口；端口被占用时换一个空闲端口并告知用户。也支持手动配置固定规则，包括对局域网开放。
+- 每台 Machine 拥有独立的网络栈实例，Machine 之间网络互相隔离。
+
+## 8. 界面语言
+
+CLI 输出与 UI 都提供中文和英文，默认跟随系统语言，可以手动切换。代码标识符、API、日志的关键字段一律使用英文，即术语表中的标准写法。
+
+## 9. 待验证与待定事项
+
+| 事项 | 状态 | 说明 |
+|---|---|---|
+| Windows 目录挂载方案 | 待验证（M1 首要） | QEMU 的 Windows 版没有 9p 和 virtiofs；reverse-sshfs 性能差，文件变化通知不可用。候选方案：在 Machine 内用 SMB 挂载宿主目录、为 QEMU 的 Windows 版实现文件共享、同步模式。用户看到的仍然只是 Mount。 |
+| Windows 控制通道 | 待验证（M1） | QEMU 的 Windows 版没有 vsock，需要改用 virtio-serial 或网络通道。 |
+| genericcloud 内核驱动 | 待验证 | 确认 cloud 内核是否满足挂载、vsock 和以后的图形需求，必要时在黄金镜像中改装通用内核。 |
+| 遥测 | 待定 | 目前不做。如果以后加入，只能使用首次启动时随机生成的 UUID 区分安装，不得使用任何能识别用户的信息（git 凭证、用户名、机器信息等）。 |
+
+## 10. 路线图
+
+| 里程碑 | 内容 |
+|---|---|
+| **M1** CLI 预览版 | 解决 Windows 挂载与控制通道；`cagod` + CLI；Machine、Identity、Template、Agent；Egress；Debian 13 黄金镜像 |
+| **M2** 1.0 | Tauri 桌面 UI |
+| **M3** | macOS（Virtualization.framework）与 Linux（QEMU/KVM） |
+| 之后 | GUI 应用单窗口转发、更多代理协议、在线 Agent 目录、可选的 Hyper-V 后端 |
