@@ -449,6 +449,19 @@ func TestWorkspace(t *testing.T) {
 
 	h.mustCago(ctx, "", "stop", "ws")
 	h.mustCago(ctx, "", "rm", "ws")
+
+	if runtime.GOOS == "linux" {
+		// virtiofsd cannot share read-only: such a Mount is refused rather
+		// than silently writable.
+		readOnly := "apiVersion: cago/v1\nkind: Template\nname: e2e-ro\nresources:\n  cpus: 2\n  memory: 2GiB\n  disk: 20GiB\n" +
+			"mounts:\n- host: '" + host + "'\n  target: /work/docs\n"
+		assert.NilError(t, os.WriteFile(filepath.Join(h.dataDir, "templates", "e2e-ro.yaml"), []byte(readOnly), 0o600))
+		h.mustCago(ctx, "", "create", "ro", "--template", "e2e-ro")
+		t.Cleanup(func() { h.cleanupRm("ro") })
+		_, stderr, code := h.cago(ctx, "", "ro", "true")
+		assert.Assert(t, code != 0 && strings.Contains(stderr, "read-only"), "%d %s", code, stderr)
+		h.mustCago(ctx, "", "rm", "ro")
+	}
 }
 
 // eventually waits up to a minute for cond.

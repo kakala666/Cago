@@ -6,6 +6,7 @@ package lima
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"time"
 
@@ -17,6 +18,30 @@ import (
 // syncStall is how long a Machine's start waits for its first sync to make
 // any progress: scanning a large Workspace reports none for a while.
 const syncStall = 5 * time.Minute
+
+// ReadOnlyMountError reports a read-only Mount the host cannot share
+// read-only: QEMU's virtiofs on Linux, whose virtiofsd shares directories
+// writable only.
+type ReadOnlyMountError struct {
+	Target string
+}
+
+func (e *ReadOnlyMountError) Error() string {
+	return fmt.Sprintf("mount %s is read-only, which this host does not support yet; make it writable", e.Target)
+}
+
+// checkMounts refuses the Mounts the VM cannot share as configured.
+func checkMounts(vmType, mountType string, mounts []domain.Mount) error {
+	if vmType != "qemu" || mountType != "virtiofs" {
+		return nil
+	}
+	for _, m := range mounts {
+		if !m.Writable {
+			return &ReadOnlyMountError{Target: m.Target.String()}
+		}
+	}
+	return nil
+}
 
 // WorkspaceSync reports the Machine's Workspace sync, nil if it has none.
 func (r *Runtime) WorkspaceSync(ctx context.Context, name domain.MachineName) (*app.SyncStatus, error) {

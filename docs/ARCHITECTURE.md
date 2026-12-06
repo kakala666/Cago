@@ -101,7 +101,7 @@ Cago/
 
 - Lima 以 `git subtree --squash` 并入 `third_party/lima`，不改模块路径（ADR-0001）。
 - 同步上游：`git subtree pull --prefix=third_party/lima https://github.com/lima-vm/lima master --squash`，大约每月一次。
-- 对 Lima 的改动要小而集中，逐条记录在 `third_party/lima/CAGO_PATCHES.md`；通用的改进优先提交给上游。
+- 对 Lima 的改动要小而集中，代码中以 "(Cago)" 标注，并逐条记录在本节；通用的改进优先提交给上游。
 - Lima 仓库含有 git 子模块（`hack/bats/lib/*`，Lima 自身集成测试用的 bats 库）。subtree 会带入这些子模块指针，因此 Cago 根目录的 `.gitmodules` 为它们登记了路径；Cago 不需要初始化这些子模块。Lima 新增子模块时，要同步更新 `.gitmodules`，否则 CI 的检出会失败。
 - **已知上游问题**：`limayaml.Unmarshal` 不能并发调用（内部的 `yqutil.ValidateContent` 每次都会替换一个全局日志后端）。适配层调用它时必须加锁；这个问题适合提交给 Lima 上游修复。
 - **hostagent 的生命周期**：Lima 用 `exec.CommandContext(ctx)` 启动 hostagent，ctx 结束时会杀掉它。`limactl` 里 ctx 与命令同生命周期；cagod 里 ctx 是一次请求的，因此适配层传入 `context.WithoutCancel(ctx)`，Machine 的生命周期不随请求结束。
@@ -127,6 +127,17 @@ Cago/
   - `cago ports MACHINE` 列出运行中 Machine 的实际映射：cagod 回放实例目录中 hostagent 的事件日志（`ha.stdout.log`，每次启动重建）里的端口转发事件，因此能显示换过的端口和失败的转发。
   - 自动转发跳过 1–1023 端口和系统名称服务（5353 mDNS、5355 LLMNR）；Machine 自己配置的 Port Forward 排在这些规则之前，仍然生效。
   - Windows 上监听使用 `SO_EXCLUSIVEADDRUSE` 而不是上游的 `SO_REUSEADDR`：后者在 Windows 上允许抢占别人正在监听的端口，两台 Machine 会"同时成功"监听同一端口并分摊连接。
+
+### Mount 的共享方式
+
+| 宿主 | 方式 | 说明 |
+|---|---|---|
+| Windows | reverse-sshfs；Workspace 所在的 Mount 改为同步（见下） | QEMU 的 Windows 版没有 9p 和 virtiofs。 |
+| Linux | virtiofs | Debian cloud 内核没有 9p 驱动，virtiofs 与 FUSE 是内建的。virtiofsd 随 Cago 发布（上游的静态构建，固定版本并校验哈希，放在 `cago-supervisor` 旁边），宿主无需安装；Cago 对 Lima 的改动（`pkg/driver/qemu/cago_virtiofsd.go`）让 Lima 优先使用环境变量 `CAGO_VIRTIOFSD` 指定的这一份。上游没有 arm64 构建，打包时另行解决。 |
+| macOS | virtiofs（vz） | |
+
+- **只读 Mount 在 Linux 宿主上暂不可用**：virtiofsd 不支持只读共享，Lima 只能在 Machine 内以只读方式挂载，而 Machine 里的 root 可以重新挂成可写。在解决之前，启动含只读 Mount 的 Machine 会报错，要求改为可写。
+- virtiofs 与 9p、SSHFS 一样，宿主上的修改不会触发 Machine 内的文件变化通知。
 
 ### Windows 上的 Workspace 同步（ADR-0013，`internal/workspacesync`）
 
@@ -259,7 +270,7 @@ CLI 输出与 UI 都提供中文和英文，默认跟随系统语言，可以手
 |---|---|---|
 | Windows 目录挂载方案 | 已实现（ADR-0013） | Workspace 用 Mutagen 同步引擎双向同步到 Machine 内的 ext4，其他 Mount 用 reverse-sshfs，见第 4 节。用户看到的仍然只是 Mount。 |
 | Windows 控制通道 | 待验证（M1） | QEMU 的 Windows 版没有 vsock，需要改用 virtio-serial 或网络通道。 |
-| genericcloud 内核驱动 | 待验证 | 确认 cloud 内核是否满足挂载、vsock 和以后的图形需求，必要时在黄金镜像中改装通用内核。 |
+| genericcloud 内核驱动 | 部分已验证 | 内核 6.12 cloud 版：没有 9p，virtiofs 与 FUSE 内建（因此 Linux 宿主改用 virtiofs）。vsock 和以后的图形需求仍待确认，必要时在黄金镜像中改装通用内核。 |
 | 遥测 | 待定 | 目前不做。如果以后加入，只能使用首次启动时随机生成的 UUID 区分安装，不得使用任何能识别用户的信息（git 凭证、用户名、机器信息等）。 |
 
 ## 10. 路线图

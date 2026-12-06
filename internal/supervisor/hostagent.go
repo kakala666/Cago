@@ -107,6 +107,9 @@ func hostagentAction(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
+	if err := useOwnVirtiofsd(); err != nil {
+		return err
+	}
 	network, err := startNetwork(ctx, inst)
 	if err != nil {
 		return err

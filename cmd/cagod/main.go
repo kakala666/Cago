@@ -139,16 +139,14 @@ func limaArch() string {
 	return "x86_64"
 }
 
-// mountType is the interim choice per platform; Windows is decided in slice 22.
+// mountType is how Mounts are shared on each platform: QEMU on Windows has
+// only SSHFS (the Workspace is synchronized instead, ADR-0013); elsewhere
+// virtiofs, as the Debian cloud kernel has no 9p.
 func mountType() string {
-	switch runtime.GOOS {
-	case "windows":
+	if runtime.GOOS == "windows" {
 		return "reverse-sshfs"
-	case "darwin":
-		return "virtiofs"
-	default:
-		return "9p"
 	}
+	return "virtiofs"
 }
 
 // ensureQEMUOnPath adds QEMU's default Windows install directory to PATH when

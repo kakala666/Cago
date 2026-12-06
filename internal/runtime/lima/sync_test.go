@@ -4,6 +4,7 @@
 package lima
 
 import (
+	"errors"
 	"testing"
 
 	"gotest.tools/v3/assert"
@@ -31,6 +32,31 @@ func syncSpec(t *testing.T) app.MachineSpec {
 		Writable: true,
 	}
 	return app.MachineSpec{Machine: m, Combined: domain.Combined{Mounts: []domain.Mount{mt}}}
+}
+
+func TestReadOnlyMountsAreRefusedWhereTheyCannotBeEnforced(t *testing.T) {
+	t.Parallel()
+	readOnly := domain.Mount{
+		Host:   mustV(domain.ParseHostPath("/home/me/docs")),
+		Target: mustV(domain.ParseGuestPath("/work/docs")),
+	}
+	writable := domain.Mount{
+		Host:     mustV(domain.ParseHostPath("/home/me/app")),
+		Target:   mustV(domain.ParseGuestPath("/work/app")),
+		Writable: true,
+	}
+	mounts := []domain.Mount{writable, readOnly}
+
+	// virtiofsd cannot share a directory read-only, so QEMU's virtiofs
+	// would leave it writable.
+	err := checkMounts("qemu", "virtiofs", mounts)
+	var roErr *ReadOnlyMountError
+	assert.Assert(t, errors.As(err, &roErr), "got %v", err)
+	assert.Equal(t, roErr.Target, "/work/docs")
+
+	assert.NilError(t, checkMounts("qemu", "virtiofs", []domain.Mount{writable}))
+	assert.NilError(t, checkMounts("vz", "virtiofs", mounts), "Apple's virtiofs shares read-only")
+	assert.NilError(t, checkMounts("qemu", "reverse-sshfs", mounts))
 }
 
 func TestWorkspaceSyncSettings(t *testing.T) {

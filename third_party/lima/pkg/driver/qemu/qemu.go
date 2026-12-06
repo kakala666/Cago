@@ -1146,6 +1146,11 @@ func FindVirtiofsd(ctx context.Context, qemuExe string) (string, error) {
 		Binary      string `json:"binary"`
 	}
 
+	// (Cago) The virtiofsd that comes with Cago, if it does.
+	if own, set, err := cagoVirtiofsd(); set {
+		return own, err
+	}
+
 	homeDir, err := os.UserHomeDir()
 	if err != nil {
 		return "", err

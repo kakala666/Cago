@@ -95,6 +95,9 @@ func (r *Runtime) Start(ctx context.Context, spec app.MachineSpec) error {
 	name := spec.Machine.Name
 	defer r.lock(name)()
 	agent := agentConfig(spec.SSH)
+	if err := checkMounts(r.VMType, r.MountType, spec.Combined.Mounts); err != nil {
+		return err
+	}
 	synced, syncSettings := workspaceSync(spec, r.SyncWorkspace)
 	doc, err := Translate(Spec{
 		Machine: spec.Machine, Combined: spec.Combined, Agents: spec.Agents, Image: spec.Image,
