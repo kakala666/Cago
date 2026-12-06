@@ -168,7 +168,7 @@ func mountType(ctx context.Context, binDir string) string {
 	err := limaruntime.ProbeVirtiofsd(ctx, filepath.Join(binDir, "virtiofsd"))
 	if err != nil {
 		slog.Warn("sharing Mounts over SSHFS, which is slower than virtiofs", "reason", err.Error(),
-			"fix", "install Cago's AppArmor profile for its virtiofsd (packaging/linux/apparmor/cago-virtiofsd)")
+			"fix", "sudo cago setup")
 		return "reverse-sshfs"
 	}
 	return "virtiofs"

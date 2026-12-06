@@ -89,11 +89,8 @@ jobs:
         sudo apt-get install -y gnome-keyring
     - name: Build
       run: go run ./hack/build
-    - name: Let Cago's virtiofsd run its sandbox (as the Linux installer will)
-      run: |
-        sed "s#@VIRTIOFSD@#$PWD/_output/bin/virtiofsd#" packaging/linux/apparmor/cago-virtiofsd |
-          sudo tee /etc/apparmor.d/cago-virtiofsd >/dev/null
-        sudo apparmor_parser -r /etc/apparmor.d/cago-virtiofsd
+    - name: Set the host up (lets Cago's virtiofsd run its sandbox)
+      run: sudo _output/bin/cago setup
     - name: E2E tests
       # Secrets live in the Secret Service: a session bus with an unlocked
       # keyring stands in for a desktop login.

@@ -5,9 +5,12 @@ package cli
 
 import (
 	"bytes"
+	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -15,6 +18,7 @@ import (
 	"github.com/spf13/cobra"
 
 	cagov1 "github.com/kakala666/cago/api/gen/cago/v1"
+	"github.com/kakala666/cago/internal/hostsetup"
 )
 
 func (c *cmdCtx) createCmd() *cobra.Command {
@@ -435,6 +439,40 @@ func scope(owner string, identity bool) *cagov1.SecretScope {
 		return &cagov1.SecretScope{Owner: &cagov1.SecretScope_Identity{Identity: owner}}
 	}
 	return &cagov1.SecretScope{Owner: &cagov1.SecretScope_Machine{Machine: owner}}
+}
+
+// setupCmd does the host's one-time setup, which needs an administrator; it
+// runs here, not in cagod, which runs as the user.
+func (c *cmdCtx) setupCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "setup",
+		Short: "Set the host up for Cago, once, as an administrator (sudo cago setup)",
+		Args:  args(cobra.NoArgs),
+		RunE: func(*cobra.Command, []string) error {
+			exe, err := os.Executable()
+			if err != nil {
+				return err
+			}
+			done, err := hostsetup.Setup(hostsetup.Options{
+				GOOS: runtime.GOOS, Root: "/", Virtiofsd: filepath.Join(filepath.Dir(exe), "virtiofsd"),
+				Run: func(name string, args ...string) error {
+					cmd := exec.CommandContext(c.ctx, name, args...)
+					cmd.Stdout, cmd.Stderr = c.env.Stderr, c.env.Stderr
+					return cmd.Run()
+				},
+			})
+			if err != nil {
+				return fmt.Errorf("%w (run it as root: sudo cago setup)", err)
+			}
+			if len(done) == 0 {
+				c.say("setup.none")
+			}
+			for _, d := range done {
+				c.say("setup.done", d)
+			}
+			return nil
+		},
+	}
 }
 
 func (c *cmdCtx) storageCmd() *cobra.Command {

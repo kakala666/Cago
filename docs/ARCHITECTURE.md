@@ -84,6 +84,7 @@ Cago/
 │  ├─ mountsync/           挂载的同步（内嵌 Mutagen）
 │  ├─ images/              Cago 镜像的版本和校验值
 │  ├─ secrets/             机密的存取
+│  ├─ hostsetup/           需要管理员的一次性宿主设置（sudo cago setup）
 │  ├─ store/               配置文件的持久化
 │  ├─ server/              gRPC 服务（薄层：API ↔ app）
 │  ├─ client/              gRPC 客户端
@@ -92,7 +93,6 @@ Cago/
 │  └─ platform/            平台差异（构建标签）
 ├─ ui/                     Tauri 应用：src/（前端）、src-tauri/（很薄的 Rust 外壳）
 ├─ images/debian13/        镜像的构建脚本
-├─ packaging/              安装包需要的文件（如 Linux 的 AppArmor 规则）
 ├─ third_party/lima/       Lima（subtree）
 ├─ third_party/mutagen/    Mutagen（subtree，已删掉 SSPL 代码）
 ├─ test/e2e/               端到端测试
@@ -160,7 +160,7 @@ Cago 在所有宿主上都改为：监管进程经自己的网络栈，在进程
 | Linux | virtiofs；不可用时 reverse-sshfs | Debian cloud 内核没有 9p，virtiofs 和 FUSE 是内建的。virtiofsd 随 Cago 发布（上游的静态构建，固定版本并校验哈希，放在 `cago-supervisor` 旁边），宿主不用安装。上游没有 arm64 构建，打包时另行解决。 |
 | macOS | virtiofs（vz） | |
 
-- **virtiofsd 一定在沙箱里运行**：沙箱（用户命名空间加 `pivot_root`）防止机器借符号链接或 `..` 逃出共享目录。不带沙箱（`--sandbox none`）等于让机器能读写宿主用户的任何文件，Cago 从不这样运行。Ubuntu 23.10 起默认禁止普通程序创建用户命名空间，所以 Linux 安装包要安装 `packaging/linux/apparmor/cago-virtiofsd`，只为 Cago 自带的 virtiofsd 开放这一项。cagod 启动时试运行一次 virtiofsd：沙箱起不来（例如没装这条规则）就改用 reverse-sshfs，并在日志里说明原因。
+- **virtiofsd 一定在沙箱里运行**：沙箱（用户命名空间加 `pivot_root`）防止机器借符号链接或 `..` 逃出共享目录。不带沙箱（`--sandbox none`）等于让机器能读写宿主用户的任何文件，Cago 从不这样运行。Ubuntu 23.10 起默认禁止普通程序创建用户命名空间，所以要以管理员身份运行一次 `sudo cago setup`：它把 AppArmor 规则（`internal/hostsetup/cago-virtiofsd.apparmor`，只为 Cago 自带的 virtiofsd 开放这一项）写进 `/etc/apparmor.d/` 并加载；没有启用 AppArmor 的宿主和其他平台什么都不用做。cagod 启动时试运行一次 virtiofsd：沙箱起不来（例如没运行过 `cago setup`）就改用 reverse-sshfs，并在日志里提示运行它。
 - **使用 virtiofs 的 Linux 宿主上，只读挂载暂时不可用**：virtiofsd 不支持只读共享，Lima 只能在机器里以只读方式挂载，而机器里的 root 可以重新挂成可写。在解决之前，启动带只读挂载的机器会报错，要求改为可写或改为同步。
 - 共享方式下，宿主上的修改不会触发机器里的文件变化通知（virtiofs、9p、SSHFS 都是如此）。
 

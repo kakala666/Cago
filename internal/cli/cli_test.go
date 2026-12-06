@@ -10,6 +10,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -189,6 +190,19 @@ func TestPorts(t *testing.T) {
 
 	res = r.run(t, "", i18n.English, "ports", "ghost")
 	assert.Assert(t, strings.Contains(res.stderr, "does not exist"), res.stderr)
+}
+
+func TestSetup_NothingToDoOffLinux(t *testing.T) {
+	t.Parallel()
+	if runtime.GOOS == "linux" {
+		t.Skip("on Linux it needs root and AppArmor; internal/hostsetup tests it")
+	}
+	r := newRig(t)
+	res := r.run(t, "", i18n.English, "setup")
+	assert.Equal(t, res.code, 0, res.stderr)
+	assert.Assert(t, strings.Contains(res.stdout, "This host needs no setup."), res.stdout)
+	res = r.run(t, "", i18n.Chinese, "setup")
+	assert.Assert(t, strings.Contains(res.stdout, "这台宿主机不需要额外设置。"), res.stdout)
 }
 
 func TestStorageMove(t *testing.T) {

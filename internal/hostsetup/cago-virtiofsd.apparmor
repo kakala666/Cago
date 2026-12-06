@@ -4,9 +4,9 @@
 # never runs virtiofsd without it. Without this profile, Cago shares Mounts
 # over SSHFS instead.
 #
-# The installer replaces @VIRTIOFSD@ with the absolute path of the virtiofsd
-# it installs next to cago-supervisor, writes the result to
-# /etc/apparmor.d/cago-virtiofsd and loads it:
+# `sudo cago setup` replaces @VIRTIOFSD@ with the absolute path of the
+# virtiofsd next to cago, writes the result to /etc/apparmor.d/cago-virtiofsd
+# and loads it:
 #
 #   apparmor_parser -r /etc/apparmor.d/cago-virtiofsd
 

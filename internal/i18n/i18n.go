@@ -125,6 +125,8 @@ var catalog = map[string]message{
 	"error.missing-secret":   {"Secret %s of %s %s has no value. Set it with: cago secret set", "%[2]s %[3]s 的机密 %[1]s 还没有值，请用 cago secret set 设置"},
 	"error.identity-in-use":  {"Identity %s is still used by: %s", "身份 %s 仍被这些机器使用：%s"},
 	"error.machines-running": {"Stop these machines first: %s", "请先停止这些机器：%s"},
+	"setup.none":             {"This host needs no setup.", "这台宿主机不需要额外设置。"},
+	"setup.done":             {"Set up: %s", "已设置：%s"},
 	"storage.moved": {
 		"Moved the images and machine disks to %s.",
 		"已把镜像和机器磁盘搬到 %s。",
