@@ -6,6 +6,7 @@ package cli_test
 import (
 	"bytes"
 	"context"
+	"errors"
 	"strings"
 	"sync"
 	"testing"
@@ -108,5 +109,100 @@ func TestCommandStartsCagodWhenItIsNotRunning(t *testing.T) {
 		assert.Equal(t, res.code, 0, res.stderr)
 		assert.Assert(t, strings.Contains(res.stdout, "work"), "the command ran once cagod was up: %s", res.stdout)
 		assert.Assert(t, strings.Contains(res.stderr, "starting it in the background"), res.stderr)
+	})
+}
+
+func TestRunningCagodIsNotStartedAgain(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	assert.Equal(t, r.run(t, "", i18n.English, "create", "work").code, 0)
+
+	var stdout, stderr bytes.Buffer
+	code := cli.Run(t.Context(), cli.Env{
+		Args:   []string{"ls"},
+		Stdin:  strings.NewReader(""),
+		Stdout: &stdout,
+		Stderr: &stderr,
+		Connect: func(context.Context) (cagov1.CagoServiceClient, func(), error) {
+			return r.client, func() {}, nil
+		},
+		StartCagod: func(context.Context) (cli.Cagod, error) {
+			return cli.Cagod{Log: cagodLog}, errors.New("a second cagod was started")
+		},
+	})
+	assert.Equal(t, code, 0, stderr.String())
+	assert.Equal(t, stderr.String(), "")
+	assert.Assert(t, strings.Contains(stdout.String(), "work"), stdout.String())
+}
+
+func TestCagodThatCannotStartIsReportedWithItsLog(t *testing.T) {
+	t.Parallel()
+	f := &fakeCagod{startErr: errors.New(`exec: "cagod": file not found`)}
+
+	res := runWithCagod(t.Context(), f, i18n.English, "ls")
+	assert.Equal(t, res.code, 1)
+	assert.Assert(t, strings.Contains(res.stderr, `Could not start cagod: exec: "cagod": file not found`), res.stderr)
+	assert.Assert(t, strings.Contains(res.stderr, cagodLog), res.stderr)
+
+	res = runWithCagod(t.Context(), f, i18n.Chinese, "ls")
+	assert.Assert(t, strings.Contains(res.stderr, "无法启动 cagod"), res.stderr)
+	assert.Assert(t, strings.Contains(res.stderr, cagodLog), res.stderr)
+}
+
+func TestCagodThatNeverAnswersTimesOut(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		f := &fakeCagod{neverUp: true}
+		began := time.Now()
+
+		res := runWithCagod(t.Context(), f, i18n.English, "ls")
+		assert.Equal(t, res.code, 1)
+		assert.Assert(t, strings.Contains(res.stderr, "cagod did not become ready within 30s"), res.stderr)
+		assert.Assert(t, strings.Contains(res.stderr, cagodLog), res.stderr)
+		assert.Equal(t, time.Since(began), 30*time.Second)
+
+		res = runWithCagod(t.Context(), f, i18n.Chinese, "ls")
+		assert.Assert(t, strings.Contains(res.stderr, "cagod 在 30s 内没有就绪"), res.stderr)
+	})
+}
+
+func TestCagodThatExitsWhileStartingIsReported(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		exited := make(chan error, 1)
+		exited <- errors.New("exit status 1")
+		f := &fakeCagod{neverUp: true, exited: exited}
+		began := time.Now()
+
+		res := runWithCagod(t.Context(), f, i18n.English, "ls")
+		assert.Equal(t, res.code, 1)
+		assert.Assert(t, strings.Contains(res.stderr, "cagod exited while starting: exit status 1"), res.stderr)
+		assert.Assert(t, strings.Contains(res.stderr, cagodLog), res.stderr)
+		assert.Assert(t, time.Since(began) < time.Second, "no waiting for the timeout once cagod has exited")
+	})
+}
+
+// Two commands may start a cagod at once; the one that finds the endpoint
+// taken exits, and its command uses the other.
+func TestCagodExitingBecauseAnotherIsRunningIsNoError(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		exited := make(chan error, 1)
+		exited <- errors.New("exit status 1")
+		f := &fakeCagod{exited: exited, startup: time.Hour, machines: []string{"work"}}
+		var once sync.Once
+		connect := func(ctx context.Context) (cagov1.CagoServiceClient, func(), error) {
+			if len(exited) == 0 { // the started cagod has exited: the other one is up
+				once.Do(func() { f.mu.Lock(); f.readyAt = time.Now(); f.mu.Unlock() })
+			}
+			return f.connect(ctx)
+		}
+		var stdout, stderr bytes.Buffer
+		code := cli.Run(t.Context(), cli.Env{
+			Args: []string{"ls"}, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr,
+			Connect: connect, StartCagod: f.start,
+		})
+		assert.Equal(t, code, 0, stderr.String())
+		assert.Assert(t, strings.Contains(stdout.String(), "work"), stdout.String())
 	})
 }
