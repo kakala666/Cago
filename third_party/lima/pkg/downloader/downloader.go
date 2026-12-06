@@ -45,6 +45,29 @@ func hideBar(bar *progressbar.ProgressBar) {
 	bar.Set(pb.Static, true)
 }
 
+// progressKey (Cago) is the context key of WithProgress.
+type progressKey struct{}
+
+// WithProgress (Cago) returns a context under which HTTP downloads report
+// their progress to fn: the bytes downloaded so far and the total, -1 when
+// the server does not tell. A program embedding Lima has no terminal to
+// draw the progress bar on.
+func WithProgress(ctx context.Context, fn func(done, total int64)) context.Context {
+	return context.WithValue(ctx, progressKey{}, fn)
+}
+
+// progressWriter (Cago) reports the bytes written through it.
+type progressWriter struct {
+	fn          func(done, total int64)
+	done, total int64
+}
+
+func (w *progressWriter) Write(p []byte) (int, error) {
+	w.done += int64(len(p))
+	w.fn(w.done, w.total)
+	return len(p), nil
+}
+
 type Status = string
 
 const (
@@ -1215,6 +1238,14 @@ func downloadHTTP(ctx context.Context, t httpTarget, url, description string, ex
 	writers := []io.Writer{fileWriter}
 	if digester != nil {
 		writers = append(writers, digester.Hash())
+	}
+	if fn, ok := ctx.Value(progressKey{}).(func(done, total int64)); ok {
+		// (Cago) Report to the embedding program too.
+		total := resp.ContentLength
+		if resuming && total >= 0 {
+			total += offset
+		}
+		writers = append(writers, &progressWriter{fn: fn, done: offset, total: total})
 	}
 
 	bar, err := startProgressBar(resp, offset, resuming, description, url)
