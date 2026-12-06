@@ -16,7 +16,9 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/base64"
+	"encoding/json"
 	"encoding/pem"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -68,6 +70,10 @@ func (h harness) exe(name string) string {
 // cago runs the CLI and returns stdout, stderr and the exit code.
 func (h harness) cago(ctx context.Context, stdin string, args ...string) (stdout, stderr string, code int) {
 	h.t.Helper()
+	if len(args) == 2 && args[0] == "rm" {
+		// The Machine's logs go with it.
+		logBootSteps(h.t, filepath.Join(h.dataDir, "lima", args[1]))
+	}
 	cmd := exec.CommandContext(ctx, h.exe("cago"), args...)
 	cmd.Env = h.env
 	cmd.Stdin = strings.NewReader(stdin)
@@ -221,6 +227,26 @@ func removeAll(t *testing.T, path string) {
 		time.Sleep(500 * time.Millisecond)
 	}
 	t.Errorf("cleaning up: %v", err)
+}
+
+// logBootSteps prints when the Machine reached each step of its boot, even
+// when the test passes: it tells where a slow boot spends its time.
+func logBootSteps(t *testing.T, instDir string) {
+	data, err := os.ReadFile(filepath.Join(instDir, "ha.stderr.log"))
+	if err != nil {
+		return
+	}
+	var steps strings.Builder
+	for line := range strings.Lines(string(data)) {
+		var entry struct{ Msg, Time string }
+		if json.Unmarshal([]byte(line), &entry) != nil {
+			continue
+		}
+		if strings.Contains(entry.Msg, "/5)") || strings.HasPrefix(entry.Msg, "READY") || strings.HasPrefix(entry.Msg, "Starting QEMU") {
+			fmt.Fprintf(&steps, "%s %s\n", entry.Time, entry.Msg)
+		}
+	}
+	t.Logf("boot steps of %s:\n%s", filepath.Base(instDir), steps.String())
 }
 
 // dumpLogs prints cagod's log and every Lima instance log after a failure.
