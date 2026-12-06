@@ -6,6 +6,7 @@ package platform_test
 import (
 	"bufio"
 	"crypto/rand"
+	"os"
 	"path/filepath"
 	"runtime"
 	"testing"
@@ -27,7 +28,12 @@ func testEndpoint(t *testing.T) platform.Endpoint {
 	if runtime.GOOS == "windows" {
 		return platform.Endpoint{Network: "pipe", Address: `\\.\pipe\cago-test-` + rand.Text()[:12]}
 	}
-	return platform.Endpoint{Network: "unix", Address: filepath.Join(t.TempDir(), "run", "cagod.sock")}
+	// Not t.TempDir: its path holds the test's name, and a Unix socket path
+	// must fit in about 104 bytes (macOS's temporary directory alone is ~50).
+	dir, err := os.MkdirTemp("", "cago") //nolint:usetesting // t.TempDir's path is too long for a Unix socket
+	assert.NilError(t, err)
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	return platform.Endpoint{Network: "unix", Address: filepath.Join(dir, "run", "cagod.sock")}
 }
 
 func TestListenAndDial_RoundTrip(t *testing.T) {

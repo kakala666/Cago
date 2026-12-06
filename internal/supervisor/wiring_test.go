@@ -59,7 +59,7 @@ func (d *fakeDriver) state() (socket string, hasDialer bool, virtiofsd string) {
 // a fake driver and no bundled virtiofsd.
 func newSetup(t *testing.T) (supervisor.Setup, *fakeDriver) {
 	t.Helper()
-	dir := t.TempDir()
+	dir := shortTempDir(t)
 	user := "cago"
 	d := &fakeDriver{}
 	return supervisor.Setup{
@@ -72,6 +72,17 @@ func newSetup(t *testing.T) (supervisor.Setup, *fakeDriver) {
 		SSHKeyFile:   writeSSHKey(t),
 		VirtiofsdDir: t.TempDir(),
 	}, d
+}
+
+// shortTempDir is a temporary directory whose path, unlike t.TempDir's, does
+// not hold the test's name: the network socket goes in it, and a Unix socket
+// path must fit in about 104 bytes (macOS's temporary directory alone is ~50).
+func shortTempDir(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "cago") //nolint:usetesting // t.TempDir's path is too long for a Unix socket
+	assert.NilError(t, err)
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	return dir
 }
 
 func writeSSHKey(t *testing.T) string {
