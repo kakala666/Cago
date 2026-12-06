@@ -76,12 +76,17 @@ func Keys() []string { return slices.Sorted(maps.Keys(catalog)) }
 type message struct{ en, zh string }
 
 var catalog = map[string]message{
-	"machines.header":    {"NAME\tSTATUS\tIDENTITY\tCPUS\tMEMORY\tDISK\tEGRESS", "名称\t状态\t身份\tCPU\t内存\t磁盘\t出口"},
-	"status.not-created": {"not created", "未创建"},
-	"status.stopped":     {"stopped", "已停止"},
-	"status.running":     {"running", "运行中"},
-	"status.broken":      {"broken", "已损坏"},
-	"status.unknown":     {"unknown", "未知"},
+	"machines.header":     {"NAME\tSTATUS\tIDENTITY\tCPUS\tMEMORY\tDISK\tEGRESS", "名称\t状态\t身份\tCPU\t内存\t磁盘\t出口"},
+	"status.not-created":  {"not created", "未创建"},
+	"status.stopped":      {"stopped", "已停止"},
+	"status.running":      {"running", "运行中"},
+	"status.broken":       {"broken", "已损坏"},
+	"status.unknown":      {"unknown", "未知"},
+	"state.created":       {"created", "已创建"},
+	"state.starting":      {"starting", "启动中"},
+	"state.stopping":      {"stopping", "停止中"},
+	"state.deleted":       {"deleted", "已删除"},
+	"event.machine-state": {"%s: %s", "%s：%s"},
 
 	"identities.header": {"NAME\tSECRETS\tMOUNTS", "名称\t机密\t挂载"},
 	"templates.header":  {"NAME\tSOURCE\tTOOLS\tDESCRIPTION", "名称\t来源\t工具\t说明"},
@@ -112,6 +117,14 @@ var catalog = map[string]message{
 	"snapshot.restored": {"Restored snapshot %s.", "已恢复到快照 %s。"},
 	"snapshot.deleted":  {"Deleted snapshot %s.", "已删除快照 %s。"},
 	"version":           {"cago %s (lima %s)", "cago %s（lima %s）"},
+
+	"cagod.starting":     {"cagod is not running; starting it in the background...", "cagod 没有在运行，正在后台启动……"},
+	"error.cagod-start":  {"Could not start cagod: %v. Its log: %s", "无法启动 cagod：%v。日志：%s"},
+	"error.cagod-exited": {"cagod exited while starting: %v. See its log: %s", "cagod 在启动过程中退出了：%v。请查看日志：%s"},
+	"error.cagod-timeout": {
+		"cagod did not become ready within %v. See its log: %s",
+		"cagod 在 %v 内没有就绪。请查看日志：%s",
+	},
 
 	"error.cagod-unavailable": {"Cannot reach cagod. Is it running?", "无法连接 cagod，它是否在运行？"},
 	"error.not-found":         {"%s does not exist.", "%s 不存在。"},

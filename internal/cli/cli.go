@@ -34,6 +34,9 @@ type Env struct {
 	Cwd     string
 	Lang    i18n.Lang
 	Connect func(ctx context.Context) (cagov1.CagoServiceClient, func(), error)
+	// StartCagod starts the Installation's cagod in the background, when
+	// Connect finds none running; nil leaves cagod alone.
+	StartCagod func(ctx context.Context) (Cagod, error)
 	// Edit opens path in the user's editor and returns when it is closed.
 	Edit func(path string) error
 	// ReadSecret prompts on the terminal without echo; nil when stdin is not a terminal.
@@ -131,7 +134,7 @@ func args(v cobra.PositionalArgs) cobra.PositionalArgs {
 // call connects to cagod, runs f and records the outcome. It returns nil so
 // cobra does not print the error again.
 func (c *cmdCtx) call(subject string, f func(cagov1.CagoServiceClient) error) error {
-	client, closeConn, err := c.env.Connect(c.ctx)
+	client, closeConn, err := c.connect()
 	if err != nil {
 		c.fail(err, subject)
 		return nil
