@@ -41,6 +41,9 @@ jobs:
     timeout-minutes: 60
     env:
       CAGO_E2E_HOME: /home/runner/cagoe2e  # fixed, so the image cache below can be restored
+    defaults:
+      run:
+        shell: bash  # with pipefail: `go test | tee` must fail when the tests do
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       with:
@@ -67,14 +70,20 @@ jobs:
       with:
         path: /home/runner/cagoe2e/images
         key: e2e-image-${{ runner.os }}-${{ hashFiles('internal/images/images.go') }}
-    - name: Install QEMU and enable KVM
+    - name: Install QEMU, enable KVM, install a credential store
       run: |
         sudo apt-get update
         sudo ./third_party/lima/hack/install-qemu.sh
+        sudo apt-get install -y gnome-keyring
     - name: Build
       run: go run ./hack/build
     - name: E2E tests
-      run: go test -tags=e2e -v -timeout 50m ./test/e2e/ 2>&1 | tee e2e.log
+      # Secrets live in the Secret Service: a session bus with an unlocked
+      # keyring stands in for a desktop login.
+      run: |
+        dbus-run-session -- bash -o pipefail -c '
+          echo -n e2e | gnome-keyring-daemon --unlock --components=secrets >/dev/null &&
+          go test -tags=e2e -v -timeout 50m ./test/e2e/ 2>&1 | tee e2e.log'
     - name: Report failure
       if: failure()
       run: go run ./hack/annotate e2e.log

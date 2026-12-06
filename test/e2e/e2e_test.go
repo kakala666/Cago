@@ -87,6 +87,10 @@ func (h harness) cago(ctx context.Context, stdin string, args ...string) (stdout
 // cleanupRm removes a Machine after a test, failed or not. It is bounded, so a
 // hang cannot hold up the cleanup that kills what the test left behind.
 func (h harness) cleanupRm(name string) {
+	if h.t.Failed() {
+		// The Machine's own logs go with it.
+		dumpLogs(h.t, filepath.Join(h.dataDir, "lima", name))
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute) // not t.Context(): cancelled by then
 	defer cancel()
 	h.cago(ctx, "", "rm", name)
