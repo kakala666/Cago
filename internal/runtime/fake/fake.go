@@ -27,6 +27,43 @@ type Runtime struct {
 	moves    [][2]string
 	startErr error
 	progress []app.StartProgress
+	changes  []machineChange
+	changed  chan struct{} // wakes Watch
+}
+
+type machineChange struct {
+	name   domain.MachineName
+	change app.MachineChange
+}
+
+// Change makes Watch report c for the named Machine, after the changes
+// before it. A Change made before Watch runs waits for it.
+func (r *Runtime) Change(name domain.MachineName, c app.MachineChange) {
+	r.mu.Lock()
+	r.changes = append(r.changes, machineChange{name, c})
+	r.mu.Unlock()
+	select {
+	case r.changed <- struct{}{}:
+	default:
+	}
+}
+
+// Watch reports the changes made with Change, in order, until ctx is done.
+func (r *Runtime) Watch(ctx context.Context, changed func(domain.MachineName, app.MachineChange)) error {
+	for {
+		r.mu.Lock()
+		pending := r.changes
+		r.changes = nil
+		r.mu.Unlock()
+		for _, c := range pending {
+			changed(c.name, c.change)
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-r.changed:
+		}
+	}
 }
 
 // PruneImages records which images to keep.
@@ -79,7 +116,7 @@ var _ app.Runtime = (*Runtime)(nil)
 
 // New returns an empty Runtime.
 func New() *Runtime {
-	return &Runtime{machines: map[domain.MachineName]*instance{}}
+	return &Runtime{machines: map[domain.MachineName]*instance{}, changed: make(chan struct{}, 1)}
 }
 
 // FailStart makes every later Start fail with err, leaving the Machine as it was.

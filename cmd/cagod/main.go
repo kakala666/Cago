@@ -154,6 +154,12 @@ func run(ctx context.Context) error {
 		srv.GracefulStop()
 	}()
 	go func() { logHostChecks(svc.CheckHost(ctx)) }()
+	// Port Forward and sync changes of the running Machines become events.
+	go func() {
+		if err := svc.WatchMachines(ctx); err != nil {
+			slog.Warn("could not watch the running machines", "error", err)
+		}
+	}()
 	// Images of earlier releases are no use to new Machines (ADR-0006).
 	go func() {
 		if err := svc.PruneImages(ctx); err != nil {

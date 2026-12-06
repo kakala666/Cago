@@ -52,6 +52,9 @@ type Env struct {
 	// StdoutTerminal is set when Stdout is a terminal: progress is drawn in
 	// place there, and printed as plain lines of the key steps elsewhere.
 	StdoutTerminal bool
+	// StderrTerminal is set when Stderr is a terminal: the progress of a
+	// Machine started to run a command is drawn there.
+	StderrTerminal bool
 }
 
 // Exit codes besides a command's own.

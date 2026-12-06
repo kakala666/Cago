@@ -59,11 +59,16 @@ func (r *Runtime) MountSync(ctx context.Context, name domain.MachineName) ([]app
 	}
 	out := make([]app.MountSyncStatus, 0, len(s.Mounts))
 	for _, m := range s.Mounts {
-		out = append(out, app.MountSyncStatus{
-			Target: m.Guest, State: m.State, Progress: m.Progress, Conflicts: m.Conflicts, Problems: m.Problems, Error: m.Error,
-		})
+		out = append(out, syncStatus(m))
 	}
 	return out, nil
+}
+
+// syncStatus is how the app sees one Mount's sync.
+func syncStatus(m mountsync.MountStatus) app.MountSyncStatus {
+	return app.MountSyncStatus{
+		Target: m.Guest, State: m.State, Progress: m.Progress, Conflicts: m.Conflicts, Problems: m.Problems, Error: m.Error,
+	}
 }
 
 // syncSettings returns how to sync the Mounts that keep a synchronized copy

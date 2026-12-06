@@ -81,6 +81,11 @@ type Runtime interface {
 	// MountSync reports the sync of a running Machine's synced Mounts
 	// (ADR-0013), none if it has none.
 	MountSync(ctx context.Context, name domain.MachineName) ([]MountSyncStatus, error)
+	// Watch reports the changes of the running Machines' Port Forwards and
+	// synced Mounts to changed, one at a time and in order, until ctx is
+	// done. A Machine's current ones count as changes when Watch first sees
+	// it run.
+	Watch(ctx context.Context, changed func(domain.MachineName, MachineChange)) error
 	// PruneImages removes downloaded images other than those in keep: each
 	// Machine has its own copy of the image it was created from.
 	PruneImages(ctx context.Context, keep []string) error
@@ -109,6 +114,21 @@ type PortStatus struct {
 	Guest    string // address in the Machine, e.g. "0.0.0.0:3000"
 	Host     string // address on the host, e.g. "127.0.0.1:3000"
 	Error    string
+}
+
+// PortChange is a change of one of a running Machine's Port Forwards: it
+// listens on the host (or failed to, with Port.Error set), or it is Removed.
+type PortChange struct {
+	Port    PortStatus
+	Removed bool
+}
+
+// MachineChange is a change of a running Machine that the Runtime reports
+// while it watches: one of its Port Forwards, or the sync of one of its
+// synced Mounts. Exactly one is set.
+type MachineChange struct {
+	Port *PortChange
+	Sync *MountSyncStatus
 }
 
 // ExecIO connects a command to the caller's terminal or streams.

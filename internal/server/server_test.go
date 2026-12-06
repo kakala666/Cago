@@ -50,6 +50,17 @@ func newEnvOn(t *testing.T, host apptest.Host) env {
 		Store: st, Runtime: rt, Secrets: secrets, Images: apptest.Image{}, Host: host, Catalog: apptest.Catalog{},
 	})
 
+	ctx, cancel := context.WithCancel(t.Context())
+	watched := make(chan struct{})
+	go func() {
+		defer close(watched)
+		_ = svc.WatchMachines(ctx)
+	}()
+	t.Cleanup(func() {
+		cancel()
+		<-watched
+	})
+
 	lis := bufconn.Listen(1 << 20)
 	srv := grpc.NewServer()
 	cagov1.RegisterCagoServiceServer(srv, server.New(svc, server.Versions{Cago: "1.2.3", Lima: "2.0.0"}))

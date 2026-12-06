@@ -35,6 +35,7 @@ type rig struct {
 	runtime *fake.Runtime
 	secrets *apptest.Secrets
 	tty     bool // stdout is a terminal
+	errTTY  bool // stderr is a terminal
 }
 
 func newRig(t *testing.T) rig {
@@ -81,6 +82,7 @@ func (r rig) run(t *testing.T, stdin string, lang i18n.Lang, args ...string) res
 		Cwd:            `C:\Users\me`,
 		Lang:           lang,
 		StdoutTerminal: r.tty,
+		StderrTerminal: r.errTTY,
 		Connect: func(context.Context) (cagov1.CagoServiceClient, func(), error) {
 			return r.client, func() {}, nil
 		},
@@ -118,6 +120,7 @@ func TestMachineFirstExec(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
 	assert.Equal(t, r.run(t, "", i18n.English, "create", "work").code, 0)
+	assert.Equal(t, r.run(t, "", i18n.English, "start", "work").code, 0) // no start's progress
 	r.runtime.SetExecHandler(func(command []string, stdio app.ExecIO) int {
 		in, _ := io.ReadAll(stdio.Stdin)
 		_, _ = stdio.Stdout.Write([]byte(strings.Join(command, " ") + ":" + string(in)))

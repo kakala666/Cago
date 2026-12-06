@@ -33,8 +33,11 @@ import (
 	"time"
 
 	"golang.org/x/crypto/ssh"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
 	"gotest.tools/v3/assert"
 
+	cagov1 "github.com/kakala666/cago/api/gen/cago/v1"
 	"github.com/kakala666/cago/internal/domain"
 	"github.com/kakala666/cago/internal/platform"
 	"github.com/kakala666/cago/internal/secrets"
@@ -57,6 +60,38 @@ type harness struct {
 	env     []string
 	dataDir string
 	vms     *vmProcesses
+	// endpoint is the test's cagod's, for what the CLI does not show.
+	endpoint platform.Endpoint
+}
+
+// watchEvents subscribes to the events of machine, as the desktop UI will,
+// and returns them as they come until ctx is done.
+func (h harness) watchEvents(ctx context.Context, machine string) <-chan *cagov1.WatchEventsResponse {
+	h.t.Helper()
+	conn, err := grpc.NewClient("passthrough:///cagod",
+		grpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) { return platform.Dial(ctx, h.endpoint) }),
+		grpc.WithTransportCredentials(insecure.NewCredentials()))
+	assert.NilError(h.t, err)
+	stream, err := cagov1.NewCagoServiceClient(conn).WatchEvents(ctx, &cagov1.WatchEventsRequest{Machine: machine})
+	assert.NilError(h.t, err)
+	_, err = stream.Header() // subscribed
+	assert.NilError(h.t, err)
+	events := make(chan *cagov1.WatchEventsResponse, 1024)
+	go func() {
+		defer conn.Close()
+		defer close(events)
+		for {
+			ev, err := stream.Recv()
+			if err != nil {
+				return
+			}
+			select {
+			case events <- ev:
+			default: // the test reads only what it looks for
+			}
+		}
+	}()
+	return events
 }
 
 // vmProcesses remembers every VM and host agent process the test's Machines
@@ -189,6 +224,10 @@ func start(t *testing.T) harness {
 	namespace, err := platform.Namespace(hostEnv)
 	assert.NilError(t, err)
 	assert.Assert(t, namespace != "cago", "CAGO_E2E_HOME %s is the default data directory of real use", dataDir)
+	configDir, err := platform.ConfigDir(hostEnv)
+	assert.NilError(t, err)
+	h.endpoint, err = platform.EndpointFor(hostEnv, configDir)
+	assert.NilError(t, err)
 
 	assert.NilError(t, os.MkdirAll(dataDir, 0o700))
 	cleanUp(t, dataDir, namespace, nil) // what a previous, failed run left behind
@@ -390,6 +429,9 @@ func TestMachineLifecycle(t *testing.T) {
 	taken, err := lc.Listen(ctx, "tcp", "127.0.0.1:8765")
 	assert.NilError(t, err)
 	defer taken.Close()
+	watchCtx, stopWatching := context.WithCancel(ctx)
+	defer stopWatching()
+	events := h.watchEvents(watchCtx, "e2e")
 	h.mustCago(ctx, "", "e2e", "sh", "-c", "mkdir -p /tmp/www && echo served-from-the-machine > /tmp/www/index.html && "+
 		"nohup python3 -m http.server 8765 --directory /tmp/www >/dev/null 2>&1 &")
 	var hostAddr string
@@ -405,6 +447,20 @@ func TestMachineLifecycle(t *testing.T) {
 		time.Sleep(2 * time.Second)
 	}
 	assert.Assert(t, hostAddr != "127.0.0.1:8765", "the taken port must not be reused: %s", hostAddr)
+	// A subscriber is told of the new Port Forward, where it really listens.
+	timeout := time.After(time.Minute)
+	for told := false; !told; {
+		select {
+		case ev, ok := <-events:
+			assert.Assert(t, ok, "the event stream ended")
+			p := ev.GetPortChanged()
+			told = p != nil && !p.GetRemoved() && strings.HasSuffix(p.GetPort().GetGuestAddress(), ":8765") &&
+				p.GetPort().GetHostAddress() == hostAddr
+		case <-timeout:
+			assert.Assert(t, false, "no event of port 8765 forwarded to %s", hostAddr)
+		}
+	}
+	stopWatching()
 	resp, err := http.Get("http://" + hostAddr + "/") //nolint:noctx // bounded by the client's default transport and the test
 	assert.NilError(t, err)
 	body, _ := io.ReadAll(resp.Body)
@@ -414,9 +470,16 @@ func TestMachineLifecycle(t *testing.T) {
 	h.mustCago(ctx, "it's a $ecret\n", "secret", "set", "e2e", "E2E_TOKEN")
 	h.mustCago(ctx, "", "stop", "e2e")
 	assert.Equal(t, machineStatus(t, h.mustCago(ctx, "", "ls"), "e2e"), "stopped")
-	// A command starts the stopped Machine first, and runs.
-	out = h.mustCago(ctx, "", "run", "e2e", "--", "printenv", "E2E_TOKEN")
-	assert.Equal(t, strings.TrimSpace(out), "it's a $ecret", "secrets are injected on start")
+	// A command starts the stopped Machine first, and runs. The start's
+	// progress goes to stderr, one line per step (not a terminal); stdout is
+	// the command's alone.
+	out, stderr, code := h.cago(ctx, "", "run", "e2e", "--", "printenv", "E2E_TOKEN")
+	assert.Equal(t, code, 0, stderr)
+	assert.Equal(t, out, "it's a $ecret\n", "secrets are injected on start")
+	assert.Assert(t, !strings.ContainsAny(stderr, "\r\x1b"), "control characters: %q", stderr)
+	for _, step := range []string{"e2e: starting\n", "e2e: booting\n", "e2e: running\n"} {
+		assert.Assert(t, strings.Contains(stderr, step), "%q in %q", step, stderr)
+	}
 	assert.Equal(t, machineStatus(t, h.mustCago(ctx, "", "ls"), "e2e"), "running")
 
 	h.mustCago(ctx, "", "stop", "e2e")

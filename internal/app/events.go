@@ -5,7 +5,9 @@ package app
 
 import (
 	"context"
+	"slices"
 	"sync"
+	"time"
 
 	"github.com/kakala666/cago/internal/domain"
 )
@@ -25,7 +27,8 @@ const (
 )
 
 // Event is something that happened to a Machine: it reached State, or, when
-// Progress is set, its start got that far.
+// one of Progress, Port or Sync is set, its start got that far, one of its
+// Port Forwards changed, or the sync of one of its synced Mounts did.
 type Event struct {
 	Machine string
 	// Dropped counts the events dropped just before this one because the
@@ -35,6 +38,109 @@ type Event struct {
 	// Error is why the operation that led to State failed, if it did.
 	Error    string
 	Progress *StartProgress
+	Port     *PortChange
+	Sync     *MountSyncStatus
+}
+
+// WatchMachines publishes the changes of the running Machines' Port Forwards
+// and synced Mounts until ctx is done. While only a Mount's progress changes
+// (a sync copying many files), its sync is published once per syncPace.
+func (s *Service) WatchMachines(ctx context.Context) error {
+	pacer := &syncPacer{publish: s.events.publish, mounts: map[mountKey]*pacedMount{}}
+	defer pacer.stop()
+	return s.d.Runtime.Watch(ctx, func(name domain.MachineName, c MachineChange) {
+		ev := Event{Machine: name.String(), Port: c.Port, Sync: c.Sync}
+		if c.Sync != nil {
+			pacer.change(ev)
+			return
+		}
+		s.events.publish(ev)
+	})
+}
+
+// syncPace is how often the sync of one Mount is published while only its
+// progress changes.
+const syncPace = time.Second
+
+// syncPacer publishes the sync events of each Mount at once, except those
+// that only move its progress on: of these, only the latest is published,
+// syncPace after the one before.
+type syncPacer struct {
+	publish func(Event)
+
+	mu      sync.Mutex
+	mounts  map[mountKey]*pacedMount
+	stopped bool
+}
+
+type mountKey struct{ machine, target string }
+
+type pacedMount struct {
+	last    MountSyncStatus // as last published
+	at      time.Time       // when
+	pending *Event          // progress waiting for its turn
+	timer   *time.Timer     // publishes pending
+}
+
+func (p *syncPacer) change(ev Event) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	k := mountKey{ev.Machine, ev.Sync.Target}
+	m := p.mounts[k]
+	if m == nil {
+		m = &pacedMount{}
+		p.mounts[k] = m
+	} else if wait := syncPace - time.Since(m.at); wait > 0 && progressOnly(m.last, *ev.Sync) {
+		m.pending = &ev
+		if m.timer == nil {
+			m.timer = time.AfterFunc(wait, func() { p.flush(k) })
+		}
+		return
+	}
+	if m.timer != nil {
+		m.timer.Stop()
+		m.timer = nil
+	}
+	m.pending = nil
+	p.send(m, ev)
+}
+
+// flush publishes the Mount's pending progress.
+func (p *syncPacer) flush(k mountKey) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	m := p.mounts[k]
+	m.timer = nil
+	if p.stopped || m.pending == nil {
+		return
+	}
+	ev := *m.pending
+	m.pending = nil
+	p.send(m, ev)
+}
+
+func (p *syncPacer) send(m *pacedMount, ev Event) {
+	m.last, m.at = *ev.Sync, time.Now()
+	p.publish(ev)
+}
+
+// stop drops the pending progress.
+func (p *syncPacer) stop() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.stopped = true
+	for _, m := range p.mounts {
+		if m.timer != nil {
+			m.timer.Stop()
+		}
+	}
+}
+
+// progressOnly reports whether b differs from a in its progress alone.
+func progressOnly(a, b MountSyncStatus) bool {
+	a.Progress = b.Progress
+	return a.Target == b.Target && a.State == b.State && a.Error == b.Error &&
+		slices.Equal(a.Conflicts, b.Conflicts) && slices.Equal(a.Problems, b.Problems)
 }
 
 // subscriptionBuffer is how many events a subscriber may fall behind before
