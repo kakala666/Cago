@@ -470,9 +470,16 @@ func TestMachineLifecycle(t *testing.T) {
 	h.mustCago(ctx, "it's a $ecret\n", "secret", "set", "e2e", "E2E_TOKEN")
 	h.mustCago(ctx, "", "stop", "e2e")
 	assert.Equal(t, machineStatus(t, h.mustCago(ctx, "", "ls"), "e2e"), "stopped")
-	// A command starts the stopped Machine first, and runs.
-	out = h.mustCago(ctx, "", "run", "e2e", "--", "printenv", "E2E_TOKEN")
-	assert.Equal(t, strings.TrimSpace(out), "it's a $ecret", "secrets are injected on start")
+	// A command starts the stopped Machine first, and runs. The start's
+	// progress goes to stderr, one line per step (not a terminal); stdout is
+	// the command's alone.
+	out, stderr, code := h.cago(ctx, "", "run", "e2e", "--", "printenv", "E2E_TOKEN")
+	assert.Equal(t, code, 0, stderr)
+	assert.Equal(t, out, "it's a $ecret\n", "secrets are injected on start")
+	assert.Assert(t, !strings.ContainsAny(stderr, "\r\x1b"), "control characters: %q", stderr)
+	for _, step := range []string{"e2e: starting\n", "e2e: booting\n", "e2e: running\n"} {
+		assert.Assert(t, strings.Contains(stderr, step), "%q in %q", step, stderr)
+	}
 	assert.Equal(t, machineStatus(t, h.mustCago(ctx, "", "ls"), "e2e"), "running")
 
 	h.mustCago(ctx, "", "stop", "e2e")
