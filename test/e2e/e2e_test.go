@@ -390,3 +390,69 @@ func TestEgressProxy(t *testing.T) {
 	h.mustCago(ctx, "", "stop", "proxied")
 	h.mustCago(ctx, "", "rm", "proxied")
 }
+
+// TestWorkspace checks a Workspace on a real Machine: mounted where the host
+// shares directories natively, kept as a synchronized copy on Windows
+// (ADR-0013). Either way, changes show on the other side.
+func TestWorkspace(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 40*time.Minute)
+	defer cancel()
+	h := start(t)
+
+	host := filepath.Join(h.dataDir, "workspace")
+	assert.NilError(t, os.MkdirAll(filepath.Join(host, "src"), 0o755))
+	assert.NilError(t, os.WriteFile(filepath.Join(host, "src", "main.go"), []byte("package main"), 0o644))
+	assert.NilError(t, os.MkdirAll(filepath.Join(host, "node_modules", "left-pad"), 0o755))
+	assert.NilError(t, os.WriteFile(filepath.Join(host, "node_modules", "left-pad", "index.js"), []byte("host build"), 0o644))
+	template := "apiVersion: cago/v1\nkind: Template\nname: e2e-ws\nresources:\n  cpus: 2\n  memory: 2GiB\n  disk: 20GiB\n" +
+		"mounts:\n- host: '" + host + "'\n  target: /work/app\n  writable: true\nworkspace: /work/app\n"
+	assert.NilError(t, os.WriteFile(filepath.Join(h.dataDir, "templates", "e2e-ws.yaml"), []byte(template), 0o600))
+
+	h.mustCago(ctx, "", "create", "ws", "--template", "e2e-ws")
+	t.Cleanup(func() { h.cleanupRm("ws") })
+
+	// Commands start in the Workspace, which already holds the host's files.
+	out := h.mustCago(ctx, "", "ws", "sh", "-c", "pwd && cat src/main.go")
+	assert.Equal(t, out, "/work/app\npackage main")
+
+	h.mustCago(ctx, "", "ws", "sh", "-c", "echo from-the-machine > made-in-machine.txt")
+	eventually(t, func() bool {
+		data, err := os.ReadFile(filepath.Join(host, "made-in-machine.txt"))
+		return err == nil && string(data) == "from-the-machine\n"
+	}, "a file made in the Machine reaches the host")
+	assert.NilError(t, os.WriteFile(filepath.Join(host, "made-on-host.txt"), []byte("from-the-host"), 0o644))
+	eventually(t, func() bool {
+		out, _, code := h.cago(ctx, "", "ws", "cat", "made-on-host.txt")
+		return code == 0 && out == "from-the-host"
+	}, "a file made on the host reaches the Machine")
+
+	if runtime.GOOS == "windows" {
+		// Dependencies are each side's own: Windows builds do not run in
+		// the Machine.
+		_, _, code := h.cago(ctx, "", "ws", "test", "-e", "node_modules")
+		assert.Assert(t, code != 0, "the host's node_modules reached the Machine")
+		h.mustCago(ctx, "", "ws", "sh", "-c", "mkdir -p node_modules/esbuild && echo linux > node_modules/esbuild/bin")
+
+		// A change made just before the Machine stops is not lost.
+		h.mustCago(ctx, "", "ws", "sh", "-c", "echo last > last.txt")
+		h.mustCago(ctx, "", "stop", "ws")
+		data, err := os.ReadFile(filepath.Join(host, "last.txt"))
+		assert.NilError(t, err)
+		assert.Equal(t, string(data), "last\n")
+		_, err = os.Stat(filepath.Join(host, "node_modules", "esbuild"))
+		assert.Assert(t, os.IsNotExist(err), "the Machine's node_modules reached the host")
+	}
+
+	h.mustCago(ctx, "", "stop", "ws")
+	h.mustCago(ctx, "", "rm", "ws")
+}
+
+// eventually waits up to a minute for cond.
+func eventually(t *testing.T, cond func() bool, what string) {
+	t.Helper()
+	deadline := time.Now().Add(time.Minute)
+	for !cond() {
+		assert.Assert(t, time.Now().Before(deadline), what)
+		time.Sleep(500 * time.Millisecond)
+	}
+}

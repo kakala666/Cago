@@ -29,6 +29,7 @@ import (
 	"github.com/kakala666/cago/internal/app"
 	"github.com/kakala666/cago/internal/domain"
 	"github.com/kakala666/cago/internal/egress"
+	"github.com/kakala666/cago/internal/workspacesync"
 )
 
 // Runtime implements app.Runtime with Lima. LIMA_HOME must point inside
@@ -41,6 +42,10 @@ type Runtime struct {
 	GuestAgent string
 	VMType     string // "qemu" on Windows and Linux, "vz" on macOS
 	MountType  string
+	// SyncWorkspace keeps the Workspace's Mount as a synchronized copy
+	// instead of mounting it: on Windows, whose QEMU shares directories only
+	// slowly (ADR-0013).
+	SyncWorkspace bool
 
 	mu    sync.Mutex
 	locks map[domain.MachineName]*sync.Mutex
@@ -90,9 +95,10 @@ func (r *Runtime) Start(ctx context.Context, spec app.MachineSpec) error {
 	name := spec.Machine.Name
 	defer r.lock(name)()
 	agent := agentConfig(spec.SSH)
+	synced, syncSettings := workspaceSync(spec, r.SyncWorkspace)
 	doc, err := Translate(Spec{
 		Machine: spec.Machine, Combined: spec.Combined, Agents: spec.Agents, Image: spec.Image,
-		VMType: r.VMType, MountType: r.MountType, SSHAgent: hasAgent(agent),
+		VMType: r.VMType, MountType: r.MountType, SSHAgent: hasAgent(agent), Synchronized: synced,
 	})
 	if err != nil {
 		return err
@@ -124,6 +130,11 @@ func (r *Runtime) Start(ctx context.Context, spec app.MachineSpec) error {
 		if err := egress.WriteSettings(inst.Dir, settings); err != nil {
 			return err
 		}
+		syncDir := workspacesync.StateDir(inst.Dir)
+		if err := workspacesync.WriteSettings(syncDir, syncSettings); err != nil {
+			return err
+		}
+		started := time.Now()
 		// Lima starts the host agent with exec.CommandContext(ctx), which kills
 		// it when ctx is done. In limactl ctx lives as long as the command; here
 		// it is one request's, so the host agent would die with the request and
@@ -133,6 +144,13 @@ func (r *Runtime) Start(ctx context.Context, spec app.MachineSpec) error {
 		}
 		if inst, err = store.Inspect(ctx, name.String()); err != nil {
 			return err
+		}
+		// Nothing should work in the Workspace before it holds the host's
+		// files.
+		if syncSettings != nil {
+			if _, err := workspacesync.WaitReady(ctx, syncDir, started, syncStall); err != nil {
+				return fmt.Errorf("machine %s: %w", name, err)
+			}
 		}
 	}
 	return injectSecrets(ctx, inst, spec.Secrets)
@@ -178,6 +196,12 @@ func injectSecrets(ctx context.Context, inst *limatype.Instance, secrets map[str
 		return fmt.Errorf("injecting secrets into %s: %w: %s", inst.Name, err, out)
 	}
 	return nil
+}
+
+// SSHCommand builds an ssh invocation running remote, a shell command line,
+// in the instance, with Cago's own SSH options and key.
+func SSHCommand(ctx context.Context, inst *limatype.Instance, remote string) (*exec.Cmd, error) {
+	return sshCommand(ctx, inst, remote, false)
 }
 
 // sshCommand builds an ssh invocation running remote in the instance.
@@ -273,7 +297,12 @@ func (r *Runtime) ApplySnapshot(ctx context.Context, name domain.MachineName, sn
 	if err != nil {
 		return err
 	}
-	return snapshot.Load(ctx, inst, snap.String())
+	if err := snapshot.Load(ctx, inst, snap.String()); err != nil {
+		return err
+	}
+	// The Workspace's copy in the Machine went back in time with the disk;
+	// the host's copy is the current one (a Snapshot holds no Mount).
+	return workspacesync.Forget(workspacesync.StateDir(inst.Dir))
 }
 
 // DeleteSnapshot removes snap.

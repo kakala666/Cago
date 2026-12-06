@@ -128,6 +128,18 @@ Cago/
   - 自动转发跳过 1–1023 端口和系统名称服务（5353 mDNS、5355 LLMNR）；Machine 自己配置的 Port Forward 排在这些规则之前，仍然生效。
   - Windows 上监听使用 `SO_EXCLUSIVEADDRUSE` 而不是上游的 `SO_REUSEADDR`：后者在 Windows 上允许抢占别人正在监听的端口，两台 Machine 会"同时成功"监听同一端口并分摊连接。
 
+### Windows 上的 Workspace 同步（ADR-0013，`internal/workspacesync`）
+
+- **哪个 Mount**：Workspace 所在的那个 Mount。它在 Machine 内保留一份 ext4 上的副本，与宿主目录双向同步，不再交给 Lima 挂载；其他 Mount 照旧用 reverse-sshfs。以下情况不同步，退回挂载：该 Mount 内外还嵌套着别的 Mount，或者它的目标是家目录或家目录的上级（开始同步时会清空 Machine 内的副本）。只在 Windows 上启用（cagod 设置 `Runtime.SyncWorkspace`），每台 Machine 可以用 `workspaceSync: false` 关闭。
+- **进程**：Mutagen 的同步引擎作为库运行在 `cago-supervisor` 中，状态保存在实例目录的 `sync/`。它经 Cago 自己到 Machine 的 SSH 连接（Lima 的 ssh 选项与密钥）启动 Machine 内的 Mutagen 代理，不读取也不修改用户的 SSH 配置。代理随 Cago 一起构建（`mutagen-agent.Linux-<arch>.gz`），连接时按内容哈希比对，不同才上传到 `~/.mutagen/agents/<版本>/`。
+- **cagod 与 supervisor 之间**：cagod 每次启动 Machine 前写入 `sync/workspace-sync.json`（宿主目录、Machine 内路径、读写、忽略规则）；supervisor 把状态写入 `sync/workspace-sync-status.json`。启动 Machine 要等首次同步完成才返回，免得命令在空目录里运行；同步超过 5 分钟毫无进展（例如连不上 Machine）则启动失败。
+- **方式**：可写的 Mount 用双向安全模式，两边都改过的文件不覆盖任何一方，记为冲突；只读的 Mount 用单向镜像，Machine 内的修改会被还原。默认忽略依赖和构建目录（`node_modules`、`.venv`、`target` 等），两边各自保留一份。
+- **以宿主为准**：新建同步时先清空 Machine 内的副本，再从宿主复制。同步设置变化、恢复快照（Snapshot 不包含 Mount，磁盘回滚后的旧副本不能反过来覆盖宿主）时都重建同步；平时重启 Machine 则接着原来的同步，Machine 停止期间两边的修改都会保留。
+- **停止**：supervisor 收到停止信号后，先让同步再做一轮并保存状态（至多 10 秒），再交给 hostagent 关机，因此停机前刚做的修改不会丢失。
+- **监听**：Linux 版 Mutagen 只能定期全量扫描，递归监听在 SSPL 许可的部分里。Cago 的 Mutagen 副本（`third_party/mutagen`，subtree，已删除 SSPL 代码）加了自己的 inotify 递归监听（每个目录一个监听，被忽略的目录不加），并据此只重新扫描发生变化的路径。实测 20 万个文件时，空闲 CPU 从 1.2 个核降到 1%，单个改动 2–3 秒到达另一侧；剩余延迟来自每轮同步都要传送、比对完整的文件清单，与文件总数成正比。Machine 内需要足够的 inotify 监听数（黄金镜像负责调高 `fs.inotify.max_user_watches`）。
+- **查看**：`cago sync MACHINE` 显示同步状态、冲突和无法同步的路径。
+- **CI 覆盖**：与 Lima 一样，被改动的 Mutagen 包（以 "(Cago)" 标注）列在 `.github/workflows/ci.yml` 中单独测试。
+
 ## 5. 数据与配置
 
 ### 数据目录
@@ -245,7 +257,7 @@ CLI 输出与 UI 都提供中文和英文，默认跟随系统语言，可以手
 
 | 事项 | 状态 | 说明 |
 |---|---|---|
-| Windows 目录挂载方案 | 已决定（ADR-0013），待本机验证 | Workspace 用 Mutagen 同步引擎双向同步到 Machine 内的 ext4，其他 Mount 用 reverse-sshfs。用户看到的仍然只是 Mount。 |
+| Windows 目录挂载方案 | 已实现（ADR-0013） | Workspace 用 Mutagen 同步引擎双向同步到 Machine 内的 ext4，其他 Mount 用 reverse-sshfs，见第 4 节。用户看到的仍然只是 Mount。 |
 | Windows 控制通道 | 待验证（M1） | QEMU 的 Windows 版没有 vsock，需要改用 virtio-serial 或网络通道。 |
 | genericcloud 内核驱动 | 待验证 | 确认 cloud 内核是否满足挂载、vsock 和以后的图形需求，必要时在黄金镜像中改装通用内核。 |
 | 遥测 | 待定 | 目前不做。如果以后加入，只能使用首次启动时随机生成的 UUID 区分安装，不得使用任何能识别用户的信息（git 凭证、用户名、机器信息等）。 |

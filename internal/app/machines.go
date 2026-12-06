@@ -68,6 +68,23 @@ func (s *Service) MachinePorts(ctx context.Context, name string) ([]PortStatus, 
 	return s.d.Runtime.Ports(ctx, m.Name)
 }
 
+// MachineSync reports a running Machine's Workspace sync, or nil when its
+// Workspace is not kept as a synchronized copy.
+func (s *Service) MachineSync(ctx context.Context, name string) (*SyncStatus, error) {
+	m, err := s.load(name)
+	if err != nil {
+		return nil, err
+	}
+	status, err := s.d.Runtime.Status(ctx, m.Name)
+	if err != nil {
+		return nil, err
+	}
+	if status != StatusRunning {
+		return nil, &NotRunningError{Machine: m.Name.String()}
+	}
+	return s.d.Runtime.WorkspaceSync(ctx, m.Name)
+}
+
 // MachineSummary is a Machine with its run-time status.
 type MachineSummary struct {
 	Machine domain.Machine

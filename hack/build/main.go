@@ -7,8 +7,9 @@
 //
 // It builds cago, cagod and cago-supervisor for the host, and Lima's guest
 // agent for Linux guests (amd64 and arm64), gzipped as Lima expects:
-// lima-guestagent.Linux-<arch>.gz next to cagod. CAGO_GUEST_ARCHES (e.g.
-// "amd64") limits the guest agent architectures, to save time in CI.
+// lima-guestagent.Linux-<arch>.gz next to cagod, and Mutagen's agent likewise
+// (mutagen-agent.Linux-<arch>.gz). CAGO_GUEST_ARCHES (e.g.
+// "amd64") limits the guest architectures, to save time in CI.
 package main
 
 import (
@@ -57,6 +58,15 @@ func build() error {
 			return err
 		}
 		if err := gzipFile(raw); err != nil {
+			return err
+		}
+		// Mutagen's agent, for syncing the Workspace on Windows (ADR-0013),
+		// from Cago's copy of Mutagen: without the SSPL parts.
+		agent := filepath.Join(out, "mutagen-agent.Linux-"+limaArch)
+		if err := goBuild("third_party/mutagen", append(env, "GOFLAGS=-tags=mutagenagent"), agent, "./cmd/mutagen-agent"); err != nil {
+			return err
+		}
+		if err := gzipFile(agent); err != nil {
 			return err
 		}
 	}

@@ -190,6 +190,37 @@ func TestPorts(t *testing.T) {
 	assert.Assert(t, strings.Contains(res.stderr, "does not exist"), res.stderr)
 }
 
+func TestWorkspaceSync(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	assert.Equal(t, r.run(t, "", i18n.English, "create", "work").code, 0)
+
+	res := r.run(t, "", i18n.English, "sync", "work")
+	assert.Equal(t, res.code, 1)
+	assert.Assert(t, strings.Contains(res.stderr, "Machine work is not running"), res.stderr)
+
+	assert.Equal(t, r.run(t, "", i18n.English, "work", "true").code, 0) // starts it
+	res = r.run(t, "", i18n.English, "sync", "work")
+	assert.Equal(t, res.code, 0, res.stderr)
+	assert.Assert(t, strings.Contains(res.stdout, "not synchronized"), res.stdout)
+
+	work, err := domain.ParseMachineName("work")
+	assert.NilError(t, err)
+	r.runtime.SetSync(work, &app.SyncStatus{
+		State:     "Watching for changes",
+		Conflicts: []string{"notes.txt", "src/app.go"},
+		Problems:  []string{"bad\x01name: invalid file name"},
+	})
+	res = r.run(t, "", i18n.English, "sync", "work")
+	assert.Equal(t, res.code, 0, res.stderr)
+	for _, want := range []string{"Watching for changes", "notes.txt", "src/app.go", "Changed on both sides", "invalid file name"} {
+		assert.Assert(t, strings.Contains(res.stdout, want), "%q missing:\n%s", want, res.stdout)
+	}
+
+	res = r.run(t, "", i18n.Chinese, "sync", "work")
+	assert.Assert(t, strings.Contains(res.stdout, "两边都改过"), res.stdout)
+}
+
 func TestProxyPassword(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)

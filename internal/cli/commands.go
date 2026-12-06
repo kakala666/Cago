@@ -104,6 +104,39 @@ func (c *cmdCtx) portsCmd() *cobra.Command {
 	})
 }
 
+func (c *cmdCtx) syncCmd() *cobra.Command {
+	return c.simple("sync NAME", "Show a running machine's Workspace sync: its state and any conflicts", func(client cagov1.CagoServiceClient, name string) error {
+		resp, err := client.GetWorkspaceSync(c.ctx, &cagov1.GetWorkspaceSyncRequest{Machine: name})
+		if err != nil {
+			return err
+		}
+		if !resp.GetSynchronized() {
+			c.say("sync.none", name)
+			return nil
+		}
+		c.say("sync.state", resp.GetState())
+		if p := resp.GetProgress(); p != "" {
+			c.say("sync.progress", p)
+		}
+		if e := resp.GetError(); e != "" {
+			c.say("sync.error", e)
+		}
+		for _, list := range []struct {
+			key   string
+			paths []string
+		}{{"sync.conflicts", resp.GetConflicts()}, {"sync.problems", resp.GetProblems()}} {
+			if len(list.paths) == 0 {
+				continue
+			}
+			c.say(list.key)
+			for _, p := range list.paths {
+				c.printf(c.env.Stdout, "  %s\n", p)
+			}
+		}
+		return nil
+	})
+}
+
 func (c *cmdCtx) deleteCmd() *cobra.Command {
 	cmd := c.simple("rm NAME", "Delete a machine, its VM and its secrets", func(client cagov1.CagoServiceClient, name string) error {
 		if _, err := client.DeleteMachine(c.ctx, &cagov1.DeleteMachineRequest{Name: name}); err != nil {

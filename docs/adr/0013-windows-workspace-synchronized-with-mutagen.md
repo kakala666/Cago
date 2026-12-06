@@ -17,3 +17,6 @@ QEMU 的 Windows 版没有 9p 和 virtiofs，Windows 主机上的目录只能经
 - Mutagen 的核心代码是 MIT 许可；Cago 只使用 MIT 部分，不包含 `sspl` 目录下的代码。
 - Mutagen 作为 Go 库嵌入 `cago-supervisor`，通过 Cago 自己到 Machine 的 SSH 通道连接其代理，不依赖也不修改用户的 SSH 配置。
 - macOS、Linux 主机有 virtiofs/9p，不受此决定影响。
+- Linux 版 Mutagen 只会定期全量扫描（递归监听在 SSPL 部分），文件多时空闲也持续占用 CPU，延迟取决于扫描间隔。Cago 因此以 subtree 维护一份 Mutagen 副本（`third_party/mutagen`，删除了 SSPL 代码），为 Linux 加上自己的 inotify 递归监听。20 万个文件时，空闲 CPU 从 1.2 个核降到 1%，单个改动 2–3 秒到达另一侧；剩余延迟来自 Mutagen 每轮同步都要传送、比对完整的文件清单。
+- 宿主目录是权威：新建同步时先清空 Machine 内的副本。恢复快照后也重建同步，旧副本不会反过来覆盖宿主文件；代价是同步设置变化时，Machine 内尚未同步回宿主的修改会丢失。
+- 依赖和构建目录（`node_modules`、`.venv`、`target` 等）默认不同步，两边各自保留一份：原生模块分平台，跨平台共用反而出错，同时省下大部分文件数。

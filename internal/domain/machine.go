@@ -23,15 +23,18 @@ type Machine struct {
 	Locale       Locale
 	Agents       []AgentSelection
 	Layer        Layer
-	Workspace    GuestPath     // zero value: none
-	AutoStart    bool          // start together with cagod
-	IdleStop     time.Duration // stop after being idle this long; Never by default
+	Workspace    GuestPath // zero value: none
+	// WorkspaceSync keeps the Workspace's Mount as a synchronized copy where
+	// the host cannot share it fast (Windows, ADR-0013). On by default.
+	WorkspaceSync bool
+	AutoStart     bool          // start together with cagod
+	IdleStop      time.Duration // stop after being idle this long; Never by default
 }
 
 // NewMachine returns a Machine with default settings: default resources,
 // Direct Egress, the host's language and time zone, and no Identity.
 func NewMachine(name MachineName) Machine {
-	return Machine{Name: name, Resources: DefaultResources(), Egress: DirectEgress()}
+	return Machine{Name: name, Resources: DefaultResources(), Egress: DirectEgress(), WorkspaceSync: true}
 }
 
 // MachineError reports an invalid Machine configuration not covered by a more

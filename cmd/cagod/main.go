@@ -89,6 +89,8 @@ func run(ctx context.Context) error {
 		GuestAgent: filepath.Join(binDir, "lima-guestagent.Linux-"+limaArch()+".gz"),
 		VMType:     "qemu",
 		MountType:  mountType(),
+		// QEMU on Windows shares directories only over SSHFS (ADR-0013).
+		SyncWorkspace: runtime.GOOS == "windows",
 	}
 	svc := app.New(app.Deps{
 		Store:   st,

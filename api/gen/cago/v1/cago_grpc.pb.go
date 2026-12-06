@@ -52,6 +52,7 @@ const (
 	CagoService_ApplyIdentityConfig_FullMethodName = "/cago.v1.CagoService/ApplyIdentityConfig"
 	CagoService_AddAgentConfig_FullMethodName      = "/cago.v1.CagoService/AddAgentConfig"
 	CagoService_ListPorts_FullMethodName           = "/cago.v1.CagoService/ListPorts"
+	CagoService_GetWorkspaceSync_FullMethodName    = "/cago.v1.CagoService/GetWorkspaceSync"
 	CagoService_SetSecret_FullMethodName           = "/cago.v1.CagoService/SetSecret"
 	CagoService_DeleteSecret_FullMethodName        = "/cago.v1.CagoService/DeleteSecret"
 	CagoService_ListTemplates_FullMethodName       = "/cago.v1.CagoService/ListTemplates"
@@ -89,6 +90,8 @@ type CagoServiceClient interface {
 	// Secrets: values go to the host credential store, never into files.
 	// ListPorts lists a running Machine's Port Forwards as they are.
 	ListPorts(ctx context.Context, in *ListPortsRequest, opts ...grpc.CallOption) (*ListPortsResponse, error)
+	// GetWorkspaceSync reports a running Machine's Workspace sync (ADR-0013).
+	GetWorkspaceSync(ctx context.Context, in *GetWorkspaceSyncRequest, opts ...grpc.CallOption) (*GetWorkspaceSyncResponse, error)
 	SetSecret(ctx context.Context, in *SetSecretRequest, opts ...grpc.CallOption) (*SetSecretResponse, error)
 	DeleteSecret(ctx context.Context, in *DeleteSecretRequest, opts ...grpc.CallOption) (*DeleteSecretResponse, error)
 	// Catalogs.
@@ -307,6 +310,16 @@ func (c *cagoServiceClient) ListPorts(ctx context.Context, in *ListPortsRequest,
 	return out, nil
 }
 
+func (c *cagoServiceClient) GetWorkspaceSync(ctx context.Context, in *GetWorkspaceSyncRequest, opts ...grpc.CallOption) (*GetWorkspaceSyncResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetWorkspaceSyncResponse)
+	err := c.cc.Invoke(ctx, CagoService_GetWorkspaceSync_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *cagoServiceClient) SetSecret(ctx context.Context, in *SetSecretRequest, opts ...grpc.CallOption) (*SetSecretResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(SetSecretResponse)
@@ -378,6 +391,8 @@ type CagoServiceServer interface {
 	// Secrets: values go to the host credential store, never into files.
 	// ListPorts lists a running Machine's Port Forwards as they are.
 	ListPorts(context.Context, *ListPortsRequest) (*ListPortsResponse, error)
+	// GetWorkspaceSync reports a running Machine's Workspace sync (ADR-0013).
+	GetWorkspaceSync(context.Context, *GetWorkspaceSyncRequest) (*GetWorkspaceSyncResponse, error)
 	SetSecret(context.Context, *SetSecretRequest) (*SetSecretResponse, error)
 	DeleteSecret(context.Context, *DeleteSecretRequest) (*DeleteSecretResponse, error)
 	// Catalogs.
@@ -452,6 +467,9 @@ func (UnimplementedCagoServiceServer) AddAgentConfig(context.Context, *AddAgentC
 }
 func (UnimplementedCagoServiceServer) ListPorts(context.Context, *ListPortsRequest) (*ListPortsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListPorts not implemented")
+}
+func (UnimplementedCagoServiceServer) GetWorkspaceSync(context.Context, *GetWorkspaceSyncRequest) (*GetWorkspaceSyncResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetWorkspaceSync not implemented")
 }
 func (UnimplementedCagoServiceServer) SetSecret(context.Context, *SetSecretRequest) (*SetSecretResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method SetSecret not implemented")
@@ -835,6 +853,24 @@ func _CagoService_ListPorts_Handler(srv interface{}, ctx context.Context, dec fu
 	return interceptor(ctx, in, info, handler)
 }
 
+func _CagoService_GetWorkspaceSync_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetWorkspaceSyncRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CagoServiceServer).GetWorkspaceSync(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CagoService_GetWorkspaceSync_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CagoServiceServer).GetWorkspaceSync(ctx, req.(*GetWorkspaceSyncRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _CagoService_SetSecret_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(SetSecretRequest)
 	if err := dec(in); err != nil {
@@ -989,6 +1025,10 @@ var CagoService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListPorts",
 			Handler:    _CagoService_ListPorts_Handler,
+		},
+		{
+			MethodName: "GetWorkspaceSync",
+			Handler:    _CagoService_GetWorkspaceSync_Handler,
 		},
 		{
 			MethodName: "SetSecret",

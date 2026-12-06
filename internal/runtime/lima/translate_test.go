@@ -201,6 +201,24 @@ func TestTranslate_SSHAgent(t *testing.T) {
 	}
 }
 
+func TestTranslate_ASynchronizedMountIsNotMounted(t *testing.T) {
+	t.Parallel()
+	s := spec(t, `D:\code`)
+	claude := domain.Mount{
+		Host:   must(domain.ParseHostPath(`D:\code\.claude`)),
+		Target: must(domain.ParseGuestPath("~/.claude")),
+	}
+	s.Combined.Mounts = append(s.Combined.Mounts, claude)
+	s.Synchronized = &s.Combined.Mounts[0]
+	out, err := limaruntime.Translate(s)
+	assert.NilError(t, err)
+	var targets []string
+	for _, m := range limaUnmarshal(t, out).Mounts {
+		targets = append(targets, *m.MountPoint)
+	}
+	assert.DeepEqual(t, targets, []string{"/home/cago/.claude"})
+}
+
 func TestTranslate_ProvisionScriptsRunOnceStartupScriptsEveryBoot(t *testing.T) {
 	t.Parallel()
 	out, err := limaruntime.Translate(spec(t, `D:\code`))

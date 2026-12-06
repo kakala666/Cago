@@ -31,9 +31,11 @@ type MachineBody struct {
 	Locale       *localeFile       `yaml:"locale,omitempty"`
 	Agents       []agentFile       `yaml:"agents,omitempty"`
 	Workspace    string            `yaml:"workspace,omitempty"`
-	LayerFile    `yaml:",inline"`
-	AutoStart    bool   `yaml:"autoStart,omitempty"`
-	IdleStop     string `yaml:"idleStop,omitempty"`
+	// WorkspaceSync is on unless set to false.
+	WorkspaceSync *bool `yaml:"workspaceSync,omitempty"`
+	LayerFile     `yaml:",inline"`
+	AutoStart     bool   `yaml:"autoStart,omitempty"`
+	IdleStop      string `yaml:"idleStop,omitempty"`
 }
 
 type resourcesFile struct {
@@ -252,6 +254,9 @@ func applyMachineLayer(m *domain.Machine, f MachineBody) error {
 }
 
 func applyWorkspace(m *domain.Machine, f MachineBody) error {
+	if f.WorkspaceSync != nil {
+		m.WorkspaceSync = *f.WorkspaceSync
+	}
 	if f.Workspace == "" {
 		return nil
 	}

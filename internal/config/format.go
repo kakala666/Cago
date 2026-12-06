@@ -42,6 +42,9 @@ func formatBody(m domain.Machine) MachineBody {
 	if m.Identity != nil {
 		f.Identity = m.Identity.String()
 	}
+	if !m.WorkspaceSync {
+		f.WorkspaceSync = new(false)
+	}
 	if p, ok := m.Egress.Proxy(); ok {
 		f.Egress.Proxy = p.String()
 	}

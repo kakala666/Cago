@@ -76,6 +76,16 @@ func hostagentAction(cmd *cobra.Command, args []string) error {
 
 	signalCh := make(chan os.Signal, 1)
 	signal.Notify(signalCh, os.Interrupt, syscall.SIGTERM)
+	// A stop request first stops the Workspace sync, so that it saves its
+	// state while the Machine is still reachable, then reaches the host agent.
+	var syncStopper stopper
+	haSignal := make(chan os.Signal, 1)
+	go func() {
+		for s := range signalCh {
+			syncStopper.stop()
+			haSignal <- s
+		}
+	}()
 
 	stdout := &syncWriter{w: cmd.OutOrStdout()}
 	stderr := &syncWriter{w: cmd.ErrOrStderr()}
@@ -102,7 +112,7 @@ func hostagentAction(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	defer network.Close()
-	ha, err := hostagent.New(ctx, args[0], stdout, signalCh, opts...)
+	ha, err := hostagent.New(ctx, args[0], stdout, haSignal, opts...)
 	if err != nil {
 		return err
 	}
@@ -113,6 +123,12 @@ func hostagentAction(cmd *cobra.Command, args []string) error {
 	if err := network.exposeSSH(inst.SSHAddress, info.SSHLocalPort); err != nil {
 		return fmt.Errorf("forwarding the SSH port: %w", err)
 	}
+	stopSync, err := startSync(ctx, inst, info.SSHLocalPort)
+	if err != nil {
+		return fmt.Errorf("workspace sync: %w", err)
+	}
+	syncStopper.set(stopSync)
+	defer syncStopper.stop()
 
 	mux := http.NewServeMux()
 	server.AddRoutes(mux, &server.Backend{Agent: ha})

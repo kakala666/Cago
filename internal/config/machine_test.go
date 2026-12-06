@@ -129,6 +129,21 @@ func TestParseMachine_RejectsAProxyPasswordInTheFile(t *testing.T) {
 	assert.Assert(t, !strings.Contains(err.Error(), password), "error leaked the password: %v", err)
 }
 
+func TestParseMachine_WorkspaceSyncIsOnUnlessTurnedOff(t *testing.T) {
+	t.Parallel()
+	m, err := config.ParseMachine([]byte("apiVersion: cago/v1\nkind: Machine\nname: w\n"))
+	assert.NilError(t, err)
+	assert.Assert(t, m.WorkspaceSync)
+
+	m, err = config.ParseMachine([]byte("apiVersion: cago/v1\nkind: Machine\nname: w\nworkspaceSync: false\n"))
+	assert.NilError(t, err)
+	assert.Assert(t, !m.WorkspaceSync)
+
+	out, err := config.FormatMachine(m)
+	assert.NilError(t, err)
+	assert.Assert(t, strings.Contains(string(out), "workspaceSync: false"), "%s", out)
+}
+
 func TestParseMachine_ValidatesTheWholeMachine(t *testing.T) {
 	t.Parallel()
 	_, err := config.ParseMachine([]byte("apiVersion: cago/v1\nkind: Machine\nname: w\nworkspace: /nowhere\n"))

@@ -2462,6 +2462,138 @@ func (x *PortStatus) GetError() string {
 	return ""
 }
 
+type GetWorkspaceSyncRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Machine       string                 `protobuf:"bytes,1,opt,name=machine,proto3" json:"machine,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetWorkspaceSyncRequest) Reset() {
+	*x = GetWorkspaceSyncRequest{}
+	mi := &file_cago_v1_cago_proto_msgTypes[47]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetWorkspaceSyncRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetWorkspaceSyncRequest) ProtoMessage() {}
+
+func (x *GetWorkspaceSyncRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_cago_v1_cago_proto_msgTypes[47]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetWorkspaceSyncRequest.ProtoReflect.Descriptor instead.
+func (*GetWorkspaceSyncRequest) Descriptor() ([]byte, []int) {
+	return file_cago_v1_cago_proto_rawDescGZIP(), []int{47}
+}
+
+func (x *GetWorkspaceSyncRequest) GetMachine() string {
+	if x != nil {
+		return x.Machine
+	}
+	return ""
+}
+
+// GetWorkspaceSyncResponse is a Workspace sync as it is. synchronized is
+// false when the Machine's Workspace is mounted rather than synchronized.
+type GetWorkspaceSyncResponse struct {
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	Synchronized bool                   `protobuf:"varint,1,opt,name=synchronized,proto3" json:"synchronized,omitempty"`
+	State        string                 `protobuf:"bytes,2,opt,name=state,proto3" json:"state,omitempty"`
+	Progress     string                 `protobuf:"bytes,3,opt,name=progress,proto3" json:"progress,omitempty"`
+	// conflicts are paths changed on both sides; neither was overwritten.
+	Conflicts []string `protobuf:"bytes,4,rep,name=conflicts,proto3" json:"conflicts,omitempty"`
+	// problems are paths that could not be read or written.
+	Problems      []string `protobuf:"bytes,5,rep,name=problems,proto3" json:"problems,omitempty"`
+	Error         string   `protobuf:"bytes,6,opt,name=error,proto3" json:"error,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetWorkspaceSyncResponse) Reset() {
+	*x = GetWorkspaceSyncResponse{}
+	mi := &file_cago_v1_cago_proto_msgTypes[48]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetWorkspaceSyncResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetWorkspaceSyncResponse) ProtoMessage() {}
+
+func (x *GetWorkspaceSyncResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_cago_v1_cago_proto_msgTypes[48]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetWorkspaceSyncResponse.ProtoReflect.Descriptor instead.
+func (*GetWorkspaceSyncResponse) Descriptor() ([]byte, []int) {
+	return file_cago_v1_cago_proto_rawDescGZIP(), []int{48}
+}
+
+func (x *GetWorkspaceSyncResponse) GetSynchronized() bool {
+	if x != nil {
+		return x.Synchronized
+	}
+	return false
+}
+
+func (x *GetWorkspaceSyncResponse) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *GetWorkspaceSyncResponse) GetProgress() string {
+	if x != nil {
+		return x.Progress
+	}
+	return ""
+}
+
+func (x *GetWorkspaceSyncResponse) GetConflicts() []string {
+	if x != nil {
+		return x.Conflicts
+	}
+	return nil
+}
+
+func (x *GetWorkspaceSyncResponse) GetProblems() []string {
+	if x != nil {
+		return x.Problems
+	}
+	return nil
+}
+
+func (x *GetWorkspaceSyncResponse) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
 type SecretScope struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Types that are valid to be assigned to Owner:
@@ -2476,7 +2608,7 @@ type SecretScope struct {
 
 func (x *SecretScope) Reset() {
 	*x = SecretScope{}
-	mi := &file_cago_v1_cago_proto_msgTypes[47]
+	mi := &file_cago_v1_cago_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2488,7 +2620,7 @@ func (x *SecretScope) String() string {
 func (*SecretScope) ProtoMessage() {}
 
 func (x *SecretScope) ProtoReflect() protoreflect.Message {
-	mi := &file_cago_v1_cago_proto_msgTypes[47]
+	mi := &file_cago_v1_cago_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2501,7 +2633,7 @@ func (x *SecretScope) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SecretScope.ProtoReflect.Descriptor instead.
 func (*SecretScope) Descriptor() ([]byte, []int) {
-	return file_cago_v1_cago_proto_rawDescGZIP(), []int{47}
+	return file_cago_v1_cago_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *SecretScope) GetOwner() isSecretScope_Owner {
@@ -2574,7 +2706,7 @@ type SetSecretRequest struct {
 
 func (x *SetSecretRequest) Reset() {
 	*x = SetSecretRequest{}
-	mi := &file_cago_v1_cago_proto_msgTypes[48]
+	mi := &file_cago_v1_cago_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2586,7 +2718,7 @@ func (x *SetSecretRequest) String() string {
 func (*SetSecretRequest) ProtoMessage() {}
 
 func (x *SetSecretRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cago_v1_cago_proto_msgTypes[48]
+	mi := &file_cago_v1_cago_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2599,7 +2731,7 @@ func (x *SetSecretRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetSecretRequest.ProtoReflect.Descriptor instead.
 func (*SetSecretRequest) Descriptor() ([]byte, []int) {
-	return file_cago_v1_cago_proto_rawDescGZIP(), []int{48}
+	return file_cago_v1_cago_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *SetSecretRequest) GetScope() *SecretScope {
@@ -2631,7 +2763,7 @@ type SetSecretResponse struct {
 
 func (x *SetSecretResponse) Reset() {
 	*x = SetSecretResponse{}
-	mi := &file_cago_v1_cago_proto_msgTypes[49]
+	mi := &file_cago_v1_cago_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2643,7 +2775,7 @@ func (x *SetSecretResponse) String() string {
 func (*SetSecretResponse) ProtoMessage() {}
 
 func (x *SetSecretResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cago_v1_cago_proto_msgTypes[49]
+	mi := &file_cago_v1_cago_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2656,7 +2788,7 @@ func (x *SetSecretResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetSecretResponse.ProtoReflect.Descriptor instead.
 func (*SetSecretResponse) Descriptor() ([]byte, []int) {
-	return file_cago_v1_cago_proto_rawDescGZIP(), []int{49}
+	return file_cago_v1_cago_proto_rawDescGZIP(), []int{51}
 }
 
 type DeleteSecretRequest struct {
@@ -2669,7 +2801,7 @@ type DeleteSecretRequest struct {
 
 func (x *DeleteSecretRequest) Reset() {
 	*x = DeleteSecretRequest{}
-	mi := &file_cago_v1_cago_proto_msgTypes[50]
+	mi := &file_cago_v1_cago_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2681,7 +2813,7 @@ func (x *DeleteSecretRequest) String() string {
 func (*DeleteSecretRequest) ProtoMessage() {}
 
 func (x *DeleteSecretRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cago_v1_cago_proto_msgTypes[50]
+	mi := &file_cago_v1_cago_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2694,7 +2826,7 @@ func (x *DeleteSecretRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteSecretRequest.ProtoReflect.Descriptor instead.
 func (*DeleteSecretRequest) Descriptor() ([]byte, []int) {
-	return file_cago_v1_cago_proto_rawDescGZIP(), []int{50}
+	return file_cago_v1_cago_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *DeleteSecretRequest) GetScope() *SecretScope {
@@ -2719,7 +2851,7 @@ type DeleteSecretResponse struct {
 
 func (x *DeleteSecretResponse) Reset() {
 	*x = DeleteSecretResponse{}
-	mi := &file_cago_v1_cago_proto_msgTypes[51]
+	mi := &file_cago_v1_cago_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2731,7 +2863,7 @@ func (x *DeleteSecretResponse) String() string {
 func (*DeleteSecretResponse) ProtoMessage() {}
 
 func (x *DeleteSecretResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cago_v1_cago_proto_msgTypes[51]
+	mi := &file_cago_v1_cago_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2744,7 +2876,7 @@ func (x *DeleteSecretResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteSecretResponse.ProtoReflect.Descriptor instead.
 func (*DeleteSecretResponse) Descriptor() ([]byte, []int) {
-	return file_cago_v1_cago_proto_rawDescGZIP(), []int{51}
+	return file_cago_v1_cago_proto_rawDescGZIP(), []int{53}
 }
 
 type TemplateSummary struct {
@@ -2759,7 +2891,7 @@ type TemplateSummary struct {
 
 func (x *TemplateSummary) Reset() {
 	*x = TemplateSummary{}
-	mi := &file_cago_v1_cago_proto_msgTypes[52]
+	mi := &file_cago_v1_cago_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2771,7 +2903,7 @@ func (x *TemplateSummary) String() string {
 func (*TemplateSummary) ProtoMessage() {}
 
 func (x *TemplateSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_cago_v1_cago_proto_msgTypes[52]
+	mi := &file_cago_v1_cago_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2784,7 +2916,7 @@ func (x *TemplateSummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TemplateSummary.ProtoReflect.Descriptor instead.
 func (*TemplateSummary) Descriptor() ([]byte, []int) {
-	return file_cago_v1_cago_proto_rawDescGZIP(), []int{52}
+	return file_cago_v1_cago_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *TemplateSummary) GetName() string {
@@ -2823,7 +2955,7 @@ type ListTemplatesRequest struct {
 
 func (x *ListTemplatesRequest) Reset() {
 	*x = ListTemplatesRequest{}
-	mi := &file_cago_v1_cago_proto_msgTypes[53]
+	mi := &file_cago_v1_cago_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2835,7 +2967,7 @@ func (x *ListTemplatesRequest) String() string {
 func (*ListTemplatesRequest) ProtoMessage() {}
 
 func (x *ListTemplatesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cago_v1_cago_proto_msgTypes[53]
+	mi := &file_cago_v1_cago_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2848,7 +2980,7 @@ func (x *ListTemplatesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTemplatesRequest.ProtoReflect.Descriptor instead.
 func (*ListTemplatesRequest) Descriptor() ([]byte, []int) {
-	return file_cago_v1_cago_proto_rawDescGZIP(), []int{53}
+	return file_cago_v1_cago_proto_rawDescGZIP(), []int{55}
 }
 
 type ListTemplatesResponse struct {
@@ -2861,7 +2993,7 @@ type ListTemplatesResponse struct {
 
 func (x *ListTemplatesResponse) Reset() {
 	*x = ListTemplatesResponse{}
-	mi := &file_cago_v1_cago_proto_msgTypes[54]
+	mi := &file_cago_v1_cago_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2873,7 +3005,7 @@ func (x *ListTemplatesResponse) String() string {
 func (*ListTemplatesResponse) ProtoMessage() {}
 
 func (x *ListTemplatesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cago_v1_cago_proto_msgTypes[54]
+	mi := &file_cago_v1_cago_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2886,7 +3018,7 @@ func (x *ListTemplatesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTemplatesResponse.ProtoReflect.Descriptor instead.
 func (*ListTemplatesResponse) Descriptor() ([]byte, []int) {
-	return file_cago_v1_cago_proto_rawDescGZIP(), []int{54}
+	return file_cago_v1_cago_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *ListTemplatesResponse) GetTemplates() []*TemplateSummary {
@@ -2917,7 +3049,7 @@ type AgentSummary struct {
 
 func (x *AgentSummary) Reset() {
 	*x = AgentSummary{}
-	mi := &file_cago_v1_cago_proto_msgTypes[55]
+	mi := &file_cago_v1_cago_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2929,7 +3061,7 @@ func (x *AgentSummary) String() string {
 func (*AgentSummary) ProtoMessage() {}
 
 func (x *AgentSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_cago_v1_cago_proto_msgTypes[55]
+	mi := &file_cago_v1_cago_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2942,7 +3074,7 @@ func (x *AgentSummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentSummary.ProtoReflect.Descriptor instead.
 func (*AgentSummary) Descriptor() ([]byte, []int) {
-	return file_cago_v1_cago_proto_rawDescGZIP(), []int{55}
+	return file_cago_v1_cago_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *AgentSummary) GetName() string {
@@ -2995,7 +3127,7 @@ type ListAgentsRequest struct {
 
 func (x *ListAgentsRequest) Reset() {
 	*x = ListAgentsRequest{}
-	mi := &file_cago_v1_cago_proto_msgTypes[56]
+	mi := &file_cago_v1_cago_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3007,7 +3139,7 @@ func (x *ListAgentsRequest) String() string {
 func (*ListAgentsRequest) ProtoMessage() {}
 
 func (x *ListAgentsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cago_v1_cago_proto_msgTypes[56]
+	mi := &file_cago_v1_cago_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3020,7 +3152,7 @@ func (x *ListAgentsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAgentsRequest.ProtoReflect.Descriptor instead.
 func (*ListAgentsRequest) Descriptor() ([]byte, []int) {
-	return file_cago_v1_cago_proto_rawDescGZIP(), []int{56}
+	return file_cago_v1_cago_proto_rawDescGZIP(), []int{58}
 }
 
 type ListAgentsResponse struct {
@@ -3033,7 +3165,7 @@ type ListAgentsResponse struct {
 
 func (x *ListAgentsResponse) Reset() {
 	*x = ListAgentsResponse{}
-	mi := &file_cago_v1_cago_proto_msgTypes[57]
+	mi := &file_cago_v1_cago_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3045,7 +3177,7 @@ func (x *ListAgentsResponse) String() string {
 func (*ListAgentsResponse) ProtoMessage() {}
 
 func (x *ListAgentsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cago_v1_cago_proto_msgTypes[57]
+	mi := &file_cago_v1_cago_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3058,7 +3190,7 @@ func (x *ListAgentsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAgentsResponse.ProtoReflect.Descriptor instead.
 func (*ListAgentsResponse) Descriptor() ([]byte, []int) {
-	return file_cago_v1_cago_proto_rawDescGZIP(), []int{57}
+	return file_cago_v1_cago_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *ListAgentsResponse) GetAgents() []*AgentSummary {
@@ -3201,7 +3333,16 @@ const file_cago_v1_cago_proto_rawDesc = "" +
 	"\bprotocol\x18\x01 \x01(\tR\bprotocol\x12#\n" +
 	"\rguest_address\x18\x02 \x01(\tR\fguestAddress\x12!\n" +
 	"\fhost_address\x18\x03 \x01(\tR\vhostAddress\x12\x14\n" +
-	"\x05error\x18\x04 \x01(\tR\x05error\"h\n" +
+	"\x05error\x18\x04 \x01(\tR\x05error\"3\n" +
+	"\x17GetWorkspaceSyncRequest\x12\x18\n" +
+	"\amachine\x18\x01 \x01(\tR\amachine\"\xc0\x01\n" +
+	"\x18GetWorkspaceSyncResponse\x12\"\n" +
+	"\fsynchronized\x18\x01 \x01(\bR\fsynchronized\x12\x14\n" +
+	"\x05state\x18\x02 \x01(\tR\x05state\x12\x1a\n" +
+	"\bprogress\x18\x03 \x01(\tR\bprogress\x12\x1c\n" +
+	"\tconflicts\x18\x04 \x03(\tR\tconflicts\x12\x1a\n" +
+	"\bproblems\x18\x05 \x03(\tR\bproblems\x12\x14\n" +
+	"\x05error\x18\x06 \x01(\tR\x05error\"h\n" +
 	"\vSecretScope\x12\x1a\n" +
 	"\amachine\x18\x01 \x01(\tH\x00R\amachine\x12\x1c\n" +
 	"\bidentity\x18\x02 \x01(\tH\x00R\bidentity\x12\x16\n" +
@@ -3246,7 +3387,7 @@ const file_cago_v1_cago_proto_rawDesc = "" +
 	"\fConfigSource\x12\x1d\n" +
 	"\x19CONFIG_SOURCE_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x16CONFIG_SOURCE_IDENTITY\x10\x01\x12\x1b\n" +
-	"\x17CONFIG_SOURCE_HOST_HOME\x10\x022\x8b\x0f\n" +
+	"\x17CONFIG_SOURCE_HOST_HOME\x10\x022\xe4\x0f\n" +
 	"\vCagoService\x12E\n" +
 	"\n" +
 	"GetVersion\x12\x1a.cago.v1.GetVersionRequest\x1a\x1b.cago.v1.GetVersionResponse\x12K\n" +
@@ -3268,7 +3409,8 @@ const file_cago_v1_cago_proto_rawDesc = "" +
 	"\x11GetIdentityConfig\x12!.cago.v1.GetIdentityConfigRequest\x1a\".cago.v1.GetIdentityConfigResponse\x12`\n" +
 	"\x13ApplyIdentityConfig\x12#.cago.v1.ApplyIdentityConfigRequest\x1a$.cago.v1.ApplyIdentityConfigResponse\x12Q\n" +
 	"\x0eAddAgentConfig\x12\x1e.cago.v1.AddAgentConfigRequest\x1a\x1f.cago.v1.AddAgentConfigResponse\x12B\n" +
-	"\tListPorts\x12\x19.cago.v1.ListPortsRequest\x1a\x1a.cago.v1.ListPortsResponse\x12B\n" +
+	"\tListPorts\x12\x19.cago.v1.ListPortsRequest\x1a\x1a.cago.v1.ListPortsResponse\x12W\n" +
+	"\x10GetWorkspaceSync\x12 .cago.v1.GetWorkspaceSyncRequest\x1a!.cago.v1.GetWorkspaceSyncResponse\x12B\n" +
 	"\tSetSecret\x12\x19.cago.v1.SetSecretRequest\x1a\x1a.cago.v1.SetSecretResponse\x12K\n" +
 	"\fDeleteSecret\x12\x1c.cago.v1.DeleteSecretRequest\x1a\x1d.cago.v1.DeleteSecretResponse\x12N\n" +
 	"\rListTemplates\x12\x1d.cago.v1.ListTemplatesRequest\x1a\x1e.cago.v1.ListTemplatesResponse\x12E\n" +
@@ -3288,7 +3430,7 @@ func file_cago_v1_cago_proto_rawDescGZIP() []byte {
 }
 
 var file_cago_v1_cago_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_cago_v1_cago_proto_msgTypes = make([]protoimpl.MessageInfo, 58)
+var file_cago_v1_cago_proto_msgTypes = make([]protoimpl.MessageInfo, 60)
 var file_cago_v1_cago_proto_goTypes = []any{
 	(MachineStatus)(0),                  // 0: cago.v1.MachineStatus
 	(ConfigSource)(0),                   // 1: cago.v1.ConfigSource
@@ -3339,17 +3481,19 @@ var file_cago_v1_cago_proto_goTypes = []any{
 	(*ListPortsRequest)(nil),            // 46: cago.v1.ListPortsRequest
 	(*ListPortsResponse)(nil),           // 47: cago.v1.ListPortsResponse
 	(*PortStatus)(nil),                  // 48: cago.v1.PortStatus
-	(*SecretScope)(nil),                 // 49: cago.v1.SecretScope
-	(*SetSecretRequest)(nil),            // 50: cago.v1.SetSecretRequest
-	(*SetSecretResponse)(nil),           // 51: cago.v1.SetSecretResponse
-	(*DeleteSecretRequest)(nil),         // 52: cago.v1.DeleteSecretRequest
-	(*DeleteSecretResponse)(nil),        // 53: cago.v1.DeleteSecretResponse
-	(*TemplateSummary)(nil),             // 54: cago.v1.TemplateSummary
-	(*ListTemplatesRequest)(nil),        // 55: cago.v1.ListTemplatesRequest
-	(*ListTemplatesResponse)(nil),       // 56: cago.v1.ListTemplatesResponse
-	(*AgentSummary)(nil),                // 57: cago.v1.AgentSummary
-	(*ListAgentsRequest)(nil),           // 58: cago.v1.ListAgentsRequest
-	(*ListAgentsResponse)(nil),          // 59: cago.v1.ListAgentsResponse
+	(*GetWorkspaceSyncRequest)(nil),     // 49: cago.v1.GetWorkspaceSyncRequest
+	(*GetWorkspaceSyncResponse)(nil),    // 50: cago.v1.GetWorkspaceSyncResponse
+	(*SecretScope)(nil),                 // 51: cago.v1.SecretScope
+	(*SetSecretRequest)(nil),            // 52: cago.v1.SetSecretRequest
+	(*SetSecretResponse)(nil),           // 53: cago.v1.SetSecretResponse
+	(*DeleteSecretRequest)(nil),         // 54: cago.v1.DeleteSecretRequest
+	(*DeleteSecretResponse)(nil),        // 55: cago.v1.DeleteSecretResponse
+	(*TemplateSummary)(nil),             // 56: cago.v1.TemplateSummary
+	(*ListTemplatesRequest)(nil),        // 57: cago.v1.ListTemplatesRequest
+	(*ListTemplatesResponse)(nil),       // 58: cago.v1.ListTemplatesResponse
+	(*AgentSummary)(nil),                // 59: cago.v1.AgentSummary
+	(*ListAgentsRequest)(nil),           // 60: cago.v1.ListAgentsRequest
+	(*ListAgentsResponse)(nil),          // 61: cago.v1.ListAgentsResponse
 }
 var file_cago_v1_cago_proto_depIdxs = []int32{
 	0,  // 0: cago.v1.MachineSummary.status:type_name -> cago.v1.MachineStatus
@@ -3364,11 +3508,11 @@ var file_cago_v1_cago_proto_depIdxs = []int32{
 	4,  // 9: cago.v1.ListIdentitiesResponse.problems:type_name -> cago.v1.LoadProblem
 	1,  // 10: cago.v1.AddAgentConfigRequest.source:type_name -> cago.v1.ConfigSource
 	48, // 11: cago.v1.ListPortsResponse.ports:type_name -> cago.v1.PortStatus
-	49, // 12: cago.v1.SetSecretRequest.scope:type_name -> cago.v1.SecretScope
-	49, // 13: cago.v1.DeleteSecretRequest.scope:type_name -> cago.v1.SecretScope
-	54, // 14: cago.v1.ListTemplatesResponse.templates:type_name -> cago.v1.TemplateSummary
+	51, // 12: cago.v1.SetSecretRequest.scope:type_name -> cago.v1.SecretScope
+	51, // 13: cago.v1.DeleteSecretRequest.scope:type_name -> cago.v1.SecretScope
+	56, // 14: cago.v1.ListTemplatesResponse.templates:type_name -> cago.v1.TemplateSummary
 	4,  // 15: cago.v1.ListTemplatesResponse.problems:type_name -> cago.v1.LoadProblem
-	57, // 16: cago.v1.ListAgentsResponse.agents:type_name -> cago.v1.AgentSummary
+	59, // 16: cago.v1.ListAgentsResponse.agents:type_name -> cago.v1.AgentSummary
 	4,  // 17: cago.v1.ListAgentsResponse.problems:type_name -> cago.v1.LoadProblem
 	2,  // 18: cago.v1.CagoService.GetVersion:input_type -> cago.v1.GetVersionRequest
 	6,  // 19: cago.v1.CagoService.ListMachines:input_type -> cago.v1.ListMachinesRequest
@@ -3390,36 +3534,38 @@ var file_cago_v1_cago_proto_depIdxs = []int32{
 	42, // 35: cago.v1.CagoService.ApplyIdentityConfig:input_type -> cago.v1.ApplyIdentityConfigRequest
 	44, // 36: cago.v1.CagoService.AddAgentConfig:input_type -> cago.v1.AddAgentConfigRequest
 	46, // 37: cago.v1.CagoService.ListPorts:input_type -> cago.v1.ListPortsRequest
-	50, // 38: cago.v1.CagoService.SetSecret:input_type -> cago.v1.SetSecretRequest
-	52, // 39: cago.v1.CagoService.DeleteSecret:input_type -> cago.v1.DeleteSecretRequest
-	55, // 40: cago.v1.CagoService.ListTemplates:input_type -> cago.v1.ListTemplatesRequest
-	58, // 41: cago.v1.CagoService.ListAgents:input_type -> cago.v1.ListAgentsRequest
-	3,  // 42: cago.v1.CagoService.GetVersion:output_type -> cago.v1.GetVersionResponse
-	7,  // 43: cago.v1.CagoService.ListMachines:output_type -> cago.v1.ListMachinesResponse
-	9,  // 44: cago.v1.CagoService.CreateMachine:output_type -> cago.v1.CreateMachineResponse
-	11, // 45: cago.v1.CagoService.StartMachine:output_type -> cago.v1.StartMachineResponse
-	13, // 46: cago.v1.CagoService.StopMachine:output_type -> cago.v1.StopMachineResponse
-	15, // 47: cago.v1.CagoService.DeleteMachine:output_type -> cago.v1.DeleteMachineResponse
-	17, // 48: cago.v1.CagoService.GetMachineConfig:output_type -> cago.v1.GetMachineConfigResponse
-	19, // 49: cago.v1.CagoService.ApplyMachineConfig:output_type -> cago.v1.ApplyMachineConfigResponse
-	23, // 50: cago.v1.CagoService.Exec:output_type -> cago.v1.ExecResponse
-	26, // 51: cago.v1.CagoService.ListSnapshots:output_type -> cago.v1.ListSnapshotsResponse
-	28, // 52: cago.v1.CagoService.CreateSnapshot:output_type -> cago.v1.CreateSnapshotResponse
-	30, // 53: cago.v1.CagoService.RestoreSnapshot:output_type -> cago.v1.RestoreSnapshotResponse
-	32, // 54: cago.v1.CagoService.DeleteSnapshot:output_type -> cago.v1.DeleteSnapshotResponse
-	35, // 55: cago.v1.CagoService.ListIdentities:output_type -> cago.v1.ListIdentitiesResponse
-	37, // 56: cago.v1.CagoService.CreateIdentity:output_type -> cago.v1.CreateIdentityResponse
-	39, // 57: cago.v1.CagoService.DeleteIdentity:output_type -> cago.v1.DeleteIdentityResponse
-	41, // 58: cago.v1.CagoService.GetIdentityConfig:output_type -> cago.v1.GetIdentityConfigResponse
-	43, // 59: cago.v1.CagoService.ApplyIdentityConfig:output_type -> cago.v1.ApplyIdentityConfigResponse
-	45, // 60: cago.v1.CagoService.AddAgentConfig:output_type -> cago.v1.AddAgentConfigResponse
-	47, // 61: cago.v1.CagoService.ListPorts:output_type -> cago.v1.ListPortsResponse
-	51, // 62: cago.v1.CagoService.SetSecret:output_type -> cago.v1.SetSecretResponse
-	53, // 63: cago.v1.CagoService.DeleteSecret:output_type -> cago.v1.DeleteSecretResponse
-	56, // 64: cago.v1.CagoService.ListTemplates:output_type -> cago.v1.ListTemplatesResponse
-	59, // 65: cago.v1.CagoService.ListAgents:output_type -> cago.v1.ListAgentsResponse
-	42, // [42:66] is the sub-list for method output_type
-	18, // [18:42] is the sub-list for method input_type
+	49, // 38: cago.v1.CagoService.GetWorkspaceSync:input_type -> cago.v1.GetWorkspaceSyncRequest
+	52, // 39: cago.v1.CagoService.SetSecret:input_type -> cago.v1.SetSecretRequest
+	54, // 40: cago.v1.CagoService.DeleteSecret:input_type -> cago.v1.DeleteSecretRequest
+	57, // 41: cago.v1.CagoService.ListTemplates:input_type -> cago.v1.ListTemplatesRequest
+	60, // 42: cago.v1.CagoService.ListAgents:input_type -> cago.v1.ListAgentsRequest
+	3,  // 43: cago.v1.CagoService.GetVersion:output_type -> cago.v1.GetVersionResponse
+	7,  // 44: cago.v1.CagoService.ListMachines:output_type -> cago.v1.ListMachinesResponse
+	9,  // 45: cago.v1.CagoService.CreateMachine:output_type -> cago.v1.CreateMachineResponse
+	11, // 46: cago.v1.CagoService.StartMachine:output_type -> cago.v1.StartMachineResponse
+	13, // 47: cago.v1.CagoService.StopMachine:output_type -> cago.v1.StopMachineResponse
+	15, // 48: cago.v1.CagoService.DeleteMachine:output_type -> cago.v1.DeleteMachineResponse
+	17, // 49: cago.v1.CagoService.GetMachineConfig:output_type -> cago.v1.GetMachineConfigResponse
+	19, // 50: cago.v1.CagoService.ApplyMachineConfig:output_type -> cago.v1.ApplyMachineConfigResponse
+	23, // 51: cago.v1.CagoService.Exec:output_type -> cago.v1.ExecResponse
+	26, // 52: cago.v1.CagoService.ListSnapshots:output_type -> cago.v1.ListSnapshotsResponse
+	28, // 53: cago.v1.CagoService.CreateSnapshot:output_type -> cago.v1.CreateSnapshotResponse
+	30, // 54: cago.v1.CagoService.RestoreSnapshot:output_type -> cago.v1.RestoreSnapshotResponse
+	32, // 55: cago.v1.CagoService.DeleteSnapshot:output_type -> cago.v1.DeleteSnapshotResponse
+	35, // 56: cago.v1.CagoService.ListIdentities:output_type -> cago.v1.ListIdentitiesResponse
+	37, // 57: cago.v1.CagoService.CreateIdentity:output_type -> cago.v1.CreateIdentityResponse
+	39, // 58: cago.v1.CagoService.DeleteIdentity:output_type -> cago.v1.DeleteIdentityResponse
+	41, // 59: cago.v1.CagoService.GetIdentityConfig:output_type -> cago.v1.GetIdentityConfigResponse
+	43, // 60: cago.v1.CagoService.ApplyIdentityConfig:output_type -> cago.v1.ApplyIdentityConfigResponse
+	45, // 61: cago.v1.CagoService.AddAgentConfig:output_type -> cago.v1.AddAgentConfigResponse
+	47, // 62: cago.v1.CagoService.ListPorts:output_type -> cago.v1.ListPortsResponse
+	50, // 63: cago.v1.CagoService.GetWorkspaceSync:output_type -> cago.v1.GetWorkspaceSyncResponse
+	53, // 64: cago.v1.CagoService.SetSecret:output_type -> cago.v1.SetSecretResponse
+	55, // 65: cago.v1.CagoService.DeleteSecret:output_type -> cago.v1.DeleteSecretResponse
+	58, // 66: cago.v1.CagoService.ListTemplates:output_type -> cago.v1.ListTemplatesResponse
+	61, // 67: cago.v1.CagoService.ListAgents:output_type -> cago.v1.ListAgentsResponse
+	43, // [43:68] is the sub-list for method output_type
+	18, // [18:43] is the sub-list for method input_type
 	18, // [18:18] is the sub-list for extension type_name
 	18, // [18:18] is the sub-list for extension extendee
 	0,  // [0:18] is the sub-list for field type_name
@@ -3441,7 +3587,7 @@ func file_cago_v1_cago_proto_init() {
 		(*ExecResponse_Stderr)(nil),
 		(*ExecResponse_ExitCode)(nil),
 	}
-	file_cago_v1_cago_proto_msgTypes[47].OneofWrappers = []any{
+	file_cago_v1_cago_proto_msgTypes[49].OneofWrappers = []any{
 		(*SecretScope_Machine)(nil),
 		(*SecretScope_Identity)(nil),
 		(*SecretScope_Proxy)(nil),
@@ -3452,7 +3598,7 @@ func file_cago_v1_cago_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_cago_v1_cago_proto_rawDesc), len(file_cago_v1_cago_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   58,
+			NumMessages:   60,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

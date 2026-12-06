@@ -204,6 +204,21 @@ func (s *Server) ListPorts(ctx context.Context, req *cagov1.ListPortsRequest) (*
 	return resp, nil
 }
 
+// GetWorkspaceSync reports a running Machine's Workspace sync.
+func (s *Server) GetWorkspaceSync(ctx context.Context, req *cagov1.GetWorkspaceSyncRequest) (*cagov1.GetWorkspaceSyncResponse, error) {
+	sync, err := s.svc.MachineSync(ctx, req.GetMachine())
+	if err != nil {
+		return nil, toStatus(err)
+	}
+	if sync == nil {
+		return &cagov1.GetWorkspaceSyncResponse{}, nil
+	}
+	return &cagov1.GetWorkspaceSyncResponse{
+		Synchronized: true, State: sync.State, Progress: sync.Progress,
+		Conflicts: sync.Conflicts, Problems: sync.Problems, Error: sync.Error,
+	}, nil
+}
+
 // SetSecret stores a Secret value in the host credential store.
 func (s *Server) SetSecret(ctx context.Context, req *cagov1.SetSecretRequest) (*cagov1.SetSecretResponse, error) {
 	if machine, ok := req.GetScope().GetOwner().(*cagov1.SecretScope_Proxy); ok {

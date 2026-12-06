@@ -128,6 +128,18 @@ var catalog = map[string]message{
 	"error.not-running":     {"Machine %s is not running. Start it with: cago start %[1]s", "机器 %s 没有在运行。请用 cago start %[1]s 启动。"},
 	"ports.header":          {"PROTOCOL\tMACHINE\tHOST", "协议\t机器内\t宿主机"},
 	"ports.failed":          {"failed: %s", "失败：%s"},
+	"sync.none": {
+		"Machine %s's Workspace is not synchronized: it is mounted, or the machine has no Workspace.",
+		"机器 %s 的工作区没有使用同步：它是直接挂载的，或者这台机器没有工作区。",
+	},
+	"sync.state":    {"Workspace sync: %s", "工作区同步：%s"},
+	"sync.progress": {"Copying: %s", "正在复制：%s"},
+	"sync.error":    {"Last error: %s", "最近的错误：%s"},
+	"sync.conflicts": {
+		"Changed on both sides, so neither was overwritten; keep the right version on one side:",
+		"以下文件两边都改过，因此都没有被覆盖；请在任意一边保留正确的版本：",
+	},
+	"sync.problems": {"Could not be synchronized:", "以下路径无法同步："},
 	"error.no-proxy-user": {
 		"Machine %s has no proxy with a username, so it needs no proxy password. Set egress.proxy to a URL with a username first (cago edit %[1]s).",
 		"机器 %s 没有配置带用户名的代理，因此不需要代理密码。请先把 egress.proxy 设为带用户名的地址（cago edit %[1]s）。",

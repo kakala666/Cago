@@ -49,6 +49,8 @@ service CagoService {
   // Secrets: values go to the host credential store, never into files.
   // ListPorts lists a running Machine's Port Forwards as they are.
   rpc ListPorts(ListPortsRequest) returns (ListPortsResponse);
+  // GetWorkspaceSync reports a running Machine's Workspace sync (ADR-0013).
+  rpc GetWorkspaceSync(GetWorkspaceSyncRequest) returns (GetWorkspaceSyncResponse);
   rpc SetSecret(SetSecretRequest) returns (SetSecretResponse);
   rpc DeleteSecret(DeleteSecretRequest) returns (DeleteSecretResponse);
 
@@ -272,6 +274,23 @@ message PortStatus {
   string guest_address = 2;
   string host_address = 3;
   string error = 4;
+}
+
+message GetWorkspaceSyncRequest {
+  string machine = 1;
+}
+
+// GetWorkspaceSyncResponse is a Workspace sync as it is. synchronized is
+// false when the Machine's Workspace is mounted rather than synchronized.
+message GetWorkspaceSyncResponse {
+  bool synchronized = 1;
+  string state = 2;
+  string progress = 3;
+  // conflicts are paths changed on both sides; neither was overwritten.
+  repeated string conflicts = 4;
+  // problems are paths that could not be read or written.
+  repeated string problems = 5;
+  string error = 6;
 }
 
 message SecretScope {

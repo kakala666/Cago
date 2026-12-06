@@ -22,6 +22,7 @@ type Runtime struct {
 	exitCode int
 	handler  ExecHandler
 	ports    map[domain.MachineName][]app.PortStatus
+	syncs    map[domain.MachineName]*app.SyncStatus
 }
 
 // ExecHandler simulates a command run through Exec and returns its exit code.
@@ -145,6 +146,23 @@ func (r *Runtime) Ports(_ context.Context, name domain.MachineName) ([]app.PortS
 		return nil, nil
 	}
 	return r.ports[name], nil
+}
+
+// SetSync sets the Workspace sync a running Machine reports.
+func (r *Runtime) SetSync(name domain.MachineName, status *app.SyncStatus) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.syncs = map[domain.MachineName]*app.SyncStatus{name: status}
+}
+
+// WorkspaceSync returns what SetSync set, while the Machine runs.
+func (r *Runtime) WorkspaceSync(_ context.Context, name domain.MachineName) (*app.SyncStatus, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if inst, ok := r.machines[name]; !ok || inst.status != app.StatusRunning {
+		return nil, nil
+	}
+	return r.syncs[name], nil
 }
 
 // LastExec returns the Machine's most recent Exec call.
