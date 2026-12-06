@@ -29,7 +29,7 @@ func TestWithoutCagosQEMU_NothingRunsQEMU(t *testing.T) {
 	assert.NilError(t, err)
 	ops := map[string]func(ctx context.Context) error{
 		"start": func(ctx context.Context) error {
-			return rt.Start(ctx, app.MachineSpec{Machine: domain.Machine{Name: name}})
+			return rt.Start(ctx, app.MachineSpec{Machine: domain.Machine{Name: name}}, func(app.StartProgress) {})
 		},
 		"create snapshot": func(ctx context.Context) error { return rt.CreateSnapshot(ctx, name, snap) },
 		"apply snapshot":  func(ctx context.Context) error { return rt.ApplySnapshot(ctx, name, snap) },
