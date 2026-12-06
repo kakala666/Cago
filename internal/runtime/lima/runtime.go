@@ -94,7 +94,7 @@ func (r *Runtime) Status(ctx context.Context, name domain.MachineName) (app.Stat
 // Start creates the VM on first use, otherwise rewrites its lima.yaml from the
 // current configuration, starts it, then injects the Secret values. A running
 // Machine only gets its Secrets refreshed; other changes apply on the next start.
-func (r *Runtime) Start(ctx context.Context, spec app.MachineSpec) error {
+func (r *Runtime) Start(ctx context.Context, spec app.MachineSpec, _ func(app.StartProgress)) error {
 	name := spec.Machine.Name
 	defer r.lock(name)()
 	agent := agentConfig(spec.SSH)

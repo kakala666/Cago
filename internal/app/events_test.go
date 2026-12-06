@@ -66,6 +66,55 @@ func TestEvents_AFailedStartReportsWhereTheMachineIsLeft(t *testing.T) {
 	assert.DeepEqual(t, next(t, sub), app.Event{Machine: "work", State: app.MachineCreated, Error: "qemu exited"})
 }
 
+func TestEvents_AStartReportsItsProgressInOrder(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	ctx := t.Context()
+	must(h.svc.CreateMachine(ctx, app.CreateMachineRequest{Name: "work"}))
+	sub := must(h.svc.Subscribe("work"))
+	defer sub.Close()
+	h.runtime.ReportOnStart(
+		app.StartProgress{Stage: app.StageDownloadingImage, Done: 0, Total: 300},
+		app.StartProgress{Stage: app.StageDownloadingImage, Done: 300, Total: 300},
+		app.StartProgress{Stage: app.StageBooting},
+		app.StartProgress{Stage: app.StageProvisioning},
+		app.StartProgress{Stage: app.StageSyncing, Done: 2, Total: 5},
+	)
+
+	assert.NilError(t, h.svc.StartMachine(ctx, "work"))
+
+	var got []app.Event
+	for range 7 {
+		got = append(got, next(t, sub))
+	}
+	assert.DeepEqual(t, got, []app.Event{
+		{Machine: "work", State: app.MachineStarting},
+		{Machine: "work", Progress: &app.StartProgress{Stage: app.StageDownloadingImage, Done: 0, Total: 300}},
+		{Machine: "work", Progress: &app.StartProgress{Stage: app.StageDownloadingImage, Done: 300, Total: 300}},
+		{Machine: "work", Progress: &app.StartProgress{Stage: app.StageBooting}},
+		{Machine: "work", Progress: &app.StartProgress{Stage: app.StageProvisioning}},
+		{Machine: "work", Progress: &app.StartProgress{Stage: app.StageSyncing, Done: 2, Total: 5}},
+		{Machine: "work", State: app.MachineRunning},
+	})
+}
+
+func TestEvents_AFailedStartStopsAtTheFailedStage(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	ctx := t.Context()
+	must(h.svc.CreateMachine(ctx, app.CreateMachineRequest{Name: "work"}))
+	sub := must(h.svc.Subscribe("work"))
+	defer sub.Close()
+	h.runtime.ReportOnStart(app.StartProgress{Stage: app.StageBooting})
+	h.runtime.FailStart(errors.New("qemu exited"))
+
+	assert.ErrorContains(t, h.svc.StartMachine(ctx, "work"), "qemu exited")
+
+	assert.DeepEqual(t, next(t, sub), app.Event{Machine: "work", State: app.MachineStarting})
+	assert.DeepEqual(t, next(t, sub), app.Event{Machine: "work", Progress: &app.StartProgress{Stage: app.StageBooting}})
+	assert.DeepEqual(t, next(t, sub), app.Event{Machine: "work", State: app.MachineCreated, Error: "qemu exited"})
+}
+
 func TestEvents_FilteredByMachine(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
