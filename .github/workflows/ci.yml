@@ -61,6 +61,11 @@ jobs:
       shell: bash
       run: go test -shuffle=on -race ./pkg/portfwd/ ./pkg/osutil/ ./pkg/downloader/ ./pkg/driver/qemu/ ./pkg/instance/ ./pkg/iso9660util/ ./pkg/hostagent/events/
 
+    - name: Test Cago's changes to Mutagen
+      working-directory: third_party/mutagen
+      shell: bash
+      run: go test -shuffle=on -race ./pkg/filesystem/watching/ ./pkg/synchronization/endpoint/local/
+
   integration-windows:
     name: Integration tests (Windows)
     runs-on: windows-latest

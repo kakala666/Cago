@@ -832,7 +832,9 @@ WatchEstablishment:
 	for {
 		// Attempt to establish the watch.
 		logger.Debug("Attempting to establish recursive watch")
-		watcher, err = watching.NewRecursiveWatcher(e.root)
+		// (Cago) Leave out what scans ignore: on Linux each watched
+		// directory costs an inotify watch.
+		watcher, err = newRecursiveWatcher(e.root, e.ignorer)
 		if err != nil {
 			// Log the failure.
 			logger.Debug("Unable to establish recursive watch:", err)
