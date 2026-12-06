@@ -118,7 +118,11 @@ var catalog = map[string]message{
 	"snapshot.deleted":  {"Deleted snapshot %s.", "已删除快照 %s。"},
 	"version":           {"cago %s (lima %s)", "cago %s（lima %s）"},
 
-	"cagod.starting":     {"cagod is not running; starting it in the background...", "cagod 没有在运行，正在后台启动……"},
+	"cagod.starting": {"cagod is not running; starting it in the background...", "cagod 没有在运行，正在后台启动……"},
+	"cagod.version-mismatch": {
+		"Warning: cago %s is talking to cagod %s. To restart cagod, stop the process whose ID is in %s; the next cago command starts it again.",
+		"警告：cago %s 连接的 cagod 版本是 %s。要重启 cagod，请结束进程号记录在 %s 中的进程，下一条 cago 命令会重新启动它。",
+	},
 	"error.cagod-start":  {"Could not start cagod: %v. Its log: %s", "无法启动 cagod：%v。日志：%s"},
 	"error.cagod-exited": {"cagod exited while starting: %v. See its log: %s", "cagod 在启动过程中退出了：%v。请查看日志：%s"},
 	"error.cagod-timeout": {
