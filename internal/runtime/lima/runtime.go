@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -22,6 +23,7 @@ import (
 	"github.com/lima-vm/lima/v2/pkg/limatype"
 	"github.com/lima-vm/lima/v2/pkg/limatype/filenames"
 	"github.com/lima-vm/lima/v2/pkg/limayaml"
+	"github.com/lima-vm/lima/v2/pkg/osutil"
 	"github.com/lima-vm/lima/v2/pkg/snapshot"
 	"github.com/lima-vm/lima/v2/pkg/sshutil"
 	"github.com/lima-vm/lima/v2/pkg/store"
@@ -280,7 +282,8 @@ func (r *Runtime) Exec(ctx context.Context, name domain.MachineName, workdir dom
 	return 0, err
 }
 
-// Stop shuts the VM down gracefully.
+// Stop shuts the VM down gracefully, or else forcibly. It fails if the VM's
+// processes are still running afterwards.
 func (r *Runtime) Stop(ctx context.Context, name domain.MachineName) error {
 	defer r.lock(name)()
 	inst, err := inspect(ctx, name)
@@ -296,8 +299,42 @@ func (r *Runtime) Stop(ctx context.Context, name domain.MachineName) error {
 	if err != nil {
 		logrus.WithError(err).Warnf("Machine %s did not stop gracefully; stopping it forcibly", name)
 		instance.StopForcibly(inst)
+		// StopForcibly only logs what it could not do. A Machine whose
+		// processes are left must not be reported as stopped.
+		if err := confirmStopped(context.WithoutCancel(ctx), inst, 10*time.Second, osutil.ProcessAlive); err != nil {
+			return fmt.Errorf("machine %s: %w", name, err)
+		}
 	}
 	return nil
+}
+
+// confirmStopped waits up to d for the instance's host agent and driver
+// processes to be gone, and names those that are not.
+func confirmStopped(ctx context.Context, inst *limatype.Instance, d time.Duration, alive func(pid int) bool) error {
+	procs := []struct {
+		what string
+		pid  int
+	}{{"host agent", inst.HostAgentPID}, {"driver", inst.DriverPID}}
+	ctx, cancel := context.WithTimeout(ctx, d)
+	defer cancel()
+	tick := time.NewTicker(100 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		var left []string
+		for _, p := range procs {
+			if p.pid > 0 && alive(p.pid) {
+				left = append(left, fmt.Sprintf("%s (process %d)", p.what, p.pid))
+			}
+		}
+		if len(left) == 0 {
+			return nil
+		}
+		select {
+		case <-tick.C:
+		case <-ctx.Done():
+			return fmt.Errorf("still running after a forced stop: %s", strings.Join(left, ", "))
+		}
+	}
 }
 
 // Delete removes the VM and its disk. A Machine without a VM is a no-op.
