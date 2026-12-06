@@ -100,7 +100,7 @@ jobs:
       run: |
         dbus-run-session -- bash -o pipefail -c '
           echo -n e2e | gnome-keyring-daemon --unlock --components=secrets >/dev/null &&
-          go test -tags=e2e -v -timeout 50m -run "$TESTS" ./test/e2e/ 2>&1 | tee e2e.log'
+          go test -tags=e2e -v -failfast -timeout 50m -run "$TESTS" ./test/e2e/ 2>&1 | tee e2e.log'
     - name: Report failure
       if: failure()
       run: go run ./hack/annotate e2e.log
@@ -170,7 +170,7 @@ jobs:
     - name: Build
       run: go run ./hack/build
     - name: E2E tests
-      run: go test -tags=e2e -v -timeout 50m -run "$TESTS" ./test/e2e/ 2>&1 | tee e2e.log
+      run: go test -tags=e2e -v -failfast -timeout 50m -run "$TESTS" ./test/e2e/ 2>&1 | tee e2e.log
     - name: Report failure
       if: failure()
       run: go run ./hack/annotate e2e.log
