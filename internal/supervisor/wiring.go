@@ -19,6 +19,9 @@ type DriverHooks interface {
 	// SetGuestAgentDialer makes the driver reach the guest agent with dial;
 	// nil restores the driver's own way.
 	SetGuestAgentDialer(dial func(context.Context) (net.Conn, error))
+	// UseVirtiofsd makes the driver's virtiofs Mounts use the virtiofsd at
+	// path, ahead of any the host has.
+	UseVirtiofsd(path string) error
 }
 
 // Setup is what Start wires up for a Machine.
@@ -39,10 +42,14 @@ type Wiring struct {
 	unreach func()
 }
 
-// Start serves the Machine's network stack and hooks it, and the guest agent
-// channel over it, into the driver. It must run before the host agent is
-// created, which starts the VM. Stop undoes it.
+// Start serves the Machine's network stack and hooks it, the guest agent
+// channel over it, and the bundled virtiofsd, if any, into the driver. It
+// must run before the host agent is created, which starts the VM. Stop
+// undoes it.
 func Start(ctx context.Context, s Setup) (*Wiring, error) {
+	if err := useOwnVirtiofsd(s.VirtiofsdDir, s.Driver); err != nil {
+		return nil, err
+	}
 	network, err := startNetwork(ctx, s.Instance, s.Driver)
 	if err != nil {
 		return nil, err

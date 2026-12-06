@@ -23,8 +23,6 @@ import (
 	"syscall"
 	"time"
 
-	// The QEMU driver runs Machines on Windows (WHPX) and Linux (KVM).
-	_ "github.com/lima-vm/lima/v2/pkg/driver/qemu"
 	"github.com/lima-vm/lima/v2/pkg/hostagent"
 	"github.com/lima-vm/lima/v2/pkg/hostagent/api/server"
 	"github.com/lima-vm/lima/v2/pkg/limatype/dirnames"
@@ -110,7 +108,8 @@ func hostagentAction(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := useOwnVirtiofsd(); err != nil {
+	exe, err := os.Executable()
+	if err != nil {
 		return err
 	}
 	configDir, err := dirnames.LimaConfigDir()
@@ -118,9 +117,10 @@ func hostagentAction(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	wiring, err := Start(ctx, Setup{
-		Instance:   inst,
-		Driver:     qemuHooks{},
-		SSHKeyFile: filepath.Join(configDir, filenames.UserPrivateKey),
+		Instance:     inst,
+		Driver:       qemuHooks{},
+		SSHKeyFile:   filepath.Join(configDir, filenames.UserPrivateKey),
+		VirtiofsdDir: filepath.Dir(exe),
 	})
 	if err != nil {
 		return err

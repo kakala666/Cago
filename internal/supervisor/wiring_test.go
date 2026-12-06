@@ -101,6 +101,32 @@ func TestStartServesTheNetworkSocketToTheDriver(t *testing.T) {
 	conn.Close()
 }
 
+func TestStartGivesTheDriverTheBundledVirtiofsd(t *testing.T) {
+	t.Parallel()
+	setup, driver := newSetup(t)
+	own := filepath.Join(setup.VirtiofsdDir, "virtiofsd")
+	assert.NilError(t, os.WriteFile(own, nil, 0o755))
+
+	w, err := supervisor.Start(t.Context(), setup)
+	assert.NilError(t, err)
+	defer w.Stop()
+
+	_, _, virtiofsd := driver.state()
+	assert.Equal(t, virtiofsd, own)
+}
+
+func TestStartLeavesVirtiofsdToTheDriverWithoutABundledOne(t *testing.T) {
+	t.Parallel()
+	setup, driver := newSetup(t)
+
+	w, err := supervisor.Start(t.Context(), setup)
+	assert.NilError(t, err)
+	defer w.Stop()
+
+	_, _, virtiofsd := driver.state()
+	assert.Equal(t, virtiofsd, "")
+}
+
 func TestStopUnhooksTheGuestAgentDialer(t *testing.T) {
 	t.Parallel()
 	setup, driver := newSetup(t)
