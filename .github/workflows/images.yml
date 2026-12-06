@@ -13,12 +13,17 @@ on:
         description: "Publish a release (otherwise only build and check)"
         type: boolean
         default: true
+      from_run:
+        description: "Publish the images an earlier run built (its run id) instead of building"
+        type: string
+        default: ""
 
 permissions:
   contents: read
 
 jobs:
   version:
+    if: ${{ !inputs.from_run }}
     runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.v.outputs.version }}
@@ -67,10 +72,14 @@ jobs:
         retention-days: 7
 
   publish:
-    needs: [version, build]
-    if: github.event_name == 'schedule' || inputs.publish
+    needs: build
+    # Either this run built both architectures, or from_run names a run that did.
+    if: >-
+      ${{ always() && (github.event_name == 'schedule' || inputs.publish) &&
+      (needs.build.result == 'success' || (inputs.from_run && needs.build.result == 'skipped')) }}
     runs-on: ubuntu-24.04
     permissions:
+      actions: read
       contents: write
     steps:
     - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
@@ -78,11 +87,16 @@ jobs:
         pattern: images-*
         merge-multiple: true
         path: out
+        run-id: ${{ inputs.from_run || github.run_id }}
+        github-token: ${{ github.token }}
     - name: Release
       env:
         GH_TOKEN: ${{ github.token }}
-        TAG: image-debian13-${{ needs.version.outputs.version }}
       run: |
+        # cago-debian13-KIND-ARCH-VERSION.qcow2
+        version=$(ls out/*.qcow2 | head -n1 | sed -E 's/.*-([0-9]+)\.qcow2$/\1/')
+        test "$(ls out/*.qcow2 | wc -l)" = 4
+        TAG=image-debian13-$version
         {
           echo "Cago's Debian 13 images (ADR-0014): Minimal and Golden, amd64 and arm64."
           echo
