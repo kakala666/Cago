@@ -9,9 +9,12 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 	"gotest.tools/v3/assert"
 
@@ -141,4 +144,80 @@ func TestStart_WorksWithoutEvents(t *testing.T) {
 	res := r.run(t, "", i18n.English, "start", "work")
 	assert.Equal(t, res.code, 0, res.stderr)
 	assert.Equal(t, res.stdout, "Started machine work.\n")
+}
+
+// quietCagod is a cagod whose starts and stops succeed but whose events stop
+// after the given ones, as when the end state was lost or cagod stopped
+// pushing.
+type quietCagod struct {
+	cagov1.CagoServiceClient
+	events []*cagov1.WatchEventsResponse
+}
+
+func (quietCagod) StartMachine(context.Context, *cagov1.StartMachineRequest, ...grpc.CallOption) (*cagov1.StartMachineResponse, error) {
+	return &cagov1.StartMachineResponse{}, nil
+}
+
+func (quietCagod) StopMachine(context.Context, *cagov1.StopMachineRequest, ...grpc.CallOption) (*cagov1.StopMachineResponse, error) {
+	return &cagov1.StopMachineResponse{}, nil
+}
+
+func (q quietCagod) WatchEvents(ctx context.Context, _ *cagov1.WatchEventsRequest, _ ...grpc.CallOption) (grpc.ServerStreamingClient[cagov1.WatchEventsResponse], error) {
+	return &quietStream{ctx: ctx, events: q.events}, nil
+}
+
+type quietStream struct {
+	grpc.ClientStream
+	ctx    context.Context
+	events []*cagov1.WatchEventsResponse
+}
+
+func (s *quietStream) Header() (metadata.MD, error) { return metadata.MD{}, nil }
+
+func (s *quietStream) Recv() (*cagov1.WatchEventsResponse, error) {
+	if len(s.events) > 0 {
+		ev := s.events[0]
+		s.events = s.events[1:]
+		return ev, nil
+	}
+	<-s.ctx.Done()
+	return nil, s.ctx.Err()
+}
+
+func stateEvent(st cagov1.MachineState) *cagov1.WatchEventsResponse {
+	return &cagov1.WatchEventsResponse{Machine: "work", Event: &cagov1.WatchEventsResponse_MachineState{
+		MachineState: &cagov1.MachineStateChanged{State: st},
+	}}
+}
+
+func TestStartAndStop_FinishWhenTheEndStateNeverComes(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		r := rig{client: quietCagod{events: []*cagov1.WatchEventsResponse{
+			stateEvent(cagov1.MachineState_MACHINE_STATE_STARTING),
+		}}}
+		res := r.run(t, "", i18n.English, "start", "work")
+		assert.Equal(t, res.code, 0, res.stderr)
+		assert.Equal(t, res.stdout, "work: starting\nStarted machine work.\n")
+
+		r = rig{client: quietCagod{}}
+		res = r.run(t, "", i18n.English, "stop", "work")
+		assert.Equal(t, res.code, 0, res.stderr)
+		assert.Equal(t, res.stdout, "Stopped machine work.\n")
+	})
+}
+
+func TestStart_FinishesAtOnceWhenEventsWereDropped(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		lost := stateEvent(cagov1.MachineState_MACHINE_STATE_STARTING)
+		lost.Dropped = 3
+		r := rig{client: quietCagod{events: []*cagov1.WatchEventsResponse{lost}}}
+
+		began := time.Now()
+		res := r.run(t, "", i18n.English, "start", "work")
+		assert.Equal(t, res.code, 0, res.stderr)
+		assert.Equal(t, res.stdout, "work: starting\nStarted machine work.\n")
+		assert.Equal(t, time.Since(began), time.Duration(0), "no wait for an end state that may be lost")
+	})
 }
