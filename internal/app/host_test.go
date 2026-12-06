@@ -15,9 +15,11 @@ import (
 func TestCheckHost_ReportsEveryCheck(t *testing.T) {
 	t.Parallel()
 	checks := []domain.HostCheck{
-		{Name: "qemu", Status: domain.HostCheckFailed, Reason: "qemu/too-old",
+		{
+			Name: "qemu", Status: domain.HostCheckFailed, Reason: "qemu/too-old",
 			Details: map[string]string{"binary": "qemu-system-x86_64", "version": "6.2.0", "minimum": "7.2.0"},
-			Fix:     []domain.HostFix{{Label: "Fedora", Command: "sudo dnf install qemu-kvm"}}},
+			Fix:     []domain.HostFix{{Label: "Fedora", Command: "sudo dnf install qemu-kvm"}},
+		},
 		{Name: "kvm", Status: domain.HostCheckPassed, Reason: "kvm/ok"},
 	}
 	h := newHarnessOn(t, apptest.Host{Checks: checks})

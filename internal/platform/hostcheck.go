@@ -26,7 +26,7 @@ func (v QEMUVersion) Compare(w QEMUVersion) int {
 }
 
 // minimumQEMU is the oldest QEMU Cago runs on: Cago's network needs
-// `-netdev stream` (ARCHITECTURE §7), new in QEMU 7.2.
+// `-netdev stream` (ARCHITECTURE §8), new in QEMU 7.2.
 var minimumQEMU = QEMUVersion{7, 2, 0}
 
 var qemuVersionLine = regexp.MustCompile(`^QEMU emulator version (\d+)\.(\d+)\.(\d+)`)

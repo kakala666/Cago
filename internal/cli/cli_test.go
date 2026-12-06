@@ -394,10 +394,14 @@ func TestDoctor_EachOutcome(t *testing.T) {
 	}{
 		{"missing", missing, i18n.English, 1, "[FAIL] QEMU: qemu-system-aarch64 is not installed.\n\n1 check failed: machines cannot run until it is fixed.\n"},
 		{"missing zh", missing, i18n.Chinese, 1, "[失败] QEMU：没有安装 qemu-system-aarch64。\n\n有 1 项检查失败，修复之前无法运行机器。\n"},
-		{"unknown version", unknown, i18n.English, 0,
-			"[WARN] QEMU: could not tell the version of qemu-system-x86_64; Cago needs 7.2.0 or later.\n\nNo check failed; see the warnings above.\n"},
-		{"unknown version zh", unknown, i18n.Chinese, 0,
-			"[警告] QEMU：无法确定 qemu-system-x86_64 的版本，Cago 需要 7.2.0 或更新的版本。\n\n没有检查失败，请留意上面的警告。\n"},
+		{
+			"unknown version", unknown, i18n.English, 0,
+			"[WARN] QEMU: could not tell the version of qemu-system-x86_64; Cago needs 7.2.0 or later.\n\nNo check failed; see the warnings above.\n",
+		},
+		{
+			"unknown version zh", unknown, i18n.Chinese, 0,
+			"[警告] QEMU：无法确定 qemu-system-x86_64 的版本，Cago 需要 7.2.0 或更新的版本。\n\n没有检查失败，请留意上面的警告。\n",
+		},
 		{"passed", passed, i18n.English, 0, "[ok] QEMU: qemu-system-x86_64 8.2.2\n\nAll checks passed.\n"},
 		{"passed zh", passed, i18n.Chinese, 0, "[通过] QEMU：qemu-system-x86_64 8.2.2\n\n全部检查通过。\n"},
 		{"unknown to this CLI", newer, i18n.English, 0, "[WARN] gpu: gpu/old-driver (driver=535)\n\nNo check failed; see the warnings above.\n"},
