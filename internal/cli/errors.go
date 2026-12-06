@@ -6,11 +6,14 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+
+	cagov1 "github.com/kakala666/cago/api/gen/cago/v1"
 )
 
 func sprintf(format string, a ...any) string { return fmt.Sprintf(format, a...) }
@@ -54,6 +57,12 @@ func (c *cmdCtx) describe(err error, subject string) string {
 		return c.p.T("error.missing-secret", meta["name"], meta["origin"], meta["owner"])
 	case reason == "insufficient-memory":
 		return c.p.T("error.insufficient-memory", meta["machine"], meta["needed"], meta["available"])
+	case reason == "host-check":
+		details := maps.Clone(meta)
+		delete(details, "check")
+		delete(details, "check-reason")
+		check := &cagov1.HostCheck{Name: meta["check"], Reason: meta["check-reason"], Details: details}
+		return c.p.T("error.host-check", c.checkName(check.GetName()), c.checkMessage(check))
 	case reason == "not-running":
 		return c.p.T("error.not-running", meta["machine"])
 	case reason == "offline-tools":

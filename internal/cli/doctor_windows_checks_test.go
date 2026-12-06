@@ -9,6 +9,7 @@ import (
 
 	"gotest.tools/v3/assert"
 
+	"github.com/kakala666/cago/internal/app"
 	"github.com/kakala666/cago/internal/app/apptest"
 	"github.com/kakala666/cago/internal/domain"
 	"github.com/kakala666/cago/internal/i18n"
@@ -57,7 +58,7 @@ func TestDoctor_CagosQEMUMissingSaysHowToGetIt(t *testing.T) {
 
 	assert.Equal(t, res.code, 1, res.stderr)
 	assert.Equal(t, res.stdout, `[FAIL] Cago's QEMU: not found in C:\Cago\qemu. Cago runs machines only with its own QEMU, not one installed on the host. `+
-		`Download the Cago release package again and unpack all of it, or, building Cago from source, run the command below.
+		`Download the Cago release package again and unpack all of it, or, building Cago from source, fetch it with go run ./hack/build.
     To fix it, run the command for your system:
       Cago source tree: go run ./hack/build
 
@@ -68,12 +69,35 @@ func TestDoctor_CagosQEMUMissingSaysHowToGetIt(t *testing.T) {
 
 	assert.Equal(t, res.code, 1, res.stderr)
 	assert.Equal(t, res.stdout, `[失败] Cago 自带的 QEMU：在 C:\Cago\qemu 里没有找到。Cago 只用自带的 QEMU 运行机器，不用宿主上装的。`+
-		`请重新下载 Cago 的发布包并完整解压；如果从源码构建 Cago，运行下面的命令。
+		`请重新下载 Cago 的发布包并完整解压；如果从源码构建 Cago，用 go run ./hack/build 取得它。
     修复方法，运行与你的系统对应的命令：
       Cago source tree：go run ./hack/build
 
 有 1 项检查失败，修复之前无法运行机器。
 `)
+}
+
+func TestStart_FailedHostCheckSaysWhatIsWrongAndToRunDoctor(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	assert.Equal(t, r.run(t, "", i18n.English, "create", "work").code, 0)
+	r.runtime.FailStart(&app.HostCheckError{Check: domain.HostCheck{
+		Name: "cagos-qemu", Status: domain.HostCheckFailed, Reason: "cagos-qemu/incomplete",
+		Details: map[string]string{"dir": `C:\Cago\qemu`, "missing": "qemu-img.exe"},
+	}})
+
+	res := r.run(t, "", i18n.English, "start", "work")
+
+	assert.Equal(t, res.code, 1, res.stderr)
+	assert.Assert(t, strings.Contains(res.stderr, `Machines cannot run on this host. Cago's QEMU: C:\Cago\qemu lacks qemu-img.exe. `+
+		`Cago runs machines only with its own QEMU`), res.stderr)
+	assert.Assert(t, strings.Contains(res.stderr, "Run cago doctor for how to fix it."), res.stderr)
+
+	res = r.run(t, "", i18n.Chinese, "start", "work")
+
+	assert.Equal(t, res.code, 1, res.stderr)
+	assert.Assert(t, strings.Contains(res.stderr, `这台宿主机无法运行机器。Cago 自带的 QEMU：C:\Cago\qemu 里缺少 qemu-img.exe。`), res.stderr)
+	assert.Assert(t, strings.Contains(res.stderr, "运行 cago doctor 查看修复方法。"), res.stderr)
 }
 
 func TestDoctor_CagosQEMUOutcomes(t *testing.T) {
@@ -96,12 +120,12 @@ func TestDoctor_CagosQEMUOutcomes(t *testing.T) {
 			"incomplete", incomplete, i18n.English,
 			`[FAIL] Cago's QEMU: C:\Cago\qemu lacks qemu-img.exe, share/edk2-x86_64-code.fd. ` +
 				"Cago runs machines only with its own QEMU, not one installed on the host. " +
-				"Download the Cago release package again and unpack all of it, or, building Cago from source, run the command below.\n",
+				"Download the Cago release package again and unpack all of it, or, building Cago from source, fetch it with go run ./hack/build.\n",
 		},
 		{
 			"incomplete zh", incomplete, i18n.Chinese,
 			`[失败] Cago 自带的 QEMU：C:\Cago\qemu 里缺少 qemu-img.exe, share/edk2-x86_64-code.fd。` +
-				"Cago 只用自带的 QEMU 运行机器，不用宿主上装的。请重新下载 Cago 的发布包并完整解压；如果从源码构建 Cago，运行下面的命令。\n",
+				"Cago 只用自带的 QEMU 运行机器，不用宿主上装的。请重新下载 Cago 的发布包并完整解压；如果从源码构建 Cago，用 go run ./hack/build 取得它。\n",
 		},
 		{"ok", ok, i18n.English, `[ok] Cago's QEMU: complete, in C:\Cago\qemu` + "\n"},
 		{"ok zh", ok, i18n.Chinese, `[通过] Cago 自带的 QEMU：完整，位于 C:\Cago\qemu` + "\n"},
@@ -134,13 +158,13 @@ func TestDoctor_WHPXOutcomes(t *testing.T) {
 		{
 			"no hypervisor", noHypervisor, i18n.English,
 			"[FAIL] Windows Hypervisor Platform: enabled, but the hypervisor is not running. If you enabled it just now, restart Windows. " +
-				"Otherwise the hypervisor may be turned off at boot (run the command below, then restart), " +
+				"Otherwise the hypervisor may be turned off at boot (turn it on with bcdedit /set hypervisorlaunchtype auto, then restart), " +
 				"or virtualization (Intel VT-x, AMD-V) may be off in the firmware (BIOS/UEFI) settings.\n",
 		},
 		{
 			"no hypervisor zh", noHypervisor, i18n.Chinese,
 			"[失败] Windows 虚拟机监控程序平台：已启用，但虚拟机监控程序没有运行。如果刚刚启用，请重启 Windows；" +
-				"否则可能是启动时关闭了虚拟机监控程序（运行下面的命令后重启），或者固件（BIOS/UEFI）设置里关闭了虚拟化（Intel VT-x、AMD-V）。\n",
+				"否则可能是启动时关闭了虚拟机监控程序（用 bcdedit /set hypervisorlaunchtype auto 打开后重启），或者固件（BIOS/UEFI）设置里关闭了虚拟化（Intel VT-x、AMD-V）。\n",
 		},
 		{
 			"unknown", unknown, i18n.English,
