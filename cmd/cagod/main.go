@@ -90,7 +90,17 @@ func run(ctx context.Context) error {
 		return err
 	}
 	binDir := filepath.Dir(exe)
-	useCagosQEMU(binDir)
+	backend, err := limaruntime.SelectBackend(ctx,
+		limaruntime.HostInfo{OS: runtime.GOOS, Arch: runtime.GOARCH},
+		func(ctx context.Context) error {
+			return limaruntime.ProbeVirtiofsd(ctx, filepath.Join(binDir, "virtiofsd"))
+		})
+	if err != nil {
+		return err
+	}
+	if backend.CagosQEMU {
+		useCagosQEMU(binDir)
+	}
 	host, err := platform.DetectHost()
 	if err != nil {
 		return err
@@ -98,8 +108,8 @@ func run(ctx context.Context) error {
 	rt := &limaruntime.Runtime{
 		Supervisor: filepath.Join(binDir, "cago-supervisor"+exeSuffix()),
 		GuestAgent: filepath.Join(binDir, "lima-guestagent.Linux-"+limaArch()+".gz"),
-		VMType:     "qemu",
-		MountType:  mountType(ctx, binDir),
+		VMType:     backend.VMType,
+		MountType:  backend.MountType,
 	}
 	svc := app.New(app.Deps{
 		Store:   st,
@@ -161,34 +171,10 @@ func limaArch() string {
 	return "x86_64"
 }
 
-// mountType is how Mounts are shared on each platform: QEMU on Windows has
-// only SSHFS (the Workspace is synchronized instead, ADR-0013); macOS has
-// virtiofs. On Linux, virtiofs (the Debian cloud kernel has no 9p) with the
-// virtiofsd that comes with Cago, if its sandbox can run here; otherwise
-// SSHFS, which is slower.
-func mountType(ctx context.Context, binDir string) string {
-	switch runtime.GOOS {
-	case "windows":
-		return "reverse-sshfs"
-	case "darwin":
-		return "virtiofs"
-	}
-	err := limaruntime.ProbeVirtiofsd(ctx, filepath.Join(binDir, "virtiofsd"))
-	if err != nil {
-		slog.Warn("sharing Mounts over SSHFS, which is slower than virtiofs", "reason", err.Error(),
-			"fix", "sudo cago setup")
-		return "reverse-sshfs"
-	}
-	return "virtiofs"
-}
-
 // useCagosQEMU puts the QEMU that comes with Cago first on PATH, for cagod and
 // the supervisors it starts. Without it (a build that did not fetch it), QEMU
 // is whatever the host has, or else QEMU's default Windows install directory.
 func useCagosQEMU(binDir string) {
-	if runtime.GOOS != "windows" {
-		return
-	}
 	if _, err := os.Stat(limaruntime.QEMUDir(binDir)); err == nil {
 		_ = os.Setenv("PATH", limaruntime.PathWithQEMU(binDir, os.Getenv("PATH")))
 		return
