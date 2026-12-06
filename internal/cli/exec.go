@@ -14,7 +14,7 @@ import (
 // and returns the command's exit code. With a terminal, it switches to raw
 // mode so keys such as Ctrl+C reach the command in the machine.
 func (c *cmdCtx) exec(machine string, command []string) int {
-	client, closeConn, err := c.env.Connect(c.ctx)
+	client, closeConn, err := c.connect()
 	if err != nil {
 		c.fail(err, machine)
 		return exitError

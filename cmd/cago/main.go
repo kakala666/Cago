@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"runtime"
 	"strings"
 
@@ -35,14 +36,15 @@ func run(ctx context.Context) int {
 		hostLanguage = h.Language().String()
 	}
 	env := cli.Env{
-		Args:    os.Args[1:],
-		Stdin:   os.Stdin,
-		Stdout:  os.Stdout,
-		Stderr:  os.Stderr,
-		Cwd:     cwd,
-		Lang:    i18n.Detect(os.Getenv, hostLanguage),
-		Connect: client.Connect,
-		Edit:    edit,
+		Args:       os.Args[1:],
+		Stdin:      os.Stdin,
+		Stdout:     os.Stdout,
+		Stderr:     os.Stderr,
+		Cwd:        cwd,
+		Lang:       i18n.Detect(os.Getenv, hostLanguage),
+		Connect:    client.Connect,
+		StartCagod: startCagod,
+		Edit:       edit,
 	}
 	if fd := int(os.Stdin.Fd()); term.IsTerminal(fd) { //nolint:gosec // file descriptors fit in int
 		env.Terminal = terminal{fd: fd}
@@ -55,6 +57,31 @@ func run(ctx context.Context) int {
 		enableVirtualTerminal()
 	}
 	return cli.Run(ctx, env)
+}
+
+// startCagod starts the cagod beside this cago in the background. It inherits
+// the environment, CAGO_HOME included, so it serves the same Installation.
+func startCagod(context.Context) (cli.Cagod, error) {
+	env, err := platform.CurrentEnv()
+	if err != nil {
+		return cli.Cagod{}, err
+	}
+	configDir, err := platform.ConfigDir(env)
+	if err != nil {
+		return cli.Cagod{}, err
+	}
+	d := cli.Cagod{Log: platform.CagodLog(configDir)}
+	exe, err := os.Executable()
+	if err != nil {
+		return d, err
+	}
+	name := "cagod"
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	// Not the caller's directory, which cagod would otherwise keep in use.
+	d.Exited, err = platform.StartDetached(filepath.Join(filepath.Dir(exe), name), configDir, d.Log)
+	return d, err
 }
 
 // edit opens path in $VISUAL or $EDITOR (Notepad on Windows, vi elsewhere).
