@@ -181,6 +181,73 @@ func TestCheckKVM(t *testing.T) {
 	}
 }
 
+func TestCheckVirtiofsd(t *testing.T) {
+	t.Parallel()
+	const denied = "virtiofsd cannot run here: Error entering sandbox: Failed to create user namespace: Permission denied"
+	setup := []domain.HostFix{{Label: "AppArmor", Command: "sudo cago setup"}}
+	tests := []struct {
+		name string
+		// restricts: AppArmor keeps unprivileged programs from creating
+		// user namespaces (Ubuntu 23.10 and later).
+		restricts   bool
+		probe       error
+		wantStatus  domain.HostCheckStatus
+		wantReason  string
+		wantDetails map[string]string
+		wantFix     []domain.HostFix
+	}{
+		{
+			name:       "sandbox runs",
+			wantStatus: domain.HostCheckPassed,
+			wantReason: "virtiofsd/ok",
+		},
+		{
+			name:       "sandbox runs: the profile is installed",
+			restricts:  true,
+			wantStatus: domain.HostCheckPassed,
+			wantReason: "virtiofsd/ok",
+		},
+		{
+			name:        "AppArmor forbids the sandbox",
+			restricts:   true,
+			probe:       errors.New(denied),
+			wantStatus:  domain.HostCheckWarning,
+			wantReason:  "virtiofsd/apparmor",
+			wantDetails: map[string]string{"error": denied},
+			wantFix:     setup,
+		},
+		{
+			name:        "the sandbox fails otherwise",
+			probe:       errors.New(denied),
+			wantStatus:  domain.HostCheckWarning,
+			wantReason:  "virtiofsd/sandbox",
+			wantDetails: map[string]string{"error": denied},
+		},
+		{
+			// A build without `go run ./hack/build` has no virtiofsd.
+			name:       "missing",
+			restricts:  true,
+			probe:      &fs.PathError{Op: "fork/exec", Path: "/opt/cago/virtiofsd", Err: fs.ErrNotExist},
+			wantStatus: domain.HostCheckWarning,
+			wantReason: "virtiofsd/missing",
+			wantDetails: map[string]string{
+				"error": "fork/exec /opt/cago/virtiofsd: file does not exist",
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			c := platform.CheckVirtiofsd(t.Context(), tt.restricts, func(context.Context) error { return tt.probe })
+			assert.Equal(t, c.Name, "virtiofsd")
+			assert.Equal(t, c.Status, tt.wantStatus)
+			assert.Equal(t, c.Reason, tt.wantReason)
+			assert.DeepEqual(t, c.Details, tt.wantDetails)
+			assert.DeepEqual(t, c.Fix, tt.wantFix)
+		})
+	}
+}
+
 func TestCheckQEMU_FixInstallsTheHostsArchitecture(t *testing.T) {
 	t.Parallel()
 	missing := func(context.Context, string) (string, error) { return "", errors.New("not found") }

@@ -19,6 +19,18 @@ type Host struct {
 	language domain.Language
 	timezone domain.Timezone
 	home     domain.HostPath
+	// virtiofsd runs Cago's virtiofsd in its sandbox; nil if cagod gave
+	// none (WithVirtiofsdProbe).
+	virtiofsd func(context.Context) error
+}
+
+// WithVirtiofsdProbe returns the host whose Host Checks also check, where
+// Mounts can be shared over virtiofs (Linux), that Cago's virtiofsd can run
+// its sandbox. probe is the one the backend is selected with (runtime/lima's
+// ProbeVirtiofsd), which this package cannot import.
+func (h Host) WithVirtiofsdProbe(probe func(context.Context) error) Host {
+	h.virtiofsd = probe
+	return h
 }
 
 // Language returns the host's language.
@@ -41,7 +53,7 @@ func (Host) AvailableMemory() (domain.Size, bool) {
 }
 
 // Check runs the Host Checks of this platform.
-func (Host) Check(ctx context.Context) []domain.HostCheck { return hostChecks(ctx) }
+func (h Host) Check(ctx context.Context) []domain.HostCheck { return hostChecks(ctx, h.virtiofsd) }
 
 // MemAvailableFromMeminfo reads MemAvailable from Linux's /proc/meminfo,
 // rounded down to whole MiB. Kernels before 3.14 do not report it.

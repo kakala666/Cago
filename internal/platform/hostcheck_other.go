@@ -12,4 +12,4 @@ import (
 )
 
 // hostChecks: the Windows and macOS checks are not written yet.
-func hostChecks(context.Context) []domain.HostCheck { return nil }
+func hostChecks(context.Context, func(context.Context) error) []domain.HostCheck { return nil }

@@ -107,6 +107,32 @@ func CheckKVM(goarch string, openKVM func() error) domain.HostCheck {
 	return check
 }
 
+// CheckVirtiofsd checks that Cago's virtiofsd can run its sandbox, which
+// Mounts are shared over virtiofs with; without it they are shared over
+// SSHFS, slower, so this is a warning at most. probe runs virtiofsd
+// (runtime/lima's ProbeVirtiofsd). restrictsUserns reports that AppArmor
+// keeps unprivileged programs from creating the user namespace the sandbox
+// needs (Ubuntu 23.10 and later), which `sudo cago setup` lifts for Cago's
+// virtiofsd alone.
+func CheckVirtiofsd(ctx context.Context, restrictsUserns bool, probe func(context.Context) error) domain.HostCheck {
+	err := probe(ctx)
+	if err == nil {
+		return domain.HostCheck{Name: "virtiofsd", Status: domain.HostCheckPassed, Reason: "virtiofsd/ok"}
+	}
+	check := domain.HostCheck{
+		Name: "virtiofsd", Status: domain.HostCheckWarning, Reason: "virtiofsd/sandbox",
+		Details: map[string]string{"error": err.Error()},
+	}
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		check.Reason = "virtiofsd/missing"
+	case restrictsUserns:
+		check.Reason = "virtiofsd/apparmor"
+		check.Fix = []domain.HostFix{{Label: "AppArmor", Command: "sudo cago setup"}}
+	}
+	return check
+}
+
 // qemuArch is QEMU's name for a Go architecture.
 func qemuArch(goarch string) string {
 	if goarch == "arm64" {

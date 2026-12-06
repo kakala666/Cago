@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"strings"
 	"time"
 
 	"github.com/kakala666/cago/internal/domain"
@@ -16,11 +17,24 @@ import (
 // probeTimeout bounds each program a Host Check runs.
 const probeTimeout = 10 * time.Second
 
-func hostChecks(ctx context.Context) []domain.HostCheck {
-	return []domain.HostCheck{
+// hostChecks runs Linux's Host Checks; virtiofsd's only if cagod gave its
+// probe (Host.WithVirtiofsdProbe).
+func hostChecks(ctx context.Context, virtiofsd func(context.Context) error) []domain.HostCheck {
+	checks := []domain.HostCheck{
 		CheckQEMU(ctx, runtime.GOARCH, commandOutput),
 		CheckKVM(runtime.GOARCH, openKVM),
 	}
+	if virtiofsd != nil {
+		checks = append(checks, CheckVirtiofsd(ctx, appArmorRestrictsUserns(), virtiofsd))
+	}
+	return checks
+}
+
+// appArmorRestrictsUserns reports that AppArmor keeps unprivileged programs
+// from creating user namespaces (Ubuntu 23.10 and later).
+func appArmorRestrictsUserns() bool {
+	b, err := os.ReadFile("/proc/sys/kernel/apparmor_restrict_unprivileged_userns")
+	return err == nil && strings.TrimSpace(string(b)) == "1"
 }
 
 // commandOutput runs `binary --version` from PATH and returns its output.
