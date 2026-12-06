@@ -25,7 +25,8 @@ const (
 )
 
 // Event is something that happened to a Machine: it reached State, or, when
-// Progress is set, its start got that far.
+// one of Progress, Port or Sync is set, its start got that far, one of its
+// Port Forwards changed, or the sync of one of its synced Mounts did.
 type Event struct {
 	Machine string
 	// Dropped counts the events dropped just before this one because the
@@ -35,6 +36,16 @@ type Event struct {
 	// Error is why the operation that led to State failed, if it did.
 	Error    string
 	Progress *StartProgress
+	Port     *PortChange
+	Sync     *MountSyncStatus
+}
+
+// WatchMachines publishes the changes of the running Machines' Port Forwards
+// and synced Mounts until ctx is done.
+func (s *Service) WatchMachines(ctx context.Context) error {
+	return s.d.Runtime.Watch(ctx, func(name domain.MachineName, c MachineChange) {
+		s.events.publish(Event{Machine: name.String(), Port: c.Port, Sync: c.Sync})
+	})
 }
 
 // subscriptionBuffer is how many events a subscriber may fall behind before

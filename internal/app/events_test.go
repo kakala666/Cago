@@ -8,6 +8,7 @@ import (
 	"errors"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	"gotest.tools/v3/assert"
 
@@ -128,6 +129,61 @@ func TestEvents_FilteredByMachine(t *testing.T) {
 	assert.DeepEqual(t, next(t, sub), app.Event{Machine: "work", State: app.MachineCreated})
 	_, err := h.svc.Subscribe("ls")
 	assert.Assert(t, errors.As(err, new(*domain.MachineNameError)), "got %v", err)
+}
+
+// watching runs the Service's watch of the running Machines for the rest of
+// the test.
+func watching(t *testing.T, h harness) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		assert.Check(t, h.svc.WatchMachines(ctx))
+	}()
+	t.Cleanup(func() {
+		cancel()
+		<-done
+	})
+}
+
+// wait returns the next event, waiting for it a while.
+func wait(t *testing.T, sub *app.Subscription) app.Event {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	ev, err := sub.Next(ctx)
+	assert.NilError(t, err)
+	return ev
+}
+
+func TestEvents_PortAndSyncChangesArePublishedInOrder(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	sub := must(h.svc.Subscribe("work"))
+	defer sub.Close()
+	watching(t, h)
+	work, other := must(domain.ParseMachineName("work")), must(domain.ParseMachineName("other"))
+
+	p3000 := app.PortStatus{Protocol: "tcp", Guest: "0.0.0.0:3000", Host: "127.0.0.1:52011"}
+	p5432 := app.PortStatus{Protocol: "tcp", Guest: "0.0.0.0:5432", Host: "127.0.0.1:5432", Error: "address already in use"}
+	synced := app.MountSyncStatus{Target: "/work/app", State: "Watching for changes", Conflicts: []string{"a.txt"}}
+	h.runtime.Change(work, app.MachineChange{Port: &app.PortChange{Port: p3000}})
+	h.runtime.Change(other, app.MachineChange{Port: &app.PortChange{Port: p3000}})
+	h.runtime.Change(work, app.MachineChange{Port: &app.PortChange{Port: p5432}})
+	h.runtime.Change(work, app.MachineChange{Port: &app.PortChange{Port: p3000, Removed: true}})
+	h.runtime.Change(work, app.MachineChange{Sync: &synced})
+
+	var got []app.Event
+	for range 4 {
+		got = append(got, wait(t, sub))
+	}
+	assert.DeepEqual(t, got, []app.Event{
+		{Machine: "work", Port: &app.PortChange{Port: p3000}},
+		{Machine: "work", Port: &app.PortChange{Port: p5432}},
+		{Machine: "work", Port: &app.PortChange{Port: p3000, Removed: true}},
+		{Machine: "work", Sync: &synced},
+	})
 }
 
 // A subscriber that does not read never holds up a start; it is told how many

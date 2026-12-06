@@ -81,6 +81,11 @@ type Runtime interface {
 	// MountSync reports the sync of a running Machine's synced Mounts
 	// (ADR-0013), none if it has none.
 	MountSync(ctx context.Context, name domain.MachineName) ([]MountSyncStatus, error)
+	// Watch reports the changes of the running Machines' Port Forwards and
+	// synced Mounts to changed, one at a time and in order, until ctx is
+	// done. A Machine's current ones count as changes when Watch first sees
+	// it run.
+	Watch(ctx context.Context, changed func(domain.MachineName, MachineChange)) error
 	// PruneImages removes downloaded images other than those in keep: each
 	// Machine has its own copy of the image it was created from.
 	PruneImages(ctx context.Context, keep []string) error
