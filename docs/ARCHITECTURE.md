@@ -148,6 +148,25 @@ Cago/
 
 Cago 在所有宿主上都改为：监管进程经自己的网络栈，在进程内直接连到机器的 sshd（`Network.DialGuest`，宿主和机器里都不多开端口），用 Lima 的密钥登录后，以 SSH 的 Unix socket 转发连到 `/run/lima-guestagent.sock`。所有连接共用一条 SSH 连接，断开后（例如机器重启）自动重连。guest agent 不再配置串口。端口转发的数据默认也经过这条通道（Lima 的 gRPC 隧道）；机器上网不经过它。
 
+### 监管进程的驱动接入点
+
+监管进程只通过一个接口接入在它进程里运行的虚拟机驱动：驱动接入接口（`supervisor.DriverHooks`），包含三件事：
+
+- 把网络栈的 socket 交给驱动（`UseNetworkSocket`），让网卡接到 Cago 的网络栈，出口在这里强制执行；
+- 设置和撤销 guest agent 拨号器（`SetGuestAgentDialer`，传 nil 即撤销）；
+- 把随 Cago 发布的 virtiofsd 路径交给驱动（`UseVirtiofsd`），没有随附的就不设置。
+
+组装入口 `supervisor.Start` 接收实例信息、驱动接入接口、Lima 的私钥路径和 virtiofsd 所在目录，依次设置 virtiofsd、启动网络栈、接好 guest agent 通道；返回的 `Wiring` 提供 `ExposeSSH`（hostagent 拿到 SSH 端口后转发进机器）和 `Stop`（先撤销拨号器，再关闭网络栈，防止拨号器泄漏到下一台机器）。hostagent 命令调用它。
+
+目前只有 QEMU 一种实现（`internal/supervisor/qemu.go`），它包装上面列出的 Cago 对 Lima QEMU 驱动的改动；监管进程里只有这一处引用这些扩展点。组装入口用假的驱动接入实现做单元测试。
+
+以后接入 vz 时要补的东西：
+
+- **注册 vz 驱动**：监管进程目前只导入 QEMU 驱动；要导入 Lima 的 vz 驱动，并按后端选择 vz 的驱动接入实现。
+- **网络栈**：vz 的网卡只能接 datagram socket（每个数据报一个以太网帧），而网络栈现在按 QEMU 的 stream 帧格式（带长度前缀）接收连接（`egress.Network.AcceptQEMU`）。要让网络栈改用 datagram socket，gvisor-tap-vsock 有现成的接法；帧格式的抽象等那时再做。
+- **guest agent 通道**：要么给 vz 驱动加上和 QEMU 一样的扩展点，接受 Cago 的拨号器（经网络栈的 SSH 连接），要么沿用 vz 自己的 vsock；无论哪种，vz 的驱动接入实现都要满足"停止后撤销"。
+- **签名**：使用 Virtualization.framework 的进程（监管进程）要带 `com.apple.security.virtualization` 权限签名。
+
 ## 5. 挂载
 
 ### 共享方式
