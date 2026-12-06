@@ -16,9 +16,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/base64"
-	"encoding/json"
 	"encoding/pem"
-	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -232,18 +230,21 @@ func removeAll(t *testing.T, path string) {
 // logBootSteps prints when the Machine reached each step of its boot, even
 // when the test passes: it tells where a slow boot spends its time.
 func logBootSteps(t *testing.T, instDir string) {
-	data, err := os.ReadFile(filepath.Join(instDir, "ha.stderr.log"))
-	if err != nil {
-		return
-	}
 	var steps strings.Builder
-	for line := range strings.Lines(string(data)) {
-		var entry struct{ Msg, Time string }
-		if json.Unmarshal([]byte(line), &entry) != nil {
+	// The host agent logs when QEMU starts; cagod, which waits for the
+	// boot, logs each step reached.
+	for _, path := range []string{
+		filepath.Join(instDir, "ha.stderr.log"),
+		filepath.Join(filepath.Dir(filepath.Dir(instDir)), "cagod.log"),
+	} {
+		data, err := os.ReadFile(path)
+		if err != nil {
 			continue
 		}
-		if strings.Contains(entry.Msg, "/5)") || strings.HasPrefix(entry.Msg, "READY") || strings.HasPrefix(entry.Msg, "Starting QEMU") {
-			fmt.Fprintf(&steps, "%s %s\n", entry.Time, entry.Msg)
+		for line := range strings.Lines(string(data)) {
+			if strings.Contains(line, "/5)") || strings.Contains(line, "READY") || strings.Contains(line, "Starting QEMU") {
+				steps.WriteString(line)
+			}
 		}
 	}
 	t.Logf("boot steps of %s:\n%s", filepath.Base(instDir), steps.String())
