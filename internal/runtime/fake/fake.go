@@ -23,6 +23,22 @@ type Runtime struct {
 	handler  ExecHandler
 	ports    map[domain.MachineName][]app.PortStatus
 	syncs    map[domain.MachineName][]app.MountSyncStatus
+	kept     []string
+}
+
+// PruneImages records which images to keep.
+func (r *Runtime) PruneImages(_ context.Context, keep []string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.kept = keep
+	return nil
+}
+
+// KeptImages returns what the last PruneImages kept.
+func (r *Runtime) KeptImages() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.kept
 }
 
 // ExecHandler simulates a command run through Exec and returns its exit code.

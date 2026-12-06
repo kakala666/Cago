@@ -5,6 +5,8 @@ package app_test
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -29,6 +31,7 @@ type harness struct {
 	runtime *fake.Runtime
 	store   *store.Store
 	secrets *apptest.Secrets
+	dataDir string // the store's root
 }
 
 func newHarness(t *testing.T) harness {
@@ -38,13 +41,14 @@ func newHarness(t *testing.T) harness {
 
 func newHarnessOn(t *testing.T, host apptest.Host) harness {
 	t.Helper()
-	st := must(store.Open(t.TempDir()))
+	dataDir := t.TempDir()
+	st := must(store.Open(dataDir))
 	rt := fake.New()
 	secrets := apptest.NewSecrets()
 	svc := app.New(app.Deps{
 		Store: st, Runtime: rt, Secrets: secrets, Images: apptest.Image{}, Host: host, Catalog: apptest.Catalog{},
 	})
-	return harness{svc: svc, runtime: rt, store: st, secrets: secrets}
+	return harness{svc: svc, runtime: rt, store: st, secrets: secrets, dataDir: dataDir}
 }
 
 func TestCreateMachine_FromABuiltInTemplate(t *testing.T) {
@@ -190,6 +194,20 @@ func TestStartMachine_TurnsShortcutsIntoScriptsAndTools(t *testing.T) {
 	assert.NilError(t, err)
 	assert.Equal(t, len(spec.Tools), 0)
 	assert.Equal(t, len(spec.Combined.ProvisionScripts), 0)
+}
+
+func TestStartMachine_DownloadsFromTheConfiguredMirrorsFirst(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	assert.NilError(t, os.WriteFile(filepath.Join(h.dataDir, "settings.yaml"), []byte(
+		"apiVersion: cago/v1\nkind: Settings\nimageMirrors: [https://mirror.example/cago/]\n"), 0o644))
+	spec, err := startWith(t, h, func(*domain.Machine) {})
+	assert.NilError(t, err)
+	assert.DeepEqual(t, spec.Image.Mirrors, []string{"https://mirror.example/cago/release/debian13-golden.qcow2"})
+
+	spec, err = startWith(t, newHarness(t), func(*domain.Machine) {})
+	assert.NilError(t, err)
+	assert.Equal(t, len(spec.Image.Mirrors), 0, "none configured")
 }
 
 func TestStartMachine_BootsTheChosenImage(t *testing.T) {
@@ -359,4 +377,22 @@ func TestListMachines_IncludesStatus(t *testing.T) {
 		got = append(got, s.Machine.Name.String()+"="+string(s.Status))
 	}
 	assert.DeepEqual(t, got, []string{"alpha=not-created", "beta=running"})
+}
+
+// The download cache keeps only what new Machines would download: both
+// kinds of image, from the mirrors and from their own location.
+func TestPruneImages_KeepsWhatNewMachinesWouldDownload(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	assert.NilError(t, os.WriteFile(filepath.Join(h.dataDir, "settings.yaml"), []byte(
+		"apiVersion: cago/v1\nkind: Settings\nimageMirrors: [https://mirror.example/cago]\n"), 0o644))
+
+	assert.NilError(t, h.svc.PruneImages(t.Context()))
+
+	assert.DeepEqual(t, h.runtime.KeptImages(), []string{
+		"https://mirror.example/cago/release/debian13-golden.qcow2",
+		"https://images.example.invalid/release/debian13-golden.qcow2",
+		"https://mirror.example/cago/release/debian13-minimal.qcow2",
+		"https://images.example.invalid/release/debian13-minimal.qcow2",
+	})
 }

@@ -202,3 +202,21 @@ func TestEmptyStoreListsNothing(t *testing.T) {
 	tools, problems := s.ListTools()
 	assert.Equal(t, len(tools)+len(problems), 0)
 }
+
+func TestSettings(t *testing.T) {
+	t.Parallel()
+	s, root := newStore(t)
+	settings, err := s.LoadSettings()
+	assert.NilError(t, err, "no settings.yaml means the defaults")
+	assert.Equal(t, len(settings.ImageMirrors), 0)
+
+	assert.NilError(t, os.WriteFile(filepath.Join(root, "settings.yaml"), []byte(
+		"apiVersion: cago/v1\nkind: Settings\nimageMirrors: [https://mirror.example/cago/]\n"), 0o644))
+	settings, err = s.LoadSettings()
+	assert.NilError(t, err)
+	assert.DeepEqual(t, settings.ImageMirrors, []string{"https://mirror.example/cago/"})
+
+	assert.NilError(t, os.WriteFile(filepath.Join(root, "settings.yaml"), []byte("kind: Nonsense\n"), 0o644))
+	_, err = s.LoadSettings()
+	assert.ErrorContains(t, err, "settings.yaml")
+}

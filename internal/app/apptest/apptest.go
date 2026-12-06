@@ -71,7 +71,8 @@ type Image struct{}
 // Image returns a fixed x86_64 image of the kind asked for.
 func (Image) Image(_ context.Context, kind domain.ImageKind) (domain.Image, error) {
 	return domain.Image{
-		Location: "https://images.example.invalid/debian13-" + string(kind) + ".qcow2",
+		Location: "https://images.example.invalid/release/debian13-" + string(kind) + ".qcow2",
+		Path:     "release/debian13-" + string(kind) + ".qcow2",
 		Arch:     "x86_64", Digest: "sha256:00", Kind: kind,
 	}, nil
 }

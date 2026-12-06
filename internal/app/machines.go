@@ -69,6 +69,26 @@ func (s *Service) MachinePorts(ctx context.Context, name string) ([]PortStatus, 
 	return s.d.Runtime.Ports(ctx, m.Name)
 }
 
+// PruneImages removes the downloaded images new Machines would no longer
+// use: those of earlier releases, and any no longer reached through the
+// configured mirrors.
+func (s *Service) PruneImages(ctx context.Context) error {
+	settings, err := s.d.Store.LoadSettings()
+	if err != nil {
+		return err
+	}
+	var keep []string
+	for _, kind := range []domain.ImageKind{domain.GoldenImage, domain.MinimalImage} {
+		image, err := s.d.Images.Image(ctx, kind)
+		if err != nil {
+			return err
+		}
+		image = image.WithMirrors(settings.ImageMirrors)
+		keep = append(append(keep, image.Mirrors...), image.Location)
+	}
+	return s.d.Runtime.PruneImages(ctx, keep)
+}
+
 // MachineSync reports the sync of a running Machine's synced Mounts, none if
 // it has none.
 func (s *Service) MachineSync(ctx context.Context, name string) ([]MountSyncStatus, error) {
@@ -315,6 +335,11 @@ func (s *Service) spec(ctx context.Context, m domain.Machine) (MachineSpec, erro
 	if err != nil {
 		return MachineSpec{}, err
 	}
+	settings, err := s.d.Store.LoadSettings()
+	if err != nil {
+		return MachineSpec{}, err
+	}
+	image = image.WithMirrors(settings.ImageMirrors)
 	if m.Egress.Mode() == domain.EgressOffline {
 		if missing := domain.ToolsToDownload(tools, image.Kind); len(missing) > 0 {
 			return MachineSpec{}, &OfflineToolsError{Machine: m.Name.String(), Tools: missing}

@@ -189,7 +189,8 @@ Cago 在所有宿主上都改为：监管进程经自己的网络栈，在进程
 ├─ identities/<名称>/identity.yaml  身份的配置
 ├─ templates/<名称>.yaml            用户的模板
 ├─ tools/<名称>.yaml                用户自定义或覆盖的工具
-├─ images/                          镜像缓存
+├─ settings.yaml                    全局设置（没有这个文件就是默认值）
+├─ images/                          镜像的下载缓存
 └─ lima/                            LIMA_HOME（内部使用，用户不应直接操作）
 ```
 
@@ -218,7 +219,7 @@ Cago 在所有宿主上都改为：监管进程经自己的网络栈，在进程
 
 ### 配置文件
 
-- 所有配置都是人能读懂的 YAML，带 `apiVersion: cago/v1` 和 `kind`（`Machine`、`Identity`、`Template`、`Tool`）。格式变更时必须提供自动迁移。不用 `cago.dev/v1` 这种域名形式，因为项目并不拥有对应的域名。
+- 所有配置都是人能读懂的 YAML，带 `apiVersion: cago/v1` 和 `kind`（`Machine`、`Identity`、`Template`、`Tool`、`Settings`）。格式变更时必须提供自动迁移。不用 `cago.dev/v1` 这种域名形式，因为项目并不拥有对应的域名。
 - 读取时拒绝未知字段，错误里指出字段路径（如 `egress.proxy`）或行号。YAML 里的 Windows 路径用正斜杠写（`D:/code/app`），免去转义。
 - 用户可以直接编辑这些文件，也可以用 `cago edit <机器>`；保存和加载时都会校验。
 - 机密不写进 YAML，YAML 里只保存对系统凭据存储的引用：Windows 凭据管理器、macOS 钥匙串、Linux Secret Service。代理地址里的密码也是机密。
@@ -262,6 +263,8 @@ Cago 在所有宿主上都改为：监管进程经自己的网络栈，在进程
 - 启动机器时，每个工具生成一个初始化脚本（`export VERSION=...` 加上工具的脚本），排在区域设置之后、用户的初始化脚本之前。脚本开头检查是否已经满足，满足就退出。版本改变时脚本内容随之改变，于是再执行一次，替换旧版本。
 - 离线出口的机器，如果有需要联网、而镜像里没有的工具（黄金镜像只含默认工具的默认版本），或者打开了开机更新，启动时就报错。
 - 两种镜像都由 `.github/workflows/images.yml` 在 CI 里构建：用 virt-customize 从 Debian 官方 genericcloud 镜像改装，不开机（`images/debian13/build.sh`）。每周一次，以带上安全更新；发布为 GitHub Release `image-debian13-YYYYMMDD`。最小镜像加上 Cago 自己需要的东西（`rsync`、`sshfs`、调高的 inotify 监听数，关掉 apt 的定时任务）；黄金镜像再执行默认工具的安装脚本。Cago 使用的版本和 sha512 写在 `internal/images`，换版本需要一次提交。用 `from_run` 可以发布之前某次运行已经构建好的镜像，不用重新构建。
+- **下载源**：默认只从 GitHub Release 下载。用户可以在全局设置里列出自己的镜像站（`imageMirrors`，每个是一个基础地址，其下的路径与 Release 相同：`<镜像站>/image-debian13-YYYYMMDD/<文件名>`），它们排在 GitHub 之前依次尝试。不管从哪里下载，内容都要符合写死的 sha512，所以镜像站无法篡改镜像。Cago 不内置任何第三方加速服务。
+- **清理旧镜像**：机器创建时会把镜像复制到自己的目录里，之后不再需要下载缓存。cagod 每次启动时，从下载缓存（数据目录的 `images/`）中删除新机器用不到的镜像：只保留当前版本的两种镜像，以及它们在当前镜像站上的地址。正在下载的镜像持有锁，删除会等它完成。
 
 ### 身份与机器的合并
 
@@ -325,7 +328,7 @@ cagod 每次启动机器前，在实例目录写入 `egress.json`（出口方式
 
 | 里程碑 | 内容 |
 |---|---|
-| **M1** 命令行预览版 | 解决 Windows 的挂载和控制通道；`cagod` 加命令行；机器、身份、模板、工具；出口；Debian 13 镜像；镜像的多源下载；打包（附带打过补丁的 QEMU） |
+| **M1** 命令行预览版 | 解决 Windows 的挂载和控制通道；`cagod` 加命令行；机器、身份、模板、工具；出口；Debian 13 镜像，可配置镜像站下载；打包（附带打过补丁的 QEMU） |
 | **M2** 1.0 | Tauri 桌面界面 |
 | **M3** | macOS（Virtualization.framework）和 Linux（QEMU/KVM） |
 | 之后 | 图形应用的单窗口转发、更多代理协议、可选的 Hyper-V 后端、把装好的机器存为本地镜像 |

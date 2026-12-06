@@ -8,6 +8,7 @@
 //	identities/<name>/identity.yaml
 //	templates/<name>.yaml
 //	tools/<name>.yaml
+//	settings.yaml
 package store
 
 import (
@@ -64,6 +65,7 @@ func Open(root string) (*Store, error) {
 const (
 	machineFile  = "machine.yaml"
 	identityFile = "identity.yaml"
+	settingsFile = "settings.yaml"
 )
 
 // CreateMachine stores a new Machine; it fails with ErrExists if the name is taken.
@@ -179,6 +181,24 @@ func (s *Store) DeleteTemplate(name domain.TemplateName) error {
 // ListTemplates loads every user Template, sorted by name.
 func (s *Store) ListTemplates() (templates []domain.Template, problems []Problem) {
 	return listFiles(s.path("templates"), config.ParseTemplate, func(t domain.Template) string { return t.Name.String() })
+}
+
+// LoadSettings reads settings.yaml; without one, the settings are the
+// defaults.
+func (s *Store) LoadSettings() (domain.Settings, error) {
+	path := s.path(settingsFile)
+	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return domain.Settings{}, nil
+	}
+	if err != nil {
+		return domain.Settings{}, err
+	}
+	settings, err := config.ParseSettings(data)
+	if err != nil {
+		return domain.Settings{}, fmt.Errorf("%s: %w", path, err)
+	}
+	return settings, nil
 }
 
 // ListTools lists the user's Tool definitions in tools/, by name.

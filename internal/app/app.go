@@ -59,6 +59,9 @@ type Runtime interface {
 	// MountSync reports the sync of a running Machine's synced Mounts
 	// (ADR-0013), none if it has none.
 	MountSync(ctx context.Context, name domain.MachineName) ([]MountSyncStatus, error)
+	// PruneImages removes downloaded images other than those in keep: each
+	// Machine has its own copy of the image it was created from.
+	PruneImages(ctx context.Context, keep []string) error
 }
 
 // MountSyncStatus is the sync of one Mount as it is.
@@ -105,6 +108,8 @@ type Store interface {
 	ListIdentities() ([]domain.Identity, []domain.LoadProblem)
 	LoadTemplate(name domain.TemplateName) (domain.Template, error)
 	ListTemplates() ([]domain.Template, []domain.LoadProblem)
+	// LoadSettings reads Cago's own settings, the defaults if there are none.
+	LoadSettings() (domain.Settings, error)
 	// ListTools lists the user's own Tool definitions (ADR-0014).
 	ListTools() ([]domain.ToolDefinition, []domain.LoadProblem)
 }

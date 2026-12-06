@@ -44,11 +44,12 @@ func (d Debian13) Image(_ context.Context, kind domain.ImageKind) (domain.Image,
 	if !ok {
 		return domain.Image{}, fmt.Errorf("no %s image", kind)
 	}
+	path := fmt.Sprintf("image-debian13-%s/cago-debian13-%s-%s-%s.qcow2", release, kind, d.GOARCH, release)
 	return domain.Image{
-		Location: fmt.Sprintf("https://github.com/kakala666/Cago/releases/download/image-debian13-%s/cago-debian13-%s-%s-%s.qcow2",
-			release, kind, d.GOARCH, release),
-		Arch:   arch,
-		Digest: "sha512:" + digest,
-		Kind:   kind,
+		Location: "https://github.com/kakala666/Cago/releases/download/" + path,
+		Path:     path,
+		Arch:     arch,
+		Digest:   "sha512:" + digest,
+		Kind:     kind,
 	}, nil
 }

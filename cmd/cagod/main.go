@@ -89,7 +89,6 @@ func run(ctx context.Context) error {
 		GuestAgent: filepath.Join(binDir, "lima-guestagent.Linux-"+limaArch()+".gz"),
 		VMType:     "qemu",
 		MountType:  mountType(ctx, binDir),
-		// QEMU on Windows shares directories only over SSHFS (ADR-0013).
 	}
 	svc := app.New(app.Deps{
 		Store:   st,
@@ -116,6 +115,12 @@ func run(ctx context.Context) error {
 	go func() {
 		<-ctx.Done()
 		srv.GracefulStop()
+	}()
+	// Images of earlier releases are no use to new Machines (ADR-0006).
+	go func() {
+		if err := svc.PruneImages(ctx); err != nil {
+			slog.Warn("could not remove old images", "error", err)
+		}
 	}()
 	if err := srv.Serve(lis); err != nil && !errors.Is(err, grpc.ErrServerStopped) {
 		return err

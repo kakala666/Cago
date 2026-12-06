@@ -251,6 +251,24 @@ func TestTranslate_ToolsRunBeforeTheUsersProvisionScripts(t *testing.T) {
 	})
 }
 
+// Lima tries the images in order; each must match the digest.
+func TestTranslate_TriesTheMirrorsFirst(t *testing.T) {
+	t.Parallel()
+	s := spec(t, `D:\code`)
+	s.Image.Mirrors = []string{"https://mirror.example/a.qcow2", "https://other.example/a.qcow2"}
+	out, err := limaruntime.Translate(s)
+	assert.NilError(t, err)
+	var locations []string
+	for _, img := range limaUnmarshal(t, out).Images {
+		locations = append(locations, img.Location)
+		assert.Equal(t, string(img.Digest), s.Image.Digest)
+		assert.Equal(t, img.Arch, s.Image.Arch)
+	}
+	assert.DeepEqual(t, locations, []string{
+		"https://mirror.example/a.qcow2", "https://other.example/a.qcow2", s.Image.Location,
+	})
+}
+
 // The locale script only sets the language: fonts come from the cjk-fonts
 // Tool, which a CJK language selects (ADR-0015).
 func TestTranslate_TheLocaleScriptInstallsNothing(t *testing.T) {

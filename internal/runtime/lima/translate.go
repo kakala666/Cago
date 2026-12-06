@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"maps"
 	"net"
+	"slices"
 	"strings"
 
 	"github.com/lima-vm/lima/v2/pkg/limatype"
@@ -52,13 +53,9 @@ const agentSocket = "/run/cago/ssh-agent.sock"
 func Translate(spec Spec) ([]byte, error) {
 	m := spec.Machine
 	y := limatype.LimaYAML{
-		VMType: new(spec.VMType),
-		Arch:   new(spec.Image.Arch),
-		Images: []limatype.Image{{File: limatype.File{
-			Location: spec.Image.Location,
-			Arch:     spec.Image.Arch,
-			Digest:   digest.Digest(spec.Image.Digest),
-		}}},
+		VMType:            new(spec.VMType),
+		Arch:              new(spec.Image.Arch),
+		Images:            images(spec.Image),
 		CPUs:              new(m.Resources.CPUs),
 		Memory:            new(m.Resources.Memory.String()),
 		Disk:              new(m.Resources.Disk.String()),
@@ -117,6 +114,20 @@ func notForwarded() []limatype.PortForward {
 		}
 	}
 	return []limatype.PortForward{ignore(1, 1023), ignore(5353, 5353), ignore(5355, 5355)}
+}
+
+// images lists where to download the image from: the mirrors first, then its
+// own location. Lima tries them in order, and each must match the digest.
+func images(img Image) []limatype.Image {
+	var out []limatype.Image
+	for _, location := range append(slices.Clone(img.Mirrors), img.Location) {
+		out = append(out, limatype.Image{File: limatype.File{
+			Location: location,
+			Arch:     img.Arch,
+			Digest:   digest.Digest(img.Digest),
+		}})
+	}
+	return out
 }
 
 // provisions orders the guest scripts: locale, the ssh-agent relay, Tool

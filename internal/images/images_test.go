@@ -30,6 +30,8 @@ func TestDebian13_ServesCagosOwnImages(t *testing.T) {
 				string(kind) + `-` + goarch + `-(\d{8})\.qcow2$`)
 			m := release.FindStringSubmatch(img.Location)
 			assert.Assert(t, len(m) == 3 && m[1] == m[2], img.Location)
+			// Mirrors serve the same path under their own base URL.
+			assert.Equal(t, "https://github.com/kakala666/Cago/releases/download/"+img.Path, img.Location)
 			assert.Assert(t, regexp.MustCompile(`^sha512:[0-9a-f]{128}$`).MatchString(img.Digest), "pinned and verified: %s", img.Digest)
 		}
 	}
