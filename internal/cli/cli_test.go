@@ -330,6 +330,101 @@ func TestEverySubcommandIsAReservedMachineName(t *testing.T) {
 	}
 }
 
+func TestDoctor_FailedCheckShowsTheFixAndExitsNonZero(t *testing.T) {
+	t.Parallel()
+	r := newRigOn(t, apptest.Host{Checks: []domain.HostCheck{
+		{
+			Name: "qemu", Status: domain.HostCheckFailed, Reason: "qemu/too-old",
+			Details: map[string]string{"binary": "qemu-system-x86_64", "version": "6.2.0", "minimum": "7.2.0"},
+			Fix: []domain.HostFix{
+				{Label: "Debian, Ubuntu", Command: "sudo apt install qemu-system-x86 qemu-utils ovmf"},
+				{Label: "Fedora", Command: "sudo dnf install qemu-kvm"},
+			},
+		},
+	}})
+
+	res := r.run(t, "", i18n.English, "doctor")
+
+	assert.Equal(t, res.code, 1, res.stderr)
+	assert.Equal(t, res.stdout, `[FAIL] QEMU: qemu-system-x86_64 6.2.0 is too old; Cago needs 7.2.0 or later.
+    To fix it, run the command for your system:
+      Debian, Ubuntu: sudo apt install qemu-system-x86 qemu-utils ovmf
+      Fedora: sudo dnf install qemu-kvm
+
+1 check failed: machines cannot run until it is fixed.
+`)
+
+	res = r.run(t, "", i18n.Chinese, "doctor")
+
+	assert.Equal(t, res.code, 1, res.stderr)
+	assert.Equal(t, res.stdout, `[失败] QEMU：qemu-system-x86_64 的版本 6.2.0 太旧，Cago 需要 7.2.0 或更新的版本。
+    修复方法，运行与你的系统对应的命令：
+      Debian, Ubuntu：sudo apt install qemu-system-x86 qemu-utils ovmf
+      Fedora：sudo dnf install qemu-kvm
+
+有 1 项检查失败，修复之前无法运行机器。
+`)
+}
+
+func TestDoctor_EachOutcome(t *testing.T) {
+	t.Parallel()
+	missing := domain.HostCheck{
+		Name: "qemu", Status: domain.HostCheckFailed, Reason: "qemu/missing",
+		Details: map[string]string{"binary": "qemu-system-aarch64"},
+	}
+	unknown := domain.HostCheck{
+		Name: "qemu", Status: domain.HostCheckWarning, Reason: "qemu/unknown-version",
+		Details: map[string]string{"binary": "qemu-system-x86_64", "minimum": "7.2.0"},
+	}
+	passed := domain.HostCheck{
+		Name: "qemu", Status: domain.HostCheckPassed, Reason: "qemu/ok",
+		Details: map[string]string{"binary": "qemu-system-x86_64", "version": "8.2.2"},
+	}
+	// A check this CLI does not know yet, from a newer cagod.
+	newer := domain.HostCheck{
+		Name: "gpu", Status: domain.HostCheckWarning, Reason: "gpu/old-driver",
+		Details: map[string]string{"driver": "535"},
+	}
+	tests := []struct {
+		name     string
+		check    domain.HostCheck
+		lang     i18n.Lang
+		wantCode int
+		want     string
+	}{
+		{"missing", missing, i18n.English, 1, "[FAIL] QEMU: qemu-system-aarch64 is not installed.\n\n1 check failed: machines cannot run until it is fixed.\n"},
+		{"missing zh", missing, i18n.Chinese, 1, "[失败] QEMU：没有安装 qemu-system-aarch64。\n\n有 1 项检查失败，修复之前无法运行机器。\n"},
+		{"unknown version", unknown, i18n.English, 0,
+			"[WARN] QEMU: could not tell the version of qemu-system-x86_64; Cago needs 7.2.0 or later.\n\nNo check failed; see the warnings above.\n"},
+		{"unknown version zh", unknown, i18n.Chinese, 0,
+			"[警告] QEMU：无法确定 qemu-system-x86_64 的版本，Cago 需要 7.2.0 或更新的版本。\n\n没有检查失败，请留意上面的警告。\n"},
+		{"passed", passed, i18n.English, 0, "[ok] QEMU: qemu-system-x86_64 8.2.2\n\nAll checks passed.\n"},
+		{"passed zh", passed, i18n.Chinese, 0, "[通过] QEMU：qemu-system-x86_64 8.2.2\n\n全部检查通过。\n"},
+		{"unknown to this CLI", newer, i18n.English, 0, "[WARN] gpu: gpu/old-driver (driver=535)\n\nNo check failed; see the warnings above.\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			r := newRigOn(t, apptest.Host{Checks: []domain.HostCheck{tt.check}})
+			res := r.run(t, "", tt.lang, "doctor")
+			assert.Equal(t, res.code, tt.wantCode, res.stderr)
+			assert.Equal(t, res.stdout, tt.want)
+		})
+	}
+}
+
+func TestDoctor_NothingToCheck(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+
+	res := r.run(t, "", i18n.English, "doctor")
+	assert.Equal(t, res.code, 0, res.stderr)
+	assert.Equal(t, res.stdout, "There is nothing to check on this host yet.\n")
+
+	res = r.run(t, "", i18n.Chinese, "doctor")
+	assert.Equal(t, res.stdout, "这台宿主机暂时没有需要检查的项。\n")
+}
+
 func TestVersion(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
