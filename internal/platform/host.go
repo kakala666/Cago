@@ -4,6 +4,7 @@
 package platform
 
 import (
+	"context"
 	"os"
 	"strconv"
 	"strings"
@@ -38,6 +39,9 @@ func (Host) AvailableMemory() (domain.Size, bool) {
 	}
 	return domain.MiB(bytes >> 20), true
 }
+
+// Check runs the Host Checks of this platform.
+func (Host) Check(ctx context.Context) []domain.HostCheck { return hostChecks(ctx) }
 
 // MemAvailableFromMeminfo reads MemAvailable from Linux's /proc/meminfo,
 // rounded down to whole MiB. Kernels before 3.14 do not report it.

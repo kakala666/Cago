@@ -122,7 +122,7 @@ func (c *cmdCtx) root() *cobra.Command {
 	root.AddCommand(
 		c.createCmd(), c.listCmd(), c.startCmd(), c.stopCmd(), c.portsCmd(), c.syncCmd(), c.storageCmd(), c.setupCmd(), c.deleteCmd(), c.editCmd(),
 		c.runCmd(), c.shellCmd(), c.snapshotCmd(), c.identityCmd(), c.secretCmd(),
-		c.templateCmd(), c.toolCmd(), c.versionCmd(),
+		c.templateCmd(), c.toolCmd(), c.doctorCmd(), c.versionCmd(),
 	)
 	return root
 }

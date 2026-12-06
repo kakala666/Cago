@@ -175,6 +175,32 @@ var catalog = map[string]message{
 		"Machine %s needs %s of memory, but only %s is free. Stop another machine or give this one less memory (cago edit %[1]s).",
 		"机器 %s 需要 %s 内存，但宿主机只剩 %s 可用。请先停止其他机器，或调小这台机器的内存（cago edit %[1]s）。",
 	},
+	"doctor.nothing": {"There is nothing to check on this host yet.", "这台宿主机暂时没有需要检查的项。"},
+	"doctor.line":    {"%s: %s", "%s：%s"},
+	"doctor.fix":     {"To fix it, run the command for your system:", "修复方法，运行与你的系统对应的命令："},
+	"doctor.failed": {
+		"%d check failed: machines cannot run until it is fixed.",
+		"有 %d 项检查失败，修复之前无法运行机器。",
+	},
+	"doctor.warned":   {"No check failed; see the warnings above.", "没有检查失败，请留意上面的警告。"},
+	"doctor.passed":   {"All checks passed.", "全部检查通过。"},
+	"check.pass":      {"ok", "通过"},
+	"check.warn":      {"WARN", "警告"},
+	"check.fail":      {"FAIL", "失败"},
+	"check.name.qemu": {"QEMU", "QEMU"},
+	"check.qemu/ok":   {"%s %s", "%s %s"},
+	"check.qemu/missing": {
+		"%s is not installed.",
+		"没有安装 %s。",
+	},
+	"check.qemu/too-old": {
+		"%s %s is too old; Cago needs %s or later.",
+		"%s 的版本 %s 太旧，Cago 需要 %s 或更新的版本。",
+	},
+	"check.qemu/unknown-version": {
+		"could not tell the version of %s; Cago needs %s or later.",
+		"无法确定 %s 的版本，Cago 需要 %s 或更新的版本。",
+	},
 	"error.invalid-config": {"Invalid configuration: %s", "配置无效：%s"},
 	"error.generic":        {"Error: %s", "错误：%s"},
 }
