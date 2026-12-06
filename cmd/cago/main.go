@@ -86,12 +86,8 @@ func startCagod(context.Context) (cli.Cagod, error) {
 	if err != nil {
 		return d, err
 	}
-	name := "cagod"
-	if runtime.GOOS == "windows" {
-		name += ".exe"
-	}
 	// Not the caller's directory, which cagod would otherwise keep in use.
-	d.Exited, err = platform.StartDetached(filepath.Join(filepath.Dir(exe), name), configDir, d.Log)
+	d.Exited, err = platform.StartDetached(filepath.Join(filepath.Dir(exe), platform.ExeName("cagod")), configDir, d.Log)
 	return d, err
 }
 

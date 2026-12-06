@@ -55,7 +55,7 @@ func ParseQEMUVersion(output string) (QEMUVersion, bool) {
 // host's QEMU). versionOf runs `<binary> --version` and returns its output,
 // or an error if the binary cannot be run (e.g. it is not installed).
 func CheckQEMU(ctx context.Context, goarch string, versionOf func(ctx context.Context, binary string) (string, error)) domain.HostCheck {
-	binary := "qemu-system-" + qemuArch(goarch)
+	binary := "qemu-system-" + ArchName(goarch)
 	fail := func(status domain.HostCheckStatus, reason domain.HostCheckReason, details map[string]string) domain.HostCheck {
 		return domain.HostCheck{Name: "qemu", Status: status, Reason: reason, Details: details, Fix: installQEMU(goarch)}
 	}
@@ -155,14 +155,6 @@ func CheckSecretService(ctx context.Context, available func(context.Context) (bo
 		check.Status, check.Reason = domain.HostCheckPassed, domain.SecretServiceOK
 	}
 	return check
-}
-
-// qemuArch is QEMU's name for a Go architecture.
-func qemuArch(goarch string) string {
-	if goarch == "arm64" {
-		return "aarch64"
-	}
-	return "x86_64"
 }
 
 // installQEMU installs QEMU, qemu-img and the UEFI firmware Lima boots with,
