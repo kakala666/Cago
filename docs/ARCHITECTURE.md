@@ -9,7 +9,7 @@
 └────────┬──────────┘   └──────┬───────┘
          └── 本地 gRPC API（Windows：命名管道；macOS/Linux：Unix socket）──┐
                                                                          ▼
-                         cagod（常驻服务，随用户登录启动）
+                         cagod（常驻服务，命令行按需在后台启动）
                          ├─ 机器、身份、模板、工具的管理
                          ├─ 镜像的下载、校验和缓存
                          ├─ 机密的读写（系统凭据存储）
@@ -47,9 +47,14 @@
 | `internal/domain` | 只用标准库 |
 | `internal/app` | `domain`，以及自己定义的接口 |
 | `internal/runtime/lima`、`internal/supervisor` | `domain`、Lima |
-| `internal/server` | `app`、`api` |
-| `internal/cli` | `client`、`api` |
+| `internal/server` | `app`、`api`、`domain`（用例的参数和返回值）；例外：`config`，见下 |
+| `internal/cli` | `client`、`api`、`i18n`；例外：`hostsetup`，见下 |
 | 其他所有包 | **禁止 import Lima**（`github.com/lima-vm/lima/...`） |
+
+入口层有两个例外，depguard 的规则（`server-layer`、`cli-layer`）只禁止访问适配层的 `runtime`、`store` 等包，所以允许它们：
+
+- **命令行可以调用宿主设置**（`internal/hostsetup`）：`sudo cago setup` 要用管理员权限改宿主（例如安装 virtiofsd 的 AppArmor 配置），不能交给以普通用户运行的 cagod，只能由命令行直接做。
+- **服务层可以使用配置格式**（`internal/config`）：YAML 是 API 契约的一部分，服务层要按配置格式解析和输出机器、身份等的 YAML，并把格式错误映射成 API 的错误。
 
 其他约定：
 
@@ -103,6 +108,15 @@ Cago/
 └─ go.mod
 ```
 
+### 预览版发布包
+
+`.github/workflows/release.yml` 在推送标签 `v<版本>` 时（或手动运行，此时由它创建标签）构建发布包，发布为同名的 GitHub Release；版本带后缀（如 `v0.1.0-preview.1`）时是预发布。每个平台在自己的 runner 上原生运行 `hack/build`（Linux arm64 用 arm64 runner），版本号通过 `-ldflags -X` 写进 `internal/version`，`_output/bin/` 的内容加上 `LICENSE`、`NOTICE` 打包成：
+
+- Windows x64：`cago-<版本>-windows-amd64.zip`，含自带的 QEMU（`qemu/`）；
+- Linux x64、arm64：`cago-<版本>-linux-<架构>.tar.gz`，含随 Cago 发布的 virtiofsd，不含 QEMU（ADR-0016）。
+
+打包后先检查必需的文件都在，再像用户那样解压并运行 `cagod -version`，确认版本号写对了。所有发布包的 SHA-256 汇总在 `SHA256SUMS` 里，也写进发布说明。
+
 ## 4. 与 Lima 的关系
 
 ### 基本做法
@@ -126,6 +140,7 @@ Cago/
 - Windows 上，Cago 自带一份打过补丁的 QEMU（`cago-whpx-nested`，源码在 [CagoDev/QEMU](https://github.com/CagoDev/QEMU)），放在 cagod 旁边的 `qemu/` 目录，不用也不受用户装的 QEMU 影响。cagod 启动时把它放在自己 `PATH` 的最前面：Lima 从 `PATH` 里找 `qemu-system-*` 和 `qemu-img`，QEMU 从自己所在的目录加载 DLL 和固件，监管进程继承 cagod 的环境。没有这个目录（没取到它的开发构建）时才退回宿主上的 QEMU，并记一条警告。
 - 补丁修的是 WHPX 在嵌套虚拟化下的问题：部分 Windows 11 22H2（build 22621）主机在处理器特性里报告支持嵌套虚拟化，却不认识对应的分区属性，原版 QEMU 11.1 因此启动失败（[QEMU #4383](https://gitlab.com/qemu-project/qemu/-/work_items/4383)）；另外，原版 11.1.0 在嵌套虚拟化下用 `-cpu host` 时固件可能崩溃（CI 的 runner 就是嵌套虚拟化）。有了这份 QEMU，中断控制器留在 WHPX 里（`kernel-irqchip` 开启），CPU 型号用 `host`。
 - 发布在 Cago 仓库的 Release `qemu-<版本>-cago<n>`：安装包和内容相同的免安装 zip。`hack/build` 下载 zip、核对写死的 sha512、解压到 `_output/bin/qemu/`；CI 不另装 QEMU。
+- Linux 上不自带 QEMU，使用宿主自己装的 `qemu-system-<arch>`，跟着发行版的安全更新走（ADR-0016）。宿主检查确认它的版本和当前用户对 `/dev/kvm` 的访问权限，不满足时给出安装或修复命令。
 
 ### Cago 对 Lima 的改动
 
@@ -147,6 +162,25 @@ Cago/
 （[#1](https://github.com/kakala666/Cago/issues/1)，`internal/guestagent`）QEMU 的 Windows 版没有 vsock，上游在 Windows 上改用 virtio-serial，并注明它不完全可靠（lima-vm/lima#2064）。Linux 上，上游由 ssh 命令把 guest agent 的 Unix socket 转发到宿主，而 Windows 的 ssh 做不到这一点。
 
 Cago 在所有宿主上都改为：监管进程经自己的网络栈，在进程内直接连到机器的 sshd（`Network.DialGuest`，宿主和机器里都不多开端口），用 Lima 的密钥登录后，以 SSH 的 Unix socket 转发连到 `/run/lima-guestagent.sock`。所有连接共用一条 SSH 连接，断开后（例如机器重启）自动重连。guest agent 不再配置串口。端口转发的数据默认也经过这条通道（Lima 的 gRPC 隧道）；机器上网不经过它。
+
+### 监管进程的驱动接入点
+
+监管进程只通过一个接口接入在它进程里运行的虚拟机驱动：驱动接入接口（`supervisor.DriverHooks`），包含三件事：
+
+- 把网络栈的 socket 交给驱动（`UseNetworkSocket`），让网卡接到 Cago 的网络栈，出口在这里强制执行；
+- 设置和撤销 guest agent 拨号器（`SetGuestAgentDialer`，传 nil 即撤销）；
+- 把随 Cago 发布的 virtiofsd 路径交给驱动（`UseVirtiofsd`），没有随附的就不设置。
+
+组装入口 `supervisor.Start` 接收实例信息、驱动接入接口、Lima 的私钥路径和 virtiofsd 所在目录，依次设置 virtiofsd、启动网络栈、接好 guest agent 通道；返回的 `Wiring` 提供 `ExposeSSH`（hostagent 拿到 SSH 端口后转发进机器）和 `Stop`（先撤销拨号器，再关闭网络栈，防止拨号器泄漏到下一台机器）。hostagent 命令调用它。
+
+目前只有 QEMU 一种实现（`internal/supervisor/qemu.go`），它包装上面列出的 Cago 对 Lima QEMU 驱动的改动；监管进程里只有这一处引用这些扩展点。组装入口用假的驱动接入实现做单元测试。
+
+以后接入 vz 时要补的东西：
+
+- **注册 vz 驱动**：监管进程目前只导入 QEMU 驱动；要导入 Lima 的 vz 驱动，并按后端选择 vz 的驱动接入实现。
+- **网络栈**：vz 的网卡只能接 datagram socket（每个数据报一个以太网帧），而网络栈现在按 QEMU 的 stream 帧格式（带长度前缀）接收连接（`egress.Network.AcceptQEMU`）。要让网络栈改用 datagram socket，gvisor-tap-vsock 有现成的接法；帧格式的抽象等那时再做。
+- **guest agent 通道**：要么给 vz 驱动加上和 QEMU 一样的扩展点，接受 Cago 的拨号器（经网络栈的 SSH 连接），要么沿用 vz 自己的 vsock；无论哪种，vz 的驱动接入实现都要满足"停止后撤销"。
+- **签名**：使用 Virtualization.framework 的进程（监管进程）要带 `com.apple.security.virtualization` 权限签名。
 
 ## 5. 挂载
 
@@ -222,6 +256,18 @@ Cago 在所有宿主上都改为：监管进程经自己的网络栈，在进程
 
 同一个端点只能有一个 `cagod` 在监听。
 
+### cagod 的后台启动
+
+命令行连不上当前安装实例的 cagod 时，自动在后台启动它（`cago` 旁边的 `cagod`），最多等 30 秒直到它应答，再执行原来的命令：
+
+- 新的 cagod 继承命令行的环境（包括 `CAGO_HOME`），所以只属于当前配置目录，监听的也是同一个端点。
+- 它脱离命令行运行，不随命令行退出：Windows 上不带控制台、自成进程组，能脱离命令行所在的作业对象时就脱离；其他系统上自成会话。工作目录是配置目录，不占用用户的当前目录。
+- 输出追加到 `<配置目录>/cagod.log`。启动失败、启动中退出或超时，命令行报告原因和这个日志的位置。
+- 开始监听后，cagod 把自己的进程号写进 `<配置目录>/cagod.pid`，正常退出时删除（端到端测试据此清理）。
+- 两个命令同时启动 cagod 时，后启动的那个因端点已被占用而退出，两个命令都连到先启动的那个。
+
+随登录启动的系统注册（计划任务、systemd 用户服务）留给安装包阶段。
+
 ### 宿主信息
 
 "跟随宿主"的语言和时区，在 `cagod` 启动时检测一次。Windows 上读取 `GetUserDefaultLocaleName` 和注册表里的 `TimeZoneKeyName`，再按 Unicode CLDR 的 `windowsZones.xml` 转成 IANA 时区名（映射表由 `hack/gen-windowszones` 生成）；其他平台读取 `LC_ALL`/`LANG`、`TZ` 和 `/etc/localtime`。检测不到时保持未解析，机器使用镜像的默认值。
@@ -240,7 +286,7 @@ Cago 在所有宿主上都改为：监管进程经自己的网络栈，在进程
 - 所有配置都是人能读懂的 YAML，带 `apiVersion: cago/v1` 和 `kind`（`Machine`、`Identity`、`Template`、`Tool`、`Settings`）。格式变更时必须提供自动迁移。不用 `cago.dev/v1` 这种域名形式，因为项目并不拥有对应的域名。
 - 读取时拒绝未知字段，错误里指出字段路径（如 `egress.proxy`）或行号。YAML 里的 Windows 路径用正斜杠写（`D:/code/app`），免去转义。
 - 用户可以直接编辑这些文件，也可以用 `cago edit <机器>`；保存和加载时都会校验。
-- 机密不写进 YAML，YAML 里只保存对系统凭据存储的引用：Windows 凭据管理器、macOS 钥匙串、Linux Secret Service。代理地址里的密码也是机密。
+- 机密不写进 YAML，YAML 里只保存对系统凭据存储的引用：Windows 凭据管理器、macOS 钥匙串、Linux Secret Service。代理地址里的密码也是机密。Linux 上没有 Secret Service（例如没有桌面的服务器）时直接报错，并说明如何启用，不退回明文存储（ADR-0007、ADR-0016）。
 - 模板包含机器的全部配置，但只记录"建议绑定的身份名称"，不包含身份的内容；可以导出、导入为单个 YAML 文件。从模板创建机器时复制它的配置，之后两者互不影响。
 - 内置工具和内置模板（作为示例）随 Cago 版本一起发布，放在 `internal/builtin/`。用户自定义的和覆盖的保存在配置目录里，升级时不会被覆盖。
 
@@ -263,6 +309,12 @@ Cago 在所有宿主上都改为：监管进程经自己的网络栈，在进程
 - `cago run <机器> -- <命令...>`：没有歧义的完整写法，供脚本使用。
 - 子命令优先；机器名不能用保留字。名称不区分大小写，统一存为小写，只能包含 `[a-z0-9-]`，以字母开头。
 - 退出码、标准输入输出、TTY 原样透传。
+
+### 事件流
+
+- 应用层发布机器的状态变化（创建、启动中、运行中、停止中、已停止、删除；操作失败时报告机器所处的状态和原因），订阅时可以只看一台机器（`Service.Subscribe`）。API 是服务端流式 RPC `WatchEvents`：订阅就绪后先发出响应头，调用方等到响应头再操作，就不会漏掉这次操作引起的事件。
+- 发布从不等待订阅者：每个订阅者最多积压 64 个事件，再多就丢弃最旧的，下一个读到的事件带上丢弃的个数（`dropped`）。订阅者断开即退订，不留协程。
+- 命令行的 `cago start`、`cago stop` 订阅事件流并逐行显示状态变化；cagod 不支持事件流（旧版本）时只显示结果。
 
 ### 执行命令
 
@@ -346,7 +398,8 @@ cagod 每次启动机器前，在实例目录写入 `egress.json`（出口方式
 
 | 里程碑 | 内容 |
 |---|---|
-| **M1** 命令行预览版 | 解决 Windows 的挂载和控制通道；`cagod` 加命令行；机器、身份、模板、工具；出口；Debian 13 镜像，可配置镜像站下载；打包（自带打过补丁的 QEMU） |
-| **M2** 1.0 | Tauri 桌面界面 |
-| **M3** | macOS（Virtualization.framework）和 Linux（QEMU/KVM） |
+| **M1** 命令行预览版（Windows 和 Linux） | 解决 Windows 的挂载和控制通道；`cagod` 加命令行；机器、身份、模板、工具；出口；Debian 13 镜像，可配置镜像站下载；Linux 使用宿主的 QEMU/KVM 和 virtiofs；宿主检查（`cago doctor`）、自动启动 cagod、长操作的进度；预览版发布包（Windows x64 自带打过补丁的 QEMU，Linux x64，Linux arm64 能构建但未完整验证）；macOS 的接缝理清并测好（ADR-0016） |
+| **M2** | Tauri 桌面界面 |
+| **M3** | 第一个安装包（Windows 和 Linux），随登录启动 cagod |
+| macOS | Virtualization.framework（vz），等有了托管的 Apple Silicon Mac 再做（ADR-0016） |
 | 之后 | 图形应用的单窗口转发、更多代理协议、可选的 Hyper-V 后端、把装好的机器存为本地镜像 |

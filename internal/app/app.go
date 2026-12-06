@@ -165,10 +165,11 @@ type Deps struct {
 
 // Service implements the use cases.
 type Service struct {
-	d Deps
+	d      Deps
+	events events
 }
 
 // New returns a Service.
 func New(d Deps) *Service {
-	return &Service{d: d}
+	return &Service{d: d, events: events{subs: map[*Subscription]struct{}{}}}
 }

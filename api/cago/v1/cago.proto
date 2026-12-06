@@ -64,6 +64,13 @@ service CagoService {
   // Catalogs.
   rpc ListTemplates(ListTemplatesRequest) returns (ListTemplatesResponse);
   rpc ListTools(ListToolsRequest) returns (ListToolsResponse);
+
+  // WatchEvents streams what happens to Machines until the caller goes away.
+  // The response headers are sent once the subscription is in place: a
+  // caller that waits for them before acting sees every event its action
+  // causes. A caller that reads too slowly loses the oldest events; the next
+  // one it receives says how many.
+  rpc WatchEvents(WatchEventsRequest) returns (stream WatchEventsResponse);
 }
 
 message GetVersionRequest {}
@@ -384,4 +391,37 @@ message ListToolsRequest {}
 message ListToolsResponse {
   repeated ToolSummary tools = 1;
   repeated LoadProblem problems = 2;
+}
+
+message WatchEventsRequest {
+  string machine = 1; // empty: every Machine
+}
+
+// A step in a Machine's life.
+enum MachineState {
+  MACHINE_STATE_UNSPECIFIED = 0;
+  MACHINE_STATE_CREATED = 1;
+  MACHINE_STATE_STARTING = 2;
+  MACHINE_STATE_RUNNING = 3;
+  MACHINE_STATE_STOPPING = 4;
+  MACHINE_STATE_STOPPED = 5;
+  MACHINE_STATE_DELETED = 6;
+  MACHINE_STATE_BROKEN = 7;
+}
+
+// MachineStateChanged reports a Machine reaching a state. error is set when
+// the operation that led there failed.
+message MachineStateChanged {
+  MachineState state = 1;
+  string error = 2;
+}
+
+message WatchEventsResponse {
+  string machine = 1;
+  // dropped counts the events lost just before this one because the caller
+  // read too slowly.
+  uint32 dropped = 2;
+  oneof event {
+    MachineStateChanged machine_state = 3;
+  }
 }
