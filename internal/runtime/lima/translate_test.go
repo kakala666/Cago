@@ -219,6 +219,39 @@ func TestTranslate_ASynchronizedMountIsNotMounted(t *testing.T) {
 	assert.DeepEqual(t, targets, []string{"/home/cago/.claude"})
 }
 
+func TestTranslate_ToolsRunBeforeTheUsersProvisionScripts(t *testing.T) {
+	t.Parallel()
+	s := spec(t, `D:\code`)
+	s.Tools = []domain.ResolvedTool{
+		{Definition: domain.ToolDefinition{
+			Name: must(domain.ParseToolName("node")), Versions: []string{"24", "22"}, AsRoot: true, Script: "install node \"$VERSION\"\n",
+		}, Version: "22"},
+		{Definition: domain.ToolDefinition{Name: must(domain.ParseToolName("bun")), Script: "install bun\n"}},
+	}
+	out, err := limaruntime.Translate(s)
+	assert.NilError(t, err)
+	scripts := scriptsIn(t, out)
+
+	node := slices.Index(scripts, "export VERSION='22'\ninstall node \"$VERSION\"\n")
+	bun := slices.Index(scripts, "export VERSION=''\ninstall bun\n")
+	user := slices.Index(scripts, "apt-get install -y ripgrep {{not a template}}\n")
+	assert.Assert(t, node >= 0 && bun >= 0, "tool scripts with their version: %q", scripts)
+	assert.Assert(t, node < bun && bun < user, "in order, before the user's Provision Scripts: %q", scripts)
+
+	y := limaUnmarshal(t, out)
+	var modes []limatype.ProvisionMode
+	for _, p := range y.Provision {
+		if strings.Contains(*p.Script, "cago-provisioned") {
+			modes = append(modes, p.Mode)
+		}
+	}
+	// locale (root), node (root), bun (user), the user's script (root), the Agent (user)
+	assert.DeepEqual(t, modes, []limatype.ProvisionMode{
+		limatype.ProvisionModeSystem, limatype.ProvisionModeSystem, limatype.ProvisionModeUser,
+		limatype.ProvisionModeSystem, limatype.ProvisionModeUser,
+	})
+}
+
 func TestTranslate_ProvisionScriptsRunOnceStartupScriptsEveryBoot(t *testing.T) {
 	t.Parallel()
 	out, err := limaruntime.Translate(spec(t, `D:\code`))

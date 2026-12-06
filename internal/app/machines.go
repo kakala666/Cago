@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/kakala666/cago/internal/domain"
 )
@@ -326,9 +327,18 @@ func (s *Service) spec(ctx context.Context, m domain.Machine) (MachineSpec, erro
 	if m.Locale.Timezone.FollowsHost() {
 		m.Locale.Timezone = s.d.Host.Timezone()
 	}
-	image, err := s.d.Images.Image(ctx)
+	image, err := s.d.Images.Image(ctx, m.Image)
 	if err != nil {
 		return MachineSpec{}, err
+	}
+	tools, err := s.tools(m)
+	if err != nil {
+		return MachineSpec{}, err
+	}
+	if m.Egress.Mode() == domain.EgressOffline {
+		if missing := domain.ToolsToDownload(tools, image.Kind); len(missing) > 0 {
+			return MachineSpec{}, &OfflineToolsError{Machine: m.Name.String(), Tools: missing}
+		}
 	}
 	secrets := map[string]string{}
 	for name, origin := range combined.Secrets {
@@ -353,5 +363,34 @@ func (s *Service) spec(ctx context.Context, m domain.Machine) (MachineSpec, erro
 		}
 		ssh = id.SSH
 	}
-	return MachineSpec{Machine: m, Combined: combined, Agents: agents, Image: image, Secrets: secrets, SSH: ssh}, nil
+	return MachineSpec{
+		Machine: m, Combined: combined, Agents: agents, Tools: tools, Image: image, Secrets: secrets, SSH: ssh,
+	}, nil
+}
+
+// tools resolves the Machine's Tools in the built-in catalog merged with the
+// user's.
+func (s *Service) tools(m domain.Machine) ([]domain.ResolvedTool, error) {
+	builtin, err := s.d.Catalog.Tools()
+	if err != nil {
+		return nil, err
+	}
+	user, _ := s.d.Store.ListTools()
+	catalog, err := domain.MergeToolCatalogs(builtin, user)
+	if err != nil {
+		return nil, err
+	}
+	return domain.ResolveTools(m.Tools, m.DefaultTools, catalog)
+}
+
+// OfflineToolsError reports an Offline Machine whose Tools its image lacks:
+// it could not download them.
+type OfflineToolsError struct {
+	Machine string
+	Tools   []string
+}
+
+func (e *OfflineToolsError) Error() string {
+	return fmt.Sprintf("machine %s is offline, but needs to download these tools: %s",
+		e.Machine, strings.Join(e.Tools, ", "))
 }

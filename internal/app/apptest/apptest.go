@@ -68,9 +68,12 @@ func (s *Secrets) All() map[string]string {
 // Image always returns the same test image.
 type Image struct{}
 
-// Image returns a fixed x86_64 image.
-func (Image) Image(context.Context) (domain.Image, error) {
-	return domain.Image{Location: "https://images.example.invalid/debian13.qcow2", Arch: "x86_64", Digest: "sha256:00"}, nil
+// Image returns a fixed x86_64 image of the kind asked for.
+func (Image) Image(_ context.Context, kind domain.ImageKind) (domain.Image, error) {
+	return domain.Image{
+		Location: "https://images.example.invalid/debian13-" + string(kind) + ".qcow2",
+		Arch:     "x86_64", Digest: "sha256:00", Kind: kind,
+	}, nil
 }
 
 // Host is a host in China using Chinese, with home C:\Users\me and
@@ -111,6 +114,19 @@ func (Catalog) Templates() ([]domain.Template, error) {
 	m := domain.NewMachine(domain.MachineName{})
 	m.Agents = []domain.AgentSelection{{Name: must(domain.ParseAgentName("claude-code"))}}
 	return []domain.Template{{Name: must(domain.ParseTemplateName("claude-code-dev")), Machine: m}}, nil
+}
+
+// Tools returns two default Tools, node (versions 24 and 22) and git, and an
+// optional one, bun; all download what the image lacks.
+func (Catalog) Tools() ([]domain.ToolDefinition, error) {
+	return []domain.ToolDefinition{
+		{Name: must(domain.ParseToolName("bun")), NeedsNetwork: true, Script: "install bun"},
+		{Name: must(domain.ParseToolName("git")), Default: true, AsRoot: true, NeedsNetwork: true, Script: "install git"},
+		{
+			Name: must(domain.ParseToolName("node")), Versions: []string{"24", "22"}, Default: true,
+			AsRoot: true, NeedsNetwork: true, Script: "install node $VERSION",
+		},
+	}, nil
 }
 
 // must unwraps fixture values, which never fail.

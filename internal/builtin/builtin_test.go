@@ -46,4 +46,30 @@ func TestTemplates_AreValidAndUseBuiltInAgents(t *testing.T) {
 	assert.DeepEqual(t, names, []string{"claude-code-dev", "codex-dev", "offline-analysis"})
 }
 
+func TestTools_DefaultsAndVersions(t *testing.T) {
+	t.Parallel()
+	tools, err := builtin.Tools()
+	assert.NilError(t, err)
+	var defaults, optional []string
+	for _, d := range tools {
+		assert.NilError(t, d.Validate())
+		if d.Default {
+			defaults = append(defaults, d.Name.String())
+		} else {
+			optional = append(optional, d.Name.String())
+		}
+	}
+	// ADR-0014: the Golden Image holds the default ones.
+	assert.DeepEqual(t, defaults, []string{"build-tools", "cjk-fonts", "curl", "git", "jq", "node", "ripgrep", "unzip"})
+	assert.DeepEqual(t, optional, []string{"bun", "uv"})
+
+	resolved, err := domain.ResolveTools(nil, true, tools)
+	assert.NilError(t, err)
+	for _, r := range resolved {
+		if r.Definition.Name.String() == "node" {
+			assert.Equal(t, r.Version, "24", "Node.js defaults to its current LTS line")
+		}
+	}
+}
+
 var _ app.Catalog = builtin.Catalog{}

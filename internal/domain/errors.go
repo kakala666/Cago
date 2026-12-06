@@ -23,4 +23,7 @@ type Image struct {
 	Location string // URL or local path
 	Arch     string // e.g. "x86_64", "aarch64"
 	Digest   string // e.g. "sha256:..."
+	// Kind is what the image really is, which tells which Tools it holds:
+	// until the Golden Image is published, it stands in as a Minimal Image.
+	Kind ImageKind
 }

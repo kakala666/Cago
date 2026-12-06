@@ -5,6 +5,7 @@ package app_test
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"gotest.tools/v3/assert"
@@ -125,6 +126,68 @@ func TestStartMachine_AssemblesTheFullSpec(t *testing.T) {
 	assert.Equal(t, spec.Machine.Locale.Language.String(), "zh_CN.UTF-8", "follow-the-host is resolved")
 	assert.Equal(t, spec.Machine.Locale.Timezone.String(), "Asia/Shanghai")
 	assert.Equal(t, spec.Image.Arch, "x86_64")
+}
+
+// startWith creates a Machine, changes it with edit and starts it.
+func startWith(t *testing.T, h harness, edit func(*domain.Machine)) (app.MachineSpec, error) {
+	t.Helper()
+	m := must(h.svc.CreateMachine(t.Context(), app.CreateMachineRequest{Name: "work"}))
+	edit(&m)
+	assert.NilError(t, h.store.SaveMachine(m))
+	err := h.svc.StartMachine(t.Context(), "work")
+	return h.runtime.LastSpec(m.Name), err
+}
+
+func toolNames(spec app.MachineSpec) []string {
+	var out []string
+	for _, r := range spec.Tools {
+		out = append(out, r.Definition.Name.String()+"@"+r.Version)
+	}
+	return out
+}
+
+func TestStartMachine_InstallsTheDefaultAndSelectedTools(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	spec, err := startWith(t, h, func(m *domain.Machine) {
+		m.Tools = []domain.ToolSelection{
+			{Name: must(domain.ParseToolName("bun"))},
+			{Name: must(domain.ParseToolName("node")), Version: "22"},
+		}
+	})
+	assert.NilError(t, err)
+	assert.DeepEqual(t, toolNames(spec), []string{"git@", "node@22", "bun@"})
+	assert.Equal(t, spec.Image.Kind, domain.GoldenImage)
+}
+
+func TestStartMachine_BootsTheChosenImage(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	spec, err := startWith(t, h, func(m *domain.Machine) { m.Image = domain.MinimalImage })
+	assert.NilError(t, err)
+	assert.Equal(t, spec.Image.Kind, domain.MinimalImage)
+}
+
+func TestStartMachine_AnOfflineMachineCannotDownloadTools(t *testing.T) {
+	t.Parallel()
+	offline := func(m *domain.Machine) { m.Egress = domain.OfflineEgress() }
+
+	// The Golden Image holds the default Tools: nothing to download.
+	_, err := startWith(t, newHarness(t), offline)
+	assert.NilError(t, err)
+
+	for want, edit := range map[string]func(*domain.Machine){
+		"bun": func(m *domain.Machine) {
+			offline(m)
+			m.Tools = []domain.ToolSelection{{Name: must(domain.ParseToolName("bun"))}}
+		},
+		"git, node": func(m *domain.Machine) { offline(m); m.Image = domain.MinimalImage },
+	} {
+		_, err := startWith(t, newHarness(t), edit)
+		var toolsErr *app.OfflineToolsError
+		assert.Assert(t, errors.As(err, &toolsErr), "%s: got %v", want, err)
+		assert.Equal(t, strings.Join(toolsErr.Tools, ", "), want)
+	}
 }
 
 // The Identity's SSH keys (or its use of the host's agent) reach the runtime,

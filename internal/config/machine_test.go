@@ -144,6 +144,73 @@ func TestParseMachine_WorkspaceSyncIsOnUnlessTurnedOff(t *testing.T) {
 	assert.Assert(t, strings.Contains(string(out), "workspaceSync: false"), "%s", out)
 }
 
+func TestParseMachine_ImageAndTools(t *testing.T) {
+	t.Parallel()
+	m, err := config.ParseMachine([]byte("apiVersion: cago/v1\nkind: Machine\nname: w\n"))
+	assert.NilError(t, err)
+	assert.Equal(t, m.Image, domain.GoldenImage, "the Golden Image by default")
+	assert.Assert(t, m.DefaultTools, "with the default Tools by default")
+	assert.Equal(t, len(m.Tools), 0)
+
+	doc := "apiVersion: cago/v1\nkind: Machine\nname: w\nimage: minimal\ndefaultTools: false\n" +
+		"tools:\n- bun\n- node: 22\n- python: \"3.13\"\n"
+	m, err = config.ParseMachine([]byte(doc))
+	assert.NilError(t, err)
+	assert.Equal(t, m.Image, domain.MinimalImage)
+	assert.Assert(t, !m.DefaultTools)
+	tools := func(m domain.Machine) []string {
+		var out []string
+		for _, s := range m.Tools {
+			out = append(out, s.Name.String()+"@"+s.Version)
+		}
+		return out
+	}
+	assert.DeepEqual(t, tools(m), []string{"bun@", "node@22", "python@3.13"})
+
+	out, err := config.FormatMachine(m)
+	assert.NilError(t, err)
+	again, err := config.ParseMachine(out)
+	assert.NilError(t, err, "%s", out)
+	assert.DeepEqual(t, tools(again), tools(m))
+	assert.Equal(t, again.Image, domain.MinimalImage)
+	assert.Assert(t, !again.DefaultTools)
+
+	for field, doc := range map[string]string{
+		"image":    "name: w\nimage: ubuntu\n",
+		"tools[0]": "name: w\ntools:\n- {node: 22, bun: 1}\n",
+		"tools[1]": "name: w\ntools:\n- bun\n- Bad Name\n",
+	} {
+		_, err := config.ParseMachine([]byte("apiVersion: cago/v1\nkind: Machine\n" + doc))
+		var fieldErr *config.FieldError
+		assert.Assert(t, errors.As(err, &fieldErr), "%s: got %v", field, err)
+		assert.Equal(t, fieldErr.Field, field)
+	}
+}
+
+func TestParseTool(t *testing.T) {
+	t.Parallel()
+	d, err := config.ParseTool([]byte(`apiVersion: cago/v1
+kind: Tool
+name: node
+description: Node.js
+versions: ["24", "22"]
+default: true
+asRoot: true
+needsNetwork: true
+script: |
+  install node $VERSION
+`))
+	assert.NilError(t, err)
+	assert.Equal(t, d.Name.String(), "node")
+	assert.DeepEqual(t, d.Versions, []string{"24", "22"})
+	assert.Assert(t, d.Default && d.AsRoot && d.NeedsNetwork)
+	assert.Equal(t, d.Script, "install node $VERSION\n")
+
+	_, err = config.ParseTool([]byte("apiVersion: cago/v1\nkind: Tool\nname: x\n"))
+	var defErr *domain.ToolDefinitionError
+	assert.Assert(t, errors.As(err, &defErr), "got %v", err)
+}
+
 func TestParseMachine_ValidatesTheWholeMachine(t *testing.T) {
 	t.Parallel()
 	_, err := config.ParseMachine([]byte("apiVersion: cago/v1\nkind: Machine\nname: w\nworkspace: /nowhere\n"))

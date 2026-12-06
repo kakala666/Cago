@@ -30,7 +30,14 @@ type MachineBody struct {
 	PortForwards []portForwardFile `yaml:"portForwards,omitempty"`
 	Locale       *localeFile       `yaml:"locale,omitempty"`
 	Agents       []agentFile       `yaml:"agents,omitempty"`
-	Workspace    string            `yaml:"workspace,omitempty"`
+	// Image is "golden" (the default) or "minimal".
+	Image string `yaml:"image,omitempty"`
+	// DefaultTools is on unless set to false.
+	DefaultTools *bool `yaml:"defaultTools,omitempty"`
+	// Tools are names ("bun") or one-entry maps of a name to a version
+	// ("node: 22").
+	Tools     []any  `yaml:"tools,omitempty"`
+	Workspace string `yaml:"workspace,omitempty"`
 	// WorkspaceSync is on unless set to false.
 	WorkspaceSync *bool `yaml:"workspaceSync,omitempty"`
 	LayerFile     `yaml:",inline"`
@@ -115,7 +122,7 @@ func applyBody(m *domain.Machine, f MachineBody) error {
 	m.AutoStart = f.AutoStart
 	steps := []func(*domain.Machine, MachineBody) error{
 		applyIdentity, applyResources, applyEgress, applyNetwork, applyLocale,
-		applyAgents, applyMachineLayer, applyWorkspace, applyIdleStop,
+		applyAgents, applyTools, applyMachineLayer, applyWorkspace, applyIdleStop,
 	}
 	for _, step := range steps {
 		if err := step(m, f); err != nil {
@@ -242,6 +249,50 @@ func applyAgents(m *domain.Machine, f MachineBody) error {
 		m.Agents = append(m.Agents, domain.AgentSelection{Name: name, AutoUpdate: a.AutoUpdate})
 	}
 	return nil
+}
+
+func applyTools(m *domain.Machine, f MachineBody) error {
+	if f.Image != "" {
+		kind, err := domain.ParseImageKind(f.Image)
+		if err != nil {
+			return fieldErr("image", err)
+		}
+		m.Image = kind
+	}
+	if f.DefaultTools != nil {
+		m.DefaultTools = *f.DefaultTools
+	}
+	for i, entry := range f.Tools {
+		sel, err := parseToolEntry(entry)
+		if err != nil {
+			return fieldErr(fmt.Sprintf("tools[%d]", i), err)
+		}
+		m.Tools = append(m.Tools, sel)
+	}
+	return nil
+}
+
+// parseToolEntry reads "bun" or "node: 22".
+func parseToolEntry(entry any) (domain.ToolSelection, error) {
+	var name, version string
+	switch e := entry.(type) {
+	case string:
+		name = e
+	case map[string]any:
+		if len(e) != 1 {
+			return domain.ToolSelection{}, errors.New(`write a tool as "name" or "name: version"`)
+		}
+		for k, v := range e {
+			name, version = k, fmt.Sprint(v)
+		}
+	default:
+		return domain.ToolSelection{}, errors.New(`write a tool as "name" or "name: version"`)
+	}
+	n, err := domain.ParseToolName(name)
+	if err != nil {
+		return domain.ToolSelection{}, err
+	}
+	return domain.ToolSelection{Name: n, Version: version}, nil
 }
 
 func applyMachineLayer(m *domain.Machine, f MachineBody) error {

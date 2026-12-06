@@ -45,6 +45,19 @@ func formatBody(m domain.Machine) MachineBody {
 	if !m.WorkspaceSync {
 		f.WorkspaceSync = new(false)
 	}
+	if m.Image != domain.GoldenImage {
+		f.Image = string(m.Image)
+	}
+	if !m.DefaultTools {
+		f.DefaultTools = new(false)
+	}
+	for _, s := range m.Tools {
+		if s.Version == "" {
+			f.Tools = append(f.Tools, s.Name.String())
+		} else {
+			f.Tools = append(f.Tools, map[string]string{s.Name.String(): s.Version})
+		}
+	}
 	if p, ok := m.Egress.Proxy(); ok {
 		f.Egress.Proxy = p.String()
 	}

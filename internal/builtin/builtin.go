@@ -26,6 +26,18 @@ var agentFiles embed.FS
 //go:embed templates/*.yaml
 var templateFiles embed.FS
 
+// The default Tools also build the Golden Image (ADR-0014).
+//
+//go:embed tools/*.yaml
+var toolFiles embed.FS
+
+// Tools returns the built-in Tool definitions, sorted by name.
+func Tools() ([]domain.ToolDefinition, error) {
+	defs, err := parseAll(toolFiles, "tools", config.ParseTool)
+	slices.SortFunc(defs, func(a, b domain.ToolDefinition) int { return cmp.Compare(a.Name.String(), b.Name.String()) })
+	return defs, err
+}
+
 // Agents returns the built-in Agent definitions, sorted by name.
 func Agents() ([]domain.AgentDefinition, error) {
 	defs, err := parseAll(agentFiles, "agents", config.ParseAgent)
@@ -60,7 +72,7 @@ func parseAll[T any](fsys embed.FS, dir string, parse func([]byte) (T, error)) (
 	return out, nil
 }
 
-// Catalog exposes the built-in Agents and Templates through the
+// Catalog exposes the built-in Agents, Templates and Tools through the
 // app.Catalog interface.
 type Catalog struct{}
 
@@ -69,3 +81,6 @@ func (Catalog) Agents() ([]domain.AgentDefinition, error) { return Agents() }
 
 // Templates returns the built-in Templates.
 func (Catalog) Templates() ([]domain.Template, error) { return Templates() }
+
+// Tools returns the built-in Tool definitions.
+func (Catalog) Tools() ([]domain.ToolDefinition, error) { return Tools() }

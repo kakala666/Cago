@@ -29,8 +29,10 @@ type MachineSpec struct {
 	Machine  domain.Machine  // Locale resolved: nothing follows the host any more
 	Combined domain.Combined // the Machine combined with its Identity
 	Agents   []domain.ResolvedAgent
-	Image    domain.Image
-	Secrets  map[string]string // Secret values, injected at run time only
+	// Tools are installed before the Provision Scripts (ADR-0014).
+	Tools   []domain.ResolvedTool
+	Image   domain.Image
+	Secrets map[string]string // Secret values, injected at run time only
 	// SSH is the bound Identity's: the keys (or the host's agent) the
 	// Machine reaches through its ssh-agent.
 	SSH domain.SSHConfig
@@ -106,6 +108,8 @@ type Store interface {
 	LoadTemplate(name domain.TemplateName) (domain.Template, error)
 	ListTemplates() ([]domain.Template, []domain.LoadProblem)
 	ListAgents() ([]domain.AgentDefinition, []domain.LoadProblem)
+	// ListTools lists the user's own Tool definitions (ADR-0014).
+	ListTools() ([]domain.ToolDefinition, []domain.LoadProblem)
 }
 
 // SecretStore keeps Secret values in the host credential store. owner is the
@@ -119,7 +123,7 @@ type SecretStore interface {
 
 // ImageResolver provides the image new and existing Machines boot from.
 type ImageResolver interface {
-	Image(ctx context.Context) (domain.Image, error)
+	Image(ctx context.Context, kind domain.ImageKind) (domain.Image, error)
 }
 
 // Host reports host settings that Machines may follow.
@@ -132,10 +136,11 @@ type Host interface {
 	AvailableMemory() (domain.Size, bool)
 }
 
-// Catalog provides the built-in Agents and Templates.
+// Catalog provides the built-in Agents, Templates and Tools.
 type Catalog interface {
 	Agents() ([]domain.AgentDefinition, error)
 	Templates() ([]domain.Template, error)
+	Tools() ([]domain.ToolDefinition, error)
 }
 
 // Deps are the Service's collaborators.

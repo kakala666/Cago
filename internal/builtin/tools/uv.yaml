@@ -1,0 +1,9 @@
+apiVersion: cago/v1
+kind: Tool
+name: uv
+description: uv, the Python package and project manager, installed into ~
+needsNetwork: true
+script: |
+  set -eu
+  [ -x "$HOME/.local/bin/uv" ] && exit 0
+  curl -LsSf https://astral.sh/uv/install.sh | sh

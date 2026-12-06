@@ -1,0 +1,13 @@
+apiVersion: cago/v1
+kind: Tool
+name: jq
+description: jq, the JSON processor
+default: true
+asRoot: true
+needsNetwork: true
+script: |
+  set -eu
+  dpkg -s jq >/dev/null 2>&1 && exit 0
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get update -q
+  apt-get install -y -q --no-install-recommends jq

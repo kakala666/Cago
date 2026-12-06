@@ -49,6 +49,9 @@ resources:
   cpus: 2
   memory: 2GiB
   disk: 20GiB
+# Until the Golden Image is published, the default Tools would be downloaded
+# at every first boot.
+defaultTools: false
 `
 
 type harness struct {
@@ -374,7 +377,7 @@ func TestEgressProxy(t *testing.T) {
 		_, _ = io.Copy(in, out)
 		in.Close()
 	}))
-	template := "apiVersion: cago/v1\nkind: Template\nname: e2e-proxy\nresources:\n  cpus: 2\n  memory: 2GiB\n  disk: 20GiB\n" +
+	template := "apiVersion: cago/v1\nkind: Template\nname: e2e-proxy\nresources:\n  cpus: 2\n  memory: 2GiB\n  disk: 20GiB\ndefaultTools: false\n" +
 		"egress:\n  mode: proxy\n  proxy: http://alice@" + proxy.Listener.Addr().String() + "\n"
 	assert.NilError(t, os.WriteFile(filepath.Join(h.dataDir, "templates", "e2e-proxy.yaml"), []byte(template), 0o600))
 
@@ -442,7 +445,7 @@ func TestWorkspace(t *testing.T) {
 	assert.NilError(t, os.WriteFile(filepath.Join(host, "src", "main.go"), []byte("package main"), 0o644))
 	assert.NilError(t, os.MkdirAll(filepath.Join(host, "node_modules", "left-pad"), 0o755))
 	assert.NilError(t, os.WriteFile(filepath.Join(host, "node_modules", "left-pad", "index.js"), []byte("host build"), 0o644))
-	template := "apiVersion: cago/v1\nkind: Template\nname: e2e-ws\nresources:\n  cpus: 2\n  memory: 2GiB\n  disk: 20GiB\n" +
+	template := "apiVersion: cago/v1\nkind: Template\nname: e2e-ws\nresources:\n  cpus: 2\n  memory: 2GiB\n  disk: 20GiB\ndefaultTools: false\n" +
 		"mounts:\n- host: '" + host + "'\n  target: /work/app\n  writable: true\nworkspace: /work/app\n"
 	assert.NilError(t, os.WriteFile(filepath.Join(h.dataDir, "templates", "e2e-ws.yaml"), []byte(template), 0o600))
 
@@ -497,7 +500,7 @@ func TestWorkspace(t *testing.T) {
 	if virtiofs {
 		// virtiofsd cannot share read-only: such a Mount is refused rather
 		// than silently writable.
-		readOnly := "apiVersion: cago/v1\nkind: Template\nname: e2e-ro\nresources:\n  cpus: 2\n  memory: 2GiB\n  disk: 20GiB\n" +
+		readOnly := "apiVersion: cago/v1\nkind: Template\nname: e2e-ro\nresources:\n  cpus: 2\n  memory: 2GiB\n  disk: 20GiB\ndefaultTools: false\n" +
 			"mounts:\n- host: '" + host + "'\n  target: /work/docs\n"
 		assert.NilError(t, os.WriteFile(filepath.Join(h.dataDir, "templates", "e2e-ro.yaml"), []byte(readOnly), 0o600))
 		h.mustCago(ctx, "", "create", "ro", "--template", "e2e-ro")

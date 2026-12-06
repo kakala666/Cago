@@ -126,8 +126,12 @@ var catalog = map[string]message{
 	"error.missing-secret":  {"Secret %s of %s %s has no value. Set it with: cago secret set", "%[2]s %[3]s 的机密 %[1]s 还没有值，请用 cago secret set 设置"},
 	"error.identity-in-use": {"Identity %s is still used by: %s", "身份 %s 仍被这些机器使用：%s"},
 	"error.not-running":     {"Machine %s is not running. Start it with: cago start %[1]s", "机器 %s 没有在运行。请用 cago start %[1]s 启动。"},
-	"ports.header":          {"PROTOCOL\tMACHINE\tHOST", "协议\t机器内\t宿主机"},
-	"ports.failed":          {"failed: %s", "失败：%s"},
+	"error.offline-tools": {
+		"Machine %s is offline, but its image lacks these tools, which it would have to download: %s. Use the golden image, remove them from tools, or allow its network.",
+		"机器 %s 处于离线模式，但镜像里没有以下工具，需要联网下载：%s。请改用黄金镜像、从 tools 中去掉它们，或者放开它的网络。",
+	},
+	"ports.header": {"PROTOCOL\tMACHINE\tHOST", "协议\t机器内\t宿主机"},
+	"ports.failed": {"failed: %s", "失败：%s"},
 	"sync.none": {
 		"Machine %s's Workspace is not synchronized: it is mounted, or the machine has no Workspace.",
 		"机器 %s 的工作区没有使用同步：它是直接挂载的，或者这台机器没有工作区。",

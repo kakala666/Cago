@@ -34,6 +34,7 @@ type Spec struct {
 	Machine   domain.Machine
 	Combined  domain.Combined // the Machine combined with its Identity
 	Agents    []domain.ResolvedAgent
+	Tools     []domain.ResolvedTool // installed before the Provision Scripts (ADR-0014)
 	Image     Image
 	VMType    string // "qemu" or "vz"
 	MountType string // e.g. "reverse-sshfs", "virtiofs"
@@ -132,6 +133,9 @@ func provisions(spec Spec) []limatype.Provision {
 	if spec.SSHAgent {
 		out = append(out, once(limatype.ProvisionModeSystem, agentScript()))
 	}
+	for _, t := range spec.Tools {
+		out = append(out, once(mode(domain.Script{AsRoot: t.Definition.AsRoot}), toolScript(t)))
+	}
 	for _, s := range spec.Combined.ProvisionScripts {
 		out = append(out, once(mode(s), s.Content))
 	}
@@ -189,6 +193,12 @@ systemctl enable --now cago-ssh-agent.socket
 `
 }
 
+// toolScript is a Tool's script with its version. A change of version changes
+// the script, which then runs again (ADR-0014).
+func toolScript(t domain.ResolvedTool) string {
+	return "export VERSION='" + strings.ReplaceAll(t.Version, "'", `'\''`) + "'\n" + t.Definition.Script
+}
+
 // localeScript generates and selects the locale, installing CJK fonts when needed.
 func localeScript(lang domain.Language) string {
 	var b strings.Builder
@@ -197,7 +207,8 @@ func localeScript(lang domain.Language) string {
 	b.WriteString("locale-gen\n")
 	fmt.Fprintf(&b, "update-locale LANG=%s\n", lang)
 	if lang.NeedsCJKFonts() {
-		b.WriteString("apt-get update\napt-get install -y fonts-noto-cjk\n")
+		// The Golden Image has them (the cjk-fonts Tool).
+		b.WriteString("dpkg -s fonts-noto-cjk >/dev/null 2>&1 || { apt-get update; apt-get install -y fonts-noto-cjk; }\n")
 	}
 	return b.String()
 }

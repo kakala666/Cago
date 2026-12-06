@@ -196,6 +196,11 @@ func (s *Store) ListAgents() (agents []domain.AgentDefinition, problems []Proble
 	return listFiles(s.path("agents"), config.ParseAgent, func(d domain.AgentDefinition) string { return d.Name.String() })
 }
 
+// ListTools lists the user's Tool definitions in tools/, by name.
+func (s *Store) ListTools() (tools []domain.ToolDefinition, problems []Problem) {
+	return listFiles(s.path("tools"), config.ParseTool, func(d domain.ToolDefinition) string { return d.Name.String() })
+}
+
 func (s *Store) path(elem ...string) string {
 	return filepath.Join(append([]string{s.root}, elem...)...)
 }

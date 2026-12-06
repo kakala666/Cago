@@ -84,6 +84,10 @@ func classify(err error) classified {
 		lowMemory     *app.InsufficientMemoryError
 		noProxyUser   *app.NoProxyUserError
 		notRunning    *app.NotRunningError
+		offlineTools  *app.OfflineToolsError
+		unknownTool   *domain.UnknownToolError
+		toolVersion   *domain.ToolVersionError
+		toolDef       *domain.ToolDefinitionError
 	)
 	switch {
 	case errors.Is(err, domain.ErrNotFound):
@@ -105,6 +109,10 @@ func classify(err error) classified {
 		}}
 	case errors.As(err, &notRunning):
 		return classified{code: codes.FailedPrecondition, reason: "not-running", metadata: map[string]string{"machine": notRunning.Machine}}
+	case errors.As(err, &offlineTools):
+		return classified{code: codes.FailedPrecondition, reason: "offline-tools", metadata: map[string]string{
+			"machine": offlineTools.Machine, "tools": strings.Join(offlineTools.Tools, ", "),
+		}}
 	case errors.As(err, &noProxyUser):
 		return classified{code: codes.FailedPrecondition, reason: "no-proxy-user", metadata: map[string]string{"machine": noProxyUser.Machine}}
 	case errors.As(err, &identityInUse):
@@ -153,6 +161,12 @@ func classify(err error) classified {
 		return invalid("machine", nil)
 	case errors.As(err, &unknownAgent):
 		return invalid("unknown-agent", map[string]string{"agent": unknownAgent.Name})
+	case errors.As(err, &unknownTool):
+		return invalid("unknown-tool", map[string]string{"tool": unknownTool.Name})
+	case errors.As(err, &toolVersion):
+		return invalid("tool-version", map[string]string{"tool": toolVersion.Tool, "version": toolVersion.Version})
+	case errors.As(err, &toolDef):
+		return invalid("tool-definition", map[string]string{"tool": toolDef.Tool})
 	case errors.As(err, &agentDef):
 		return invalid("agent-definition", map[string]string{"agent": agentDef.Agent})
 	case errors.As(err, &headerErr):

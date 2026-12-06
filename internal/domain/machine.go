@@ -22,6 +22,13 @@ type Machine struct {
 	PortForwards []PortForward
 	Locale       Locale
 	Agents       []AgentSelection
+	// Image is the Image the Machine is created from; the Golden Image by
+	// default.
+	Image ImageKind
+	// Tools add to the default Tools, or change their versions (ADR-0014).
+	Tools []ToolSelection
+	// DefaultTools installs the default Tools; on by default.
+	DefaultTools bool
 	Layer        Layer
 	Workspace    GuestPath // zero value: none
 	// WorkspaceSync keeps the Workspace's Mount as a synchronized copy where
@@ -34,7 +41,10 @@ type Machine struct {
 // NewMachine returns a Machine with default settings: default resources,
 // Direct Egress, the host's language and time zone, and no Identity.
 func NewMachine(name MachineName) Machine {
-	return Machine{Name: name, Resources: DefaultResources(), Egress: DirectEgress(), WorkspaceSync: true}
+	return Machine{
+		Name: name, Resources: DefaultResources(), Egress: DirectEgress(),
+		Image: GoldenImage, DefaultTools: true, WorkspaceSync: true,
+	}
 }
 
 // MachineError reports an invalid Machine configuration not covered by a more

@@ -52,6 +52,8 @@ func (c *cmdCtx) describe(err error, subject string) string {
 		return c.p.T("error.insufficient-memory", meta["machine"], meta["needed"], meta["available"])
 	case reason == "not-running":
 		return c.p.T("error.not-running", meta["machine"])
+	case reason == "offline-tools":
+		return c.p.T("error.offline-tools", meta["machine"], meta["tools"])
 	case reason == "no-proxy-user":
 		return c.p.T("error.no-proxy-user", meta["machine"])
 	case reason == "identity-in-use":
