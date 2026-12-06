@@ -39,10 +39,20 @@ func toEvent(ev app.Event) *cagov1.WatchEventsResponse {
 		Machine: ev.Machine,
 		Dropped: uint32(ev.Dropped), //nolint:gosec // bounded by the events published
 	}
-	if p := ev.Progress; p != nil {
+	switch {
+	case ev.Progress != nil:
+		p := ev.Progress
 		resp.Event = &cagov1.WatchEventsResponse_StartProgress{StartProgress: &cagov1.StartProgress{
 			Stage: toStageEnum(p.Stage), Done: p.Done, Total: p.Total,
 		}}
+		return resp
+	case ev.Port != nil:
+		resp.Event = &cagov1.WatchEventsResponse_PortChanged{PortChanged: &cagov1.PortChanged{
+			Port: toPortStatus(ev.Port.Port), Removed: ev.Port.Removed,
+		}}
+		return resp
+	case ev.Sync != nil:
+		resp.Event = &cagov1.WatchEventsResponse_MountSync{MountSync: toMountSync(*ev.Sync)}
 		return resp
 	}
 	resp.Event = &cagov1.WatchEventsResponse_MachineState{MachineState: &cagov1.MachineStateChanged{

@@ -213,11 +213,13 @@ func (s *Server) ListPorts(ctx context.Context, req *cagov1.ListPortsRequest) (*
 	}
 	resp := &cagov1.ListPortsResponse{}
 	for _, p := range ports {
-		resp.Ports = append(resp.Ports, &cagov1.PortStatus{
-			Protocol: p.Protocol, GuestAddress: p.Guest, HostAddress: p.Host, Error: p.Error,
-		})
+		resp.Ports = append(resp.Ports, toPortStatus(p))
 	}
 	return resp, nil
+}
+
+func toPortStatus(p app.PortStatus) *cagov1.PortStatus {
+	return &cagov1.PortStatus{Protocol: p.Protocol, GuestAddress: p.Guest, HostAddress: p.Host, Error: p.Error}
 }
 
 // MoveStorage moves the images and the Machines' disks to another directory.
@@ -233,12 +235,16 @@ func (s *Server) GetMountSync(ctx context.Context, req *cagov1.GetMountSyncReque
 	}
 	resp := &cagov1.GetMountSyncResponse{}
 	for _, m := range mounts {
-		resp.Mounts = append(resp.Mounts, &cagov1.MountSync{
-			Target: m.Target, State: m.State, Progress: m.Progress,
-			Conflicts: m.Conflicts, Problems: m.Problems, Error: m.Error,
-		})
+		resp.Mounts = append(resp.Mounts, toMountSync(m))
 	}
 	return resp, nil
+}
+
+func toMountSync(m app.MountSyncStatus) *cagov1.MountSync {
+	return &cagov1.MountSync{
+		Target: m.Target, State: m.State, Progress: m.Progress,
+		Conflicts: m.Conflicts, Problems: m.Problems, Error: m.Error,
+	}
 }
 
 // SetSecret stores a Secret value in the host credential store.
