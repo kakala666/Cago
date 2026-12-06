@@ -285,17 +285,23 @@ func TestUDPOnlyInTheDirectMode(t *testing.T) {
 	})
 }
 
-// udpEchoes sends a datagram to the host's port and says whether it came back.
+// udpEchoes sends datagrams to the host's port for 2 seconds and says whether
+// one came back. It sends more than one: UDP may drop a datagram, as the first
+// one can be while a slow runner sets the forwarding up.
 func udpEchoes(t *testing.T, g *stack.Stack, port uint16) bool {
 	t.Helper()
 	c, err := gonet.DialUDP(g, nil, &tcpip.FullAddress{NIC: 1, Addr: tcpip.AddrFrom4Slice(net.ParseIP(egress.GatewayIP).To4()), Port: port}, ipv4.ProtocolNumber)
 	assert.NilError(t, err)
 	defer c.Close()
-	_, err = c.Write([]byte("ping"))
-	assert.NilError(t, err)
-	assert.NilError(t, c.SetReadDeadline(time.Now().Add(2*time.Second)))
-	_, err = c.Read(make([]byte, 16))
-	return err == nil
+	for end := time.Now().Add(2 * time.Second); time.Now().Before(end); {
+		_, err = c.Write([]byte("ping"))
+		assert.NilError(t, err)
+		assert.NilError(t, c.SetReadDeadline(time.Now().Add(250*time.Millisecond)))
+		if _, err = c.Read(make([]byte, 16)); err == nil {
+			return true
+		}
+	}
+	return false
 }
 
 var fakeRange = func() *net.IPNet {
