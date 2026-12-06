@@ -406,7 +406,11 @@ func watchHostAgentEvents(ctx context.Context, inst *limatype.Instance, haStdout
 	// when the same event is observed more than once.
 	var lastProgressKey string
 
+	handler, _ := ctx.Value(eventHandlerKey{}).(func(hostagentevents.Event))
 	onEvent := func(ev hostagentevents.Event) bool {
+		if handler != nil {
+			handler(ev) // (Cago)
+		}
 		if p := ev.Status.RequirementProgress; p != nil {
 			renderRequirementProgress(p, progressLine, &lastProgressKey)
 			return false
@@ -603,6 +607,17 @@ func WithLaunchingShell(ctx context.Context) context.Context {
 func isLaunchingShell(ctx context.Context) bool {
 	v, _ := ctx.Value(launchingShellKey{}).(bool)
 	return v
+}
+
+// eventHandlerKey (Cago) is the context key of WithEventHandler; a defined
+// type, unlike the aliases of struct{} above, which are all the same key.
+type eventHandlerKey struct{}
+
+// WithEventHandler (Cago) returns a context under which starting an instance
+// passes each event of its host agent to fn as well, so that a program
+// embedding Lima can follow the start.
+func WithEventHandler(ctx context.Context, fn func(hostagentevents.Event)) context.Context {
+	return context.WithValue(ctx, eventHandlerKey{}, fn)
 }
 
 // watchHostAgentTimeout returns the value of the timeout to use for

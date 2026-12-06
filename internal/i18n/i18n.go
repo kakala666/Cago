@@ -94,6 +94,13 @@ var catalog = map[string]message{
 	"state.stopping":      {"stopping", "停止中"},
 	"state.deleted":       {"deleted", "已删除"},
 	"event.machine-state": {"%s: %s", "%s：%s"},
+	"event.stage-failed":  {"%s: %s failed", "%s：%s失败"},
+	"stage.downloading":   {"downloading the image", "下载镜像"},
+	"stage.booting":       {"booting", "开机"},
+	"stage.provisioning":  {"running the init scripts", "执行初始化脚本"},
+	"stage.syncing":       {"syncing for the first time", "首次同步"},
+	"progress.bytes":      {"%s / %s (%d%%)", "%s / %s（%d%%）"},
+	"progress.files":      {"%d/%d files", "%d/%d 个文件"},
 
 	"identities.header": {"NAME\tSECRETS\tMOUNTS", "名称\t机密\t挂载"},
 	"templates.header":  {"NAME\tSOURCE\tTOOLS\tDESCRIPTION", "名称\t来源\t工具\t说明"},

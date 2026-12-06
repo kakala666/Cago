@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -1227,4 +1228,27 @@ func TestWithCacheHonoursLimaCacheHome(t *testing.T) {
 	var o options
 	assert.NilError(t, o.apply([]Opt{WithCache()}))
 	assert.Equal(t, o.cacheDir, dir)
+}
+
+// (Cago) A program embedding Lima follows a download through the context.
+func TestDownloadReportsProgressThroughTheContext(t *testing.T) {
+	data := bytes.Repeat([]byte("x"), 100_000)
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Length", strconv.Itoa(len(data)))
+		_, _ = w.Write(data)
+	}))
+	t.Cleanup(ts.Close)
+	var reports [][2]int64
+	ctx := WithProgress(t.Context(), func(done, total int64) {
+		reports = append(reports, [2]int64{done, total})
+	})
+
+	_, err := Download(ctx, filepath.Join(t.TempDir(), "image"), ts.URL+"/image", WithCacheDir(t.TempDir()))
+	assert.NilError(t, err)
+
+	assert.Assert(t, len(reports) > 0)
+	assert.Equal(t, reports[len(reports)-1], [2]int64{100_000, 100_000})
+	for i := 1; i < len(reports); i++ {
+		assert.Assert(t, reports[i][0] > reports[i-1][0], "done only grows: %v", reports)
+	}
 }

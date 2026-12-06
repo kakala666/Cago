@@ -416,6 +416,26 @@ message MachineStateChanged {
   string error = 2;
 }
 
+// A step in starting a Machine, in the order a start goes through them. A
+// start skips the steps it does not need: the image is downloaded only once,
+// and only Machines with synced Mounts sync.
+enum StartStage {
+  START_STAGE_UNSPECIFIED = 0;
+  START_STAGE_DOWNLOADING_IMAGE = 1;
+  START_STAGE_BOOTING = 2;
+  START_STAGE_PROVISIONING = 3; // running the Provision Scripts
+  START_STAGE_SYNCING = 4; // the first sync of the synced Mounts
+}
+
+// StartProgress reports how far a Machine's start has got. done and total
+// count bytes while downloading the image and files while syncing; total is
+// 0 when unknown, and both are 0 in the other stages.
+message StartProgress {
+  StartStage stage = 1;
+  int64 done = 2;
+  int64 total = 3;
+}
+
 message WatchEventsResponse {
   string machine = 1;
   // dropped counts the events lost just before this one because the caller
@@ -423,5 +443,6 @@ message WatchEventsResponse {
   uint32 dropped = 2;
   oneof event {
     MachineStateChanged machine_state = 3;
+    StartProgress start_progress = 4;
   }
 }
