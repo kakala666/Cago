@@ -11,7 +11,6 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/lima-vm/lima/v2/pkg/driver/qemu"
 	"github.com/lima-vm/lima/v2/pkg/limatype"
 	"github.com/lima-vm/lima/v2/pkg/limayaml"
 	"github.com/sirupsen/logrus"
@@ -34,10 +33,10 @@ type machineNetwork struct {
 	ln  net.Listener
 }
 
-// startNetwork starts the Machine's network and tells the QEMU driver, which
+// startNetwork starts the Machine's network and tells the VM driver, which
 // runs in this process, to connect the network card to it. It must run
-// before the host agent starts QEMU.
-func startNetwork(ctx context.Context, inst *limatype.Instance) (*machineNetwork, error) {
+// before the host agent starts the VM.
+func startNetwork(ctx context.Context, inst *limatype.Instance, driver DriverHooks) (*machineNetwork, error) {
 	settings, err := egress.ReadSettings(inst.Dir)
 	if err != nil {
 		return nil, err
@@ -72,7 +71,7 @@ func startNetwork(ctx context.Context, inst *limatype.Instance) (*machineNetwork
 		n.Close()
 		return nil, fmt.Errorf("network socket: %w", err)
 	}
-	if err := os.Setenv(qemu.CagoNetstackSocketEnv, sock); err != nil {
+	if err := driver.UseNetworkSocket(sock); err != nil {
 		ln.Close()
 		n.Close()
 		return nil, err
