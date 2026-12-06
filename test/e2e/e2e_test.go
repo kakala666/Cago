@@ -56,6 +56,59 @@ type harness struct {
 	bin     string
 	env     []string
 	dataDir string
+	vms     *vmProcesses
+}
+
+// vmProcesses remembers every VM and host agent process the test's Machines
+// ran, so the cleanup can kill those still running even after their PID
+// files are gone: Lima's forced stop deletes the PID files whether or not it
+// managed to end the processes. Each is held open (a handle on Windows, a
+// pidfd on Linux), so a reused PID cannot make the cleanup kill another
+// process.
+type vmProcesses struct {
+	mu    sync.Mutex
+	procs map[int]*os.Process
+	order []int // the VMs before their host agents: they hold the disks
+}
+
+// record remembers the processes the PID files under limaHome name now.
+func (v *vmProcesses) record(limaHome string) {
+	instances, _ := os.ReadDir(limaHome)
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	for _, inst := range instances {
+		if !inst.IsDir() || strings.HasPrefix(inst.Name(), "_") {
+			continue
+		}
+		for _, pidFile := range []string{"qemu.pid", "ha.pid"} {
+			pid, ok := readPIDFile(filepath.Join(limaHome, inst.Name(), pidFile))
+			if !ok || v.procs[pid] != nil {
+				continue
+			}
+			if p, err := os.FindProcess(pid); err == nil {
+				if v.procs == nil {
+					v.procs = map[int]*os.Process{}
+				}
+				v.procs[pid] = p
+				v.order = append(v.order, pid)
+			}
+		}
+	}
+}
+
+// killAll kills the remembered processes that are still running.
+func (v *vmProcesses) killAll(t *testing.T) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	for _, pid := range v.order {
+		p := v.procs[pid]
+		if p.Kill() == nil {
+			t.Logf("killed VM process %d left behind", pid)
+			_, _ = p.Wait()
+		}
+		_ = p.Release()
+	}
+	v.procs, v.order = nil, nil
 }
 
 func (h harness) exe(name string) string {
@@ -78,6 +131,7 @@ func (h harness) cago(ctx context.Context, stdin string, args ...string) (stdout
 	var outBuf, errBuf bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &outBuf, &errBuf
 	err := cmd.Run()
+	h.vms.record(filepath.Join(h.dataDir, "lima"))
 	if exitErr, ok := err.(*exec.ExitError); ok {
 		code = exitErr.ExitCode()
 	} else {
@@ -120,6 +174,7 @@ func start(t *testing.T) harness {
 		bin:     filepath.Join(root, "_output", "bin"),
 		env:     append(os.Environ(), "CAGO_HOME="+dataDir, "CAGO_LANG=en"),
 		dataDir: dataDir,
+		vms:     &vmProcesses{},
 	}
 	// Never touch a real Installation: the test must have a namespace (pipe
 	// or socket, credential store) of its own.
@@ -136,7 +191,7 @@ func start(t *testing.T) harness {
 	assert.Assert(t, namespace != "cago", "CAGO_E2E_HOME %s is the default data directory of real use", dataDir)
 
 	assert.NilError(t, os.MkdirAll(dataDir, 0o700))
-	cleanUp(t, dataDir, namespace) // what a previous, failed run left behind
+	cleanUp(t, dataDir, namespace, nil) // what a previous, failed run left behind
 	assert.NilError(t, os.MkdirAll(filepath.Join(dataDir, "templates"), 0o700))
 	assert.NilError(t, os.WriteFile(filepath.Join(dataDir, "templates", "e2e-small.yaml"), []byte(smallTemplate), 0o600))
 
@@ -144,7 +199,7 @@ func start(t *testing.T) harness {
 		if t.Failed() {
 			dumpLogs(t, dataDir)
 		}
-		cleanUp(t, dataDir, namespace)
+		cleanUp(t, dataDir, namespace, h.vms)
 	})
 
 	// cagod is not running: the first command starts it in the background.
@@ -158,12 +213,16 @@ func start(t *testing.T) harness {
 }
 
 // cleanUp leaves only the image cache and Lima's SSH key in dataDir: it
-// kills cagod and every VM and host agent process the PID files name,
-// removes all other data, and forgets the test's Secrets.
-func cleanUp(t *testing.T, dataDir, namespace string) {
+// kills cagod, every VM and host agent process the test ran (vms, if any)
+// and every one the PID files name, removes all other data, and forgets the
+// test's Secrets.
+func cleanUp(t *testing.T, dataDir, namespace string, vms *vmProcesses) {
 	t.Helper()
 	// cagod first: it would start Machines and hold its log open.
 	killPIDFile(t, platform.CagodPIDFile(dataDir))
+	if vms != nil {
+		vms.killAll(t)
+	}
 	limaHome := filepath.Join(dataDir, "lima")
 	instances, _ := os.ReadDir(limaHome)
 	for _, inst := range instances {
@@ -191,13 +250,18 @@ func cleanUp(t *testing.T, dataDir, namespace string) {
 		domain.FromProxy, "proxied", domain.ProxyPasswordName)
 }
 
-func killPIDFile(t *testing.T, path string) {
+func readPIDFile(path string) (int, bool) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return
+		return 0, false
 	}
 	pid, err := strconv.Atoi(strings.TrimSpace(string(data)))
-	if err != nil {
+	return pid, err == nil && pid > 0
+}
+
+func killPIDFile(t *testing.T, path string) {
+	pid, ok := readPIDFile(path)
+	if !ok {
 		return
 	}
 	if p, err := os.FindProcess(pid); err == nil && p.Kill() == nil {

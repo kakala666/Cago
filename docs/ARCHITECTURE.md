@@ -146,7 +146,8 @@ Cago/
 ### Cago 对 Lima 的改动
 
 - **日志文件句柄**（`pkg/instance/start.go`）：上游启动 hostagent 后不关闭父进程一侧的日志文件句柄。`limactl` 很快退出，所以没问题；cagod 常驻，在 Windows 上会导致实例目录删不掉。改为启动后立即关闭。
-- **停止机器一定会结束**（`pkg/hostagent/events`）：上游的平滑停止曾在 Windows 上越过自己的期限一直阻塞（等待跟踪日志文件的协程退出），并因此一直占着机器的锁。改为不再等待该协程。适配层另外给平滑停止设了 7 分钟上限，超时或失败就强制停止。
+- **停止机器一定会结束**（`pkg/hostagent/events`）：上游的平滑停止曾在 Windows 上越过自己的期限一直阻塞（等待跟踪日志文件的协程退出），并因此一直占着机器的锁。改为不再等待该协程。适配层另外给平滑停止设了 7 分钟上限，超时或失败就强制停止。Lima 的强制停止只记录日志、不返回错误，所以适配层在强制停止后最多等 10 秒，确认 hostagent 和驱动进程（实例的 `HostAgentPID`、`DriverPID`）都已退出；还有进程在，停止就报错并列出进程号，不报告"已停止"。
+- **Windows 上的强制停止**（`pkg/osutil/osutil_windows.go`）：上游的 `SysKill` 在 Windows 上不管什么信号都发 Ctrl+Break，只有调用方和目标共用一个控制台时才送得到；送不到时强制停止什么也不做，虚拟机进程照常运行。改为 `SigKill` 用 `TerminateProcess` 直接结束进程，`SigInt` 仍发 Ctrl+Break。
 - **cidata.iso 的临时目录**（`pkg/iso9660util`）：上游每次生成 cidata.iso，都在临时目录留下一个和 ISO 一样大（约 30 MB）的工作目录，每启动一次就多一个。改为生成后删除。
 - **CPU 型号**（`pkg/driver/qemu/qemu.go`）：硬件加速时用 `-cpu host`，Windows（WHPX）上也是。上游在 Windows 上、QEMU 11.1.1 之前用 `qemu64`，它没有 SSE4.2 和 AVX，Bun 这类程序跑不起来（[#2](https://github.com/kakala666/Cago/issues/2)）。上游这样做是为了避开 QEMU 11.1.0 在嵌套虚拟化下的一个回归，Cago 自带的 QEMU 修好了它（见上）。
 - **启动进度**：Lima 的下载进度条和 hostagent 事件只画在 `limactl` 的终端上，cagod 拿不到。增加两个经 context 传入的回调：`downloader.WithProgress`（`pkg/downloader`，HTTP 下载每写入一段就报告已下载和总字节数）和 `instance.WithEventHandler`（`pkg/instance/start.go`，启动时把 hostagent 的每个事件也交给调用方）。适配层据此上报启动进度，见第 7 节"事件流"。
@@ -263,7 +264,8 @@ Cago 在所有宿主上都改为：监管进程经自己的网络栈，在进程
 命令行连不上当前安装实例的 cagod 时，自动在后台启动它（`cago` 旁边的 `cagod`），最多等 30 秒直到它应答，再执行原来的命令：
 
 - 新的 cagod 继承命令行的环境（包括 `CAGO_HOME`），所以只属于当前配置目录，监听的也是同一个端点。
-- 它脱离命令行运行，不随命令行退出：Windows 上不带控制台、自成进程组，能脱离命令行所在的作业对象时就脱离；其他系统上自成会话。工作目录是配置目录，不占用用户的当前目录。
+- 它脱离命令行运行，不随命令行退出：Windows 上用自己的、没有窗口的控制台（`CREATE_NO_WINDOW`），自成进程组，能脱离命令行所在的作业对象时就脱离；其他系统上自成会话。工作目录是配置目录，不占用用户的当前目录。
+- Windows 上必须有控制台，不能完全不带（`DETACHED_PROCESS`）：Lima 把监管进程放在单独的进程组里启动，平滑停止机器时向这个进程组发 Ctrl+Break，而 Ctrl+Break 只能送到和发送方共用控制台的进程。监管进程继承 cagod 的控制台，所以收得到。
 - 输出追加到 `<配置目录>/cagod.log`。启动失败、启动中退出或超时，命令行报告原因和这个日志的位置。
 - 开始监听后，cagod 把自己的进程号写进 `<配置目录>/cagod.pid`，正常退出时删除（端到端测试据此清理）。
 - 两个命令同时启动 cagod 时，后启动的那个因端点已被占用而退出，两个命令都连到先启动的那个。

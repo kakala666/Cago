@@ -6,8 +6,12 @@ package lima
 import (
 	"context"
 	"errors"
+	"strings"
+	"sync"
 	"testing"
+	"time"
 
+	"github.com/lima-vm/lima/v2/pkg/limatype"
 	"gotest.tools/v3/assert"
 
 	"github.com/kakala666/cago/internal/app"
@@ -47,4 +51,31 @@ func TestWithoutCagosQEMU_NothingRunsQEMU(t *testing.T) {
 			assert.DeepEqual(t, hostCheck.Check, missing)
 		})
 	}
+}
+
+// A forced stop that leaves the host agent or the driver running must not
+// be reported as a stop: the caller learns which processes are left.
+func TestConfirmStopped(t *testing.T) {
+	t.Parallel()
+	inst := &limatype.Instance{HostAgentPID: 101, DriverPID: 202}
+
+	assert.NilError(t, confirmStopped(t.Context(), inst, 10*time.Millisecond, func(int) bool { return false }))
+
+	var mu sync.Mutex
+	checks := 0
+	exitsSoon := func(int) bool { // still there for the first checks
+		mu.Lock()
+		defer mu.Unlock()
+		checks++
+		return checks <= 3
+	}
+	assert.NilError(t, confirmStopped(t.Context(), inst, 5*time.Second, exitsSoon))
+
+	driverLeft := func(pid int) bool { return pid == 202 }
+	err := confirmStopped(t.Context(), inst, 50*time.Millisecond, driverLeft)
+	assert.ErrorContains(t, err, "202")
+	assert.Assert(t, !strings.Contains(err.Error(), "101"), "%v", err)
+
+	none := &limatype.Instance{}
+	assert.NilError(t, confirmStopped(t.Context(), none, 10*time.Millisecond, func(int) bool { return true }))
 }
