@@ -11,8 +11,20 @@ Cago 管理的一个隔离的 Linux 运行环境，拥有独立的系统、网�
 _避免使用_：Sandbox（沙箱）、Environment（环境）、Instance（实例）、VM（虚拟机）
 
 **Image**（镜像）：
-Machine 启动所用的系统磁盘镜像，决定系统中预装了哪些软件。
+Machine 启动所用的系统磁盘镜像，决定系统中预装了哪些软件。Cago 提供两种：Golden Image 与 Minimal Image。
 _避免使用_：Base（基础盘）、Box
+
+**Golden Image**（黄金镜像）：
+预装了全部默认 Tool 的 Image，创建 Machine 时默认使用，开机无需联网安装任何东西。
+_避免使用_：Full Image（完整镜像）、Default Image（默认镜像）
+
+**Minimal Image**（最小镜像）：
+只包含 Cago 运行所必需软件的 Image；Machine 需要的 Tool 都在首次开机时在线安装。
+_避免使用_：Base Image（基础镜像）、Slim Image
+
+**Tool**（工具）：
+可以按名称和版本选择、装进 Machine 的一项软件，例如 Node.js、Bun、中文字体。已经满足的 Tool 不会重复安装；Golden Image 预装了默认的一组。
+_避免使用_：Package（软件包，专指系统包管理器的包）、Component（组件）、Feature（功能）、Dependency（依赖）
 
 **Template**（模板）：
 一份可复用的 Machine 配置。从 Template 创建 Machine 时复制其配置，之后两者互不影响。
