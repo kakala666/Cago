@@ -38,6 +38,18 @@ func TestHostChecks(t *testing.T) {
 		assert.Assert(t, c.Status != domain.HostCheckFailed, "%s: %s %v", c.Name, c.Reason, c.Details)
 	}
 	if runtime.GOOS == "linux" {
-		assert.Assert(t, len(checks) > 0 && checks[0].Name == "qemu" && checks[0].Status == domain.HostCheckPassed)
+		// The CI host has QEMU, and KVM the user can open (as QEMU does).
+		assert.Equal(t, statusOf(checks, "qemu"), domain.HostCheckPassed)
+		assert.Equal(t, statusOf(checks, "kvm"), domain.HostCheckPassed)
 	}
+}
+
+// statusOf is how the named check came out; empty if it did not run.
+func statusOf(checks []domain.HostCheck, name string) domain.HostCheckStatus {
+	for _, c := range checks {
+		if c.Name == name {
+			return c.Status
+		}
+	}
+	return ""
 }

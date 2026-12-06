@@ -6,6 +6,7 @@ package platform_test
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"testing"
 
 	"gotest.tools/v3/assert"
@@ -108,6 +109,74 @@ func TestCheckQEMU(t *testing.T) {
 			if tt.wantStatus == domain.HostCheckPassed {
 				assert.Equal(t, len(c.Fix), 0, "nothing to fix")
 			}
+		})
+	}
+}
+
+func TestCheckKVM(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name        string
+		arch        string
+		open        error // what opening /dev/kvm gives
+		wantStatus  domain.HostCheckStatus
+		wantReason  string
+		wantDetails map[string]string
+		wantFix     []domain.HostFix
+	}{
+		{
+			name:       "usable",
+			arch:       "amd64",
+			wantStatus: domain.HostCheckPassed,
+			wantReason: "kvm/ok",
+		},
+		{
+			// The user is not in the kvm group, or joined it without logging in again.
+			name:       "no access",
+			arch:       "amd64",
+			open:       &fs.PathError{Op: "open", Path: "/dev/kvm", Err: fs.ErrPermission},
+			wantStatus: domain.HostCheckFailed,
+			wantReason: "kvm/no-access",
+			wantFix:    []domain.HostFix{{Label: "Linux", Command: "sudo usermod -aG kvm $USER"}},
+		},
+		{
+			// Virtualization is off in the firmware, or KVM's module is not loaded.
+			name:       "missing",
+			arch:       "amd64",
+			open:       &fs.PathError{Op: "open", Path: "/dev/kvm", Err: fs.ErrNotExist},
+			wantStatus: domain.HostCheckFailed,
+			wantReason: "kvm/missing",
+			wantFix: []domain.HostFix{
+				{Label: "Intel", Command: "sudo modprobe kvm_intel"},
+				{Label: "AMD", Command: "sudo modprobe kvm_amd"},
+			},
+		},
+		{
+			// arm64 kernels have KVM built in: there is no module to load.
+			name:       "missing, arm64",
+			arch:       "arm64",
+			open:       &fs.PathError{Op: "open", Path: "/dev/kvm", Err: fs.ErrNotExist},
+			wantStatus: domain.HostCheckFailed,
+			wantReason: "kvm/missing",
+		},
+		{
+			name:        "other error",
+			arch:        "amd64",
+			open:        errors.New("open /dev/kvm: device or resource busy"),
+			wantStatus:  domain.HostCheckFailed,
+			wantReason:  "kvm/error",
+			wantDetails: map[string]string{"error": "open /dev/kvm: device or resource busy"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			c := platform.CheckKVM(tt.arch, func() error { return tt.open })
+			assert.Equal(t, c.Name, "kvm")
+			assert.Equal(t, c.Status, tt.wantStatus)
+			assert.Equal(t, c.Reason, tt.wantReason)
+			assert.DeepEqual(t, c.Details, tt.wantDetails)
+			assert.DeepEqual(t, c.Fix, tt.wantFix)
 		})
 	}
 }

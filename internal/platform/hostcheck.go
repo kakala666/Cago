@@ -6,7 +6,9 @@ package platform
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"regexp"
 	"strconv"
 
@@ -74,6 +76,35 @@ func CheckQEMU(ctx context.Context, goarch string, versionOf func(ctx context.Co
 		Name: "qemu", Status: domain.HostCheckPassed, Reason: "qemu/ok",
 		Details: map[string]string{"binary": binary, "version": v.String()},
 	}
+}
+
+// CheckKVM checks that the current user can use KVM, which QEMU accelerates
+// Machines with on Linux. openKVM opens /dev/kvm for reading and writing, as
+// QEMU does, and closes it.
+func CheckKVM(goarch string, openKVM func() error) domain.HostCheck {
+	check := domain.HostCheck{Name: "kvm", Status: domain.HostCheckFailed}
+	switch err := openKVM(); {
+	case err == nil:
+		check.Status, check.Reason = domain.HostCheckPassed, "kvm/ok"
+	case errors.Is(err, fs.ErrPermission):
+		// Access goes with the kvm group, which applies from the next login.
+		check.Reason = "kvm/no-access"
+		check.Fix = []domain.HostFix{{Label: "Linux", Command: "sudo usermod -aG kvm $USER"}}
+	case errors.Is(err, fs.ErrNotExist):
+		// Virtualization is off in the firmware, or KVM's module is not
+		// loaded; arm64 kernels have it built in.
+		check.Reason = "kvm/missing"
+		if goarch == "amd64" {
+			check.Fix = []domain.HostFix{
+				{Label: "Intel", Command: "sudo modprobe kvm_intel"},
+				{Label: "AMD", Command: "sudo modprobe kvm_amd"},
+			}
+		}
+	default:
+		check.Reason = "kvm/error"
+		check.Details = map[string]string{"error": err.Error()}
+	}
+	return check
 }
 
 // qemuArch is QEMU's name for a Go architecture.
