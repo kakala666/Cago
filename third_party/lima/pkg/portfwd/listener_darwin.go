@@ -30,7 +30,9 @@ func Listen(ctx context.Context, listenConfig net.ListenConfig, hostAddress stri
 	localIP := net.ParseIP(localIPStr)
 	localPort, _ := strconv.Atoi(localPortStr)
 
-	if !localIP.Equal(IPv4loopback1) || localPort >= 1024 {
+	// (Cago) Port 0 asks for an ephemeral port, which is never privileged:
+	// listen on the loopback address itself, so that Addr() reports it.
+	if !localIP.Equal(IPv4loopback1) || localPort == 0 || localPort >= 1024 {
 		tcpLis, err := listenConfig.Listen(ctx, "tcp", hostAddress)
 		if err != nil {
 			logListenError(err, "tcp", hostAddress)
@@ -52,7 +54,7 @@ func ListenPacket(ctx context.Context, listenConfig net.ListenConfig, hostAddres
 	localIP := net.ParseIP(localIPStr)
 	localPort, _ := strconv.Atoi(localPortStr)
 
-	if !localIP.Equal(IPv4loopback1) || localPort >= 1024 {
+	if !localIP.Equal(IPv4loopback1) || localPort == 0 || localPort >= 1024 { // (Cago) port 0: as in Listen
 		udpConn, err := listenConfig.ListenPacket(ctx, "udp", hostAddress)
 		if err != nil {
 			logListenError(err, "udp", hostAddress)

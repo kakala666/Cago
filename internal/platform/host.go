@@ -4,6 +4,7 @@
 package platform
 
 import (
+	"context"
 	"os"
 	"strconv"
 	"strings"
@@ -18,7 +19,32 @@ type Host struct {
 	language domain.Language
 	timezone domain.Timezone
 	home     domain.HostPath
+	// cagosQEMU is where the QEMU that comes with Cago lies, if Machines
+	// run with it (WithCagosQEMU).
+	cagosQEMU string
+	// virtiofsd runs Cago's virtiofsd in its sandbox; nil if cagod gave
+	// none (WithVirtiofsdProbe).
+	virtiofsd func(context.Context) error
 }
+
+// WithVirtiofsdProbe returns the host whose Host Checks also check, where
+// Mounts can be shared over virtiofs (Linux), that Cago's virtiofsd can run
+// its sandbox. probe is the one the backend is selected with (runtime/lima's
+// ProbeVirtiofsd), which this package cannot import.
+func (h Host) WithVirtiofsdProbe(probe func(context.Context) error) Host {
+	h.virtiofsd = probe
+	return h
+}
+
+// WithCagosQEMU returns the host with Machines running on the QEMU that comes
+// with Cago, in dir; Check then checks it (CheckCagosQEMU).
+func (h Host) WithCagosQEMU(dir string) Host {
+	h.cagosQEMU = dir
+	return h
+}
+
+// CheckCagosQEMU checks the QEMU that comes with Cago (WithCagosQEMU).
+func (h Host) CheckCagosQEMU() domain.HostCheck { return CheckCagosQEMU(h.cagosQEMU, fileExists) }
 
 // Language returns the host's language.
 func (h Host) Language() domain.Language { return h.language }
@@ -30,13 +56,23 @@ func (h Host) Timezone() domain.Timezone { return h.timezone }
 func (h Host) HomeDir() domain.HostPath { return h.home }
 
 // AvailableMemory returns the memory available now, rounded down to whole
-// MiB; false where it cannot be read (macOS for now).
+// MiB; false where it cannot be read.
 func (Host) AvailableMemory() (domain.Size, bool) {
 	bytes, ok := availableMemory()
 	if !ok || bytes < 1<<20 {
 		return domain.Size{}, false
 	}
 	return domain.MiB(bytes >> 20), true
+}
+
+// Check runs the Host Checks of this platform, and of the QEMU that comes
+// with Cago if Machines run with it.
+func (h Host) Check(ctx context.Context) []domain.HostCheck {
+	checks := hostChecks(ctx, h.virtiofsd)
+	if h.cagosQEMU != "" {
+		checks = append(checks, h.CheckCagosQEMU())
+	}
+	return checks
 }
 
 // MemAvailableFromMeminfo reads MemAvailable from Linux's /proc/meminfo,
@@ -54,6 +90,49 @@ func MemAvailableFromMeminfo(meminfo string) (domain.Size, bool) {
 		return domain.MiB(kb >> 10), true
 	}
 	return domain.Size{}, false
+}
+
+// MemAvailableFromVMStat reads the available memory from the output of
+// macOS's vm_stat, rounded down to whole MiB. vm_stat reports counts in pages
+// and the page size in its first line. Available memory is the free,
+// inactive and speculative pages: the ones the kernel can hand out without
+// swapping (vm_stat lists speculative pages apart from free ones).
+func MemAvailableFromVMStat(vmStat string) (domain.Size, bool) {
+	const header = "Mach Virtual Memory Statistics: (page size of "
+	var pageSize uint64
+	counts := map[string]uint64{}
+	for line := range strings.Lines(vmStat) {
+		line = strings.TrimSpace(line)
+		if rest, ok := strings.CutPrefix(line, header); ok {
+			n, err := strconv.ParseUint(strings.TrimSuffix(rest, " bytes)"), 10, 64)
+			if err != nil {
+				return domain.Size{}, false
+			}
+			pageSize = n
+			continue
+		}
+		name, value, ok := strings.Cut(line, ":")
+		if !ok {
+			continue
+		}
+		switch name {
+		case "Pages free", "Pages inactive", "Pages speculative":
+			n, err := strconv.ParseUint(strings.TrimSuffix(strings.TrimSpace(value), "."), 10, 64)
+			if err != nil {
+				return domain.Size{}, false
+			}
+			counts[name] = n
+		}
+	}
+	if pageSize == 0 || len(counts) != 3 {
+		return domain.Size{}, false
+	}
+	pages := counts["Pages free"] + counts["Pages inactive"] + counts["Pages speculative"]
+	bytes := pages * pageSize
+	if bytes < 1<<20 {
+		return domain.Size{}, false
+	}
+	return domain.MiB(bytes >> 20), true
 }
 
 // DetectHost reads the host's language, time zone and home directory.

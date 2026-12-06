@@ -5,9 +5,14 @@ package instance
 
 import (
 	"bytes"
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"testing"
+	"time"
 
 	hostagentevents "github.com/lima-vm/lima/v2/pkg/hostagent/events"
+	"github.com/lima-vm/lima/v2/pkg/limatype"
 	"github.com/sirupsen/logrus"
 	"gotest.tools/v3/assert"
 )
@@ -60,6 +65,32 @@ func TestRenderRequirementProgressTTY(t *testing.T) {
 
 		assert.Equal(t, "\r\033[K( 1/2) 🕐 Foo (essential)\n", out.String())
 	})
+}
+
+// (Cago) A program embedding Lima sees the host agent's events while an
+// instance starts.
+func TestWatchHostAgentEventsPassesEventsToTheContextsHandler(t *testing.T) {
+	dir := t.TempDir()
+	stdout, stderr := filepath.Join(dir, "ha.stdout.log"), filepath.Join(dir, "ha.stderr.log")
+	sent := []hostagentevents.Event{
+		{Status: hostagentevents.Status{RequirementProgress: &hostagentevents.RequirementProgress{Step: 1, Total: 2, Description: "SSH connection"}}},
+		{Status: hostagentevents.Status{Exiting: true}},
+	}
+	var lines []byte
+	for _, ev := range sent {
+		b, err := json.Marshal(ev)
+		assert.NilError(t, err)
+		lines = append(append(lines, b...), '\n')
+	}
+	assert.NilError(t, os.WriteFile(stdout, lines, 0o600))
+	assert.NilError(t, os.WriteFile(stderr, nil, 0o600))
+	var got []hostagentevents.Event
+	ctx := WithEventHandler(t.Context(), func(ev hostagentevents.Event) { got = append(got, ev) })
+
+	err := watchHostAgentEvents(ctx, &limatype.Instance{}, stdout, stderr, time.Time{}, false)
+
+	assert.ErrorContains(t, err, "exiting")
+	assert.DeepEqual(t, got, sent)
 }
 
 func TestRenderRequirementProgressNonTTY(t *testing.T) {

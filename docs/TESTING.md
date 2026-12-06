@@ -28,7 +28,7 @@ Cago 采用测试驱动开发（TDD）：先写一个失败的测试，再写刚
 3. **只构造需要的东西**：用带默认值的构造函数（例如 `newTestMachine(t, withEgress(...))`），只指定这个测试关心的字段。
 4. **不访问网络**：需要 HTTP 时用 `net/http/httptest` 起本地服务；需要 gRPC 时用 `bufconn` 的内存连接。
 5. **不写 `time.Sleep`**：时间相关的逻辑用 `testing/synctest` 或注入时钟。
-6. **文件系统**：用 `t.TempDir()`；只读场景可以用 `testing/fstest.MapFS`。
+6. **文件系统**：用 `t.TempDir()`；只读场景可以用 `testing/fstest.MapFS`。例外是 Unix socket：它的路径最多约 104 字节，而 `t.TempDir()` 的路径带着测试名，在 macOS（临时目录本身约 50 字节）和 CI 的 Windows runner 上会超长。socket 放在 `os.MkdirTemp("", "cago")` 建的短目录里，并用 `t.Cleanup` 删除。
 7. **用假实现（Fake），不用 Mock**（ADR-0012）：依赖通过接口注入，测试时换成手写的内存实现（例如 `internal/runtime/fake`）；断言**结果**（状态、返回值、错误），而不是"某个方法被调用了几次"。
 8. **只测公开行为**：通过包的公开 API 测试，不为私有函数单独写测试。
 9. **修 bug 先写复现测试**：先写一个能稳定复现问题的失败测试，再修复。

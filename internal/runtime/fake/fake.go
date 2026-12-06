@@ -25,6 +25,45 @@ type Runtime struct {
 	syncs    map[domain.MachineName][]app.MountSyncStatus
 	kept     []string
 	moves    [][2]string
+	startErr error
+	progress []app.StartProgress
+	changes  []machineChange
+	changed  chan struct{} // wakes Watch
+}
+
+type machineChange struct {
+	name   domain.MachineName
+	change app.MachineChange
+}
+
+// Change makes Watch report c for the named Machine, after the changes
+// before it. A Change made before Watch runs waits for it.
+func (r *Runtime) Change(name domain.MachineName, c app.MachineChange) {
+	r.mu.Lock()
+	r.changes = append(r.changes, machineChange{name, c})
+	r.mu.Unlock()
+	select {
+	case r.changed <- struct{}{}:
+	default:
+	}
+}
+
+// Watch reports the changes made with Change, in order, until ctx is done.
+func (r *Runtime) Watch(ctx context.Context, changed func(domain.MachineName, app.MachineChange)) error {
+	for {
+		r.mu.Lock()
+		pending := r.changes
+		r.changes = nil
+		r.mu.Unlock()
+		for _, c := range pending {
+			changed(c.name, c.change)
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-r.changed:
+		}
+	}
 }
 
 // PruneImages records which images to keep.
@@ -77,13 +116,35 @@ var _ app.Runtime = (*Runtime)(nil)
 
 // New returns an empty Runtime.
 func New() *Runtime {
-	return &Runtime{machines: map[domain.MachineName]*instance{}}
+	return &Runtime{machines: map[domain.MachineName]*instance{}, changed: make(chan struct{}, 1)}
 }
 
-// Start records spec and marks the Machine running.
-func (r *Runtime) Start(_ context.Context, spec app.MachineSpec) error {
+// FailStart makes every later Start fail with err, leaving the Machine as it was.
+func (r *Runtime) FailStart(err error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	r.startErr = err
+}
+
+// ReportOnStart makes every later Start report steps as its progress, before
+// it succeeds or fails.
+func (r *Runtime) ReportOnStart(steps ...app.StartProgress) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.progress = steps
+}
+
+// Start reports the progress set with ReportOnStart, then records spec and
+// marks the Machine running, unless FailStart was set.
+func (r *Runtime) Start(_ context.Context, spec app.MachineSpec, progress func(app.StartProgress)) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, p := range r.progress {
+		progress(p)
+	}
+	if r.startErr != nil {
+		return r.startErr
+	}
 	inst, ok := r.machines[spec.Machine.Name]
 	if !ok {
 		inst = &instance{}

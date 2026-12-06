@@ -53,6 +53,17 @@ func (b *MemoryBackend) Keys() []string {
 	return slices.Sorted(maps.Keys(b.m))
 }
 
-func NewKeyringWithBackend(b *MemoryBackend, namespace string) *Keyring {
+func NewKeyringWithBackend(b backend, namespace string) *Keyring {
 	return &Keyring{b: b, service: namespace}
 }
+
+// FailingBackend is a credential store every operation of which fails with Err.
+type FailingBackend struct{ Err error }
+
+func (b FailingBackend) Get(string, string) (string, error) { return "", b.Err }
+func (b FailingBackend) Set(string, string, string) error   { return b.Err }
+func (b FailingBackend) Delete(string, string) error        { return b.Err }
+
+// NoSessionBus is the error of an operation that could not reach the D-Bus
+// session bus.
+func NoSessionBus(err error) error { return &noSessionBusError{err: err} }

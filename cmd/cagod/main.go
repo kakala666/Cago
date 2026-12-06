@@ -11,11 +11,13 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
+	"maps"
 	"os"
-	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"slices"
+	"strconv"
 	"syscall"
 
 	"google.golang.org/grpc"
@@ -89,16 +91,34 @@ func run(ctx context.Context) error {
 		return err
 	}
 	binDir := filepath.Dir(exe)
-	useCagosQEMU(binDir)
-	host, err := platform.DetectHost()
+	probeVirtiofsd := func(ctx context.Context) error {
+		return limaruntime.ProbeVirtiofsd(ctx, filepath.Join(binDir, "virtiofsd"))
+	}
+	backend, err := limaruntime.SelectBackend(ctx,
+		limaruntime.HostInfo{OS: runtime.GOOS, Arch: runtime.GOARCH}, probeVirtiofsd)
 	if err != nil {
 		return err
 	}
+	detected, err := platform.DetectHost()
+	if err != nil {
+		return err
+	}
+	host := detected.WithVirtiofsdProbe(probeVirtiofsd)
 	rt := &limaruntime.Runtime{
-		Supervisor: filepath.Join(binDir, "cago-supervisor"+exeSuffix()),
-		GuestAgent: filepath.Join(binDir, "lima-guestagent.Linux-"+limaArch()+".gz"),
-		VMType:     "qemu",
-		MountType:  mountType(ctx, binDir),
+		Supervisor: filepath.Join(binDir, platform.ExeName("cago-supervisor")),
+		GuestAgent: filepath.Join(binDir, "lima-guestagent.Linux-"+platform.ArchName(runtime.GOARCH)+".gz"),
+		VMType:     backend.VMType,
+		MountType:  backend.MountType,
+	}
+	if backend.CagosQEMU {
+		// Lima runs QEMU and qemu-img from PATH, so Cago's goes first. If it is
+		// missing or incomplete, Machines do not start, rather than run on
+		// whatever QEMU the host has (the check says how to get it).
+		if err := os.Setenv("PATH", limaruntime.PathWithQEMU(binDir, os.Getenv("PATH"))); err != nil {
+			return err
+		}
+		host = host.WithCagosQEMU(limaruntime.QEMUDir(binDir))
+		rt.CagosQEMU = host.CheckCagosQEMU
 	}
 	svc := app.New(app.Deps{
 		Store:   st,
@@ -117,6 +137,13 @@ func run(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("listening on %s: %w", ep.Address, err)
 	}
+	// Only the cagod that listens records itself: a second one, started while
+	// this one runs, exits above.
+	pidFile := platform.CagodPIDFile(configDir)
+	if err := os.WriteFile(pidFile, []byte(strconv.Itoa(os.Getpid())+"\n"), 0o600); err != nil {
+		slog.Warn("could not record the process ID", "file", pidFile, "error", err)
+	}
+	defer os.Remove(pidFile)
 	srv := grpc.NewServer()
 	cagov1.RegisterCagoServiceServer(srv, server.New(svc, server.Versions{
 		Cago: version.Version, Lima: limaruntime.EngineVersion(),
@@ -125,6 +152,13 @@ func run(ctx context.Context) error {
 	go func() {
 		<-ctx.Done()
 		srv.GracefulStop()
+	}()
+	go func() { logHostChecks(svc.CheckHost(ctx)) }()
+	// Port Forward and sync changes of the running Machines become events.
+	go func() {
+		if err := svc.WatchMachines(ctx); err != nil {
+			slog.Warn("could not watch the running machines", "error", err)
+		}
 	}()
 	// Images of earlier releases are no use to new Machines (ADR-0006).
 	go func() {
@@ -138,59 +172,22 @@ func run(ctx context.Context) error {
 	return nil
 }
 
-func exeSuffix() string {
-	if runtime.GOOS == "windows" {
-		return ".exe"
-	}
-	return ""
-}
-
-// limaArch is Lima's name for the host architecture.
-func limaArch() string {
-	if runtime.GOARCH == "arm64" {
-		return "aarch64"
-	}
-	return "x86_64"
-}
-
-// mountType is how Mounts are shared on each platform: QEMU on Windows has
-// only SSHFS (the Workspace is synchronized instead, ADR-0013); macOS has
-// virtiofs. On Linux, virtiofs (the Debian cloud kernel has no 9p) with the
-// virtiofsd that comes with Cago, if its sandbox can run here; otherwise
-// SSHFS, which is slower.
-func mountType(ctx context.Context, binDir string) string {
-	switch runtime.GOOS {
-	case "windows":
-		return "reverse-sshfs"
-	case "darwin":
-		return "virtiofs"
-	}
-	err := limaruntime.ProbeVirtiofsd(ctx, filepath.Join(binDir, "virtiofsd"))
-	if err != nil {
-		slog.Warn("sharing Mounts over SSHFS, which is slower than virtiofs", "reason", err.Error(),
-			"fix", "sudo cago setup")
-		return "reverse-sshfs"
-	}
-	return "virtiofs"
-}
-
-// useCagosQEMU puts the QEMU that comes with Cago first on PATH, for cagod and
-// the supervisors it starts. Without it (a build that did not fetch it), QEMU
-// is whatever the host has, or else QEMU's default Windows install directory.
-func useCagosQEMU(binDir string) {
-	if runtime.GOOS != "windows" {
-		return
-	}
-	if _, err := os.Stat(limaruntime.QEMUDir(binDir)); err == nil {
-		_ = os.Setenv("PATH", limaruntime.PathWithQEMU(binDir, os.Getenv("PATH")))
-		return
-	}
-	slog.Warn("Cago's QEMU is missing; using the host's", "expected", limaruntime.QEMUDir(binDir))
-	if _, err := exec.LookPath("qemu-system-x86_64"); err == nil {
-		return
-	}
-	dir := filepath.Join(os.Getenv("ProgramFiles"), "QEMU")
-	if _, err := os.Stat(dir); err == nil {
-		_ = os.Setenv("PATH", os.Getenv("PATH")+string(os.PathListSeparator)+dir)
+// logHostChecks logs the Host Checks, so a host that cannot run Machines
+// shows in cagod's log before a Machine fails to start (`cago doctor` shows
+// the same, with how to fix it).
+func logHostChecks(checks []domain.HostCheck) {
+	for _, c := range checks {
+		attrs := []any{"check", c.Name, "reason", c.Reason}
+		for _, k := range slices.Sorted(maps.Keys(c.Details)) {
+			attrs = append(attrs, k, c.Details[k])
+		}
+		switch c.Status {
+		case domain.HostCheckFailed:
+			slog.Error("host check failed; see cago doctor", attrs...)
+		case domain.HostCheckWarning:
+			slog.Warn("host check warning; see cago doctor", attrs...)
+		default:
+			slog.Info("host check passed", attrs...)
+		}
 	}
 }

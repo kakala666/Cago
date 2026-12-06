@@ -57,16 +57,16 @@ func TestReadOnlyMountsAreRefusedWhereTheyCannotBeEnforced(t *testing.T) {
 
 	// virtiofsd cannot share a directory read-only, so QEMU's virtiofs
 	// would leave it writable.
-	err := checkMounts("qemu", "virtiofs", mounts)
-	var roErr *ReadOnlyMountError
-	assert.Assert(t, errors.As(err, &roErr), "got %v", err)
-	assert.Equal(t, roErr.Target, "/work/docs")
+	err := checkMounts("work", "qemu", "virtiofs", mounts)
+	roErr, ok := errors.AsType[*app.ReadOnlyMountError](err)
+	assert.Assert(t, ok, "got %v", err)
+	assert.DeepEqual(t, *roErr, app.ReadOnlyMountError{Machine: "work", Target: "/work/docs"})
 
-	assert.NilError(t, checkMounts("qemu", "virtiofs", []domain.Mount{writable}))
+	assert.NilError(t, checkMounts("work", "qemu", "virtiofs", []domain.Mount{writable}))
 	readOnly.Sync = true
-	assert.NilError(t, checkMounts("qemu", "virtiofs", []domain.Mount{readOnly}), "a synced copy is mirrored, not shared")
-	assert.NilError(t, checkMounts("vz", "virtiofs", mounts), "Apple's virtiofs shares read-only")
-	assert.NilError(t, checkMounts("qemu", "reverse-sshfs", mounts))
+	assert.NilError(t, checkMounts("work", "qemu", "virtiofs", []domain.Mount{readOnly}), "a synced copy is mirrored, not shared")
+	assert.NilError(t, checkMounts("work", "vz", "virtiofs", mounts), "Apple's virtiofs shares read-only")
+	assert.NilError(t, checkMounts("work", "qemu", "reverse-sshfs", mounts))
 }
 
 func TestSyncSettingsListTheSyncedMounts(t *testing.T) {

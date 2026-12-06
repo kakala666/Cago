@@ -5,6 +5,7 @@ package server
 
 import (
 	"errors"
+	"maps"
 	"strings"
 
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
@@ -49,6 +50,16 @@ func toStatus(err error) error {
 	return st.Err()
 }
 
+// checkMetadata is a Host Check's details, with its name and reason, so that
+// clients describe it as `cago doctor` does.
+func checkMetadata(check domain.HostCheck) map[string]string {
+	metadata := map[string]string{}
+	maps.Copy(metadata, check.Details)
+	metadata["check"] = check.Name
+	metadata["check-reason"] = string(check.Reason)
+	return metadata
+}
+
 func invalid(reason string, metadata map[string]string) classified {
 	return classified{code: codes.InvalidArgument, reason: reason, metadata: metadata}
 }
@@ -82,8 +93,11 @@ func classify(err error) classified {
 		identityInUse   *app.IdentityInUseError
 		machinesRunning *app.MachinesRunningError
 		lowMemory       *app.InsufficientMemoryError
+		hostCheck       *app.HostCheckError
+		secretStore     *app.SecretStoreError
 		noProxyUser     *app.NoProxyUserError
 		notRunning      *app.NotRunningError
+		readOnlyMount   *app.ReadOnlyMountError
 		offlineTools    *app.OfflineToolsError
 		unknownTool     *domain.UnknownToolError
 		toolVersion     *domain.ToolVersionError
@@ -106,6 +120,14 @@ func classify(err error) classified {
 	case errors.As(err, &lowMemory):
 		return classified{code: codes.ResourceExhausted, reason: "insufficient-memory", metadata: map[string]string{
 			"machine": lowMemory.Machine, "needed": lowMemory.Needed.String(), "available": lowMemory.Available.String(),
+		}}
+	case errors.As(err, &hostCheck):
+		return classified{code: codes.FailedPrecondition, reason: "host-check", metadata: checkMetadata(hostCheck.Check)}
+	case errors.As(err, &secretStore):
+		return classified{code: codes.FailedPrecondition, reason: "secret-store", metadata: checkMetadata(secretStore.Check)}
+	case errors.As(err, &readOnlyMount):
+		return classified{code: codes.FailedPrecondition, reason: "read-only-mount", metadata: map[string]string{
+			"machine": readOnlyMount.Machine, "target": readOnlyMount.Target,
 		}}
 	case errors.As(err, &notRunning):
 		return classified{code: codes.FailedPrecondition, reason: "not-running", metadata: map[string]string{"machine": notRunning.Machine}}

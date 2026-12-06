@@ -38,7 +38,19 @@ const SigKill = Signal(9)
 
 type Signal int
 
-func SysKill(pid int, _ Signal) error {
+// SysKill sends Ctrl+Break to the process group pid leads, which reaches it
+// only if it shares the caller's console. (Cago) SigKill instead terminates
+// the process, so a forced stop ends it even when Ctrl+Break cannot reach it
+// (for example when the caller has no console).
+func SysKill(pid int, sig Signal) error {
+	if sig == SigKill {
+		h, err := windows.OpenProcess(windows.PROCESS_TERMINATE, false, uint32(pid))
+		if err != nil {
+			return fmt.Errorf("process %d: %w", pid, err)
+		}
+		defer func() { _ = windows.CloseHandle(h) }()
+		return windows.TerminateProcess(h, 1)
+	}
 	return windows.GenerateConsoleCtrlEvent(syscall.CTRL_BREAK_EVENT, uint32(pid))
 }
 

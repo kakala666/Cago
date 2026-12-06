@@ -23,6 +23,7 @@ import (
 	cagov1 "github.com/kakala666/cago/api/gen/cago/v1"
 	"github.com/kakala666/cago/internal/app"
 	"github.com/kakala666/cago/internal/app/apptest"
+	"github.com/kakala666/cago/internal/domain"
 	"github.com/kakala666/cago/internal/runtime/fake"
 	"github.com/kakala666/cago/internal/server"
 	"github.com/kakala666/cago/internal/store"
@@ -36,12 +37,28 @@ type env struct {
 
 func newEnv(t *testing.T) env {
 	t.Helper()
+	return newEnvOn(t, apptest.Host{})
+}
+
+func newEnvOn(t *testing.T, host apptest.Host) env {
+	t.Helper()
 	st, err := store.Open(t.TempDir())
 	assert.NilError(t, err)
 	rt := fake.New()
 	secrets := apptest.NewSecrets()
 	svc := app.New(app.Deps{
-		Store: st, Runtime: rt, Secrets: secrets, Images: apptest.Image{}, Host: apptest.Host{}, Catalog: apptest.Catalog{},
+		Store: st, Runtime: rt, Secrets: secrets, Images: apptest.Image{}, Host: host, Catalog: apptest.Catalog{},
+	})
+
+	ctx, cancel := context.WithCancel(t.Context())
+	watched := make(chan struct{})
+	go func() {
+		defer close(watched)
+		_ = svc.WatchMachines(ctx)
+	}()
+	t.Cleanup(func() {
+		cancel()
+		<-watched
 	})
 
 	lis := bufconn.Listen(1 << 20)
@@ -80,6 +97,35 @@ func TestVersion(t *testing.T) {
 	assert.NilError(t, err)
 	assert.Equal(t, v.GetCago(), "1.2.3")
 	assert.Equal(t, v.GetLima(), "2.0.0")
+}
+
+func TestCheckHost(t *testing.T) {
+	t.Parallel()
+	e := newEnvOn(t, apptest.Host{Checks: []domain.HostCheck{
+		{
+			Name: "qemu", Status: domain.HostCheckFailed, Reason: "qemu/too-old",
+			Details: map[string]string{"binary": "qemu-system-x86_64", "version": "6.2.0", "minimum": "7.2.0"},
+			Fix:     []domain.HostFix{{Label: "Fedora", Command: "sudo dnf install qemu-kvm"}},
+		},
+		{Name: "kvm", Status: domain.HostCheckWarning, Reason: "kvm/slow"},
+		{Name: "secrets", Status: domain.HostCheckPassed, Reason: "secrets/ok"},
+	}})
+
+	resp, err := e.client.CheckHost(t.Context(), &cagov1.CheckHostRequest{})
+
+	assert.NilError(t, err)
+	checks := resp.GetChecks()
+	assert.Equal(t, len(checks), 3)
+	qemu := checks[0]
+	assert.Equal(t, qemu.GetName(), "qemu")
+	assert.Equal(t, qemu.GetStatus(), cagov1.HostCheckStatus_HOST_CHECK_STATUS_FAIL)
+	assert.Equal(t, qemu.GetReason(), "qemu/too-old")
+	assert.DeepEqual(t, qemu.GetDetails(), map[string]string{"binary": "qemu-system-x86_64", "version": "6.2.0", "minimum": "7.2.0"})
+	assert.Equal(t, len(qemu.GetFix()), 1)
+	assert.Equal(t, qemu.GetFix()[0].GetLabel(), "Fedora")
+	assert.Equal(t, qemu.GetFix()[0].GetCommand(), "sudo dnf install qemu-kvm")
+	assert.Equal(t, checks[1].GetStatus(), cagov1.HostCheckStatus_HOST_CHECK_STATUS_WARN)
+	assert.Equal(t, checks[2].GetStatus(), cagov1.HostCheckStatus_HOST_CHECK_STATUS_PASS)
 }
 
 func TestMachineLifecycle(t *testing.T) {
@@ -138,6 +184,22 @@ func TestErrorsCarryCodesAndReasons(t *testing.T) {
 	assert.Equal(t, code, codes.FailedPrecondition)
 	assert.Equal(t, info.GetReason(), "machine-state")
 	assert.Equal(t, info.GetMetadata()["status"], "not-created")
+}
+
+func TestStartRefusingAReadOnlyMountNamesIt(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	ctx := t.Context()
+	_, err := e.client.CreateMachine(ctx, &cagov1.CreateMachineRequest{Name: "work"})
+	assert.NilError(t, err)
+	e.runtime.FailStart(&app.ReadOnlyMountError{Machine: "work", Target: "/work/docs"})
+
+	_, err = e.client.StartMachine(ctx, &cagov1.StartMachineRequest{Name: "work"})
+
+	code, info := errorInfo(t, err)
+	assert.Equal(t, code, codes.FailedPrecondition)
+	assert.Equal(t, info.GetReason(), "read-only-mount")
+	assert.DeepEqual(t, info.GetMetadata(), map[string]string{"machine": "work", "target": "/work/docs"})
 }
 
 func TestMachineConfig_GetEditApply(t *testing.T) {

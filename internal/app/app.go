@@ -37,10 +37,32 @@ type MachineSpec struct {
 	SSH domain.SSHConfig
 }
 
+// StartStage is a step in starting a Machine.
+type StartStage string
+
+// Start stages, in the order a start goes through them; a start skips the
+// ones it does not need (the image is downloaded only once, and only Machines
+// with synced Mounts sync).
+const (
+	StageDownloadingImage StartStage = "downloading-image"
+	StageBooting          StartStage = "booting"
+	StageProvisioning     StartStage = "provisioning" // running the Provision Scripts
+	StageSyncing          StartStage = "syncing"      // the first sync of the synced Mounts
+)
+
+// StartProgress is how far a start has got. Done and Total count bytes while
+// downloading the image and files while syncing; Total is 0 when unknown, and
+// both are 0 in the other stages.
+type StartProgress struct {
+	Stage       StartStage
+	Done, Total int64
+}
+
 // Runtime runs Machines. Start creates the VM on first use and applies the
-// current configuration on every start.
+// current configuration on every start; it reports its progress to progress,
+// never after it returns.
 type Runtime interface {
-	Start(ctx context.Context, spec MachineSpec) error
+	Start(ctx context.Context, spec MachineSpec, progress func(StartProgress)) error
 	Stop(ctx context.Context, name domain.MachineName) error
 	Delete(ctx context.Context, name domain.MachineName) error // no error if never created
 	Status(ctx context.Context, name domain.MachineName) (Status, error)
@@ -59,6 +81,11 @@ type Runtime interface {
 	// MountSync reports the sync of a running Machine's synced Mounts
 	// (ADR-0013), none if it has none.
 	MountSync(ctx context.Context, name domain.MachineName) ([]MountSyncStatus, error)
+	// Watch reports the changes of the running Machines' Port Forwards and
+	// synced Mounts to changed, one at a time and in order, until ctx is
+	// done. A Machine's current ones count as changes when Watch first sees
+	// it run.
+	Watch(ctx context.Context, changed func(domain.MachineName, MachineChange)) error
 	// PruneImages removes downloaded images other than those in keep: each
 	// Machine has its own copy of the image it was created from.
 	PruneImages(ctx context.Context, keep []string) error
@@ -87,6 +114,21 @@ type PortStatus struct {
 	Guest    string // address in the Machine, e.g. "0.0.0.0:3000"
 	Host     string // address on the host, e.g. "127.0.0.1:3000"
 	Error    string
+}
+
+// PortChange is a change of one of a running Machine's Port Forwards: it
+// listens on the host (or failed to, with Port.Error set), or it is Removed.
+type PortChange struct {
+	Port    PortStatus
+	Removed bool
+}
+
+// MachineChange is a change of a running Machine that the Runtime reports
+// while it watches: one of its Port Forwards, or the sync of one of its
+// synced Mounts. Exactly one is set.
+type MachineChange struct {
+	Port *PortChange
+	Sync *MountSyncStatus
 }
 
 // ExecIO connects a command to the caller's terminal or streams.
@@ -142,6 +184,9 @@ type Host interface {
 	// AvailableMemory is the memory the host can give a starting Machine
 	// without swapping; false if the platform cannot tell.
 	AvailableMemory() (domain.Size, bool)
+	// Check runs the Host Checks: whether the host has what Machines need
+	// to run, and how to fix what it lacks.
+	Check(ctx context.Context) []domain.HostCheck
 }
 
 // Catalog provides the built-in Templates and Tools.
@@ -162,10 +207,11 @@ type Deps struct {
 
 // Service implements the use cases.
 type Service struct {
-	d Deps
+	d      Deps
+	events events
 }
 
 // New returns a Service.
 func New(d Deps) *Service {
-	return &Service{d: d}
+	return &Service{d: d, events: events{subs: map[*Subscription]struct{}{}}}
 }

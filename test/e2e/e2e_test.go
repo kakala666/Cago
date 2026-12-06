@@ -33,8 +33,11 @@ import (
 	"time"
 
 	"golang.org/x/crypto/ssh"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
 	"gotest.tools/v3/assert"
 
+	cagov1 "github.com/kakala666/cago/api/gen/cago/v1"
 	"github.com/kakala666/cago/internal/domain"
 	"github.com/kakala666/cago/internal/platform"
 	"github.com/kakala666/cago/internal/secrets"
@@ -56,6 +59,91 @@ type harness struct {
 	bin     string
 	env     []string
 	dataDir string
+	vms     *vmProcesses
+	// endpoint is the test's cagod's, for what the CLI does not show.
+	endpoint platform.Endpoint
+}
+
+// watchEvents subscribes to the events of machine, as the desktop UI will,
+// and returns them as they come until ctx is done.
+func (h harness) watchEvents(ctx context.Context, machine string) <-chan *cagov1.WatchEventsResponse {
+	h.t.Helper()
+	conn, err := grpc.NewClient("passthrough:///cagod",
+		grpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) { return platform.Dial(ctx, h.endpoint) }),
+		grpc.WithTransportCredentials(insecure.NewCredentials()))
+	assert.NilError(h.t, err)
+	stream, err := cagov1.NewCagoServiceClient(conn).WatchEvents(ctx, &cagov1.WatchEventsRequest{Machine: machine})
+	assert.NilError(h.t, err)
+	_, err = stream.Header() // subscribed
+	assert.NilError(h.t, err)
+	events := make(chan *cagov1.WatchEventsResponse, 1024)
+	go func() {
+		defer conn.Close()
+		defer close(events)
+		for {
+			ev, err := stream.Recv()
+			if err != nil {
+				return
+			}
+			select {
+			case events <- ev:
+			default: // the test reads only what it looks for
+			}
+		}
+	}()
+	return events
+}
+
+// vmProcesses remembers every VM and host agent process the test's Machines
+// ran, so the cleanup can kill those still running even after their PID
+// files are gone: Lima's forced stop deletes the PID files whether or not it
+// managed to end the processes. Each is held open (a handle on Windows, a
+// pidfd on Linux), so a reused PID cannot make the cleanup kill another
+// process.
+type vmProcesses struct {
+	mu    sync.Mutex
+	procs map[int]*os.Process
+	order []int // the VMs before their host agents: they hold the disks
+}
+
+// record remembers the processes the PID files under limaHome name now.
+func (v *vmProcesses) record(limaHome string) {
+	instances, _ := os.ReadDir(limaHome)
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	for _, inst := range instances {
+		if !inst.IsDir() || strings.HasPrefix(inst.Name(), "_") {
+			continue
+		}
+		for _, pidFile := range []string{"qemu.pid", "ha.pid"} {
+			pid, ok := readPIDFile(filepath.Join(limaHome, inst.Name(), pidFile))
+			if !ok || v.procs[pid] != nil {
+				continue
+			}
+			if p, err := os.FindProcess(pid); err == nil {
+				if v.procs == nil {
+					v.procs = map[int]*os.Process{}
+				}
+				v.procs[pid] = p
+				v.order = append(v.order, pid)
+			}
+		}
+	}
+}
+
+// killAll kills the remembered processes that are still running.
+func (v *vmProcesses) killAll(t *testing.T) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	for _, pid := range v.order {
+		p := v.procs[pid]
+		if p.Kill() == nil {
+			t.Logf("killed VM process %d left behind", pid)
+			_, _ = p.Wait()
+		}
+		_ = p.Release()
+	}
+	v.procs, v.order = nil, nil
 }
 
 func (h harness) exe(name string) string {
@@ -78,6 +166,7 @@ func (h harness) cago(ctx context.Context, stdin string, args ...string) (stdout
 	var outBuf, errBuf bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &outBuf, &errBuf
 	err := cmd.Run()
+	h.vms.record(filepath.Join(h.dataDir, "lima"))
 	if exitErr, ok := err.(*exec.ExitError); ok {
 		code = exitErr.ExitCode()
 	} else {
@@ -120,6 +209,7 @@ func start(t *testing.T) harness {
 		bin:     filepath.Join(root, "_output", "bin"),
 		env:     append(os.Environ(), "CAGO_HOME="+dataDir, "CAGO_LANG=en"),
 		dataDir: dataDir,
+		vms:     &vmProcesses{},
 	}
 	// Never touch a real Installation: the test must have a namespace (pipe
 	// or socket, credential store) of its own.
@@ -134,44 +224,44 @@ func start(t *testing.T) harness {
 	namespace, err := platform.Namespace(hostEnv)
 	assert.NilError(t, err)
 	assert.Assert(t, namespace != "cago", "CAGO_E2E_HOME %s is the default data directory of real use", dataDir)
+	configDir, err := platform.ConfigDir(hostEnv)
+	assert.NilError(t, err)
+	h.endpoint, err = platform.EndpointFor(hostEnv, configDir)
+	assert.NilError(t, err)
 
 	assert.NilError(t, os.MkdirAll(dataDir, 0o700))
-	cleanUp(t, dataDir, namespace) // what a previous, failed run left behind
+	cleanUp(t, dataDir, namespace, nil) // what a previous, failed run left behind
 	assert.NilError(t, os.MkdirAll(filepath.Join(dataDir, "templates"), 0o700))
 	assert.NilError(t, os.WriteFile(filepath.Join(dataDir, "templates", "e2e-small.yaml"), []byte(smallTemplate), 0o600))
 
-	logFile, err := os.Create(filepath.Join(dataDir, "cagod.log"))
-	assert.NilError(t, err)
-	cagod := exec.Command(h.exe("cagod"))
-	cagod.Env = h.env
-	cagod.Stdout, cagod.Stderr = logFile, logFile
-	assert.NilError(t, cagod.Start())
 	t.Cleanup(func() {
-		_ = cagod.Process.Kill()
-		_ = cagod.Wait()
-		logFile.Close()
 		if t.Failed() {
 			dumpLogs(t, dataDir)
 		}
-		cleanUp(t, dataDir, namespace)
+		cleanUp(t, dataDir, namespace, h.vms)
 	})
 
-	deadline := time.Now().Add(30 * time.Second)
-	for {
-		_, _, code := h.cago(t.Context(), "", "version")
-		if code == 0 {
-			return h
-		}
-		assert.Assert(t, time.Now().Before(deadline), "cagod did not come up")
-		time.Sleep(500 * time.Millisecond)
-	}
+	// cagod is not running: the first command starts it in the background.
+	_, stderr, code := h.cago(t.Context(), "", "version")
+	assert.Equal(t, code, 0, "the CLI starts cagod: %s", stderr)
+	assert.Assert(t, strings.Contains(stderr, "starting it in the background"), stderr)
+	_, stderr, code = h.cago(t.Context(), "", "version")
+	assert.Equal(t, code, 0, stderr)
+	assert.Equal(t, stderr, "", "cagod is running now and is not started again")
+	return h
 }
 
 // cleanUp leaves only the image cache and Lima's SSH key in dataDir: it
-// kills every VM and host agent process the PID files name, removes all
-// other data, and forgets the test's Secrets.
-func cleanUp(t *testing.T, dataDir, namespace string) {
+// kills cagod, every VM and host agent process the test ran (vms, if any)
+// and every one the PID files name, removes all other data, and forgets the
+// test's Secrets.
+func cleanUp(t *testing.T, dataDir, namespace string, vms *vmProcesses) {
 	t.Helper()
+	// cagod first: it would start Machines and hold its log open.
+	killPIDFile(t, platform.CagodPIDFile(dataDir))
+	if vms != nil {
+		vms.killAll(t)
+	}
 	limaHome := filepath.Join(dataDir, "lima")
 	instances, _ := os.ReadDir(limaHome)
 	for _, inst := range instances {
@@ -199,13 +289,18 @@ func cleanUp(t *testing.T, dataDir, namespace string) {
 		domain.FromProxy, "proxied", domain.ProxyPasswordName)
 }
 
-func killPIDFile(t *testing.T, path string) {
+func readPIDFile(path string) (int, bool) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return
+		return 0, false
 	}
 	pid, err := strconv.Atoi(strings.TrimSpace(string(data)))
-	if err != nil {
+	return pid, err == nil && pid > 0
+}
+
+func killPIDFile(t *testing.T, path string) {
+	pid, ok := readPIDFile(path)
+	if !ok {
 		return
 	}
 	if p, err := os.FindProcess(pid); err == nil && p.Kill() == nil {
@@ -269,6 +364,25 @@ func dumpLogs(t *testing.T, dataDir string) {
 	})
 }
 
+// TestDoctor: the hosts the E2E tests run on can run Machines, so every Host
+// Check passes or at most warns.
+func TestDoctor(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
+	defer cancel()
+	h := start(t)
+
+	out := h.mustCago(ctx, "", "doctor")
+	assert.Assert(t, !strings.Contains(out, "[FAIL]"), out)
+	if runtime.GOOS == "linux" {
+		assert.Assert(t, strings.Contains(out, "[ok] QEMU: qemu-system-"), out)
+		assert.Assert(t, strings.Contains(out, "[ok] KVM: "), out)
+		assert.Assert(t, strings.Contains(out, "[ok] Secret Service: "), out)
+		if os.Getenv("CAGO_E2E_VIRTIOFS") == "1" { // sudo cago setup ran
+			assert.Assert(t, strings.Contains(out, "[ok] virtiofsd: "), out)
+		}
+	}
+}
+
 func TestMachineLifecycle(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 40*time.Minute)
 	defer cancel()
@@ -277,8 +391,22 @@ func TestMachineLifecycle(t *testing.T) {
 	h.mustCago(ctx, "", "create", "e2e", "--template", "e2e-small")
 	t.Cleanup(func() { h.cleanupRm("e2e") })
 
-	out := h.mustCago(ctx, "", "e2e", "uname", "-s")
-	assert.Equal(t, strings.TrimSpace(out), "Linux", "the first command starts the machine")
+	// The start shows its progress; not on a terminal, one line per step,
+	// without control characters. The image may already be downloaded.
+	out := h.mustCago(ctx, "", "start", "e2e")
+	var steps []string
+	for line := range strings.Lines(out) {
+		assert.Assert(t, !strings.ContainsAny(line, "\r\x1b"), "control characters: %q", line)
+		if step := strings.TrimSpace(line); step != "e2e: downloading the image" {
+			steps = append(steps, step)
+		}
+	}
+	assert.DeepEqual(t, steps, []string{
+		"e2e: starting", "e2e: booting", "e2e: running the init scripts", "e2e: running", "Started machine e2e.",
+	})
+
+	out = h.mustCago(ctx, "", "e2e", "uname", "-s")
+	assert.Equal(t, strings.TrimSpace(out), "Linux")
 
 	_, _, code := h.cago(ctx, "", "e2e", "sh", "-c", "exit 3")
 	assert.Equal(t, code, 3, "the command's exit code is passed through")
@@ -301,6 +429,9 @@ func TestMachineLifecycle(t *testing.T) {
 	taken, err := lc.Listen(ctx, "tcp", "127.0.0.1:8765")
 	assert.NilError(t, err)
 	defer taken.Close()
+	watchCtx, stopWatching := context.WithCancel(ctx)
+	defer stopWatching()
+	events := h.watchEvents(watchCtx, "e2e")
 	h.mustCago(ctx, "", "e2e", "sh", "-c", "mkdir -p /tmp/www && echo served-from-the-machine > /tmp/www/index.html && "+
 		"nohup python3 -m http.server 8765 --directory /tmp/www >/dev/null 2>&1 &")
 	var hostAddr string
@@ -316,6 +447,20 @@ func TestMachineLifecycle(t *testing.T) {
 		time.Sleep(2 * time.Second)
 	}
 	assert.Assert(t, hostAddr != "127.0.0.1:8765", "the taken port must not be reused: %s", hostAddr)
+	// A subscriber is told of the new Port Forward, where it really listens.
+	timeout := time.After(time.Minute)
+	for told := false; !told; {
+		select {
+		case ev, ok := <-events:
+			assert.Assert(t, ok, "the event stream ended")
+			p := ev.GetPortChanged()
+			told = p != nil && !p.GetRemoved() && strings.HasSuffix(p.GetPort().GetGuestAddress(), ":8765") &&
+				p.GetPort().GetHostAddress() == hostAddr
+		case <-timeout:
+			assert.Assert(t, false, "no event of port 8765 forwarded to %s", hostAddr)
+		}
+	}
+	stopWatching()
 	resp, err := http.Get("http://" + hostAddr + "/") //nolint:noctx // bounded by the client's default transport and the test
 	assert.NilError(t, err)
 	body, _ := io.ReadAll(resp.Body)
@@ -324,8 +469,18 @@ func TestMachineLifecycle(t *testing.T) {
 
 	h.mustCago(ctx, "it's a $ecret\n", "secret", "set", "e2e", "E2E_TOKEN")
 	h.mustCago(ctx, "", "stop", "e2e")
-	out = h.mustCago(ctx, "", "e2e", "printenv", "E2E_TOKEN")
-	assert.Equal(t, strings.TrimSpace(out), "it's a $ecret", "secrets are injected on start")
+	assert.Equal(t, machineStatus(t, h.mustCago(ctx, "", "ls"), "e2e"), "stopped")
+	// A command starts the stopped Machine first, and runs. The start's
+	// progress goes to stderr, one line per step (not a terminal); stdout is
+	// the command's alone.
+	out, stderr, code := h.cago(ctx, "", "run", "e2e", "--", "printenv", "E2E_TOKEN")
+	assert.Equal(t, code, 0, stderr)
+	assert.Equal(t, out, "it's a $ecret\n", "secrets are injected on start")
+	assert.Assert(t, !strings.ContainsAny(stderr, "\r\x1b"), "control characters: %q", stderr)
+	for _, step := range []string{"e2e: starting\n", "e2e: booting\n", "e2e: running\n"} {
+		assert.Assert(t, strings.Contains(stderr, step), "%q in %q", step, stderr)
+	}
+	assert.Equal(t, machineStatus(t, h.mustCago(ctx, "", "ls"), "e2e"), "running")
 
 	h.mustCago(ctx, "", "stop", "e2e")
 	h.mustCago(ctx, "", "rm", "e2e")
@@ -529,4 +684,16 @@ func eventually(t *testing.T, cond func() bool, what string) {
 		assert.Assert(t, time.Now().Before(deadline), what)
 		time.Sleep(500 * time.Millisecond)
 	}
+}
+
+// machineStatus is the status `cago ls` (its output ls) shows for machine.
+func machineStatus(t *testing.T, ls, machine string) string {
+	t.Helper()
+	for line := range strings.Lines(ls) {
+		if f := strings.Fields(line); len(f) >= 2 && f[0] == machine {
+			return f[1]
+		}
+	}
+	t.Fatalf("cago ls does not list %s:\n%s", machine, ls)
+	return ""
 }

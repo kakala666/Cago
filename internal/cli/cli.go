@@ -34,12 +34,27 @@ type Env struct {
 	Cwd     string
 	Lang    i18n.Lang
 	Connect func(ctx context.Context) (cagov1.CagoServiceClient, func(), error)
+	// StartCagod starts the Installation's cagod in the background, when
+	// Connect finds none running; nil leaves cagod alone.
+	StartCagod func(ctx context.Context) (Cagod, error)
+	// Version is this cago's version. When StartCagod is set, the CLI warns
+	// on stderr if the cagod it connects to reports another one.
+	Version string
+	// CagodPIDFile is where cagod records its process ID; that warning names
+	// it, as stopping that process is how to restart cagod.
+	CagodPIDFile string
 	// Edit opens path in the user's editor and returns when it is closed.
 	Edit func(path string) error
 	// ReadSecret prompts on the terminal without echo; nil when stdin is not a terminal.
 	ReadSecret func(prompt string) (string, error)
 	// Terminal is nil when stdin is not a terminal.
 	Terminal Terminal
+	// StdoutTerminal is set when Stdout is a terminal: progress is drawn in
+	// place there, and printed as plain lines of the key steps elsewhere.
+	StdoutTerminal bool
+	// StderrTerminal is set when Stderr is a terminal: the progress of a
+	// Machine started to run a command is drawn there.
+	StderrTerminal bool
 }
 
 // Exit codes besides a command's own.
@@ -113,7 +128,7 @@ func (c *cmdCtx) root() *cobra.Command {
 	root.AddCommand(
 		c.createCmd(), c.listCmd(), c.startCmd(), c.stopCmd(), c.portsCmd(), c.syncCmd(), c.storageCmd(), c.setupCmd(), c.deleteCmd(), c.editCmd(),
 		c.runCmd(), c.shellCmd(), c.snapshotCmd(), c.identityCmd(), c.secretCmd(),
-		c.templateCmd(), c.toolCmd(), c.versionCmd(),
+		c.templateCmd(), c.toolCmd(), c.doctorCmd(), c.versionCmd(),
 	)
 	return root
 }
@@ -131,7 +146,7 @@ func args(v cobra.PositionalArgs) cobra.PositionalArgs {
 // call connects to cagod, runs f and records the outcome. It returns nil so
 // cobra does not print the error again.
 func (c *cmdCtx) call(subject string, f func(cagov1.CagoServiceClient) error) error {
-	client, closeConn, err := c.env.Connect(c.ctx)
+	client, closeConn, err := c.connect()
 	if err != nil {
 		c.fail(err, subject)
 		return nil

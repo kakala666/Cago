@@ -43,6 +43,20 @@ func (e *InsufficientMemoryError) Error() string {
 	return fmt.Sprintf("machine %s needs %s of memory, but the host has only %s free", e.Machine, e.Needed, e.Available)
 }
 
+// ReadOnlyMountError is the Runtime refusing to start a Machine with a
+// read-only Mount it cannot share read-only: virtiofs with QEMU, whose
+// virtiofsd shares directories writable only. Cago does not start the
+// Machine rather than share the Mount writable.
+type ReadOnlyMountError struct {
+	Machine string
+	Target  string // the Mount's path in the Machine
+}
+
+func (e *ReadOnlyMountError) Error() string {
+	return fmt.Sprintf("mount %s of machine %s is read-only, but this host shares Mounts over virtiofs, which cannot share a directory read-only; make it writable or synced",
+		e.Target, e.Machine)
+}
+
 // NotRunningError reports an operation that needs a running Machine.
 type NotRunningError struct {
 	Machine string
@@ -140,6 +154,7 @@ func (s *Service) CreateMachine(_ context.Context, req CreateMachineRequest) (do
 	if err := s.d.Store.CreateMachine(m); err != nil {
 		return domain.Machine{}, err
 	}
+	s.publish(m.Name, MachineCreated, nil)
 	return m, nil
 }
 
@@ -171,7 +186,11 @@ func (s *Service) StartMachine(ctx context.Context, name string) error {
 	if err := s.checkMemory(ctx, m); err != nil {
 		return err
 	}
-	return s.d.Runtime.Start(ctx, spec)
+	return s.transition(ctx, m.Name, MachineStarting, MachineRunning, func() error {
+		return s.d.Runtime.Start(ctx, spec, func(p StartProgress) {
+			s.events.publish(Event{Machine: m.Name.String(), Progress: &p})
+		})
+	})
 }
 
 // StopMachine stops a Machine.
@@ -180,7 +199,13 @@ func (s *Service) StopMachine(ctx context.Context, name string) error {
 	if err != nil {
 		return err
 	}
-	return s.d.Runtime.Stop(ctx, m.Name)
+	return s.stop(ctx, m.Name)
+}
+
+func (s *Service) stop(ctx context.Context, name domain.MachineName) error {
+	return s.transition(ctx, name, MachineStopping, MachineStopped, func() error {
+		return s.d.Runtime.Stop(ctx, name)
+	})
 }
 
 // DeleteMachine stops (if needed) and deletes a Machine's VM and configuration.
@@ -194,7 +219,7 @@ func (s *Service) DeleteMachine(ctx context.Context, name string) error {
 		return err
 	}
 	if status == StatusRunning {
-		if err := s.d.Runtime.Stop(ctx, m.Name); err != nil {
+		if err := s.stop(ctx, m.Name); err != nil {
 			return err
 		}
 	}
@@ -204,6 +229,7 @@ func (s *Service) DeleteMachine(ctx context.Context, name string) error {
 	if err := s.d.Store.DeleteMachine(m.Name); err != nil {
 		return err
 	}
+	s.publish(m.Name, MachineDeleted, nil)
 	if err := s.forgetSecrets(ctx, domain.FromProxy, m.Name.String(), []string{domain.ProxyPasswordName}); err != nil {
 		return err
 	}

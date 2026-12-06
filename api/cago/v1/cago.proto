@@ -19,6 +19,10 @@ option go_package = "github.com/kakala666/cago/api/gen/cago/v1;cagov1";
 service CagoService {
   rpc GetVersion(GetVersionRequest) returns (GetVersionResponse);
 
+  // CheckHost runs the Host Checks: whether the host has what Machines need
+  // to run (`cago doctor`).
+  rpc CheckHost(CheckHostRequest) returns (CheckHostResponse);
+
   // Machines.
   rpc ListMachines(ListMachinesRequest) returns (ListMachinesResponse);
   rpc CreateMachine(CreateMachineRequest) returns (CreateMachineResponse);
@@ -60,6 +64,13 @@ service CagoService {
   // Catalogs.
   rpc ListTemplates(ListTemplatesRequest) returns (ListTemplatesResponse);
   rpc ListTools(ListToolsRequest) returns (ListToolsResponse);
+
+  // WatchEvents streams what happens to Machines until the caller goes away.
+  // The response headers are sent once the subscription is in place: a
+  // caller that waits for them before acting sees every event its action
+  // causes. A caller that reads too slowly loses the oldest events; the next
+  // one it receives says how many.
+  rpc WatchEvents(WatchEventsRequest) returns (stream WatchEventsResponse);
 }
 
 message GetVersionRequest {}
@@ -67,6 +78,36 @@ message GetVersionRequest {}
 message GetVersionResponse {
   string cago = 1;
   string lima = 2;
+}
+
+message CheckHostRequest {}
+
+message CheckHostResponse {
+  repeated HostCheck checks = 1;
+}
+
+enum HostCheckStatus {
+  HOST_CHECK_STATUS_UNSPECIFIED = 0;
+  HOST_CHECK_STATUS_PASS = 1;
+  HOST_CHECK_STATUS_WARN = 2; // Machines run, but something may not work as well as it could
+  HOST_CHECK_STATUS_FAIL = 3; // Machines cannot run
+}
+
+// HostCheck is one Host Check. Clients build localized text from reason
+// (a stable code such as "qemu/too-old") and details, as for errors.
+message HostCheck {
+  string name = 1; // what was checked, e.g. "qemu"
+  HostCheckStatus status = 2;
+  string reason = 3;
+  map<string, string> details = 4;
+  repeated HostFix fix = 5;
+}
+
+// HostFix is a command that fixes a Host Check and where it applies
+// (e.g. "Debian, Ubuntu"). Neither is translated.
+message HostFix {
+  string label = 1;
+  string command = 2;
 }
 
 // A file that could not be loaded while listing; the rest of the list is valid.
@@ -350,4 +391,71 @@ message ListToolsRequest {}
 message ListToolsResponse {
   repeated ToolSummary tools = 1;
   repeated LoadProblem problems = 2;
+}
+
+message WatchEventsRequest {
+  string machine = 1; // empty: every Machine
+}
+
+// A step in a Machine's life.
+enum MachineState {
+  MACHINE_STATE_UNSPECIFIED = 0;
+  MACHINE_STATE_CREATED = 1;
+  MACHINE_STATE_STARTING = 2;
+  MACHINE_STATE_RUNNING = 3;
+  MACHINE_STATE_STOPPING = 4;
+  MACHINE_STATE_STOPPED = 5;
+  MACHINE_STATE_DELETED = 6;
+  MACHINE_STATE_BROKEN = 7;
+}
+
+// MachineStateChanged reports a Machine reaching a state. error is set when
+// the operation that led there failed.
+message MachineStateChanged {
+  MachineState state = 1;
+  string error = 2;
+}
+
+// A step in starting a Machine, in the order a start goes through them. A
+// start skips the steps it does not need: the image is downloaded only once,
+// and only Machines with synced Mounts sync.
+enum StartStage {
+  START_STAGE_UNSPECIFIED = 0;
+  START_STAGE_DOWNLOADING_IMAGE = 1;
+  START_STAGE_BOOTING = 2;
+  START_STAGE_PROVISIONING = 3; // running the Provision Scripts
+  START_STAGE_SYNCING = 4; // the first sync of the synced Mounts
+}
+
+// StartProgress reports how far a Machine's start has got. done and total
+// count bytes while downloading the image and files while syncing; total is
+// 0 when unknown, and both are 0 in the other stages.
+message StartProgress {
+  StartStage stage = 1;
+  int64 done = 2;
+  int64 total = 3;
+}
+
+// PortChanged reports a change of one of a running Machine's Port Forwards:
+// it listens on the host (or failed to, with port.error set), or it was
+// removed.
+message PortChanged {
+  PortStatus port = 1;
+  bool removed = 2;
+}
+
+message WatchEventsResponse {
+  string machine = 1;
+  // dropped counts the events lost just before this one because the caller
+  // read too slowly.
+  uint32 dropped = 2;
+  oneof event {
+    MachineStateChanged machine_state = 3;
+    StartProgress start_progress = 4;
+    PortChanged port_changed = 5;
+    // mount_sync reports a change of the sync of one of the Machine's synced
+    // Mounts. While only its progress changes, it comes at most once a
+    // second.
+    MountSync mount_sync = 6;
+  }
 }

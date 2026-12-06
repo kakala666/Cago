@@ -14,13 +14,16 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
+	"github.com/lima-vm/lima/v2/pkg/downloader"
 	"github.com/lima-vm/lima/v2/pkg/instance"
 	"github.com/lima-vm/lima/v2/pkg/limatype"
 	"github.com/lima-vm/lima/v2/pkg/limatype/filenames"
 	"github.com/lima-vm/lima/v2/pkg/limayaml"
+	"github.com/lima-vm/lima/v2/pkg/osutil"
 	"github.com/lima-vm/lima/v2/pkg/snapshot"
 	"github.com/lima-vm/lima/v2/pkg/sshutil"
 	"github.com/lima-vm/lima/v2/pkg/store"
@@ -42,6 +45,10 @@ type Runtime struct {
 	GuestAgent string
 	VMType     string // "qemu" on Windows and Linux, "vz" on macOS
 	MountType  string
+	// CagosQEMU, where Machines run with the QEMU that comes with Cago
+	// (Backend.CagosQEMU), checks it. A Machine starts only if it passes:
+	// never with another QEMU the host has on PATH.
+	CagosQEMU func() domain.HostCheck
 
 	mu    sync.Mutex
 	locks map[domain.MachineName]*sync.Mutex
@@ -73,6 +80,18 @@ func (r *Runtime) lock(name domain.MachineName) func() {
 	}
 }
 
+// needCagosQEMU fails if Machines run with Cago's QEMU and it fails its
+// check: QEMU and qemu-img would otherwise come from elsewhere on PATH.
+func (r *Runtime) needCagosQEMU() error {
+	if r.CagosQEMU == nil {
+		return nil
+	}
+	if check := r.CagosQEMU(); check.Status == domain.HostCheckFailed {
+		return &app.HostCheckError{Check: check}
+	}
+	return nil
+}
+
 // inspect returns the Lima instance, or nil if the Machine has no VM yet.
 func inspect(ctx context.Context, name domain.MachineName) (*limatype.Instance, error) {
 	inst, err := store.Inspect(ctx, name.String())
@@ -94,11 +113,14 @@ func (r *Runtime) Status(ctx context.Context, name domain.MachineName) (app.Stat
 // Start creates the VM on first use, otherwise rewrites its lima.yaml from the
 // current configuration, starts it, then injects the Secret values. A running
 // Machine only gets its Secrets refreshed; other changes apply on the next start.
-func (r *Runtime) Start(ctx context.Context, spec app.MachineSpec) error {
+func (r *Runtime) Start(ctx context.Context, spec app.MachineSpec, report func(app.StartProgress)) error {
 	name := spec.Machine.Name
 	defer r.lock(name)()
+	if err := r.needCagosQEMU(); err != nil {
+		return err
+	}
 	agent := agentConfig(spec.SSH)
-	if err := checkMounts(r.VMType, r.MountType, spec.Combined.Mounts); err != nil {
+	if err := checkMounts(name.String(), r.VMType, r.MountType, spec.Combined.Mounts); err != nil {
 		return err
 	}
 	synced := syncSettings(spec.Combined.Mounts)
@@ -141,11 +163,15 @@ func (r *Runtime) Start(ctx context.Context, spec app.MachineSpec) error {
 			return err
 		}
 		started := time.Now()
+		progress := newStartTracker(report)
+		defer progress.Stop()
 		// Lima starts the host agent with exec.CommandContext(ctx), which kills
 		// it when ctx is done. In limactl ctx lives as long as the command; here
 		// it is one request's, so the host agent would die with the request and
 		// leave QEMU running without it. The Machine outlives the request.
-		if err := instance.StartWithPaths(context.WithoutCancel(ctx), inst, false, false, r.Supervisor, r.GuestAgent); err != nil {
+		startCtx := downloader.WithProgress(context.WithoutCancel(ctx), progress.Downloaded)
+		startCtx = instance.WithEventHandler(startCtx, progress.HostAgentEvent)
+		if err := instance.StartWithPaths(startCtx, inst, false, false, r.Supervisor, r.GuestAgent); err != nil {
 			return err
 		}
 		if inst, err = store.Inspect(ctx, name.String()); err != nil {
@@ -154,7 +180,8 @@ func (r *Runtime) Start(ctx context.Context, spec app.MachineSpec) error {
 		// Nothing should work in a synced Mount before it holds the host's
 		// files.
 		if len(synced) > 0 {
-			if _, err := mountsync.WaitReady(ctx, syncDir, started, syncStall); err != nil {
+			progress.Synced(mountsync.Status{})
+			if _, err := mountsync.WaitReady(ctx, syncDir, started, syncStall, progress.Synced); err != nil {
 				return fmt.Errorf("machine %s: %w", name, err)
 			}
 		}
@@ -255,7 +282,8 @@ func (r *Runtime) Exec(ctx context.Context, name domain.MachineName, workdir dom
 	return 0, err
 }
 
-// Stop shuts the VM down gracefully.
+// Stop shuts the VM down gracefully, or else forcibly. It fails if the VM's
+// processes are still running afterwards.
 func (r *Runtime) Stop(ctx context.Context, name domain.MachineName) error {
 	defer r.lock(name)()
 	inst, err := inspect(ctx, name)
@@ -271,8 +299,42 @@ func (r *Runtime) Stop(ctx context.Context, name domain.MachineName) error {
 	if err != nil {
 		logrus.WithError(err).Warnf("Machine %s did not stop gracefully; stopping it forcibly", name)
 		instance.StopForcibly(inst)
+		// StopForcibly only logs what it could not do. A Machine whose
+		// processes are left must not be reported as stopped.
+		if err := confirmStopped(context.WithoutCancel(ctx), inst, 10*time.Second, osutil.ProcessAlive); err != nil {
+			return fmt.Errorf("machine %s: %w", name, err)
+		}
 	}
 	return nil
+}
+
+// confirmStopped waits up to d for the instance's host agent and driver
+// processes to be gone, and names those that are not.
+func confirmStopped(ctx context.Context, inst *limatype.Instance, d time.Duration, alive func(pid int) bool) error {
+	procs := []struct {
+		what string
+		pid  int
+	}{{"host agent", inst.HostAgentPID}, {"driver", inst.DriverPID}}
+	ctx, cancel := context.WithTimeout(ctx, d)
+	defer cancel()
+	tick := time.NewTicker(100 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		var left []string
+		for _, p := range procs {
+			if p.pid > 0 && alive(p.pid) {
+				left = append(left, fmt.Sprintf("%s (process %d)", p.what, p.pid))
+			}
+		}
+		if len(left) == 0 {
+			return nil
+		}
+		select {
+		case <-tick.C:
+		case <-ctx.Done():
+			return fmt.Errorf("still running after a forced stop: %s", strings.Join(left, ", "))
+		}
+	}
 }
 
 // Delete removes the VM and its disk. A Machine without a VM is a no-op.
@@ -326,7 +388,12 @@ func (r *Runtime) ListSnapshots(ctx context.Context, name domain.MachineName) ([
 	return snaps, err
 }
 
+// snapshots lists the VM's Snapshots with qemu-img, so it too needs Cago's
+// QEMU where Machines run with it.
 func (r *Runtime) snapshots(ctx context.Context, name domain.MachineName) (*limatype.Instance, []domain.Snapshot, error) {
+	if err := r.needCagosQEMU(); err != nil {
+		return nil, nil, err
+	}
 	inst, err := inspect(ctx, name)
 	if err != nil {
 		return nil, nil, err

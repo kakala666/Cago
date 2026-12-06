@@ -33,6 +33,7 @@ const _ = grpc.SupportPackageIsVersion9
 
 const (
 	CagoService_GetVersion_FullMethodName          = "/cago.v1.CagoService/GetVersion"
+	CagoService_CheckHost_FullMethodName           = "/cago.v1.CagoService/CheckHost"
 	CagoService_ListMachines_FullMethodName        = "/cago.v1.CagoService/ListMachines"
 	CagoService_CreateMachine_FullMethodName       = "/cago.v1.CagoService/CreateMachine"
 	CagoService_StartMachine_FullMethodName        = "/cago.v1.CagoService/StartMachine"
@@ -57,6 +58,7 @@ const (
 	CagoService_MoveStorage_FullMethodName         = "/cago.v1.CagoService/MoveStorage"
 	CagoService_ListTemplates_FullMethodName       = "/cago.v1.CagoService/ListTemplates"
 	CagoService_ListTools_FullMethodName           = "/cago.v1.CagoService/ListTools"
+	CagoService_WatchEvents_FullMethodName         = "/cago.v1.CagoService/WatchEvents"
 )
 
 // CagoServiceClient is the client API for CagoService service.
@@ -64,6 +66,9 @@ const (
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 type CagoServiceClient interface {
 	GetVersion(ctx context.Context, in *GetVersionRequest, opts ...grpc.CallOption) (*GetVersionResponse, error)
+	// CheckHost runs the Host Checks: whether the host has what Machines need
+	// to run (`cago doctor`).
+	CheckHost(ctx context.Context, in *CheckHostRequest, opts ...grpc.CallOption) (*CheckHostResponse, error)
 	// Machines.
 	ListMachines(ctx context.Context, in *ListMachinesRequest, opts ...grpc.CallOption) (*ListMachinesResponse, error)
 	CreateMachine(ctx context.Context, in *CreateMachineRequest, opts ...grpc.CallOption) (*CreateMachineResponse, error)
@@ -99,6 +104,12 @@ type CagoServiceClient interface {
 	// Catalogs.
 	ListTemplates(ctx context.Context, in *ListTemplatesRequest, opts ...grpc.CallOption) (*ListTemplatesResponse, error)
 	ListTools(ctx context.Context, in *ListToolsRequest, opts ...grpc.CallOption) (*ListToolsResponse, error)
+	// WatchEvents streams what happens to Machines until the caller goes away.
+	// The response headers are sent once the subscription is in place: a
+	// caller that waits for them before acting sees every event its action
+	// causes. A caller that reads too slowly loses the oldest events; the next
+	// one it receives says how many.
+	WatchEvents(ctx context.Context, in *WatchEventsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[WatchEventsResponse], error)
 }
 
 type cagoServiceClient struct {
@@ -113,6 +124,16 @@ func (c *cagoServiceClient) GetVersion(ctx context.Context, in *GetVersionReques
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(GetVersionResponse)
 	err := c.cc.Invoke(ctx, CagoService_GetVersion_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *cagoServiceClient) CheckHost(ctx context.Context, in *CheckHostRequest, opts ...grpc.CallOption) (*CheckHostResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CheckHostResponse)
+	err := c.cc.Invoke(ctx, CagoService_CheckHost_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -362,11 +383,33 @@ func (c *cagoServiceClient) ListTools(ctx context.Context, in *ListToolsRequest,
 	return out, nil
 }
 
+func (c *cagoServiceClient) WatchEvents(ctx context.Context, in *WatchEventsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[WatchEventsResponse], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &CagoService_ServiceDesc.Streams[1], CagoService_WatchEvents_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[WatchEventsRequest, WatchEventsResponse]{ClientStream: stream}
+	if err := x.ClientStream.SendMsg(in); err != nil {
+		return nil, err
+	}
+	if err := x.ClientStream.CloseSend(); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type CagoService_WatchEventsClient = grpc.ServerStreamingClient[WatchEventsResponse]
+
 // CagoServiceServer is the server API for CagoService service.
 // All implementations must embed UnimplementedCagoServiceServer
 // for forward compatibility.
 type CagoServiceServer interface {
 	GetVersion(context.Context, *GetVersionRequest) (*GetVersionResponse, error)
+	// CheckHost runs the Host Checks: whether the host has what Machines need
+	// to run (`cago doctor`).
+	CheckHost(context.Context, *CheckHostRequest) (*CheckHostResponse, error)
 	// Machines.
 	ListMachines(context.Context, *ListMachinesRequest) (*ListMachinesResponse, error)
 	CreateMachine(context.Context, *CreateMachineRequest) (*CreateMachineResponse, error)
@@ -402,6 +445,12 @@ type CagoServiceServer interface {
 	// Catalogs.
 	ListTemplates(context.Context, *ListTemplatesRequest) (*ListTemplatesResponse, error)
 	ListTools(context.Context, *ListToolsRequest) (*ListToolsResponse, error)
+	// WatchEvents streams what happens to Machines until the caller goes away.
+	// The response headers are sent once the subscription is in place: a
+	// caller that waits for them before acting sees every event its action
+	// causes. A caller that reads too slowly loses the oldest events; the next
+	// one it receives says how many.
+	WatchEvents(*WatchEventsRequest, grpc.ServerStreamingServer[WatchEventsResponse]) error
 	mustEmbedUnimplementedCagoServiceServer()
 }
 
@@ -414,6 +463,9 @@ type UnimplementedCagoServiceServer struct{}
 
 func (UnimplementedCagoServiceServer) GetVersion(context.Context, *GetVersionRequest) (*GetVersionResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetVersion not implemented")
+}
+func (UnimplementedCagoServiceServer) CheckHost(context.Context, *CheckHostRequest) (*CheckHostResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method CheckHost not implemented")
 }
 func (UnimplementedCagoServiceServer) ListMachines(context.Context, *ListMachinesRequest) (*ListMachinesResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListMachines not implemented")
@@ -487,6 +539,9 @@ func (UnimplementedCagoServiceServer) ListTemplates(context.Context, *ListTempla
 func (UnimplementedCagoServiceServer) ListTools(context.Context, *ListToolsRequest) (*ListToolsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListTools not implemented")
 }
+func (UnimplementedCagoServiceServer) WatchEvents(*WatchEventsRequest, grpc.ServerStreamingServer[WatchEventsResponse]) error {
+	return status.Error(codes.Unimplemented, "method WatchEvents not implemented")
+}
 func (UnimplementedCagoServiceServer) mustEmbedUnimplementedCagoServiceServer() {}
 func (UnimplementedCagoServiceServer) testEmbeddedByValue()                     {}
 
@@ -522,6 +577,24 @@ func _CagoService_GetVersion_Handler(srv interface{}, ctx context.Context, dec f
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(CagoServiceServer).GetVersion(ctx, req.(*GetVersionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _CagoService_CheckHost_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CheckHostRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CagoServiceServer).CheckHost(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CagoService_CheckHost_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CagoServiceServer).CheckHost(ctx, req.(*CheckHostRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -947,6 +1020,17 @@ func _CagoService_ListTools_Handler(srv interface{}, ctx context.Context, dec fu
 	return interceptor(ctx, in, info, handler)
 }
 
+func _CagoService_WatchEvents_Handler(srv interface{}, stream grpc.ServerStream) error {
+	m := new(WatchEventsRequest)
+	if err := stream.RecvMsg(m); err != nil {
+		return err
+	}
+	return srv.(CagoServiceServer).WatchEvents(m, &grpc.GenericServerStream[WatchEventsRequest, WatchEventsResponse]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type CagoService_WatchEventsServer = grpc.ServerStreamingServer[WatchEventsResponse]
+
 // CagoService_ServiceDesc is the grpc.ServiceDesc for CagoService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -957,6 +1041,10 @@ var CagoService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetVersion",
 			Handler:    _CagoService_GetVersion_Handler,
+		},
+		{
+			MethodName: "CheckHost",
+			Handler:    _CagoService_CheckHost_Handler,
 		},
 		{
 			MethodName: "ListMachines",
@@ -1057,6 +1145,11 @@ var CagoService_ServiceDesc = grpc.ServiceDesc{
 			Handler:       _CagoService_Exec_Handler,
 			ServerStreams: true,
 			ClientStreams: true,
+		},
+		{
+			StreamName:    "WatchEvents",
+			Handler:       _CagoService_WatchEvents_Handler,
+			ServerStreams: true,
 		},
 	},
 	Metadata: "cago/v1/cago.proto",
