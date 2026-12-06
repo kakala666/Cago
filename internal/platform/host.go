@@ -30,7 +30,7 @@ func (h Host) Timezone() domain.Timezone { return h.timezone }
 func (h Host) HomeDir() domain.HostPath { return h.home }
 
 // AvailableMemory returns the memory available now, rounded down to whole
-// MiB; false where it cannot be read (macOS for now).
+// MiB; false where it cannot be read.
 func (Host) AvailableMemory() (domain.Size, bool) {
 	bytes, ok := availableMemory()
 	if !ok || bytes < 1<<20 {
@@ -54,6 +54,49 @@ func MemAvailableFromMeminfo(meminfo string) (domain.Size, bool) {
 		return domain.MiB(kb >> 10), true
 	}
 	return domain.Size{}, false
+}
+
+// MemAvailableFromVMStat reads the available memory from the output of
+// macOS's vm_stat, rounded down to whole MiB. vm_stat reports counts in pages
+// and the page size in its first line. Available memory is the free,
+// inactive and speculative pages: the ones the kernel can hand out without
+// swapping (vm_stat lists speculative pages apart from free ones).
+func MemAvailableFromVMStat(vmStat string) (domain.Size, bool) {
+	const header = "Mach Virtual Memory Statistics: (page size of "
+	var pageSize uint64
+	counts := map[string]uint64{}
+	for line := range strings.Lines(vmStat) {
+		line = strings.TrimSpace(line)
+		if rest, ok := strings.CutPrefix(line, header); ok {
+			n, err := strconv.ParseUint(strings.TrimSuffix(rest, " bytes)"), 10, 64)
+			if err != nil {
+				return domain.Size{}, false
+			}
+			pageSize = n
+			continue
+		}
+		name, value, ok := strings.Cut(line, ":")
+		if !ok {
+			continue
+		}
+		switch name {
+		case "Pages free", "Pages inactive", "Pages speculative":
+			n, err := strconv.ParseUint(strings.TrimSuffix(strings.TrimSpace(value), "."), 10, 64)
+			if err != nil {
+				return domain.Size{}, false
+			}
+			counts[name] = n
+		}
+	}
+	if pageSize == 0 || len(counts) != 3 {
+		return domain.Size{}, false
+	}
+	pages := counts["Pages free"] + counts["Pages inactive"] + counts["Pages speculative"]
+	bytes := pages * pageSize
+	if bytes < 1<<20 {
+		return domain.Size{}, false
+	}
+	return domain.MiB(bytes >> 20), true
 }
 
 // DetectHost reads the host's language, time zone and home directory.

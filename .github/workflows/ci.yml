@@ -38,11 +38,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest]
+        # macOS only builds and runs unit tests: Cago does not support it yet
+        # (ADR-0016), but its code must keep compiling.
+        os: [windows-latest, ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     env:
-      CGO_ENABLED: "1"  # required by -race
+      # Required by -race, and on macOS by FSEvents (Lima's hostagent and
+      # Mutagen's watcher), which do not compile without cgo.
+      CGO_ENABLED: "1"
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       with:
