@@ -196,8 +196,8 @@ Cago 在所有宿主上都改为：监管进程经自己的网络栈，在进程
 
 虚拟机类型、共享方式、是否使用自带的 QEMU 由 Lima 适配层的后端选择（`SelectBackend`）按宿主的操作系统和 virtiofsd 的试运行结果一处决定，cagod 的入口只调用它。
 
-- **virtiofsd 一定在沙箱里运行**：沙箱（用户命名空间加 `pivot_root`）防止机器借符号链接或 `..` 逃出共享目录。不带沙箱（`--sandbox none`）等于让机器能读写宿主用户的任何文件，Cago 从不这样运行。Ubuntu 23.10 起默认禁止普通程序创建用户命名空间，所以要以管理员身份运行一次 `sudo cago setup`：它把 AppArmor 规则（`internal/hostsetup/cago-virtiofsd.apparmor`，只为 Cago 自带的 virtiofsd 开放这一项）写进 `/etc/apparmor.d/` 并加载；没有启用 AppArmor 的宿主和其他平台什么都不用做。cagod 启动时试运行一次 virtiofsd：沙箱起不来（例如没运行过 `cago setup`）就改用 reverse-sshfs，并在日志里提示运行它。
-- **使用 virtiofs 的 Linux 宿主上，只读挂载暂时不可用**：virtiofsd 不支持只读共享，Lima 只能在机器里以只读方式挂载，而机器里的 root 可以重新挂成可写。在解决之前，启动带只读挂载的机器会报错，要求改为可写或改为同步。
+- **virtiofsd 一定在沙箱里运行**：沙箱（用户命名空间加 `pivot_root`）防止机器借符号链接或 `..` 逃出共享目录。不带沙箱（`--sandbox none`）等于让机器能读写宿主用户的任何文件，Cago 从不这样运行。Ubuntu 23.10 起默认禁止普通程序创建用户命名空间，所以要以管理员身份运行一次 `sudo cago setup`：它把 AppArmor 规则（`internal/hostsetup/cago-virtiofsd.apparmor`，只为 Cago 自带的 virtiofsd 开放这一项）写进 `/etc/apparmor.d/` 并加载；没有启用 AppArmor 的宿主和其他平台什么都不用做。cagod 启动时试运行一次 virtiofsd：沙箱起不来（例如没运行过 `cago setup`）就改用 reverse-sshfs，并在日志里提示运行它；`cago doctor` 的 virtiofsd 检查也会给出同样的提示（见下文"宿主检查"）。
+- **使用 virtiofs 的 Linux 宿主上，只读挂载暂时不可用**：virtiofsd 不支持只读共享，Lima 只能在机器里以只读方式挂载，而机器里的 root 可以重新挂成可写。在解决之前，启动带只读挂载的机器会报错（`app.ReadOnlyMountError`，API 的原因代码 `read-only-mount`），报错说明原因，并建议改为可写（`writable: true`）或改为同步（`sync: true`，机器里保存一份跟随宿主变化的副本）。
 - 共享方式下，宿主上的修改不会触发机器里的文件变化通知（virtiofs、9p、SSHFS 都是如此）。
 
 ### 同步（ADR-0013，`internal/mountsync`）
@@ -280,6 +280,9 @@ Cago 在所有宿主上都改为：监管进程经自己的网络栈，在进程
 | 宿主 | 检查项 |
 |---|---|
 | Linux | QEMU：`qemu-system-<架构>` 是否存在、版本是否不低于 7.2（Cago 的网络栈用 `-netdev stream`，见第 8 节）；不满足时给出常见发行版的安装命令 |
+| Linux | KVM：当前用户能否以读写方式打开 `/dev/kvm`（和 QEMU 一样）。没有权限时失败，修复命令是把自己加进 kvm 组，并说明要重新登录才生效；设备不存在时失败，说明要在固件里开启硬件虚拟化、加载 KVM 模块 |
+| Linux | virtiofsd：Cago 自带的 virtiofsd 能否启动沙箱，复用后端选择时的同一个探测（`runtime/lima` 的 `ProbeVirtiofsd`，由 cagod 经 `Host.WithVirtiofsdProbe` 注入，平台层不依赖适配层）。不能时只是警告：挂载改用较慢的 SSHFS。AppArmor 禁止普通程序创建用户命名空间时（`/proc/sys/kernel/apparmor_restrict_unprivileged_userns` 为 1），修复命令是 `sudo cago setup`，并提示运行后重启 cagod，因为后端只在 cagod 启动时选择 |
+| Linux | Secret Service：D-Bus 会话总线上是否有 `org.freedesktop.secrets`（正在运行或可按需启动）。只询问总线，不碰任何密钥环，所以不会弹出解锁提示。没有时失败（不退回明文存储，ADR-0007）：连不上会话总线时说明没有桌面的服务器怎么启用，没有服务时给出安装 GNOME Keyring 的命令 |
 | Windows、macOS | 暂无 |
 
 ### 配置文件
