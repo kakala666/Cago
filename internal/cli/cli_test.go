@@ -368,6 +368,24 @@ func TestDoctor_FailedCheckShowsTheFixAndExitsNonZero(t *testing.T) {
 `)
 }
 
+// cagod's Host Check reasons are domain's; the CLI must describe each, in
+// both languages, not show its code as it does a newer cagod's.
+func TestDoctor_DescribesEveryReason(t *testing.T) {
+	t.Parallel()
+	for _, reason := range domain.HostCheckReasons() {
+		name, _, _ := strings.Cut(string(reason), "/")
+		r := newRigOn(t, apptest.Host{Checks: []domain.HostCheck{{
+			Name: name, Status: domain.HostCheckWarning, Reason: reason,
+			Details: map[string]string{"error": "boom", "dir": `C:\Cago\qemu`},
+		}}})
+		for _, lang := range []i18n.Lang{i18n.English, i18n.Chinese} {
+			res := r.run(t, "", lang, "doctor")
+			assert.Assert(t, !strings.Contains(res.stdout, string(reason)), "%s is not described: %s", reason, res.stdout)
+			assert.Assert(t, !strings.Contains(res.stdout, "%!"), "%s takes other details: %s", reason, res.stdout)
+		}
+	}
+}
+
 func TestDoctor_EachOutcome(t *testing.T) {
 	t.Parallel()
 	missing := domain.HostCheck{

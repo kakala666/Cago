@@ -30,6 +30,6 @@ func TestHostChecks_NoSessionBus(t *testing.T) {
 		}
 	}
 	assert.Equal(t, got.Status, domain.HostCheckFailed)
-	assert.Equal(t, got.Reason, "secret-service/no-session-bus")
+	assert.Equal(t, got.Reason, domain.SecretServiceNoSessionBus)
 	assert.Assert(t, got.Details["error"] != "", "names the cause")
 }

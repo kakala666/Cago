@@ -14,7 +14,10 @@ import (
 )
 
 // checkArgs lists, for each Host Check reason this CLI knows, the details
-// its message takes in order. Its message key is "check." + reason.
+// its message takes in order. Its message key is "check." + reason. The
+// reasons are domain.HostCheckReason's, which the CLI cannot import (it talks
+// to cagod only over the API); TestDoctor_DescribesEveryReason keeps the two
+// in step.
 var checkArgs = map[string][]string{
 	// Windows
 	"whpx/ok":            nil,

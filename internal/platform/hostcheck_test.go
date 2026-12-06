@@ -53,7 +53,7 @@ func TestCheckQEMU(t *testing.T) {
 		arch        string
 		probe       func(context.Context, string) (string, error)
 		wantStatus  domain.HostCheckStatus
-		wantReason  string
+		wantReason  domain.HostCheckReason
 		wantDetails map[string]string
 	}{
 		{
@@ -120,7 +120,7 @@ func TestCheckKVM(t *testing.T) {
 		arch        string
 		open        error // what opening /dev/kvm gives
 		wantStatus  domain.HostCheckStatus
-		wantReason  string
+		wantReason  domain.HostCheckReason
 		wantDetails map[string]string
 		wantFix     []domain.HostFix
 	}{
@@ -192,7 +192,7 @@ func TestCheckVirtiofsd(t *testing.T) {
 		restricts   bool
 		probe       error
 		wantStatus  domain.HostCheckStatus
-		wantReason  string
+		wantReason  domain.HostCheckReason
 		wantDetails map[string]string
 		wantFix     []domain.HostFix
 	}{
@@ -262,7 +262,7 @@ func TestCheckSecretService(t *testing.T) {
 		available   bool
 		probe       error
 		wantStatus  domain.HostCheckStatus
-		wantReason  string
+		wantReason  domain.HostCheckReason
 		wantDetails map[string]string
 		wantFix     []domain.HostFix
 	}{

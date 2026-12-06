@@ -116,7 +116,7 @@ func classify(err error) classified {
 		metadata := map[string]string{}
 		maps.Copy(metadata, hostCheck.Check.Details)
 		metadata["check"] = hostCheck.Check.Name
-		metadata["check-reason"] = hostCheck.Check.Reason
+		metadata["check-reason"] = string(hostCheck.Check.Reason)
 		return classified{code: codes.FailedPrecondition, reason: "host-check", metadata: metadata}
 	case errors.As(err, &readOnlyMount):
 		return classified{code: codes.FailedPrecondition, reason: "read-only-mount", metadata: map[string]string{

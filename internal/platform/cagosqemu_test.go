@@ -30,7 +30,7 @@ func TestCheckCagosQEMU(t *testing.T) {
 		name        string
 		exists      func(string) bool
 		wantStatus  domain.HostCheckStatus
-		wantReason  string
+		wantReason  domain.HostCheckReason
 		wantDetails map[string]string
 		wantFix     []domain.HostFix
 	}{

@@ -27,7 +27,7 @@ func CheckCagosQEMU(dir string, exists func(path string) bool) domain.HostCheck 
 			missing = append(missing, f)
 		}
 	}
-	fail := func(reason string, details map[string]string) domain.HostCheck {
+	fail := func(reason domain.HostCheckReason, details map[string]string) domain.HostCheck {
 		return domain.HostCheck{
 			Name: "cagos-qemu", Status: domain.HostCheckFailed, Reason: reason, Details: details,
 			// The release package has it; a development build fetches it.
@@ -37,13 +37,13 @@ func CheckCagosQEMU(dir string, exists func(path string) bool) domain.HostCheck 
 	switch len(missing) {
 	case 0:
 		return domain.HostCheck{
-			Name: "cagos-qemu", Status: domain.HostCheckPassed, Reason: "cagos-qemu/ok",
+			Name: "cagos-qemu", Status: domain.HostCheckPassed, Reason: domain.CagosQEMUOK,
 			Details: map[string]string{"dir": dir},
 		}
 	case len(cagosQEMUFiles):
-		return fail("cagos-qemu/missing", map[string]string{"dir": dir})
+		return fail(domain.CagosQEMUMissing, map[string]string{"dir": dir})
 	default:
-		return fail("cagos-qemu/incomplete", map[string]string{"dir": dir, "missing": strings.Join(missing, ", ")})
+		return fail(domain.CagosQEMUIncomplete, map[string]string{"dir": dir, "missing": strings.Join(missing, ", ")})
 	}
 }
 
