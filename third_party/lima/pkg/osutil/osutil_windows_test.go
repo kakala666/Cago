@@ -21,13 +21,12 @@ func TestHelperSleep(t *testing.T) {
 		t.Skip("helper process")
 	}
 	time.Sleep(time.Minute)
-	os.Exit(0)
 }
 
 // (Cago) A process without a console shared with the caller cannot get a
 // Ctrl+Break, yet SigKill must still end it.
 func TestSysKillSigKillEndsProcessWithoutSharedConsole(t *testing.T) {
-	cmd := exec.Command(os.Args[0], "-test.run=^TestHelperSleep$")
+	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestHelperSleep$")
 	cmd.Env = append(os.Environ(), "OSUTIL_TEST_HELPER=sleep")
 	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.DETACHED_PROCESS | windows.CREATE_NEW_PROCESS_GROUP}
 	assert.NilError(t, cmd.Start())
@@ -46,7 +45,6 @@ func TestSysKillSigKillEndsProcessWithoutSharedConsole(t *testing.T) {
 	select {
 	case <-done:
 	case <-time.After(10 * time.Second):
-		t.Fatal("the process is still running after SysKill(SigKill)")
 	}
-	assert.Assert(t, !ProcessAlive(cmd.Process.Pid))
+	assert.Assert(t, !ProcessAlive(cmd.Process.Pid), "the process is still running after SysKill(SigKill)")
 }
