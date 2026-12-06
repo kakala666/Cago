@@ -1,0 +1,93 @@
+// SPDX-FileCopyrightText: Copyright The Cago Authors
+// SPDX-License-Identifier: Apache-2.0
+
+package cli_test
+
+import (
+	"strings"
+	"testing"
+
+	"gotest.tools/v3/assert"
+
+	"github.com/kakala666/cago/internal/app/apptest"
+	"github.com/kakala666/cago/internal/domain"
+	"github.com/kakala666/cago/internal/i18n"
+)
+
+func TestDoctor_WHPXNotEnabledSaysHowToEnableItAndToRestart(t *testing.T) {
+	t.Parallel()
+	r := newRigOn(t, apptest.Host{Checks: []domain.HostCheck{{
+		Name: "whpx", Status: domain.HostCheckFailed, Reason: "whpx/not-enabled",
+		Fix: []domain.HostFix{{
+			Label:   "PowerShell (Administrator)",
+			Command: "Enable-WindowsOptionalFeature -Online -FeatureName HypervisorPlatform -All",
+		}},
+	}}})
+
+	res := r.run(t, "", i18n.English, "doctor")
+
+	assert.Equal(t, res.code, 1, res.stderr)
+	assert.Equal(t, res.stdout, `[FAIL] Windows Hypervisor Platform: not enabled; QEMU needs it to run machines. Enable it, then restart Windows.
+    To fix it, run the command for your system:
+      PowerShell (Administrator): Enable-WindowsOptionalFeature -Online -FeatureName HypervisorPlatform -All
+
+1 check failed: machines cannot run until it is fixed.
+`)
+
+	res = r.run(t, "", i18n.Chinese, "doctor")
+
+	assert.Equal(t, res.code, 1, res.stderr)
+	assert.Equal(t, res.stdout, `[失败] Windows 虚拟机监控程序平台：没有启用，QEMU 需要它来运行机器。启用后需要重启 Windows。
+    修复方法，运行与你的系统对应的命令：
+      PowerShell (Administrator)：Enable-WindowsOptionalFeature -Online -FeatureName HypervisorPlatform -All
+
+有 1 项检查失败，修复之前无法运行机器。
+`)
+}
+
+func TestDoctor_WHPXOutcomes(t *testing.T) {
+	t.Parallel()
+	noHypervisor := domain.HostCheck{Name: "whpx", Status: domain.HostCheckFailed, Reason: "whpx/no-hypervisor"}
+	unknown := domain.HostCheck{
+		Name: "whpx", Status: domain.HostCheckWarning, Reason: "whpx/unknown",
+		Details: map[string]string{"error": "WHvGetCapability: HRESULT 0x80004005"},
+	}
+	ready := domain.HostCheck{Name: "whpx", Status: domain.HostCheckPassed, Reason: "whpx/ok"}
+	tests := []struct {
+		name  string
+		check domain.HostCheck
+		lang  i18n.Lang
+		want  string
+	}{
+		{
+			"no hypervisor", noHypervisor, i18n.English,
+			"[FAIL] Windows Hypervisor Platform: enabled, but the hypervisor is not running. If you enabled it just now, restart Windows. " +
+				"Otherwise the hypervisor may be turned off at boot (run the command below, then restart), " +
+				"or virtualization (Intel VT-x, AMD-V) may be off in the firmware (BIOS/UEFI) settings.\n",
+		},
+		{
+			"no hypervisor zh", noHypervisor, i18n.Chinese,
+			"[失败] Windows 虚拟机监控程序平台：已启用，但虚拟机监控程序没有运行。如果刚刚启用，请重启 Windows；" +
+				"否则可能是启动时关闭了虚拟机监控程序（运行下面的命令后重启），或者固件（BIOS/UEFI）设置里关闭了虚拟化（Intel VT-x、AMD-V）。\n",
+		},
+		{
+			"unknown", unknown, i18n.English,
+			"[WARN] Windows Hypervisor Platform: could not tell whether it is enabled: WHvGetCapability: HRESULT 0x80004005\n",
+		},
+		{
+			"unknown zh", unknown, i18n.Chinese,
+			"[警告] Windows 虚拟机监控程序平台：无法确定是否已启用：WHvGetCapability: HRESULT 0x80004005\n",
+		},
+		{"ready", ready, i18n.English, "[ok] Windows Hypervisor Platform: enabled and running\n"},
+		{"ready zh", ready, i18n.Chinese, "[通过] Windows 虚拟机监控程序平台：已启用，正在运行\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			r := newRigOn(t, apptest.Host{Checks: []domain.HostCheck{tt.check}})
+			res := r.run(t, "", tt.lang, "doctor")
+			first, _, _ := strings.Cut(res.stdout, "\n")
+			assert.Equal(t, first+"\n", tt.want)
+		})
+	}
+}

@@ -16,6 +16,13 @@ import (
 // checkArgs lists, for each Host Check reason this CLI knows, the details
 // its message takes in order. Its message key is "check." + reason.
 var checkArgs = map[string][]string{
+	// Windows
+	"whpx/ok":            nil,
+	"whpx/not-enabled":   nil,
+	"whpx/no-hypervisor": nil,
+	"whpx/unknown":       {"error"},
+
+	// Linux
 	"qemu/ok":              {"binary", "version"},
 	"qemu/missing":         {"binary"},
 	"qemu/too-old":         {"binary", "version", "minimum"},

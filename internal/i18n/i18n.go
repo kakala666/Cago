@@ -175,6 +175,22 @@ var catalog = map[string]message{
 		"Machine %s needs %s of memory, but only %s is free. Stop another machine or give this one less memory (cago edit %[1]s).",
 		"机器 %s 需要 %s 内存，但宿主机只剩 %s 可用。请先停止其他机器，或调小这台机器的内存（cago edit %[1]s）。",
 	},
+	// Host Checks on Windows.
+	"check.name.whpx": {"Windows Hypervisor Platform", "Windows 虚拟机监控程序平台"},
+	"check.whpx/ok":   {"enabled and running", "已启用，正在运行"},
+	"check.whpx/not-enabled": {
+		"not enabled; QEMU needs it to run machines. Enable it, then restart Windows.",
+		"没有启用，QEMU 需要它来运行机器。启用后需要重启 Windows。",
+	},
+	"check.whpx/no-hypervisor": {
+		"enabled, but the hypervisor is not running. If you enabled it just now, restart Windows. " +
+			"Otherwise the hypervisor may be turned off at boot (run the command below, then restart), " +
+			"or virtualization (Intel VT-x, AMD-V) may be off in the firmware (BIOS/UEFI) settings.",
+		"已启用，但虚拟机监控程序没有运行。如果刚刚启用，请重启 Windows；" +
+			"否则可能是启动时关闭了虚拟机监控程序（运行下面的命令后重启），或者固件（BIOS/UEFI）设置里关闭了虚拟化（Intel VT-x、AMD-V）。",
+	},
+	"check.whpx/unknown": {"could not tell whether it is enabled: %s", "无法确定是否已启用：%s"},
+
 	"doctor.nothing": {"There is nothing to check on this host yet.", "这台宿主机暂时没有需要检查的项。"},
 	"doctor.line":    {"%s: %s", "%s：%s"},
 	"doctor.fix":     {"To fix it, run the command for your system:", "修复方法，运行与你的系统对应的命令："},
