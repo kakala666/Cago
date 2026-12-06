@@ -134,7 +134,7 @@ func provisions(spec Spec) []limatype.Provision {
 		out = append(out, once(limatype.ProvisionModeSystem, agentScript()))
 	}
 	for _, t := range spec.Tools {
-		out = append(out, once(mode(domain.Script{AsRoot: t.Definition.AsRoot}), toolScript(t)))
+		out = append(out, once(mode(domain.Script{AsRoot: t.Definition.AsRoot}), t.Script()))
 	}
 	for _, s := range spec.Combined.ProvisionScripts {
 		out = append(out, once(mode(s), s.Content))
@@ -191,12 +191,6 @@ UNIT
 systemctl daemon-reload
 systemctl enable --now cago-ssh-agent.socket
 `
-}
-
-// toolScript is a Tool's script with its version. A change of version changes
-// the script, which then runs again (ADR-0014).
-func toolScript(t domain.ResolvedTool) string {
-	return "export VERSION='" + strings.ReplaceAll(t.Version, "'", `'\''`) + "'\n" + t.Definition.Script
 }
 
 // localeScript generates and selects the locale, installing CJK fonts when needed.

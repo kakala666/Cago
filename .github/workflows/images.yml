@@ -1,0 +1,90 @@
+# Builds Cago's Minimal and Golden Images (ADR-0006, ADR-0014) and publishes
+# them as a GitHub release, weekly so that they carry Debian's security
+# updates, and on demand. Machines are created from the images pinned in
+# internal/images; a new release is pinned there by a commit.
+name: Images
+
+on:
+  schedule:
+  - cron: "0 20 * * 0"  # Mondays 04:00 China Standard Time
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish a release (otherwise only build and check)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+    - id: v
+      run: echo "version=$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: version
+    name: Build (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - arch: amd64
+          runner: ubuntu-24.04
+        - arch: arm64
+          runner: ubuntu-24.04-arm  # the Tools' scripts run inside the image: native
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      with:
+        persist-credentials: false
+    - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
+      with:
+        go-version-file: go.mod
+    - name: Install libguestfs
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y libguestfs-tools qemu-utils
+        # libguestfs boots the host's kernel, which Ubuntu keeps unreadable.
+        sudo chmod 0644 /boot/vmlinuz*
+        if [ -e /dev/kvm ]; then sudo chmod 0666 /dev/kvm; fi
+    - name: The default Tools' scripts
+      run: go run ./hack/toolscripts "$RUNNER_TEMP/tools"
+    - name: Build
+      run: images/debian13/build.sh ${{ matrix.arch }} "$RUNNER_TEMP/tools" out ${{ needs.version.outputs.version }}
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      with:
+        name: images-${{ matrix.arch }}
+        path: out/
+        retention-days: 7
+
+  publish:
+    needs: [version, build]
+    if: github.event_name == 'schedule' || inputs.publish
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+      with:
+        pattern: images-*
+        merge-multiple: true
+        path: out
+    - name: Release
+      env:
+        GH_TOKEN: ${{ github.token }}
+        TAG: image-debian13-${{ needs.version.outputs.version }}
+      run: |
+        {
+          echo "Cago's Debian 13 images (ADR-0014): Minimal and Golden, amd64 and arm64."
+          echo
+          echo '```'
+          cat out/*.sha512
+          echo '```'
+        } > notes.md
+        gh release create "$TAG" -R "$GITHUB_REPOSITORY" --title "$TAG" --notes-file notes.md out/*

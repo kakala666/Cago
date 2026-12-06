@@ -131,6 +131,13 @@ type ResolvedTool struct {
 	Version    string
 }
 
+// Script is the Tool's script with its version: the Provision Script a
+// Machine runs, and what builds the Golden Image. A change of version changes
+// it, so that it runs again.
+func (r ResolvedTool) Script() string {
+	return "export VERSION='" + strings.ReplaceAll(r.Version, "'", `'\''`) + "'\n" + r.Definition.Script
+}
+
 // UnknownToolError reports a selected Tool missing from the catalog.
 type UnknownToolError struct {
 	Name string
