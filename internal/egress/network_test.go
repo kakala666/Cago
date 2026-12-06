@@ -294,8 +294,9 @@ func udpEchoes(t *testing.T, g *stack.Stack, port uint16) bool {
 	assert.NilError(t, err)
 	defer c.Close()
 	for end := time.Now().Add(2 * time.Second); time.Now().Before(end); {
-		_, err = c.Write([]byte("ping"))
-		assert.NilError(t, err)
+		if _, err = c.Write([]byte("ping")); err != nil {
+			return false // refused: the stack answered an earlier datagram with port unreachable
+		}
 		assert.NilError(t, c.SetReadDeadline(time.Now().Add(250*time.Millisecond)))
 		if _, err = c.Read(make([]byte, 16)); err == nil {
 			return true
