@@ -56,10 +56,13 @@ virt-customize -a "$work/golden.qcow2" "${runs[@]}" \
 	--truncate /etc/machine-id
 
 echo "== check"
+# virt-customize's PATH lacks /usr/local/bin, where node is.
+has='export PATH=/usr/local/bin:$PATH; for c in "$@"; do command -v "$c" >/dev/null || { echo "missing: $c"; exit 1; }; done'
 virt-customize -a "$work/minimal.qcow2" --no-network \
-	--run-command 'command -v rsync sshfs && ! command -v node'
+	--run-command "sh -c '$has' - rsync sshfs && ! test -e /usr/local/bin/node"
 virt-customize -a "$work/golden.qcow2" --no-network \
-	--run-command 'command -v rsync sshfs git rg jq unzip gcc && node --version && dpkg -s fonts-noto-cjk >/dev/null'
+	--run-command "sh -c '$has' - rsync sshfs git rg jq unzip gcc node npm" \
+	--run-command '/usr/local/bin/node --version && dpkg -s fonts-noto-cjk >/dev/null && test -f /etc/sysctl.d/90-cago.conf'
 
 for kind in minimal golden; do
 	name="cago-debian13-$kind-$arch-$version.qcow2"
