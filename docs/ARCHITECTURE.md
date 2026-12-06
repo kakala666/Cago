@@ -147,6 +147,7 @@ Cago/
 
 - **日志文件句柄**（`pkg/instance/start.go`）：上游启动 hostagent 后不关闭父进程一侧的日志文件句柄。`limactl` 很快退出，所以没问题；cagod 常驻，在 Windows 上会导致实例目录删不掉。改为启动后立即关闭。
 - **停止机器一定会结束**（`pkg/hostagent/events`）：上游的平滑停止曾在 Windows 上越过自己的期限一直阻塞（等待跟踪日志文件的协程退出），并因此一直占着机器的锁。改为不再等待该协程。适配层另外给平滑停止设了 7 分钟上限，超时或失败就强制停止。
+- **Windows 上的强制停止**（`pkg/osutil/osutil_windows.go`）：上游的 `SysKill` 在 Windows 上不管什么信号都发 Ctrl+Break，只有调用方和目标共用一个控制台时才送得到；送不到时强制停止什么也不做，虚拟机进程照常运行。改为 `SigKill` 用 `TerminateProcess` 直接结束进程，`SigInt` 仍发 Ctrl+Break。
 - **cidata.iso 的临时目录**（`pkg/iso9660util`）：上游每次生成 cidata.iso，都在临时目录留下一个和 ISO 一样大（约 30 MB）的工作目录，每启动一次就多一个。改为生成后删除。
 - **CPU 型号**（`pkg/driver/qemu/qemu.go`）：硬件加速时用 `-cpu host`，Windows（WHPX）上也是。上游在 Windows 上、QEMU 11.1.1 之前用 `qemu64`，它没有 SSE4.2 和 AVX，Bun 这类程序跑不起来（[#2](https://github.com/kakala666/Cago/issues/2)）。上游这样做是为了避开 QEMU 11.1.0 在嵌套虚拟化下的一个回归，Cago 自带的 QEMU 修好了它（见上）。
 - **启动进度**：Lima 的下载进度条和 hostagent 事件只画在 `limactl` 的终端上，cagod 拿不到。增加两个经 context 传入的回调：`downloader.WithProgress`（`pkg/downloader`，HTTP 下载每写入一段就报告已下载和总字节数）和 `instance.WithEventHandler`（`pkg/instance/start.go`，启动时把 hostagent 的每个事件也交给调用方）。适配层据此上报启动进度，见第 7 节"事件流"。
