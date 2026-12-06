@@ -133,6 +133,30 @@ func CheckVirtiofsd(ctx context.Context, restrictsUserns bool, probe func(contex
 	return check
 }
 
+// CheckSecretService checks that Linux's Secret Service is there to keep
+// Secrets in. Cago never falls back to plain files (ADR-0007), so without it
+// this fails. available reports whether a Secret Service runs on the D-Bus
+// session bus or can be started on it; an error if the bus cannot be reached.
+func CheckSecretService(ctx context.Context, available func(context.Context) (bool, error)) domain.HostCheck {
+	check := domain.HostCheck{Name: "secret-service", Status: domain.HostCheckFailed}
+	switch ok, err := available(ctx); {
+	case err != nil:
+		check.Reason = "secret-service/no-session-bus"
+		check.Details = map[string]string{"error": err.Error()}
+	case !ok:
+		check.Reason = "secret-service/missing"
+		check.Fix = []domain.HostFix{
+			{Label: "Debian, Ubuntu", Command: "sudo apt install gnome-keyring"},
+			{Label: "Fedora", Command: "sudo dnf install gnome-keyring"},
+			{Label: "Arch Linux", Command: "sudo pacman -S gnome-keyring"},
+			{Label: "openSUSE", Command: "sudo zypper install gnome-keyring"},
+		}
+	default:
+		check.Status, check.Reason = domain.HostCheckPassed, "secret-service/ok"
+	}
+	return check
+}
+
 // qemuArch is QEMU's name for a Go architecture.
 func qemuArch(goarch string) string {
 	if goarch == "arm64" {

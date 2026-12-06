@@ -8,8 +8,11 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
+
+	"github.com/godbus/dbus/v5"
 
 	"github.com/kakala666/cago/internal/domain"
 )
@@ -27,7 +30,36 @@ func hostChecks(ctx context.Context, virtiofsd func(context.Context) error) []do
 	if virtiofsd != nil {
 		checks = append(checks, CheckVirtiofsd(ctx, appArmorRestrictsUserns(), virtiofsd))
 	}
-	return checks
+	return append(checks, CheckSecretService(ctx, secretServiceAvailable))
+}
+
+// secretServiceName is the Secret Service's well-known name on D-Bus.
+const secretServiceName = "org.freedesktop.secrets"
+
+// secretServiceAvailable reports whether a Secret Service runs on the
+// session bus, or D-Bus can start one on demand. It does not touch any
+// collection, which could ask the user to unlock it.
+func secretServiceAvailable(ctx context.Context) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
+	defer cancel()
+	conn, err := dbus.ConnectSessionBus(dbus.WithContext(ctx))
+	if err != nil {
+		return false, err
+	}
+	defer conn.Close()
+	bus := conn.BusObject()
+	var owned bool
+	if err := bus.CallWithContext(ctx, "org.freedesktop.DBus.NameHasOwner", 0, secretServiceName).Store(&owned); err != nil {
+		return false, err
+	}
+	if owned {
+		return true, nil
+	}
+	var activatable []string
+	if err := bus.CallWithContext(ctx, "org.freedesktop.DBus.ListActivatableNames", 0).Store(&activatable); err != nil {
+		return false, err
+	}
+	return slices.Contains(activatable, secretServiceName), nil
 }
 
 // appArmorRestrictsUserns reports that AppArmor keeps unprivileged programs

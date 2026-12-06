@@ -248,6 +248,58 @@ func TestCheckVirtiofsd(t *testing.T) {
 	}
 }
 
+func TestCheckSecretService(t *testing.T) {
+	t.Parallel()
+	installKeyring := []domain.HostFix{
+		{Label: "Debian, Ubuntu", Command: "sudo apt install gnome-keyring"},
+		{Label: "Fedora", Command: "sudo dnf install gnome-keyring"},
+		{Label: "Arch Linux", Command: "sudo pacman -S gnome-keyring"},
+		{Label: "openSUSE", Command: "sudo zypper install gnome-keyring"},
+	}
+	const noBus = "dbus: couldn't determine address of session bus"
+	tests := []struct {
+		name        string
+		available   bool
+		probe       error
+		wantStatus  domain.HostCheckStatus
+		wantReason  string
+		wantDetails map[string]string
+		wantFix     []domain.HostFix
+	}{
+		{
+			name:       "available",
+			available:  true,
+			wantStatus: domain.HostCheckPassed,
+			wantReason: "secret-service/ok",
+		},
+		{
+			// A server without a desktop, logged in over SSH.
+			name:        "no session bus",
+			probe:       errors.New(noBus),
+			wantStatus:  domain.HostCheckFailed,
+			wantReason:  "secret-service/no-session-bus",
+			wantDetails: map[string]string{"error": noBus},
+		},
+		{
+			name:       "nothing provides it",
+			wantStatus: domain.HostCheckFailed,
+			wantReason: "secret-service/missing",
+			wantFix:    installKeyring,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			c := platform.CheckSecretService(t.Context(), func(context.Context) (bool, error) { return tt.available, tt.probe })
+			assert.Equal(t, c.Name, "secret-service")
+			assert.Equal(t, c.Status, tt.wantStatus)
+			assert.Equal(t, c.Reason, tt.wantReason)
+			assert.DeepEqual(t, c.Details, tt.wantDetails)
+			assert.DeepEqual(t, c.Fix, tt.wantFix)
+		})
+	}
+}
+
 func TestCheckQEMU_FixInstallsTheHostsArchitecture(t *testing.T) {
 	t.Parallel()
 	missing := func(context.Context, string) (string, error) { return "", errors.New("not found") }

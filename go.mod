@@ -17,6 +17,7 @@ require (
 require (
 	al.essio.dev/pkg/shellescape v1.6.1
 	github.com/containers/gvisor-tap-vsock v0.9.0
+	github.com/godbus/dbus/v5 v5.2.2
 	github.com/miekg/dns v1.1.73
 	github.com/spf13/cobra v1.10.2
 	golang.org/x/crypto v0.59.0
@@ -97,7 +98,6 @@ require (
 	github.com/fatih/color v1.19.0 // indirect
 	github.com/go-ini/ini v1.67.0 // indirect
 	github.com/goccy/go-json v0.12.0 // indirect
-	github.com/godbus/dbus/v5 v5.2.2 // indirect
 	github.com/google/yamlfmt v0.21.0 // indirect
 	github.com/hashicorp/hcl/v2 v2.25.0 // indirect
 	github.com/jinzhu/copier v0.4.0 // indirect

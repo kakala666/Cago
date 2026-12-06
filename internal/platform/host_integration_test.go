@@ -38,9 +38,11 @@ func TestHostChecks(t *testing.T) {
 		assert.Assert(t, c.Status != domain.HostCheckFailed, "%s: %s %v", c.Name, c.Reason, c.Details)
 	}
 	if runtime.GOOS == "linux" {
-		// The CI host has QEMU, and KVM the user can open (as QEMU does).
+		// The CI host has QEMU, KVM the user can open (as QEMU does), and
+		// gnome-keyring's Secret Service on the session bus.
 		assert.Equal(t, statusOf(checks, "qemu"), domain.HostCheckPassed)
 		assert.Equal(t, statusOf(checks, "kvm"), domain.HostCheckPassed)
+		assert.Equal(t, statusOf(checks, "secret-service"), domain.HostCheckPassed)
 	}
 }
 
