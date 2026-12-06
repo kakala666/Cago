@@ -161,7 +161,7 @@ func (r *Runtime) Start(ctx context.Context, spec app.MachineSpec, report func(a
 			return err
 		}
 		started := time.Now()
-		progress := NewStartProgress(report)
+		progress := newStartTracker(report)
 		defer progress.Stop()
 		// Lima starts the host agent with exec.CommandContext(ctx), which kills
 		// it when ctx is done. In limactl ctx lives as long as the command; here

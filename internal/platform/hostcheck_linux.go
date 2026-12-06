@@ -24,7 +24,7 @@ const probeTimeout = 10 * time.Second
 // probe (Host.WithVirtiofsdProbe).
 func hostChecks(ctx context.Context, virtiofsd func(context.Context) error) []domain.HostCheck {
 	checks := []domain.HostCheck{
-		CheckQEMU(ctx, runtime.GOARCH, commandOutput),
+		CheckQEMU(ctx, runtime.GOARCH, versionOutput),
 		CheckKVM(runtime.GOARCH, openKVM),
 	}
 	if virtiofsd != nil {
@@ -69,8 +69,8 @@ func appArmorRestrictsUserns() bool {
 	return err == nil && strings.TrimSpace(string(b)) == "1"
 }
 
-// commandOutput runs `binary --version` from PATH and returns its output.
-func commandOutput(ctx context.Context, binary string) (string, error) {
+// versionOutput runs `binary --version` from PATH and returns its output.
+func versionOutput(ctx context.Context, binary string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
 	defer cancel()
 	out, err := exec.CommandContext(ctx, binary, "--version").Output() //nolint:gosec // a fixed QEMU binary name

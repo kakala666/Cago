@@ -56,20 +56,20 @@ func ParseQEMUVersion(output string) (QEMUVersion, bool) {
 // or an error if the binary cannot be run (e.g. it is not installed).
 func CheckQEMU(ctx context.Context, goarch string, versionOf func(ctx context.Context, binary string) (string, error)) domain.HostCheck {
 	binary := "qemu-system-" + ArchName(goarch)
-	fail := func(status domain.HostCheckStatus, reason domain.HostCheckReason, details map[string]string) domain.HostCheck {
+	withInstallFix := func(status domain.HostCheckStatus, reason domain.HostCheckReason, details map[string]string) domain.HostCheck {
 		return domain.HostCheck{Name: "qemu", Status: status, Reason: reason, Details: details, Fix: installQEMU(goarch)}
 	}
 	output, err := versionOf(ctx, binary)
 	if err != nil {
-		return fail(domain.HostCheckFailed, domain.QEMUMissing, map[string]string{"binary": binary})
+		return withInstallFix(domain.HostCheckFailed, domain.QEMUMissing, map[string]string{"binary": binary})
 	}
 	v, ok := ParseQEMUVersion(output)
 	if !ok {
-		return fail(domain.HostCheckWarning, domain.QEMUUnknownVersion,
+		return withInstallFix(domain.HostCheckWarning, domain.QEMUUnknownVersion,
 			map[string]string{"binary": binary, "minimum": minimumQEMU.String()})
 	}
 	if v.Compare(minimumQEMU) < 0 {
-		return fail(domain.HostCheckFailed, domain.QEMUTooOld,
+		return withInstallFix(domain.HostCheckFailed, domain.QEMUTooOld,
 			map[string]string{"binary": binary, "version": v.String(), "minimum": minimumQEMU.String()})
 	}
 	return domain.HostCheck{

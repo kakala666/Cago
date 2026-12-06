@@ -15,10 +15,10 @@ import (
 
 const mib = 1 << 20
 
-// recorder collects what a StartProgress reports.
-func recorder() (p *StartProgress, got *[]app.StartProgress) {
+// recorder collects what a startTracker reports.
+func recorder() (p *startTracker, got *[]app.StartProgress) {
 	got = new([]app.StartProgress)
-	return NewStartProgress(func(step app.StartProgress) { *got = append(*got, step) }), got
+	return newStartTracker(func(step app.StartProgress) { *got = append(*got, step) }), got
 }
 
 // requirement is a host agent event about one of its startup requirements.
