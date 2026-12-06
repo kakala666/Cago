@@ -43,6 +43,20 @@ func (e *InsufficientMemoryError) Error() string {
 	return fmt.Sprintf("machine %s needs %s of memory, but the host has only %s free", e.Machine, e.Needed, e.Available)
 }
 
+// ReadOnlyMountError is the Runtime refusing to start a Machine with a
+// read-only Mount it cannot share read-only: virtiofs with QEMU, whose
+// virtiofsd shares directories writable only. Cago does not start the
+// Machine rather than share the Mount writable.
+type ReadOnlyMountError struct {
+	Machine string
+	Target  string // the Mount's path in the Machine
+}
+
+func (e *ReadOnlyMountError) Error() string {
+	return fmt.Sprintf("mount %s of machine %s is read-only, but this host shares Mounts over virtiofs, which cannot share a directory read-only; make it writable or synced",
+		e.Target, e.Machine)
+}
+
 // NotRunningError reports an operation that needs a running Machine.
 type NotRunningError struct {
 	Machine string

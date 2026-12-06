@@ -86,6 +86,7 @@ func classify(err error) classified {
 		hostCheck       *app.HostCheckError
 		noProxyUser     *app.NoProxyUserError
 		notRunning      *app.NotRunningError
+		readOnlyMount   *app.ReadOnlyMountError
 		offlineTools    *app.OfflineToolsError
 		unknownTool     *domain.UnknownToolError
 		toolVersion     *domain.ToolVersionError
@@ -117,6 +118,10 @@ func classify(err error) classified {
 		metadata["check"] = hostCheck.Check.Name
 		metadata["check-reason"] = hostCheck.Check.Reason
 		return classified{code: codes.FailedPrecondition, reason: "host-check", metadata: metadata}
+	case errors.As(err, &readOnlyMount):
+		return classified{code: codes.FailedPrecondition, reason: "read-only-mount", metadata: map[string]string{
+			"machine": readOnlyMount.Machine, "target": readOnlyMount.Target,
+		}}
 	case errors.As(err, &notRunning):
 		return classified{code: codes.FailedPrecondition, reason: "not-running", metadata: map[string]string{"machine": notRunning.Machine}}
 	case errors.As(err, &offlineTools):

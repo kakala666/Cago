@@ -419,6 +419,139 @@ func TestDoctor_EachOutcome(t *testing.T) {
 	}
 }
 
+// doctorSays runs `cago doctor` on a host with the single check, in lang.
+func doctorSays(t *testing.T, check domain.HostCheck, lang i18n.Lang) string {
+	t.Helper()
+	r := newRigOn(t, apptest.Host{Checks: []domain.HostCheck{check}})
+	return r.run(t, "", lang, "doctor").stdout
+}
+
+func TestDoctor_KVM(t *testing.T) {
+	t.Parallel()
+	noAccess := domain.HostCheck{
+		Name: "kvm", Status: domain.HostCheckFailed, Reason: "kvm/no-access",
+		Fix: []domain.HostFix{{Label: "Linux", Command: "sudo usermod -aG kvm $USER"}},
+	}
+	missing := domain.HostCheck{
+		Name: "kvm", Status: domain.HostCheckFailed, Reason: "kvm/missing",
+		Fix: []domain.HostFix{{Label: "Intel", Command: "sudo modprobe kvm_intel"}},
+	}
+	broken := domain.HostCheck{
+		Name: "kvm", Status: domain.HostCheckFailed, Reason: "kvm/error",
+		Details: map[string]string{"error": "open /dev/kvm: device or resource busy"},
+	}
+	passed := domain.HostCheck{Name: "kvm", Status: domain.HostCheckPassed, Reason: "kvm/ok"}
+
+	assert.Equal(t, doctorSays(t, noAccess, i18n.English),
+		`[FAIL] KVM: you cannot open /dev/kvm. Add yourself to the kvm group, then log out and in again: a new group applies from the next login.
+    To fix it, run the command for your system:
+      Linux: sudo usermod -aG kvm $USER
+
+1 check failed: machines cannot run until it is fixed.
+`)
+	assert.Equal(t, doctorSays(t, noAccess, i18n.Chinese),
+		`[失败] KVM：当前用户无法打开 /dev/kvm。请把自己加入 kvm 组，然后注销并重新登录：新加入的组从下次登录起才生效。
+    修复方法，运行与你的系统对应的命令：
+      Linux：sudo usermod -aG kvm $USER
+
+有 1 项检查失败，修复之前无法运行机器。
+`)
+	assert.Assert(t, strings.HasPrefix(doctorSays(t, missing, i18n.English),
+		"[FAIL] KVM: /dev/kvm does not exist. Turn on hardware virtualization (Intel VT-x or AMD-V) in the firmware settings and load KVM's module; if this host is itself a virtual machine, turn on nested virtualization.\n"))
+	assert.Assert(t, strings.HasPrefix(doctorSays(t, missing, i18n.Chinese),
+		"[失败] KVM：/dev/kvm 不存在。请在固件设置中开启硬件虚拟化（Intel VT-x 或 AMD-V）并加载 KVM 模块；如果这台宿主机本身是虚拟机，请开启嵌套虚拟化。\n"))
+	assert.Assert(t, strings.HasPrefix(doctorSays(t, broken, i18n.English),
+		"[FAIL] KVM: cannot use /dev/kvm: open /dev/kvm: device or resource busy\n"))
+	assert.Assert(t, strings.HasPrefix(doctorSays(t, broken, i18n.Chinese),
+		"[失败] KVM：无法使用 /dev/kvm：open /dev/kvm: device or resource busy\n"))
+	assert.Assert(t, strings.HasPrefix(doctorSays(t, passed, i18n.English), "[ok] KVM: /dev/kvm is usable\n"))
+	assert.Assert(t, strings.HasPrefix(doctorSays(t, passed, i18n.Chinese), "[通过] KVM：/dev/kvm 可以使用\n"))
+}
+
+func TestDoctor_Virtiofsd(t *testing.T) {
+	t.Parallel()
+	const denied = "virtiofsd cannot run here: Error entering sandbox"
+	apparmor := domain.HostCheck{
+		Name: "virtiofsd", Status: domain.HostCheckWarning, Reason: "virtiofsd/apparmor",
+		Details: map[string]string{"error": denied},
+		Fix:     []domain.HostFix{{Label: "AppArmor", Command: "sudo cago setup"}},
+	}
+	sandbox := domain.HostCheck{
+		Name: "virtiofsd", Status: domain.HostCheckWarning, Reason: "virtiofsd/sandbox",
+		Details: map[string]string{"error": denied},
+	}
+	missing := domain.HostCheck{
+		Name: "virtiofsd", Status: domain.HostCheckWarning, Reason: "virtiofsd/missing",
+		Details: map[string]string{"error": "fork/exec /opt/cago/virtiofsd: no such file or directory"},
+	}
+	passed := domain.HostCheck{Name: "virtiofsd", Status: domain.HostCheckPassed, Reason: "virtiofsd/ok"}
+
+	assert.Equal(t, doctorSays(t, apparmor, i18n.English),
+		`[WARN] virtiofsd: AppArmor keeps Cago's virtiofsd from starting its sandbox, so Mounts are shared over SSHFS, which is slower. sudo cago setup installs an AppArmor profile that allows it for Cago's virtiofsd alone; restart cagod after running it. (virtiofsd cannot run here: Error entering sandbox)
+    To fix it, run the command for your system:
+      AppArmor: sudo cago setup
+
+No check failed; see the warnings above.
+`)
+	assert.Equal(t, doctorSays(t, apparmor, i18n.Chinese),
+		`[警告] virtiofsd：AppArmor 不允许 Cago 的 virtiofsd 启动沙箱，因此挂载改用较慢的 SSHFS 共享。sudo cago setup 会安装一份 AppArmor 配置，只允许 Cago 的 virtiofsd 启动沙箱；运行后请重启 cagod。（virtiofsd cannot run here: Error entering sandbox）
+    修复方法，运行与你的系统对应的命令：
+      AppArmor：sudo cago setup
+
+没有检查失败，请留意上面的警告。
+`)
+	assert.Assert(t, strings.HasPrefix(doctorSays(t, sandbox, i18n.English),
+		"[WARN] virtiofsd: Cago's virtiofsd cannot start its sandbox, so Mounts are shared over SSHFS, which is slower. (virtiofsd cannot run here: Error entering sandbox)\n"))
+	assert.Assert(t, strings.HasPrefix(doctorSays(t, sandbox, i18n.Chinese),
+		"[警告] virtiofsd：Cago 的 virtiofsd 无法启动沙箱，因此挂载改用较慢的 SSHFS 共享。（virtiofsd cannot run here: Error entering sandbox）\n"))
+	assert.Assert(t, strings.HasPrefix(doctorSays(t, missing, i18n.English),
+		"[WARN] virtiofsd: Cago's virtiofsd is missing, so Mounts are shared over SSHFS, which is slower. Install Cago from a release package. (fork/exec /opt/cago/virtiofsd: no such file or directory)\n"))
+	assert.Assert(t, strings.HasPrefix(doctorSays(t, missing, i18n.Chinese),
+		"[警告] virtiofsd：缺少 Cago 的 virtiofsd，因此挂载改用较慢的 SSHFS 共享。请用发布包安装 Cago。（fork/exec /opt/cago/virtiofsd: no such file or directory）\n"))
+	assert.Assert(t, strings.HasPrefix(doctorSays(t, passed, i18n.English), "[ok] virtiofsd: its sandbox can run\n"))
+	assert.Assert(t, strings.HasPrefix(doctorSays(t, passed, i18n.Chinese), "[通过] virtiofsd：沙箱可以运行\n"))
+}
+
+func TestDoctor_SecretService(t *testing.T) {
+	t.Parallel()
+	noBus := domain.HostCheck{
+		Name: "secret-service", Status: domain.HostCheckFailed, Reason: "secret-service/no-session-bus",
+		Details: map[string]string{"error": "dbus: couldn't determine address of session bus"},
+	}
+	missing := domain.HostCheck{
+		Name: "secret-service", Status: domain.HostCheckFailed, Reason: "secret-service/missing",
+		Fix: []domain.HostFix{{Label: "Debian, Ubuntu", Command: "sudo apt install gnome-keyring"}},
+	}
+	passed := domain.HostCheck{Name: "secret-service", Status: domain.HostCheckPassed, Reason: "secret-service/ok"}
+
+	assert.Equal(t, doctorSays(t, missing, i18n.English),
+		`[FAIL] Secret Service: there is no Secret Service on the D-Bus session bus. Cago keeps Secrets only there, never in plain files: install one, such as GNOME Keyring, then log in again.
+    To fix it, run the command for your system:
+      Debian, Ubuntu: sudo apt install gnome-keyring
+
+1 check failed: machines cannot run until it is fixed.
+`)
+	assert.Equal(t, doctorSays(t, missing, i18n.Chinese),
+		`[失败] Secret Service：D-Bus 会话总线上没有 Secret Service。Cago 只把机密保存在其中，不会退回明文文件：请安装一个（例如 GNOME Keyring），然后重新登录。
+    修复方法，运行与你的系统对应的命令：
+      Debian, Ubuntu：sudo apt install gnome-keyring
+
+有 1 项检查失败，修复之前无法运行机器。
+`)
+	assert.Assert(t, strings.HasPrefix(doctorSays(t, noBus, i18n.English),
+		"[FAIL] Secret Service: cannot reach the D-Bus session bus, where the Secret Service runs. Cago keeps Secrets only there, never in plain files. "+
+			"Log in to a desktop session; on a server without one, start a shell with dbus-run-session -- bash, "+
+			"unlock a keyring in it with gnome-keyring-daemon --unlock --components=secrets (it reads the password from standard input), "+
+			"and run cago from that shell. (dbus: couldn't determine address of session bus)\n"))
+	assert.Assert(t, strings.HasPrefix(doctorSays(t, noBus, i18n.Chinese),
+		"[失败] Secret Service：无法连接 D-Bus 会话总线，Secret Service 运行在它上面。Cago 只把机密保存在其中，不会退回明文文件。"+
+			"请登录桌面会话；没有桌面的服务器上，先用 dbus-run-session -- bash 打开一个 shell，"+
+			"在其中用 gnome-keyring-daemon --unlock --components=secrets 解锁密钥环（它从标准输入读取密码），"+
+			"再从这个 shell 运行 cago。（dbus: couldn't determine address of session bus）\n"))
+	assert.Assert(t, strings.HasPrefix(doctorSays(t, passed, i18n.English), "[ok] Secret Service: available on the session bus\n"))
+	assert.Assert(t, strings.HasPrefix(doctorSays(t, passed, i18n.Chinese), "[通过] Secret Service：会话总线上可用\n"))
+}
+
 func TestDoctor_NothingToCheck(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)

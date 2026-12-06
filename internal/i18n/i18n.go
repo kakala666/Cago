@@ -219,6 +219,13 @@ var catalog = map[string]message{
 		"%s 里缺少 %s。" + cagosQEMUOnlyZH,
 	},
 
+	"error.read-only-mount": {
+		"Mount %s of machine %s is read-only, but this host shares Mounts over virtiofs, whose virtiofsd can share a directory only writable, " +
+			"so Cago does not start the machine. Make the Mount writable (writable: true), " +
+			"or synced (sync: true) to give the machine a copy that follows the host's files: cago edit %[2]s",
+		"机器 %[2]s 的挂载 %[1]s 是只读的，但这台宿主机通过 virtiofs 共享挂载，而 virtiofsd 只能以可写方式共享目录，因此 Cago 不启动这台机器。" +
+			"请把挂载改为可写（writable: true），或者改为同步（sync: true），让机器里保存一份跟随宿主文件变化的副本：cago edit %[2]s",
+	},
 	"doctor.nothing": {"There is nothing to check on this host yet.", "这台宿主机暂时没有需要检查的项。"},
 	"doctor.line":    {"%s: %s", "%s：%s"},
 	"doctor.fix":     {"To fix it, run the command for your system:", "修复方法，运行与你的系统对应的命令："},
@@ -244,6 +251,47 @@ var catalog = map[string]message{
 	"check.qemu/unknown-version": {
 		"could not tell the version of %s; Cago needs %s or later.",
 		"无法确定 %s 的版本，Cago 需要 %s 或更新的版本。",
+	},
+	"check.name.kvm": {"KVM", "KVM"},
+	"check.kvm/ok":   {"/dev/kvm is usable", "/dev/kvm 可以使用"},
+	"check.kvm/no-access": {
+		"you cannot open /dev/kvm. Add yourself to the kvm group, then log out and in again: a new group applies from the next login.",
+		"当前用户无法打开 /dev/kvm。请把自己加入 kvm 组，然后注销并重新登录：新加入的组从下次登录起才生效。",
+	},
+	"check.kvm/missing": {
+		"/dev/kvm does not exist. Turn on hardware virtualization (Intel VT-x or AMD-V) in the firmware settings and load KVM's module; if this host is itself a virtual machine, turn on nested virtualization.",
+		"/dev/kvm 不存在。请在固件设置中开启硬件虚拟化（Intel VT-x 或 AMD-V）并加载 KVM 模块；如果这台宿主机本身是虚拟机，请开启嵌套虚拟化。",
+	},
+	"check.kvm/error":      {"cannot use /dev/kvm: %s", "无法使用 /dev/kvm：%s"},
+	"check.name.virtiofsd": {"virtiofsd", "virtiofsd"},
+	"check.virtiofsd/ok":   {"its sandbox can run", "沙箱可以运行"},
+	"check.virtiofsd/apparmor": {
+		"AppArmor keeps Cago's virtiofsd from starting its sandbox, so Mounts are shared over SSHFS, which is slower. sudo cago setup installs an AppArmor profile that allows it for Cago's virtiofsd alone; restart cagod after running it. (%s)",
+		"AppArmor 不允许 Cago 的 virtiofsd 启动沙箱，因此挂载改用较慢的 SSHFS 共享。sudo cago setup 会安装一份 AppArmor 配置，只允许 Cago 的 virtiofsd 启动沙箱；运行后请重启 cagod。（%s）",
+	},
+	"check.virtiofsd/sandbox": {
+		"Cago's virtiofsd cannot start its sandbox, so Mounts are shared over SSHFS, which is slower. (%s)",
+		"Cago 的 virtiofsd 无法启动沙箱，因此挂载改用较慢的 SSHFS 共享。（%s）",
+	},
+	"check.virtiofsd/missing": {
+		"Cago's virtiofsd is missing, so Mounts are shared over SSHFS, which is slower. Install Cago from a release package. (%s)",
+		"缺少 Cago 的 virtiofsd，因此挂载改用较慢的 SSHFS 共享。请用发布包安装 Cago。（%s）",
+	},
+	"check.name.secret-service": {"Secret Service", "Secret Service"},
+	"check.secret-service/ok":   {"available on the session bus", "会话总线上可用"},
+	"check.secret-service/no-session-bus": {
+		"cannot reach the D-Bus session bus, where the Secret Service runs. Cago keeps Secrets only there, never in plain files. " +
+			"Log in to a desktop session; on a server without one, start a shell with dbus-run-session -- bash, " +
+			"unlock a keyring in it with gnome-keyring-daemon --unlock --components=secrets (it reads the password from standard input), " +
+			"and run cago from that shell. (%s)",
+		"无法连接 D-Bus 会话总线，Secret Service 运行在它上面。Cago 只把机密保存在其中，不会退回明文文件。" +
+			"请登录桌面会话；没有桌面的服务器上，先用 dbus-run-session -- bash 打开一个 shell，" +
+			"在其中用 gnome-keyring-daemon --unlock --components=secrets 解锁密钥环（它从标准输入读取密码），" +
+			"再从这个 shell 运行 cago。（%s）",
+	},
+	"check.secret-service/missing": {
+		"there is no Secret Service on the D-Bus session bus. Cago keeps Secrets only there, never in plain files: install one, such as GNOME Keyring, then log in again.",
+		"D-Bus 会话总线上没有 Secret Service。Cago 只把机密保存在其中，不会退回明文文件：请安装一个（例如 GNOME Keyring），然后重新登录。",
 	},
 	"error.invalid-config": {"Invalid configuration: %s", "配置无效：%s"},
 	"error.generic":        {"Error: %s", "错误：%s"},

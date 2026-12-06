@@ -63,6 +63,8 @@ func (c *cmdCtx) describe(err error, subject string) string {
 		delete(details, "check-reason")
 		check := &cagov1.HostCheck{Name: meta["check"], Reason: meta["check-reason"], Details: details}
 		return c.p.T("error.host-check", c.checkName(check.GetName()), c.checkMessage(check))
+	case reason == "read-only-mount":
+		return c.p.T("error.read-only-mount", meta["target"], meta["machine"])
 	case reason == "not-running":
 		return c.p.T("error.not-running", meta["machine"])
 	case reason == "offline-tools":

@@ -22,6 +22,18 @@ type Host struct {
 	// cagosQEMU is where the QEMU that comes with Cago lies, if Machines
 	// run with it (WithCagosQEMU).
 	cagosQEMU string
+	// virtiofsd runs Cago's virtiofsd in its sandbox; nil if cagod gave
+	// none (WithVirtiofsdProbe).
+	virtiofsd func(context.Context) error
+}
+
+// WithVirtiofsdProbe returns the host whose Host Checks also check, where
+// Mounts can be shared over virtiofs (Linux), that Cago's virtiofsd can run
+// its sandbox. probe is the one the backend is selected with (runtime/lima's
+// ProbeVirtiofsd), which this package cannot import.
+func (h Host) WithVirtiofsdProbe(probe func(context.Context) error) Host {
+	h.virtiofsd = probe
+	return h
 }
 
 // WithCagosQEMU returns the host with Machines running on the QEMU that comes
@@ -56,7 +68,7 @@ func (Host) AvailableMemory() (domain.Size, bool) {
 // Check runs the Host Checks of this platform, and of the QEMU that comes
 // with Cago if Machines run with it.
 func (h Host) Check(ctx context.Context) []domain.HostCheck {
-	checks := hostChecks(ctx)
+	checks := hostChecks(ctx, h.virtiofsd)
 	if h.cagosQEMU != "" {
 		checks = append(checks, h.CheckCagosQEMU())
 	}

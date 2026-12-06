@@ -28,10 +28,21 @@ var checkArgs = map[string][]string{
 	"cagos-qemu/incomplete": {"dir", "missing"},
 
 	// Linux
-	"qemu/ok":              {"binary", "version"},
-	"qemu/missing":         {"binary"},
-	"qemu/too-old":         {"binary", "version", "minimum"},
-	"qemu/unknown-version": {"binary", "minimum"},
+	"qemu/ok":                       {"binary", "version"},
+	"qemu/missing":                  {"binary"},
+	"qemu/too-old":                  {"binary", "version", "minimum"},
+	"qemu/unknown-version":          {"binary", "minimum"},
+	"kvm/ok":                        nil,
+	"kvm/no-access":                 nil,
+	"kvm/missing":                   nil,
+	"kvm/error":                     {"error"},
+	"virtiofsd/ok":                  nil,
+	"virtiofsd/apparmor":            {"error"},
+	"virtiofsd/sandbox":             {"error"},
+	"virtiofsd/missing":             {"error"},
+	"secret-service/ok":             nil,
+	"secret-service/no-session-bus": {"error"},
+	"secret-service/missing":        nil,
 }
 
 // doctorCmd shows the Host Checks; it fails if any check failed.

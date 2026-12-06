@@ -91,18 +91,19 @@ func run(ctx context.Context) error {
 		return err
 	}
 	binDir := filepath.Dir(exe)
+	probeVirtiofsd := func(ctx context.Context) error {
+		return limaruntime.ProbeVirtiofsd(ctx, filepath.Join(binDir, "virtiofsd"))
+	}
 	backend, err := limaruntime.SelectBackend(ctx,
-		limaruntime.HostInfo{OS: runtime.GOOS, Arch: runtime.GOARCH},
-		func(ctx context.Context) error {
-			return limaruntime.ProbeVirtiofsd(ctx, filepath.Join(binDir, "virtiofsd"))
-		})
+		limaruntime.HostInfo{OS: runtime.GOOS, Arch: runtime.GOARCH}, probeVirtiofsd)
 	if err != nil {
 		return err
 	}
-	host, err := platform.DetectHost()
+	detected, err := platform.DetectHost()
 	if err != nil {
 		return err
 	}
+	host := detected.WithVirtiofsdProbe(probeVirtiofsd)
 	rt := &limaruntime.Runtime{
 		Supervisor: filepath.Join(binDir, "cago-supervisor"+exeSuffix()),
 		GuestAgent: filepath.Join(binDir, "lima-guestagent.Linux-"+limaArch()+".gz"),

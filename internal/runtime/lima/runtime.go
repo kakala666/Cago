@@ -118,7 +118,7 @@ func (r *Runtime) Start(ctx context.Context, spec app.MachineSpec, report func(a
 		return err
 	}
 	agent := agentConfig(spec.SSH)
-	if err := checkMounts(r.VMType, r.MountType, spec.Combined.Mounts); err != nil {
+	if err := checkMounts(name.String(), r.VMType, r.MountType, spec.Combined.Mounts); err != nil {
 		return err
 	}
 	synced := syncSettings(spec.Combined.Mounts)

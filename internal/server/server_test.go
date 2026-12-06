@@ -175,6 +175,22 @@ func TestErrorsCarryCodesAndReasons(t *testing.T) {
 	assert.Equal(t, info.GetMetadata()["status"], "not-created")
 }
 
+func TestStartRefusingAReadOnlyMountNamesIt(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	ctx := t.Context()
+	_, err := e.client.CreateMachine(ctx, &cagov1.CreateMachineRequest{Name: "work"})
+	assert.NilError(t, err)
+	e.runtime.FailStart(&app.ReadOnlyMountError{Machine: "work", Target: "/work/docs"})
+
+	_, err = e.client.StartMachine(ctx, &cagov1.StartMachineRequest{Name: "work"})
+
+	code, info := errorInfo(t, err)
+	assert.Equal(t, code, codes.FailedPrecondition)
+	assert.Equal(t, info.GetReason(), "read-only-mount")
+	assert.DeepEqual(t, info.GetMetadata(), map[string]string{"machine": "work", "target": "/work/docs"})
+}
+
 func TestMachineConfig_GetEditApply(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)

@@ -6,6 +6,7 @@ package platform_test
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"testing"
 
 	"gotest.tools/v3/assert"
@@ -108,6 +109,193 @@ func TestCheckQEMU(t *testing.T) {
 			if tt.wantStatus == domain.HostCheckPassed {
 				assert.Equal(t, len(c.Fix), 0, "nothing to fix")
 			}
+		})
+	}
+}
+
+func TestCheckKVM(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name        string
+		arch        string
+		open        error // what opening /dev/kvm gives
+		wantStatus  domain.HostCheckStatus
+		wantReason  string
+		wantDetails map[string]string
+		wantFix     []domain.HostFix
+	}{
+		{
+			name:       "usable",
+			arch:       "amd64",
+			wantStatus: domain.HostCheckPassed,
+			wantReason: "kvm/ok",
+		},
+		{
+			// The user is not in the kvm group, or joined it without logging in again.
+			name:       "no access",
+			arch:       "amd64",
+			open:       &fs.PathError{Op: "open", Path: "/dev/kvm", Err: fs.ErrPermission},
+			wantStatus: domain.HostCheckFailed,
+			wantReason: "kvm/no-access",
+			wantFix:    []domain.HostFix{{Label: "Linux", Command: "sudo usermod -aG kvm $USER"}},
+		},
+		{
+			// Virtualization is off in the firmware, or KVM's module is not loaded.
+			name:       "missing",
+			arch:       "amd64",
+			open:       &fs.PathError{Op: "open", Path: "/dev/kvm", Err: fs.ErrNotExist},
+			wantStatus: domain.HostCheckFailed,
+			wantReason: "kvm/missing",
+			wantFix: []domain.HostFix{
+				{Label: "Intel", Command: "sudo modprobe kvm_intel"},
+				{Label: "AMD", Command: "sudo modprobe kvm_amd"},
+			},
+		},
+		{
+			// arm64 kernels have KVM built in: there is no module to load.
+			name:       "missing, arm64",
+			arch:       "arm64",
+			open:       &fs.PathError{Op: "open", Path: "/dev/kvm", Err: fs.ErrNotExist},
+			wantStatus: domain.HostCheckFailed,
+			wantReason: "kvm/missing",
+		},
+		{
+			name:        "other error",
+			arch:        "amd64",
+			open:        errors.New("open /dev/kvm: device or resource busy"),
+			wantStatus:  domain.HostCheckFailed,
+			wantReason:  "kvm/error",
+			wantDetails: map[string]string{"error": "open /dev/kvm: device or resource busy"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			c := platform.CheckKVM(tt.arch, func() error { return tt.open })
+			assert.Equal(t, c.Name, "kvm")
+			assert.Equal(t, c.Status, tt.wantStatus)
+			assert.Equal(t, c.Reason, tt.wantReason)
+			assert.DeepEqual(t, c.Details, tt.wantDetails)
+			assert.DeepEqual(t, c.Fix, tt.wantFix)
+		})
+	}
+}
+
+func TestCheckVirtiofsd(t *testing.T) {
+	t.Parallel()
+	const denied = "virtiofsd cannot run here: Error entering sandbox: Failed to create user namespace: Permission denied"
+	setup := []domain.HostFix{{Label: "AppArmor", Command: "sudo cago setup"}}
+	tests := []struct {
+		name string
+		// restricts: AppArmor keeps unprivileged programs from creating
+		// user namespaces (Ubuntu 23.10 and later).
+		restricts   bool
+		probe       error
+		wantStatus  domain.HostCheckStatus
+		wantReason  string
+		wantDetails map[string]string
+		wantFix     []domain.HostFix
+	}{
+		{
+			name:       "sandbox runs",
+			wantStatus: domain.HostCheckPassed,
+			wantReason: "virtiofsd/ok",
+		},
+		{
+			name:       "sandbox runs: the profile is installed",
+			restricts:  true,
+			wantStatus: domain.HostCheckPassed,
+			wantReason: "virtiofsd/ok",
+		},
+		{
+			name:        "AppArmor forbids the sandbox",
+			restricts:   true,
+			probe:       errors.New(denied),
+			wantStatus:  domain.HostCheckWarning,
+			wantReason:  "virtiofsd/apparmor",
+			wantDetails: map[string]string{"error": denied},
+			wantFix:     setup,
+		},
+		{
+			name:        "the sandbox fails otherwise",
+			probe:       errors.New(denied),
+			wantStatus:  domain.HostCheckWarning,
+			wantReason:  "virtiofsd/sandbox",
+			wantDetails: map[string]string{"error": denied},
+		},
+		{
+			// A build without `go run ./hack/build` has no virtiofsd.
+			name:       "missing",
+			restricts:  true,
+			probe:      &fs.PathError{Op: "fork/exec", Path: "/opt/cago/virtiofsd", Err: fs.ErrNotExist},
+			wantStatus: domain.HostCheckWarning,
+			wantReason: "virtiofsd/missing",
+			wantDetails: map[string]string{
+				"error": "fork/exec /opt/cago/virtiofsd: file does not exist",
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			c := platform.CheckVirtiofsd(t.Context(), tt.restricts, func(context.Context) error { return tt.probe })
+			assert.Equal(t, c.Name, "virtiofsd")
+			assert.Equal(t, c.Status, tt.wantStatus)
+			assert.Equal(t, c.Reason, tt.wantReason)
+			assert.DeepEqual(t, c.Details, tt.wantDetails)
+			assert.DeepEqual(t, c.Fix, tt.wantFix)
+		})
+	}
+}
+
+func TestCheckSecretService(t *testing.T) {
+	t.Parallel()
+	installKeyring := []domain.HostFix{
+		{Label: "Debian, Ubuntu", Command: "sudo apt install gnome-keyring"},
+		{Label: "Fedora", Command: "sudo dnf install gnome-keyring"},
+		{Label: "Arch Linux", Command: "sudo pacman -S gnome-keyring"},
+		{Label: "openSUSE", Command: "sudo zypper install gnome-keyring"},
+	}
+	const noBus = "dbus: couldn't determine address of session bus"
+	tests := []struct {
+		name        string
+		available   bool
+		probe       error
+		wantStatus  domain.HostCheckStatus
+		wantReason  string
+		wantDetails map[string]string
+		wantFix     []domain.HostFix
+	}{
+		{
+			name:       "available",
+			available:  true,
+			wantStatus: domain.HostCheckPassed,
+			wantReason: "secret-service/ok",
+		},
+		{
+			// A server without a desktop, logged in over SSH.
+			name:        "no session bus",
+			probe:       errors.New(noBus),
+			wantStatus:  domain.HostCheckFailed,
+			wantReason:  "secret-service/no-session-bus",
+			wantDetails: map[string]string{"error": noBus},
+		},
+		{
+			name:       "nothing provides it",
+			wantStatus: domain.HostCheckFailed,
+			wantReason: "secret-service/missing",
+			wantFix:    installKeyring,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			c := platform.CheckSecretService(t.Context(), func(context.Context) (bool, error) { return tt.available, tt.probe })
+			assert.Equal(t, c.Name, "secret-service")
+			assert.Equal(t, c.Status, tt.wantStatus)
+			assert.Equal(t, c.Reason, tt.wantReason)
+			assert.DeepEqual(t, c.Details, tt.wantDetails)
+			assert.DeepEqual(t, c.Fix, tt.wantFix)
 		})
 	}
 }

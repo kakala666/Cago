@@ -6,7 +6,6 @@ package lima
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io/fs"
 	"time"
 
@@ -19,26 +18,17 @@ import (
 // any progress: scanning a large Mount reports none for a while.
 const syncStall = 5 * time.Minute
 
-// ReadOnlyMountError reports a read-only Mount the host cannot share
-// read-only: QEMU's virtiofs on Linux, whose virtiofsd shares directories
-// writable only.
-type ReadOnlyMountError struct {
-	Target string
-}
-
-func (e *ReadOnlyMountError) Error() string {
-	return fmt.Sprintf("mount %s is read-only, which this host cannot share yet; make it writable or synced", e.Target)
-}
-
-// checkMounts refuses the Mounts the VM cannot share as configured. Synced
-// Mounts are not shared: their copy is mirrored, read-only or not.
-func checkMounts(vmType, mountType string, mounts []domain.Mount) error {
+// checkMounts refuses the Mounts the VM cannot share as configured: a
+// read-only Mount over QEMU's virtiofs, whose virtiofsd shares directories
+// writable only (app.ReadOnlyMountError). Synced Mounts are not shared:
+// their copy is mirrored, read-only or not.
+func checkMounts(machine, vmType, mountType string, mounts []domain.Mount) error {
 	if vmType != "qemu" || mountType != "virtiofs" {
 		return nil
 	}
 	for _, m := range mounts {
 		if !m.Writable && !m.Sync {
-			return &ReadOnlyMountError{Target: m.Target.String()}
+			return &app.ReadOnlyMountError{Machine: machine, Target: m.Target.String()}
 		}
 	}
 	return nil

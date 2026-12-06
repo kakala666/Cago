@@ -6,7 +6,9 @@ package platform
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"regexp"
 	"strconv"
 
@@ -74,6 +76,85 @@ func CheckQEMU(ctx context.Context, goarch string, versionOf func(ctx context.Co
 		Name: "qemu", Status: domain.HostCheckPassed, Reason: "qemu/ok",
 		Details: map[string]string{"binary": binary, "version": v.String()},
 	}
+}
+
+// CheckKVM checks that the current user can use KVM, which QEMU accelerates
+// Machines with on Linux. openKVM opens /dev/kvm for reading and writing, as
+// QEMU does, and closes it.
+func CheckKVM(goarch string, openKVM func() error) domain.HostCheck {
+	check := domain.HostCheck{Name: "kvm", Status: domain.HostCheckFailed}
+	switch err := openKVM(); {
+	case err == nil:
+		check.Status, check.Reason = domain.HostCheckPassed, "kvm/ok"
+	case errors.Is(err, fs.ErrPermission):
+		// Access goes with the kvm group, which applies from the next login.
+		check.Reason = "kvm/no-access"
+		check.Fix = []domain.HostFix{{Label: "Linux", Command: "sudo usermod -aG kvm $USER"}}
+	case errors.Is(err, fs.ErrNotExist):
+		// Virtualization is off in the firmware, or KVM's module is not
+		// loaded; arm64 kernels have it built in.
+		check.Reason = "kvm/missing"
+		if goarch == "amd64" {
+			check.Fix = []domain.HostFix{
+				{Label: "Intel", Command: "sudo modprobe kvm_intel"},
+				{Label: "AMD", Command: "sudo modprobe kvm_amd"},
+			}
+		}
+	default:
+		check.Reason = "kvm/error"
+		check.Details = map[string]string{"error": err.Error()}
+	}
+	return check
+}
+
+// CheckVirtiofsd checks that Cago's virtiofsd can run its sandbox, which
+// Mounts are shared over virtiofs with; without it they are shared over
+// SSHFS, slower, so this is a warning at most. probe runs virtiofsd
+// (runtime/lima's ProbeVirtiofsd). restrictsUserns reports that AppArmor
+// keeps unprivileged programs from creating the user namespace the sandbox
+// needs (Ubuntu 23.10 and later), which `sudo cago setup` lifts for Cago's
+// virtiofsd alone.
+func CheckVirtiofsd(ctx context.Context, restrictsUserns bool, probe func(context.Context) error) domain.HostCheck {
+	err := probe(ctx)
+	if err == nil {
+		return domain.HostCheck{Name: "virtiofsd", Status: domain.HostCheckPassed, Reason: "virtiofsd/ok"}
+	}
+	check := domain.HostCheck{
+		Name: "virtiofsd", Status: domain.HostCheckWarning, Reason: "virtiofsd/sandbox",
+		Details: map[string]string{"error": err.Error()},
+	}
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		check.Reason = "virtiofsd/missing"
+	case restrictsUserns:
+		check.Reason = "virtiofsd/apparmor"
+		check.Fix = []domain.HostFix{{Label: "AppArmor", Command: "sudo cago setup"}}
+	}
+	return check
+}
+
+// CheckSecretService checks that Linux's Secret Service is there to keep
+// Secrets in. Cago never falls back to plain files (ADR-0007), so without it
+// this fails. available reports whether a Secret Service runs on the D-Bus
+// session bus or can be started on it; an error if the bus cannot be reached.
+func CheckSecretService(ctx context.Context, available func(context.Context) (bool, error)) domain.HostCheck {
+	check := domain.HostCheck{Name: "secret-service", Status: domain.HostCheckFailed}
+	switch ok, err := available(ctx); {
+	case err != nil:
+		check.Reason = "secret-service/no-session-bus"
+		check.Details = map[string]string{"error": err.Error()}
+	case !ok:
+		check.Reason = "secret-service/missing"
+		check.Fix = []domain.HostFix{
+			{Label: "Debian, Ubuntu", Command: "sudo apt install gnome-keyring"},
+			{Label: "Fedora", Command: "sudo dnf install gnome-keyring"},
+			{Label: "Arch Linux", Command: "sudo pacman -S gnome-keyring"},
+			{Label: "openSUSE", Command: "sudo zypper install gnome-keyring"},
+		}
+	default:
+		check.Status, check.Reason = domain.HostCheckPassed, "secret-service/ok"
+	}
+	return check
 }
 
 // qemuArch is QEMU's name for a Go architecture.
