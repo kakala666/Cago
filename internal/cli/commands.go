@@ -298,26 +298,6 @@ func (c *cmdCtx) snapshotOp(use, done string, op func(cagov1.CagoServiceClient, 
 
 func (c *cmdCtx) identityCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "identity", Short: "Manage identities (accounts, keys and configuration brought into machines)"}
-	var fromHost bool
-	addAgent := &cobra.Command{
-		Use:   "add-agent IDENTITY AGENT",
-		Short: "Mount an agent's configuration directories in an identity",
-		Args:  args(cobra.ExactArgs(2)),
-		RunE: func(_ *cobra.Command, a []string) error {
-			return c.call(a[0], func(client cagov1.CagoServiceClient) error {
-				source := cagov1.ConfigSource_CONFIG_SOURCE_IDENTITY
-				if fromHost {
-					source = cagov1.ConfigSource_CONFIG_SOURCE_HOST_HOME
-				}
-				if _, err := client.AddAgentConfig(c.ctx, &cagov1.AddAgentConfigRequest{Identity: a[0], Agent: a[1], Source: source}); err != nil {
-					return err
-				}
-				c.say("identity.agent", a[1], a[0])
-				return nil
-			})
-		},
-	}
-	addAgent.Flags().BoolVar(&fromHost, "from-host", false, "share the host user's own configuration")
 	cmd.AddCommand(
 		&cobra.Command{
 			Use: "ls", Aliases: []string{"list"}, Args: args(cobra.NoArgs),
@@ -351,7 +331,6 @@ func (c *cmdCtx) identityCmd() *cobra.Command {
 			c.say("identity.deleted", name)
 			return nil
 		}),
-		addAgent,
 	)
 	return cmd
 }
@@ -464,7 +443,7 @@ func (c *cmdCtx) templateCmd() *cobra.Command {
 				}
 				w := c.table("templates.header")
 				for _, t := range resp.GetTemplates() {
-					c.printf(w, "%s\t%s\t%s\t%s\n", t.GetName(), c.source(t.GetBuiltIn()), dash(strings.Join(t.GetAgents(), ",")), t.GetDescription())
+					c.printf(w, "%s\t%s\t%s\t%s\n", t.GetName(), c.source(t.GetBuiltIn()), dash(strings.Join(t.GetTools(), ",")), t.GetDescription())
 				}
 				_ = w.Flush()
 				c.problems(resp.GetProblems())
@@ -475,19 +454,24 @@ func (c *cmdCtx) templateCmd() *cobra.Command {
 	return cmd
 }
 
-func (c *cmdCtx) agentCmd() *cobra.Command {
-	cmd := &cobra.Command{Use: "agent", Short: "List the agent catalog"}
+func (c *cmdCtx) toolCmd() *cobra.Command {
+	cmd := &cobra.Command{Use: "tool", Short: "List the tools machines can install"}
 	cmd.AddCommand(&cobra.Command{
 		Use: "ls", Aliases: []string{"list"}, Args: args(cobra.NoArgs),
 		RunE: func(*cobra.Command, []string) error {
 			return c.call("", func(client cagov1.CagoServiceClient) error {
-				resp, err := client.ListAgents(c.ctx, &cagov1.ListAgentsRequest{})
+				resp, err := client.ListTools(c.ctx, &cagov1.ListToolsRequest{})
 				if err != nil {
 					return err
 				}
-				w := c.table("agents.header")
-				for _, a := range resp.GetAgents() {
-					c.printf(w, "%s\t%s\t%s\t%s\n", a.GetName(), c.source(a.GetBuiltIn()), a.GetCommand(), a.GetDescription())
+				w := c.table("tools.header")
+				for _, t := range resp.GetTools() {
+					def := ""
+					if t.GetDefault() {
+						def = "*"
+					}
+					c.printf(w, "%s%s\t%s\t%s\t%s\t%s\n", t.GetName(), def, c.source(t.GetBuiltIn()),
+						dash(strings.Join(t.GetVersions(), ",")), dash(strings.Join(t.GetRequires(), ",")), t.GetDescription())
 				}
 				_ = w.Flush()
 				c.problems(resp.GetProblems())

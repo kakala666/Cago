@@ -19,10 +19,9 @@ portForwards:
 locale:
   language: zh_CN
   timezone: Asia/Shanghai
-agents:
-  - name: claude-code
-  - name: codex
-    autoUpdate: true
+tools:
+  - claude-code
+  - codex: {update: true}
 env:
   GIT_EDITOR: nano
 secrets: [GH_TOKEN]

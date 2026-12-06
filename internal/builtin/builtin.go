@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright The Cago Authors
 // SPDX-License-Identifier: Apache-2.0
 
-// Package builtin holds the Agent definitions and Templates shipped with Cago.
+// Package builtin holds the Tools and the example Templates shipped with Cago.
 // They are released with each Cago version; users override or extend them
 // with their own files in the data directory.
 package builtin
@@ -17,12 +17,6 @@ import (
 	"github.com/kakala666/cago/internal/domain"
 )
 
-// The built-in Agents install with "npm install -g" without sudo: the golden
-// image sets the npm global prefix inside ~ so Agents can also update themselves.
-//
-//go:embed agents/*.yaml
-var agentFiles embed.FS
-
 //go:embed templates/*.yaml
 var templateFiles embed.FS
 
@@ -35,13 +29,6 @@ var toolFiles embed.FS
 func Tools() ([]domain.ToolDefinition, error) {
 	defs, err := parseAll(toolFiles, "tools", config.ParseTool)
 	slices.SortFunc(defs, func(a, b domain.ToolDefinition) int { return cmp.Compare(a.Name.String(), b.Name.String()) })
-	return defs, err
-}
-
-// Agents returns the built-in Agent definitions, sorted by name.
-func Agents() ([]domain.AgentDefinition, error) {
-	defs, err := parseAll(agentFiles, "agents", config.ParseAgent)
-	slices.SortFunc(defs, func(a, b domain.AgentDefinition) int { return cmp.Compare(a.Name.String(), b.Name.String()) })
 	return defs, err
 }
 
@@ -72,12 +59,9 @@ func parseAll[T any](fsys embed.FS, dir string, parse func([]byte) (T, error)) (
 	return out, nil
 }
 
-// Catalog exposes the built-in Agents, Templates and Tools through the
-// app.Catalog interface.
+// Catalog exposes the built-in Templates and Tools through the app.Catalog
+// interface.
 type Catalog struct{}
-
-// Agents returns the built-in Agent definitions.
-func (Catalog) Agents() ([]domain.AgentDefinition, error) { return Agents() }
 
 // Templates returns the built-in Templates.
 func (Catalog) Templates() ([]domain.Template, error) { return Templates() }

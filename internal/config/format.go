@@ -52,9 +52,12 @@ func formatBody(m domain.Machine) MachineBody {
 		f.DefaultTools = new(false)
 	}
 	for _, s := range m.Tools {
-		if s.Version == "" {
+		switch {
+		case s.Update:
+			f.Tools = append(f.Tools, map[string]toolSettingsFile{s.Name.String(): {Version: s.Version, Update: true}})
+		case s.Version == "":
 			f.Tools = append(f.Tools, s.Name.String())
-		} else {
+		default:
 			f.Tools = append(f.Tools, map[string]string{s.Name.String(): s.Version})
 		}
 	}
@@ -74,10 +77,13 @@ func formatBody(m domain.Machine) MachineBody {
 	if !m.Locale.Language.FollowsHost() || !m.Locale.Timezone.FollowsHost() {
 		f.Locale = &localeFile{Language: m.Locale.Language.String(), Timezone: m.Locale.Timezone.String()}
 	}
-	for _, a := range m.Agents {
-		f.Agents = append(f.Agents, agentFile{Name: a.Name.String(), AutoUpdate: a.AutoUpdate})
-	}
 	return f
+}
+
+// toolSettingsFile is a tool entry's settings, "codex: {version: x, update: true}".
+type toolSettingsFile struct {
+	Version string `yaml:"version,omitempty"`
+	Update  bool   `yaml:"update,omitempty"`
 }
 
 // FormatIdentity renders an Identity as an identity.yaml document.

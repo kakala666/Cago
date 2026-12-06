@@ -32,8 +32,7 @@ type Image = domain.Image
 // because Lima cannot detect the host time zone on Windows.
 type Spec struct {
 	Machine   domain.Machine
-	Combined  domain.Combined // the Machine combined with its Identity
-	Agents    []domain.ResolvedAgent
+	Combined  domain.Combined       // the Machine combined with its Identity
 	Tools     []domain.ResolvedTool // installed before the Provision Scripts (ADR-0014)
 	Image     Image
 	VMType    string // "qemu" or "vz"
@@ -123,8 +122,9 @@ func notForwarded() []limatype.PortForward {
 	return []limatype.PortForward{ignore(1, 1023), ignore(5353, 5353), ignore(5355, 5355)}
 }
 
-// provisions orders the guest scripts: locale, user Provision Scripts, Agent
-// installs (all once), then Startup Scripts and Agent updates (every boot).
+// provisions orders the guest scripts: locale, the ssh-agent relay, Tool
+// installs and user Provision Scripts (all once), then Tool updates and user
+// Startup Scripts (every boot).
 func provisions(spec Spec) []limatype.Provision {
 	var out []limatype.Provision
 	if lang := spec.Machine.Locale.Language; !lang.FollowsHost() {
@@ -139,16 +139,13 @@ func provisions(spec Spec) []limatype.Provision {
 	for _, s := range spec.Combined.ProvisionScripts {
 		out = append(out, once(mode(s), s.Content))
 	}
-	for _, a := range spec.Agents {
-		out = append(out, once(limatype.ProvisionModeUser, a.Definition.Install))
+	for _, t := range spec.Tools {
+		if t.Update {
+			out = append(out, everyBoot(mode(domain.Script{AsRoot: t.Definition.AsRoot}), t.UpdateScript()))
+		}
 	}
 	for _, s := range spec.Combined.StartupScripts {
 		out = append(out, everyBoot(mode(s), s.Content))
-	}
-	for _, a := range spec.Agents {
-		if a.AutoUpdate && a.Definition.Update != "" {
-			out = append(out, everyBoot(limatype.ProvisionModeUser, a.Definition.Update))
-		}
 	}
 	return out
 }

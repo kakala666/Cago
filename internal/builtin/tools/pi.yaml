@@ -1,0 +1,11 @@
+apiVersion: cago/v1
+kind: Tool
+name: pi
+description: Pi coding agent, installed with npm into ~
+needsNetwork: true
+requires: [node]
+script: |
+  set -eu
+  npm ls -g @mariozechner/pi-coding-agent >/dev/null 2>&1 && exit 0
+  npm install -g @mariozechner/pi-coding-agent
+update: npm install -g @mariozechner/pi-coding-agent@latest

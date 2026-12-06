@@ -44,7 +44,6 @@ service CagoService {
   rpc DeleteIdentity(DeleteIdentityRequest) returns (DeleteIdentityResponse);
   rpc GetIdentityConfig(GetIdentityConfigRequest) returns (GetIdentityConfigResponse);
   rpc ApplyIdentityConfig(ApplyIdentityConfigRequest) returns (ApplyIdentityConfigResponse);
-  rpc AddAgentConfig(AddAgentConfigRequest) returns (AddAgentConfigResponse);
 
   // Secrets: values go to the host credential store, never into files.
   // ListPorts lists a running Machine's Port Forwards as they are.
@@ -56,7 +55,7 @@ service CagoService {
 
   // Catalogs.
   rpc ListTemplates(ListTemplatesRequest) returns (ListTemplatesResponse);
-  rpc ListAgents(ListAgentsRequest) returns (ListAgentsResponse);
+  rpc ListTools(ListToolsRequest) returns (ListToolsResponse);
 }
 
 message GetVersionRequest {}
@@ -244,20 +243,6 @@ message ApplyIdentityConfigRequest {
 
 message ApplyIdentityConfigResponse {}
 
-enum ConfigSource {
-  CONFIG_SOURCE_UNSPECIFIED = 0;
-  CONFIG_SOURCE_IDENTITY = 1; // a directory Cago manages for the Identity
-  CONFIG_SOURCE_HOST_HOME = 2; // the host user's own configuration
-}
-
-message AddAgentConfigRequest {
-  string identity = 1;
-  string agent = 2;
-  ConfigSource source = 3;
-}
-
-message AddAgentConfigResponse {}
-
 message ListPortsRequest {
   string machine = 1;
 }
@@ -323,7 +308,9 @@ message TemplateSummary {
   string name = 1;
   string description = 2;
   bool built_in = 3;
-  repeated string agents = 4;
+  reserved 4; // agents, before Agents became Tools (ADR-0015)
+  reserved "agents";
+  repeated string tools = 5;
 }
 
 message ListTemplatesRequest {}
@@ -333,18 +320,19 @@ message ListTemplatesResponse {
   repeated LoadProblem problems = 2;
 }
 
-message AgentSummary {
+message ToolSummary {
   string name = 1;
   string description = 2;
-  string command = 3;
-  bool built_in = 4;
-  repeated string config_dirs = 5;
-  repeated string required_env = 6;
+  bool built_in = 3;
+  bool default = 4; // installed unless the Machine opts out
+  repeated string versions = 5; // the default first
+  repeated string requires = 6;
+  bool updatable = 7; // has an update to run at every start
 }
 
-message ListAgentsRequest {}
+message ListToolsRequest {}
 
-message ListAgentsResponse {
-  repeated AgentSummary agents = 1;
+message ListToolsResponse {
+  repeated ToolSummary tools = 1;
   repeated LoadProblem problems = 2;
 }

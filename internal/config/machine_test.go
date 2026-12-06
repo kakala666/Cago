@@ -5,6 +5,7 @@ package config_test
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -51,9 +52,9 @@ func TestParseMachine_FullFile(t *testing.T) {
 	assert.Assert(t, m.PortForwards[1].LAN)
 	assert.Equal(t, m.Locale.Language.String(), "zh_CN.UTF-8")
 	assert.Equal(t, m.Locale.Timezone.String(), "Asia/Shanghai")
-	assert.Equal(t, len(m.Agents), 2)
-	assert.Assert(t, !m.Agents[0].AutoUpdate)
-	assert.Assert(t, m.Agents[1].AutoUpdate)
+	assert.Equal(t, len(m.Tools), 2)
+	assert.Assert(t, !m.Tools[0].Update)
+	assert.Assert(t, m.Tools[1].Update)
 	assert.DeepEqual(t, m.Layer.Env, map[string]string{"GIT_EDITOR": "nano"})
 	assert.DeepEqual(t, m.Layer.Secrets, []string{"GH_TOKEN"})
 	assert.Equal(t, len(m.Layer.Mounts), 2)
@@ -104,7 +105,6 @@ func TestParseMachine_ReportsTheFieldOfAnInvalidValue(t *testing.T) {
 		{"mounts[0].target", "name: w\nmounts: [{host: 'D:/x', target: relative}]\n"},
 		{"env.MY-VAR", "name: w\nenv: {MY-VAR: x}\n"},
 		{"locale.timezone", "name: w\nlocale: {timezone: 'Asia/Shang hai'}\n"},
-		{"agents[0].name", "name: w\nagents: [{name: Codex}]\n"},
 		{"idleStop", "name: w\nidleStop: soon\n"},
 	}
 	for _, tt := range tests {
@@ -153,7 +153,7 @@ func TestParseMachine_ImageAndTools(t *testing.T) {
 	assert.Equal(t, len(m.Tools), 0)
 
 	doc := "apiVersion: cago/v1\nkind: Machine\nname: w\nimage: minimal\ndefaultTools: false\n" +
-		"tools:\n- bun\n- node: 22\n- python: \"3.13\"\n"
+		"tools:\n- bun\n- node: 22\n- python: \"3.13\"\n- claude-code: {update: true}\n- uv: {version: \"0.9\", update: true}\n"
 	m, err = config.ParseMachine([]byte(doc))
 	assert.NilError(t, err)
 	assert.Equal(t, m.Image, domain.MinimalImage)
@@ -161,11 +161,11 @@ func TestParseMachine_ImageAndTools(t *testing.T) {
 	tools := func(m domain.Machine) []string {
 		var out []string
 		for _, s := range m.Tools {
-			out = append(out, s.Name.String()+"@"+s.Version)
+			out = append(out, fmt.Sprintf("%s@%s/%t", s.Name, s.Version, s.Update))
 		}
 		return out
 	}
-	assert.DeepEqual(t, tools(m), []string{"bun@", "node@22", "python@3.13"})
+	assert.DeepEqual(t, tools(m), []string{"bun@/false", "node@22/false", "python@3.13/false", "claude-code@/true", "uv@0.9/true"})
 
 	out, err := config.FormatMachine(m)
 	assert.NilError(t, err)
@@ -179,6 +179,7 @@ func TestParseMachine_ImageAndTools(t *testing.T) {
 		"image":    "name: w\nimage: ubuntu\n",
 		"tools[0]": "name: w\ntools:\n- {node: 22, bun: 1}\n",
 		"tools[1]": "name: w\ntools:\n- bun\n- Bad Name\n",
+		"tools[2]": "name: w\ntools:\n- bun\n- git\n- node: {latest: true}\n",
 	} {
 		_, err := config.ParseMachine([]byte("apiVersion: cago/v1\nkind: Machine\n" + doc))
 		var fieldErr *config.FieldError
@@ -197,14 +198,24 @@ versions: ["24", "22"]
 default: true
 asRoot: true
 needsNetwork: true
+requires: [curl]
 script: |
   install node $VERSION
+update: update node
 `))
 	assert.NilError(t, err)
 	assert.Equal(t, d.Name.String(), "node")
 	assert.DeepEqual(t, d.Versions, []string{"24", "22"})
 	assert.Assert(t, d.Default && d.AsRoot && d.NeedsNetwork)
 	assert.Equal(t, d.Script, "install node $VERSION\n")
+	assert.Equal(t, d.Update, "update node")
+	assert.Equal(t, len(d.Requires), 1)
+	assert.Equal(t, d.Requires[0].String(), "curl")
+
+	_, err = config.ParseTool([]byte("apiVersion: cago/v1\nkind: Tool\nname: x\nscript: x\nrequires: [Bad]\n"))
+	var fieldErr *config.FieldError
+	assert.Assert(t, errors.As(err, &fieldErr), "got %v", err)
+	assert.Equal(t, fieldErr.Field, "requires[0]")
 
 	_, err = config.ParseTool([]byte("apiVersion: cago/v1\nkind: Tool\nname: x\n"))
 	var defErr *domain.ToolDefinitionError

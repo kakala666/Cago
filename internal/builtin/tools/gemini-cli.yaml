@@ -1,0 +1,11 @@
+apiVersion: cago/v1
+kind: Tool
+name: gemini-cli
+description: Google Gemini CLI, installed with npm into ~
+needsNetwork: true
+requires: [node]
+script: |
+  set -eu
+  npm ls -g @google/gemini-cli >/dev/null 2>&1 && exit 0
+  npm install -g @google/gemini-cli
+update: npm install -g @google/gemini-cli@latest

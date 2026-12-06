@@ -29,13 +29,12 @@ type MachineBody struct {
 	HostAccess   []int             `yaml:"hostAccess,omitempty"`
 	PortForwards []portForwardFile `yaml:"portForwards,omitempty"`
 	Locale       *localeFile       `yaml:"locale,omitempty"`
-	Agents       []agentFile       `yaml:"agents,omitempty"`
 	// Image is "golden" (the default) or "minimal".
 	Image string `yaml:"image,omitempty"`
 	// DefaultTools is on unless set to false.
 	DefaultTools *bool `yaml:"defaultTools,omitempty"`
-	// Tools are names ("bun") or one-entry maps of a name to a version
-	// ("node: 22").
+	// Tools are names ("bun"), one-entry maps of a name to a version
+	// ("node: 22") or to settings ("codex: {version: x, update: true}").
 	Tools     []any  `yaml:"tools,omitempty"`
 	Workspace string `yaml:"workspace,omitempty"`
 	// WorkspaceSync is on unless set to false.
@@ -65,11 +64,6 @@ type portForwardFile struct {
 type localeFile struct {
 	Language string `yaml:"language,omitempty"`
 	Timezone string `yaml:"timezone,omitempty"`
-}
-
-type agentFile struct {
-	Name       string `yaml:"name"`
-	AutoUpdate bool   `yaml:"autoUpdate,omitempty"`
 }
 
 // LayerFile is the part shared by machine.yaml and identity.yaml.
@@ -122,7 +116,7 @@ func applyBody(m *domain.Machine, f MachineBody) error {
 	m.AutoStart = f.AutoStart
 	steps := []func(*domain.Machine, MachineBody) error{
 		applyIdentity, applyResources, applyEgress, applyNetwork, applyLocale,
-		applyAgents, applyTools, applyMachineLayer, applyWorkspace, applyIdleStop,
+		applyTools, applyMachineLayer, applyWorkspace, applyIdleStop,
 	}
 	for _, step := range steps {
 		if err := step(m, f); err != nil {
@@ -240,17 +234,6 @@ func applyLocale(m *domain.Machine, f MachineBody) error {
 	return nil
 }
 
-func applyAgents(m *domain.Machine, f MachineBody) error {
-	for i, a := range f.Agents {
-		name, err := domain.ParseAgentName(a.Name)
-		if err != nil {
-			return fieldErr(fmt.Sprintf("agents[%d].name", i), err)
-		}
-		m.Agents = append(m.Agents, domain.AgentSelection{Name: name, AutoUpdate: a.AutoUpdate})
-	}
-	return nil
-}
-
 func applyTools(m *domain.Machine, f MachineBody) error {
 	if f.Image != "" {
 		kind, err := domain.ParseImageKind(f.Image)
@@ -272,27 +255,50 @@ func applyTools(m *domain.Machine, f MachineBody) error {
 	return nil
 }
 
-// parseToolEntry reads "bun" or "node: 22".
+var errToolEntry = errors.New(`write a tool as "name", "name: version" or "name: {version: x, update: true}"`)
+
+// parseToolEntry reads "bun", "node: 22" or "codex: {version: x, update: true}".
 func parseToolEntry(entry any) (domain.ToolSelection, error) {
-	var name, version string
+	var sel domain.ToolSelection
+	var name string
 	switch e := entry.(type) {
 	case string:
 		name = e
 	case map[string]any:
 		if len(e) != 1 {
-			return domain.ToolSelection{}, errors.New(`write a tool as "name" or "name: version"`)
+			return sel, errToolEntry
 		}
 		for k, v := range e {
-			name, version = k, fmt.Sprint(v)
+			name = k
+			settings, ok := v.(map[string]any)
+			if !ok {
+				sel.Version = fmt.Sprint(v)
+				break
+			}
+			for key, value := range settings {
+				switch key {
+				case "version":
+					sel.Version = fmt.Sprint(value)
+				case "update":
+					update, ok := value.(bool)
+					if !ok {
+						return sel, errors.New("update is true or false")
+					}
+					sel.Update = update
+				default:
+					return sel, fmt.Errorf("unknown setting %q: %w", key, errToolEntry)
+				}
+			}
 		}
 	default:
-		return domain.ToolSelection{}, errors.New(`write a tool as "name" or "name: version"`)
+		return sel, errToolEntry
 	}
 	n, err := domain.ParseToolName(name)
 	if err != nil {
-		return domain.ToolSelection{}, err
+		return sel, err
 	}
-	return domain.ToolSelection{Name: n, Version: version}, nil
+	sel.Name = n
+	return sel, nil
 }
 
 func applyMachineLayer(m *domain.Machine, f MachineBody) error {

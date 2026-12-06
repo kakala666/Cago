@@ -77,28 +77,28 @@ func (s *Service) ListTemplates(_ context.Context) ([]TemplateSummary, []domain.
 	return list, problems, nil
 }
 
-// AgentSummary is an Agent definition and whether it is Cago's built-in one.
-type AgentSummary struct {
-	Definition domain.AgentDefinition
+// ToolSummary is a Tool definition and whether it is Cago's built-in one.
+type ToolSummary struct {
+	Definition domain.ToolDefinition
 	BuiltIn    bool
 }
 
-// ListAgents lists the Agent catalog: built-ins, replaced or extended by the
+// ListTools lists the Tool catalog: built-ins, replaced or extended by the
 // user's definitions.
-func (s *Service) ListAgents(_ context.Context) ([]AgentSummary, []domain.LoadProblem, error) {
-	builtin, err := s.d.Catalog.Agents()
+func (s *Service) ListTools(_ context.Context) ([]ToolSummary, []domain.LoadProblem, error) {
+	builtin, err := s.d.Catalog.Tools()
 	if err != nil {
 		return nil, nil, err
 	}
-	user, problems := s.d.Store.ListAgents()
-	catalog, err := domain.MergeAgentCatalogs(builtin, user)
+	user, problems := s.d.Store.ListTools()
+	catalog, err := domain.MergeToolCatalogs(builtin, user)
 	if err != nil {
 		return nil, nil, err
 	}
-	list := make([]AgentSummary, 0, len(catalog))
+	list := make([]ToolSummary, 0, len(catalog))
 	for _, d := range catalog {
-		isUser := slices.ContainsFunc(user, func(u domain.AgentDefinition) bool { return u.Name == d.Name })
-		list = append(list, AgentSummary{Definition: d, BuiltIn: !isUser})
+		isUser := slices.ContainsFunc(user, func(u domain.ToolDefinition) bool { return u.Name == d.Name })
+		list = append(list, ToolSummary{Definition: d, BuiltIn: !isUser})
 	}
 	return list, problems, nil
 }

@@ -7,6 +7,7 @@ package server
 
 import (
 	"context"
+	"strings"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -178,17 +179,6 @@ func (s *Server) ApplyIdentityConfig(ctx context.Context, req *cagov1.ApplyIdent
 	return &cagov1.ApplyIdentityConfigResponse{}, toStatus(s.svc.ReplaceIdentity(ctx, id))
 }
 
-// AddAgentConfig mounts an Agent's configuration directories in an Identity.
-func (s *Server) AddAgentConfig(ctx context.Context, req *cagov1.AddAgentConfigRequest) (*cagov1.AddAgentConfigResponse, error) {
-	source := app.ConfigInIdentity
-	switch req.GetSource() {
-	case cagov1.ConfigSource_CONFIG_SOURCE_HOST_HOME:
-		source = app.ConfigFromHostHome
-	case cagov1.ConfigSource_CONFIG_SOURCE_IDENTITY, cagov1.ConfigSource_CONFIG_SOURCE_UNSPECIFIED:
-	}
-	return &cagov1.AddAgentConfigResponse{}, toStatus(s.svc.AddAgentConfig(ctx, req.GetIdentity(), req.GetAgent(), source))
-}
-
 // ListPorts lists a running Machine's Port Forwards as they are.
 func (s *Server) ListPorts(ctx context.Context, req *cagov1.ListPortsRequest) (*cagov1.ListPortsResponse, error) {
 	ports, err := s.svc.MachinePorts(ctx, req.GetMachine())
@@ -252,31 +242,31 @@ func (s *Server) ListTemplates(ctx context.Context, _ *cagov1.ListTemplatesReque
 	resp := &cagov1.ListTemplatesResponse{Problems: toProblems(problems)}
 	for _, t := range list {
 		summary := &cagov1.TemplateSummary{Name: t.Template.Name.String(), Description: t.Template.Description, BuiltIn: t.BuiltIn}
-		for _, a := range t.Template.Machine.Agents {
-			summary.Agents = append(summary.Agents, a.Name.String())
+		for _, sel := range t.Template.Machine.Tools {
+			summary.Tools = append(summary.Tools, sel.Name.String())
 		}
 		resp.Templates = append(resp.Templates, summary)
 	}
 	return resp, nil
 }
 
-// ListAgents lists the Agent catalog.
-func (s *Server) ListAgents(ctx context.Context, _ *cagov1.ListAgentsRequest) (*cagov1.ListAgentsResponse, error) {
-	list, problems, err := s.svc.ListAgents(ctx)
+// ListTools lists the Tool catalog.
+func (s *Server) ListTools(ctx context.Context, _ *cagov1.ListToolsRequest) (*cagov1.ListToolsResponse, error) {
+	list, problems, err := s.svc.ListTools(ctx)
 	if err != nil {
 		return nil, toStatus(err)
 	}
-	resp := &cagov1.ListAgentsResponse{Problems: toProblems(problems)}
-	for _, a := range list {
-		d := a.Definition
-		summary := &cagov1.AgentSummary{Name: d.Name.String(), Description: d.Description, Command: d.Command, BuiltIn: a.BuiltIn}
-		for _, dir := range d.ConfigDirs {
-			summary.ConfigDirs = append(summary.ConfigDirs, dir.String())
+	resp := &cagov1.ListToolsResponse{Problems: toProblems(problems)}
+	for _, t := range list {
+		d := t.Definition
+		summary := &cagov1.ToolSummary{
+			Name: d.Name.String(), Description: d.Description, BuiltIn: t.BuiltIn, Default: d.Default,
+			Versions: d.Versions, Updatable: strings.TrimSpace(d.Update) != "",
 		}
-		for _, env := range d.RequiredEnv {
-			summary.RequiredEnv = append(summary.RequiredEnv, env.String())
+		for _, req := range d.Requires {
+			summary.Requires = append(summary.Requires, req.String())
 		}
-		resp.Agents = append(resp.Agents, summary)
+		resp.Tools = append(resp.Tools, summary)
 	}
 	return resp, nil
 }

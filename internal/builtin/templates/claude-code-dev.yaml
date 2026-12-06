@@ -1,6 +1,6 @@
 apiVersion: cago/v1
 kind: Template
 name: claude-code-dev
-description: Claude Code 开发环境 (Claude Code development)
-agents:
-  - name: claude-code
+description: "Claude Code 开发环境示例 (example: Claude Code development)"
+tools:
+  - claude-code

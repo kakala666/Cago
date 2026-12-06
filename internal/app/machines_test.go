@@ -55,9 +55,9 @@ func TestCreateMachine_FromABuiltInTemplate(t *testing.T) {
 
 	assert.NilError(t, err)
 	assert.Equal(t, m.Name.String(), "work")
-	assert.Equal(t, len(m.Agents), 1)
+	assert.Equal(t, len(m.Tools), 1)
 	saved := must(h.store.LoadMachine(m.Name))
-	assert.Equal(t, saved.Agents[0].Name.String(), "claude-code")
+	assert.Equal(t, saved.Tools[0].Name.String(), "claude-code")
 	assert.Equal(t, must(h.runtime.Status(t.Context(), m.Name)), app.StatusNotCreated,
 		"the VM itself is created on first start")
 }
@@ -122,7 +122,11 @@ func TestStartMachine_AssemblesTheFullSpec(t *testing.T) {
 	assert.Equal(t, spec.Combined.Env["FROM_IDENTITY"], "1", "the Identity is combined in")
 	assert.Equal(t, spec.Combined.Mounts[0].Target.String(), "/home/cago/.claude")
 	assert.DeepEqual(t, spec.Secrets, map[string]string{"ANTHROPIC_API_KEY": "sk-ant-test"})
-	assert.Equal(t, spec.Agents[0].Definition.Command, "claude", "Agents are resolved in the catalog")
+	var tools []string
+	for _, r := range spec.Tools {
+		tools = append(tools, r.Definition.Name.String())
+	}
+	assert.DeepEqual(t, tools, []string{"git", "node", "claude-code"})
 	assert.Equal(t, spec.Machine.Locale.Language.String(), "zh_CN.UTF-8", "follow-the-host is resolved")
 	assert.Equal(t, spec.Machine.Locale.Timezone.String(), "Asia/Shanghai")
 	assert.Equal(t, spec.Image.Arch, "x86_64")
@@ -304,11 +308,11 @@ func TestUpdateMachine_ValidatesTheChange(t *testing.T) {
 	assert.Equal(t, must(h.store.LoadMachine(must(domain.ParseMachineName("work")))).Resources.CPUs, 2)
 
 	err = h.svc.UpdateMachine(t.Context(), "work", func(m *domain.Machine) error {
-		m.Agents = []domain.AgentSelection{{Name: must(domain.ParseAgentName("gemini-cli"))}}
+		m.Tools = []domain.ToolSelection{{Name: must(domain.ParseToolName("gemini-cli"))}}
 		return nil
 	})
-	var unknown *domain.UnknownAgentError
-	assert.Assert(t, errors.As(err, &unknown), "agents are checked against the catalog, got %v", err)
+	var unknown *domain.UnknownToolError
+	assert.Assert(t, errors.As(err, &unknown), "tools are checked against the catalog, got %v", err)
 }
 
 func TestListMachines_IncludesStatus(t *testing.T) {

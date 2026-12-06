@@ -69,7 +69,7 @@ type Resources struct {
 	Disk   Size
 }
 
-// Minimums below which Debian plus an Agent cannot run usefully.
+// Minimums below which Debian plus an AI coding tool cannot run usefully.
 const (
 	minMemory = 1 << 30  // 1GiB
 	minDisk   = 10 << 30 // 10GiB

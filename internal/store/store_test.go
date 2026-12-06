@@ -141,7 +141,7 @@ func identity(t *testing.T, name string) domain.Identity {
 
 func TestIdentities_CreateLoadListDelete(t *testing.T) {
 	t.Parallel()
-	s, root := newStore(t)
+	s, _ := newStore(t)
 	assert.NilError(t, s.CreateIdentity(identity(t, "work")))
 	assert.NilError(t, s.CreateIdentity(identity(t, "personal")))
 	assert.Assert(t, errors.Is(s.CreateIdentity(identity(t, "work")), store.ErrExists))
@@ -155,15 +155,12 @@ func TestIdentities_CreateLoadListDelete(t *testing.T) {
 	assert.Equal(t, len(ids), 2)
 	assert.Equal(t, ids[0].Name.String(), "personal")
 
-	dir := s.IdentityDir(identity(t, "work").Name)
-	assert.Equal(t, dir.Slash(), filepath.ToSlash(filepath.Join(root, "identities", "work")))
-
 	assert.NilError(t, s.DeleteIdentity(identity(t, "work").Name))
 	_, err = s.LoadIdentity(identity(t, "work").Name)
 	assert.Assert(t, errors.Is(err, store.ErrNotFound))
 }
 
-func TestTemplatesAndAgents(t *testing.T) {
+func TestTemplatesAndTools(t *testing.T) {
 	t.Parallel()
 	s, root := newStore(t)
 	tplName, err := domain.ParseTemplateName("team-dev")
@@ -180,15 +177,15 @@ func TestTemplatesAndAgents(t *testing.T) {
 	assert.NilError(t, s.DeleteTemplate(tplName))
 	assert.Assert(t, errors.Is(s.DeleteTemplate(tplName), store.ErrNotFound))
 
-	agentsDir := filepath.Join(root, "agents")
-	assert.NilError(t, os.MkdirAll(agentsDir, 0o755))
-	assert.NilError(t, os.WriteFile(filepath.Join(agentsDir, "aider.yaml"), []byte(
-		"apiVersion: cago/v1\nkind: Agent\nname: aider\ninstall: pipx install aider-chat\ncommand: aider\n"), 0o644))
-	assert.NilError(t, os.WriteFile(filepath.Join(agentsDir, "notes.txt"), []byte("ignored"), 0o644))
-	agents, problems := s.ListAgents()
+	toolsDir := filepath.Join(root, "tools")
+	assert.NilError(t, os.MkdirAll(toolsDir, 0o755))
+	assert.NilError(t, os.WriteFile(filepath.Join(toolsDir, "aider.yaml"), []byte(
+		"apiVersion: cago/v1\nkind: Tool\nname: aider\nscript: pipx install aider-chat\n"), 0o644))
+	assert.NilError(t, os.WriteFile(filepath.Join(toolsDir, "notes.txt"), []byte("ignored"), 0o644))
+	tools, problems := s.ListTools()
 	assert.Equal(t, len(problems), 0)
-	assert.Equal(t, len(agents), 1)
-	assert.Equal(t, agents[0].Name.String(), "aider")
+	assert.Equal(t, len(tools), 1)
+	assert.Equal(t, tools[0].Name.String(), "aider")
 }
 
 func TestOpen_RequiresAnAbsoluteRoot(t *testing.T) {
@@ -202,6 +199,6 @@ func TestEmptyStoreListsNothing(t *testing.T) {
 	s, _ := newStore(t)
 	machines, problems := s.ListMachines()
 	assert.Equal(t, len(machines)+len(problems), 0)
-	agents, problems := s.ListAgents()
-	assert.Equal(t, len(agents)+len(problems), 0)
+	tools, problems := s.ListTools()
+	assert.Equal(t, len(tools)+len(problems), 0)
 }

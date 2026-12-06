@@ -84,8 +84,8 @@ var catalog = map[string]message{
 	"status.unknown":     {"unknown", "未知"},
 
 	"identities.header": {"NAME\tSECRETS\tMOUNTS", "名称\t机密\t挂载"},
-	"templates.header":  {"NAME\tSOURCE\tAGENTS\tDESCRIPTION", "名称\t来源\t智能体\t说明"},
-	"agents.header":     {"NAME\tSOURCE\tCOMMAND\tDESCRIPTION", "名称\t来源\t命令\t说明"},
+	"templates.header":  {"NAME\tSOURCE\tTOOLS\tDESCRIPTION", "名称\t来源\t工具\t说明"},
+	"tools.header":      {"NAME (* default)\tSOURCE\tVERSIONS\tREQUIRES\tDESCRIPTION", "名称（* 为默认）\t来源\t版本\t依赖\t说明"},
 	"snapshots.header":  {"NAME\tCREATED", "名称\t创建时间"},
 	"source.built-in":   {"built-in", "内置"},
 	"source.user":       {"user", "用户"},
@@ -99,7 +99,6 @@ var catalog = map[string]message{
 	"config.kept":              {"Your edits are kept in %s.", "你的修改保存在 %s。"},
 	"identity.created":         {"Created identity %s.", "已创建身份 %s。"},
 	"identity.deleted":         {"Deleted identity %s.", "已删除身份 %s。"},
-	"identity.agent":           {"Added the %s configuration to identity %s.", "已为身份 %[2]s 添加 %[1]s 的配置。"},
 	"secret.prompt":            {"Value for %s (input hidden): ", "请输入 %s 的值（输入不会显示）："},
 	"secret.saved":             {"Saved secret %s.", "已保存机密 %s。"},
 	"secret.deleted":           {"Deleted secret %s.", "已删除机密 %s。"},

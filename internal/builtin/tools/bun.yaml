@@ -3,10 +3,10 @@ kind: Tool
 name: bun
 description: Bun, the JavaScript runtime and package manager, installed into ~
 needsNetwork: true
+requires: [curl, unzip]
 script: |
   set -eu
   [ -x "$HOME/.bun/bin/bun" ] && exit 0
-  command -v unzip >/dev/null || { echo "bun needs the unzip tool" >&2; exit 1; }
   curl -fsSL https://bun.sh/install | bash
   grep -q '.bun/bin' "$HOME/.profile" 2>/dev/null ||
     echo 'export PATH="$HOME/.bun/bin:$PATH"' >> "$HOME/.profile"

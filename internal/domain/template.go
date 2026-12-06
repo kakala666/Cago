@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-// TemplateName identifies a Template. It follows the Agent name syntax.
+// TemplateName identifies a Template. It follows the Tool name syntax.
 type TemplateName struct {
 	value string
 }
@@ -68,7 +68,7 @@ func cloneMachine(m Machine) Machine {
 	}
 	c.HostAccess = HostAccess{ports: slices.Clone(m.HostAccess.ports)}
 	c.PortForwards = slices.Clone(m.PortForwards)
-	c.Agents = slices.Clone(m.Agents)
+	c.Tools = slices.Clone(m.Tools)
 	c.Layer = Layer{
 		Env:              maps.Clone(m.Layer.Env),
 		Secrets:          slices.Clone(m.Layer.Secrets),

@@ -13,25 +13,9 @@ import (
 	"github.com/kakala666/cago/internal/domain"
 )
 
-func TestAgents_AreValidAndComplete(t *testing.T) {
+func TestTemplates_AreExamplesUsingBuiltInTools(t *testing.T) {
 	t.Parallel()
-	agents, err := builtin.Agents()
-	assert.NilError(t, err)
-
-	catalog, err := domain.MergeAgentCatalogs(agents, nil)
-	assert.NilError(t, err, "built-in agents must form a valid catalog")
-	var names []string
-	for _, d := range catalog {
-		names = append(names, d.Name.String()+"="+d.Command)
-	}
-	assert.DeepEqual(t, names, []string{
-		"claude-code=claude", "codex=codex", "gemini-cli=gemini", "opencode=opencode", "pi=pi",
-	})
-}
-
-func TestTemplates_AreValidAndUseBuiltInAgents(t *testing.T) {
-	t.Parallel()
-	agents, err := builtin.Agents()
+	tools, err := builtin.Tools()
 	assert.NilError(t, err)
 	templates, err := builtin.Templates()
 	assert.NilError(t, err)
@@ -39,20 +23,22 @@ func TestTemplates_AreValidAndUseBuiltInAgents(t *testing.T) {
 	var names []string
 	for _, tpl := range templates {
 		names = append(names, tpl.Name.String())
-		_, err := domain.ResolveAgents(tpl.Machine.Agents, agents)
-		assert.NilError(t, err, "template %s refers to an unknown agent", tpl.Name)
+		_, err := domain.ResolveTools(tpl.Machine.Tools, tpl.Machine.DefaultTools, tools)
+		assert.NilError(t, err, "template %s refers to an unknown tool", tpl.Name)
 		assert.Assert(t, tpl.Machine.Identity == nil, "built-in templates must not assume an Identity")
 	}
 	assert.DeepEqual(t, names, []string{"claude-code-dev", "codex-dev", "offline-analysis"})
 }
 
-func TestTools_DefaultsAndVersions(t *testing.T) {
+func TestTools_FormACatalog(t *testing.T) {
 	t.Parallel()
 	tools, err := builtin.Tools()
 	assert.NilError(t, err)
+	catalog, err := domain.MergeToolCatalogs(tools, nil)
+	assert.NilError(t, err, "every required Tool is built in, and none requires itself")
+
 	var defaults, optional []string
-	for _, d := range tools {
-		assert.NilError(t, d.Validate())
+	for _, d := range catalog {
 		if d.Default {
 			defaults = append(defaults, d.Name.String())
 		} else {
@@ -61,14 +47,28 @@ func TestTools_DefaultsAndVersions(t *testing.T) {
 	}
 	// ADR-0014: the Golden Image holds the default ones.
 	assert.DeepEqual(t, defaults, []string{"build-tools", "cjk-fonts", "curl", "git", "jq", "node", "ripgrep", "unzip"})
-	assert.DeepEqual(t, optional, []string{"bun", "uv"})
+	assert.DeepEqual(t, optional, []string{"bun", "claude-code", "codex", "gemini-cli", "opencode", "pi", "uv"})
 
-	resolved, err := domain.ResolveTools(nil, true, tools)
+	resolved, err := domain.ResolveTools(nil, true, catalog)
 	assert.NilError(t, err)
 	for _, r := range resolved {
 		if r.Definition.Name.String() == "node" {
 			assert.Equal(t, r.Version, "24", "Node.js defaults to its current LTS line")
 		}
+	}
+}
+
+func TestTools_AICodingToolsComeWithNodeAndUpdate(t *testing.T) {
+	t.Parallel()
+	tools, err := builtin.Tools()
+	assert.NilError(t, err)
+	for _, name := range []string{"claude-code", "codex", "gemini-cli", "opencode", "pi"} {
+		n, err := domain.ParseToolName(name)
+		assert.NilError(t, err)
+		resolved, err := domain.ResolveTools([]domain.ToolSelection{{Name: n, Update: true}}, false, tools)
+		assert.NilError(t, err, name)
+		assert.Equal(t, resolved[0].Definition.Name.String(), "node", "%s is installed with npm", name)
+		assert.Assert(t, !resolved[1].Definition.AsRoot, "%s installs into ~, so that it can update itself", name)
 	}
 }
 

@@ -224,9 +224,8 @@ func TestSecretsAndIdentities(t *testing.T) {
 	ctx := t.Context()
 	_, err := e.client.CreateIdentity(ctx, &cagov1.CreateIdentityRequest{Name: "team"})
 	assert.NilError(t, err)
-	_, err = e.client.AddAgentConfig(ctx, &cagov1.AddAgentConfigRequest{
-		Identity: "team", Agent: "claude-code", Source: cagov1.ConfigSource_CONFIG_SOURCE_HOST_HOME,
-	})
+	_, err = e.client.ApplyIdentityConfig(ctx, &cagov1.ApplyIdentityConfigRequest{Yaml: "apiVersion: cago/v1\nkind: Identity\nname: team\n" +
+		"mounts:\n  - host: C:/Users/me/.claude\n    target: ~/.claude\n    writable: true\n"})
 	assert.NilError(t, err)
 	_, err = e.client.SetSecret(ctx, &cagov1.SetSecretRequest{
 		Scope: &cagov1.SecretScope{Owner: &cagov1.SecretScope_Identity{Identity: "team"}},
@@ -259,10 +258,17 @@ func TestCatalogs(t *testing.T) {
 	assert.NilError(t, err)
 	assert.Equal(t, tpls.GetTemplates()[0].GetName(), "claude-code-dev")
 	assert.Assert(t, tpls.GetTemplates()[0].GetBuiltIn())
-	assert.DeepEqual(t, tpls.GetTemplates()[0].GetAgents(), []string{"claude-code"})
+	assert.DeepEqual(t, tpls.GetTemplates()[0].GetTools(), []string{"claude-code"})
 
-	agents, err := e.client.ListAgents(t.Context(), &cagov1.ListAgentsRequest{})
+	tools, err := e.client.ListTools(t.Context(), &cagov1.ListToolsRequest{})
 	assert.NilError(t, err)
-	assert.Equal(t, agents.GetAgents()[0].GetCommand(), "claude")
-	assert.DeepEqual(t, agents.GetAgents()[0].GetConfigDirs(), []string{"/home/cago/.claude"})
+	byName := map[string]*cagov1.ToolSummary{}
+	for _, s := range tools.GetTools() {
+		byName[s.GetName()] = s
+	}
+	claude := byName["claude-code"]
+	assert.Assert(t, claude.GetBuiltIn() && !claude.GetDefault() && claude.GetUpdatable())
+	assert.DeepEqual(t, claude.GetRequires(), []string{"node"})
+	assert.DeepEqual(t, byName["node"].GetVersions(), []string{"24", "22"})
+	assert.Assert(t, byName["node"].GetDefault())
 }

@@ -101,7 +101,7 @@ type cmdCtx struct {
 func (c *cmdCtx) root() *cobra.Command {
 	root := &cobra.Command{
 		Use:           "cago",
-		Short:         "Isolated Linux machines for AI agents",
+		Short:         "Isolated Linux machines for AI coding tools",
 		Long:          "cago <machine> [command...] runs a command in a machine; cago <machine> opens a shell.",
 		SilenceErrors: true,
 		SilenceUsage:  true,
@@ -113,7 +113,7 @@ func (c *cmdCtx) root() *cobra.Command {
 	root.AddCommand(
 		c.createCmd(), c.listCmd(), c.startCmd(), c.stopCmd(), c.portsCmd(), c.syncCmd(), c.deleteCmd(), c.editCmd(),
 		c.runCmd(), c.shellCmd(), c.snapshotCmd(), c.identityCmd(), c.secretCmd(),
-		c.templateCmd(), c.agentCmd(), c.versionCmd(),
+		c.templateCmd(), c.toolCmd(), c.versionCmd(),
 	)
 	return root
 }

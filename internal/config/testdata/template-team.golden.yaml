@@ -11,9 +11,9 @@ egress:
   mode: direct
 locale:
   language: zh_CN.UTF-8
-agents:
-  - name: claude-code
-  - name: codex
+tools:
+  - claude-code
+  - codex
 provisionScripts:
   - content: |
       sudo apt-get install -y ripgrep fd-find

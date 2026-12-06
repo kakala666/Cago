@@ -59,7 +59,7 @@ func classify(err error) classified {
 		machineName   *domain.MachineNameError
 		identityName  *domain.IdentityNameError
 		snapshotName  *domain.SnapshotNameError
-		agentName     *domain.AgentNameError
+		toolName      *domain.ToolNameError
 		templateName  *domain.TemplateNameError
 		proxyErr      *domain.ProxyError
 		egressErr     *domain.EgressError
@@ -75,8 +75,7 @@ func classify(err error) classified {
 		resourcesErr  *domain.ResourcesError
 		workspaceErr  *domain.WorkspaceError
 		machineErr    *domain.MachineError
-		unknownAgent  *domain.UnknownAgentError
-		agentDef      *domain.AgentDefinitionError
+		toolUpdate    *domain.ToolUpdateError
 		headerErr     *config.HeaderError
 		stateErr      *app.MachineStateError
 		missingSecret *app.MissingSecretError
@@ -125,8 +124,8 @@ func classify(err error) classified {
 		return invalid("identity-name/"+string(identityName.Reason), nil)
 	case errors.As(err, &snapshotName):
 		return invalid("snapshot-name/"+string(snapshotName.Reason), nil)
-	case errors.As(err, &agentName):
-		return invalid("agent-name", nil)
+	case errors.As(err, &toolName):
+		return invalid("tool-name", nil)
 	case errors.As(err, &templateName):
 		return invalid("template-name", nil)
 	case errors.As(err, &proxyErr):
@@ -159,16 +158,14 @@ func classify(err error) classified {
 		return invalid("workspace", map[string]string{"workspace": workspaceErr.Workspace.String()})
 	case errors.As(err, &machineErr):
 		return invalid("machine", nil)
-	case errors.As(err, &unknownAgent):
-		return invalid("unknown-agent", map[string]string{"agent": unknownAgent.Name})
 	case errors.As(err, &unknownTool):
 		return invalid("unknown-tool", map[string]string{"tool": unknownTool.Name})
 	case errors.As(err, &toolVersion):
 		return invalid("tool-version", map[string]string{"tool": toolVersion.Tool, "version": toolVersion.Version})
 	case errors.As(err, &toolDef):
 		return invalid("tool-definition", map[string]string{"tool": toolDef.Tool})
-	case errors.As(err, &agentDef):
-		return invalid("agent-definition", map[string]string{"agent": agentDef.Agent})
+	case errors.As(err, &toolUpdate):
+		return invalid("tool-update", map[string]string{"tool": toolUpdate.Tool})
 	case errors.As(err, &headerErr):
 		return invalid("config-header", nil)
 	case errors.Is(err, config.ErrSyntax):

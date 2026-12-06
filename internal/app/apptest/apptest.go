@@ -94,33 +94,26 @@ func (Host) Timezone() domain.Timezone { return must(domain.ParseTimezone("Asia/
 // HomeDir returns C:/Users/me.
 func (Host) HomeDir() domain.HostPath { return must(domain.ParseHostPath("C:/Users/me")) }
 
-// Catalog has two Agents (claude-code with ~/.claude, codex without config
-// directories) and one Template, claude-code-dev.
+// Catalog has the Tools below and one Template, claude-code-dev.
 type Catalog struct{}
 
-// Agents returns the test Agents.
-func (Catalog) Agents() ([]domain.AgentDefinition, error) {
-	return []domain.AgentDefinition{
-		{
-			Name: must(domain.ParseAgentName("claude-code")), Install: "npm i -g claude", Command: "claude",
-			ConfigDirs: []domain.GuestPath{must(domain.ParseGuestPath("~/.claude"))},
-		},
-		{Name: must(domain.ParseAgentName("codex")), Install: "npm i -g codex", Command: "codex"},
-	}, nil
-}
-
-// Templates returns the test Template.
+// Templates returns the test Template, which adds the claude-code Tool.
 func (Catalog) Templates() ([]domain.Template, error) {
 	m := domain.NewMachine(domain.MachineName{})
-	m.Agents = []domain.AgentSelection{{Name: must(domain.ParseAgentName("claude-code"))}}
+	m.Tools = []domain.ToolSelection{{Name: must(domain.ParseToolName("claude-code"))}}
 	return []domain.Template{{Name: must(domain.ParseTemplateName("claude-code-dev")), Machine: m}}, nil
 }
 
-// Tools returns two default Tools, node (versions 24 and 22) and git, and an
-// optional one, bun; all download what the image lacks.
+// Tools returns two default Tools, node (versions 24 and 22) and git, and two
+// optional ones, bun and claude-code (which requires node and has an
+// update); all download what the image lacks.
 func (Catalog) Tools() ([]domain.ToolDefinition, error) {
 	return []domain.ToolDefinition{
 		{Name: must(domain.ParseToolName("bun")), NeedsNetwork: true, Script: "install bun"},
+		{
+			Name: must(domain.ParseToolName("claude-code")), NeedsNetwork: true, Script: "npm i -g claude",
+			Requires: []domain.ToolName{must(domain.ParseToolName("node"))}, Update: "npm i -g claude@latest",
+		},
 		{Name: must(domain.ParseToolName("git")), Default: true, AsRoot: true, NeedsNetwork: true, Script: "install git"},
 		{
 			Name: must(domain.ParseToolName("node")), Versions: []string{"24", "22"}, Default: true,

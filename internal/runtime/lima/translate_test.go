@@ -67,16 +67,15 @@ func spec(t *testing.T, hostRoot string) limaruntime.Spec {
 		ProvisionScripts: []domain.Script{{Content: "apt-get install -y ripgrep {{not a template}}\n", AsRoot: true}},
 		StartupScripts:   []domain.Script{{Content: "#!/usr/bin/env python3\nprint('hi')\n"}},
 	}
-	claude := domain.AgentDefinition{
-		Name:    must(domain.ParseAgentName("claude-code")),
-		Install: "npm install -g @anthropic-ai/claude-code",
-		Update:  "npm install -g @anthropic-ai/claude-code@latest",
-		Command: "claude",
+	claude := domain.ToolDefinition{
+		Name:   must(domain.ParseToolName("claude-code")),
+		Script: "npm install -g @anthropic-ai/claude-code",
+		Update: "npm install -g @anthropic-ai/claude-code@latest",
 	}
 	return limaruntime.Spec{
 		Machine:  m,
 		Combined: combined,
-		Agents:   []domain.ResolvedAgent{{Definition: claude, AutoUpdate: true}},
+		Tools:    []domain.ResolvedTool{{Definition: claude, Update: true}},
 		Image: limaruntime.Image{
 			Location: "https://images.example.invalid/cago-debian13-amd64.qcow2",
 			Arch:     "x86_64",
@@ -167,8 +166,8 @@ func TestTranslate_EmbedsUserScriptsVerbatim(t *testing.T) {
 	assert.Assert(t, slices.Contains(scripts, "apt-get install -y ripgrep {{not a template}}\n"),
 		"Lima templating must not touch user scripts: %q", scripts)
 	assert.Assert(t, slices.Contains(scripts, "#!/usr/bin/env python3\nprint('hi')\n"))
-	assert.Assert(t, slices.Contains(scripts, "npm install -g @anthropic-ai/claude-code"))
-	assert.Assert(t, slices.Contains(scripts, "npm install -g @anthropic-ai/claude-code@latest"))
+	assert.Assert(t, slices.Contains(scripts, "export VERSION=''\nnpm install -g @anthropic-ai/claude-code"))
+	assert.Assert(t, slices.Contains(scripts, "export VERSION=''\nnpm install -g @anthropic-ai/claude-code@latest"))
 }
 
 // With an ssh-agent, the Machine reaches it at a socket only the cago user
@@ -245,10 +244,28 @@ func TestTranslate_ToolsRunBeforeTheUsersProvisionScripts(t *testing.T) {
 			modes = append(modes, p.Mode)
 		}
 	}
-	// locale (root), node (root), bun (user), the user's script (root), the Agent (user)
+	// locale (root), node (root), bun (user), the user's script (root)
 	assert.DeepEqual(t, modes, []limatype.ProvisionMode{
 		limatype.ProvisionModeSystem, limatype.ProvisionModeSystem, limatype.ProvisionModeUser,
-		limatype.ProvisionModeSystem, limatype.ProvisionModeUser,
+		limatype.ProvisionModeSystem,
+	})
+}
+
+func TestTranslate_ToolUpdatesRunAtEveryBootBeforeTheUsersStartupScripts(t *testing.T) {
+	t.Parallel()
+	out, err := limaruntime.Translate(spec(t, `D:\code`))
+	assert.NilError(t, err)
+	y := limaUnmarshal(t, out)
+
+	var everyBoot []string
+	for i, p := range y.Provision {
+		if !strings.Contains(*p.Script, "cago-provisioned") {
+			everyBoot = append(everyBoot, scriptsIn(t, out)[i])
+		}
+	}
+	assert.DeepEqual(t, everyBoot, []string{
+		"export VERSION=''\nnpm install -g @anthropic-ai/claude-code@latest",
+		"#!/usr/bin/env python3\nprint('hi')\n",
 	})
 }
 
@@ -266,7 +283,7 @@ func TestTranslate_ProvisionScriptsRunOnceStartupScriptsEveryBoot(t *testing.T) 
 			everyBoot++
 		}
 	}
-	// once: locale, the user provision script, the Agent install; every boot: startup script, Agent update.
+	// once: locale, the Tool's install, the user provision script; every boot: the Tool's update, startup script.
 	assert.Equal(t, once, 3)
 	assert.Equal(t, everyBoot, 2)
 }

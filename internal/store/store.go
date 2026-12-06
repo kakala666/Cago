@@ -5,9 +5,9 @@
 // (docs/ARCHITECTURE.md §5):
 //
 //	machines/<name>/machine.yaml
-//	identities/<name>/identity.yaml   (plus Cago-managed Identity directories)
+//	identities/<name>/identity.yaml
 //	templates/<name>.yaml
-//	agents/<name>.yaml
+//	tools/<name>.yaml
 package store
 
 import (
@@ -148,16 +148,6 @@ func (s *Store) ListIdentities() (identities []domain.Identity, problems []Probl
 	}, func(id domain.Identity) string { return id.Name.String() })
 }
 
-// IdentityDir is the directory holding an Identity's file and the directories
-// Cago manages for it, the base for one-click Agent config Mounts.
-func (s *Store) IdentityDir(name domain.IdentityName) domain.HostPath {
-	p, err := domain.ParseHostPath(s.path("identities", name.String()))
-	if err != nil {
-		panic(err) // unreachable: Open validated the absolute root
-	}
-	return p
-}
-
 // SaveTemplate creates or replaces a user Template.
 func (s *Store) SaveTemplate(t domain.Template) error {
 	data, err := config.FormatTemplate(t)
@@ -189,11 +179,6 @@ func (s *Store) DeleteTemplate(name domain.TemplateName) error {
 // ListTemplates loads every user Template, sorted by name.
 func (s *Store) ListTemplates() (templates []domain.Template, problems []Problem) {
 	return listFiles(s.path("templates"), config.ParseTemplate, func(t domain.Template) string { return t.Name.String() })
-}
-
-// ListAgents loads the user's Agent definitions (agents/*.yaml), sorted by name.
-func (s *Store) ListAgents() (agents []domain.AgentDefinition, problems []Problem) {
-	return listFiles(s.path("agents"), config.ParseAgent, func(d domain.AgentDefinition) string { return d.Name.String() })
 }
 
 // ListTools lists the user's Tool definitions in tools/, by name.
@@ -317,9 +302,4 @@ func listFiles[T any](dir string, parse func([]byte) (T, error), nameOf func(T) 
 	}
 	slices.SortFunc(items, func(a, b T) int { return cmp.Compare(nameOf(a), nameOf(b)) })
 	return items, problems
-}
-
-// EnsureDir creates dir (and its parents) on the host if it does not exist.
-func (s *Store) EnsureDir(dir domain.HostPath) error {
-	return os.MkdirAll(dir.String(), 0o755)
 }

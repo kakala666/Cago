@@ -1,8 +1,0 @@
-apiVersion: cago/v1
-kind: Agent
-name: gemini-cli
-description: Google Gemini CLI
-install: npm install -g @google/gemini-cli
-update: npm install -g @google/gemini-cli@latest
-configDirs: [~/.gemini]
-command: gemini

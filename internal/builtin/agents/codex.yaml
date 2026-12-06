@@ -1,8 +1,0 @@
-apiVersion: cago/v1
-kind: Agent
-name: codex
-description: OpenAI Codex CLI
-install: npm install -g @openai/codex
-update: npm install -g @openai/codex@latest
-configDirs: [~/.codex]
-command: codex

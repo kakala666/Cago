@@ -258,17 +258,6 @@ func (s *Service) template(name string) (domain.Template, error) {
 	return domain.Template{}, fmt.Errorf("template %s: %w", name, domain.ErrNotFound)
 }
 
-// agentCatalog merges the built-in Agents with the user's. User files that
-// cannot be loaded are skipped; selecting such an Agent reports it as unknown.
-func (s *Service) agentCatalog() ([]domain.AgentDefinition, error) {
-	builtin, err := s.d.Catalog.Agents()
-	if err != nil {
-		return nil, err
-	}
-	user, _ := s.d.Store.ListAgents()
-	return domain.MergeAgentCatalogs(builtin, user)
-}
-
 // identityLayer loads the Machine's Identity layer, or nil if none is bound.
 func (s *Service) identityLayer(m domain.Machine) (*domain.Layer, error) {
 	if m.Identity == nil {
@@ -281,7 +270,7 @@ func (s *Service) identityLayer(m domain.Machine) (*domain.Layer, error) {
 	return &id.Layer, nil
 }
 
-// check validates a Machine together with its Identity and the Agent catalog.
+// check validates a Machine together with its Identity and the Tool catalog.
 func (s *Service) check(m domain.Machine) error {
 	if err := m.Validate(); err != nil {
 		return err
@@ -290,8 +279,8 @@ func (s *Service) check(m domain.Machine) error {
 	return err
 }
 
-// resolve combines the Machine with its Identity and resolves its Agents.
-func (s *Service) resolve(m domain.Machine) (domain.Combined, []domain.ResolvedAgent, error) {
+// resolve combines the Machine with its Identity and resolves its Tools.
+func (s *Service) resolve(m domain.Machine) (domain.Combined, []domain.ResolvedTool, error) {
 	layer, err := s.identityLayer(m)
 	if err != nil {
 		return domain.Combined{}, nil, err
@@ -303,21 +292,17 @@ func (s *Service) resolve(m domain.Machine) (domain.Combined, []domain.ResolvedA
 	if err := domain.ValidateWorkspace(m.Workspace, combined.Mounts); err != nil {
 		return domain.Combined{}, nil, err
 	}
-	catalog, err := s.agentCatalog()
+	tools, err := s.tools(m)
 	if err != nil {
 		return domain.Combined{}, nil, err
 	}
-	agents, err := domain.ResolveAgents(m.Agents, catalog)
-	if err != nil {
-		return domain.Combined{}, nil, err
-	}
-	return combined, agents, nil
+	return combined, tools, nil
 }
 
-// spec assembles the MachineSpec: combined layers, resolved Agents and
+// spec assembles the MachineSpec: combined layers, resolved Tools and
 // Locale, the image and the Secret values.
 func (s *Service) spec(ctx context.Context, m domain.Machine) (MachineSpec, error) {
-	combined, agents, err := s.resolve(m)
+	combined, tools, err := s.resolve(m)
 	if err != nil {
 		return MachineSpec{}, err
 	}
@@ -328,10 +313,6 @@ func (s *Service) spec(ctx context.Context, m domain.Machine) (MachineSpec, erro
 		m.Locale.Timezone = s.d.Host.Timezone()
 	}
 	image, err := s.d.Images.Image(ctx, m.Image)
-	if err != nil {
-		return MachineSpec{}, err
-	}
-	tools, err := s.tools(m)
 	if err != nil {
 		return MachineSpec{}, err
 	}
@@ -364,7 +345,7 @@ func (s *Service) spec(ctx context.Context, m domain.Machine) (MachineSpec, erro
 		ssh = id.SSH
 	}
 	return MachineSpec{
-		Machine: m, Combined: combined, Agents: agents, Tools: tools, Image: image, Secrets: secrets, SSH: ssh,
+		Machine: m, Combined: combined, Tools: tools, Image: image, Secrets: secrets, SSH: ssh,
 	}, nil
 }
 

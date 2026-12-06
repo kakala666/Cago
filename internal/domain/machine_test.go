@@ -56,9 +56,9 @@ func TestMachine_ValidateChecksItsParts(t *testing.T) {
 			m.Layer.Secrets = []string{"TOKEN"}
 		},
 		"workspace": func(m *domain.Machine) { m.Workspace = guestPath(t, "/work/app") },
-		"agents": func(m *domain.Machine) {
-			a := domain.AgentSelection{Name: agentName(t, "codex")}
-			m.Agents = []domain.AgentSelection{a, a}
+		"tools": func(m *domain.Machine) {
+			a := domain.ToolSelection{Name: toolName(t, "codex")}
+			m.Tools = []domain.ToolSelection{a, a}
 		},
 	} {
 		m := newMachine(t)

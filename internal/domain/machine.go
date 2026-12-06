@@ -21,7 +21,6 @@ type Machine struct {
 	HostAccess   HostAccess
 	PortForwards []PortForward
 	Locale       Locale
-	Agents       []AgentSelection
 	// Image is the Image the Machine is created from; the Golden Image by
 	// default.
 	Image ImageKind
@@ -72,12 +71,12 @@ func (m Machine) Validate() error {
 	if err := ValidateWorkspace(m.Workspace, combined.Mounts); err != nil {
 		return err
 	}
-	seen := map[AgentName]bool{}
-	for _, a := range m.Agents {
-		if seen[a.Name] {
-			return &MachineError{Problem: fmt.Sprintf("agent %s is selected twice", a.Name)}
+	seen := map[ToolName]bool{}
+	for _, tool := range m.Tools {
+		if seen[tool.Name] {
+			return &MachineError{Problem: fmt.Sprintf("tool %s is selected twice", tool.Name)}
 		}
-		seen[a.Name] = true
+		seen[tool.Name] = true
 	}
 	if m.IdleStop < 0 {
 		return &MachineError{Problem: "idle stop must not be negative"}

@@ -100,7 +100,7 @@ func (r *Runtime) Start(ctx context.Context, spec app.MachineSpec) error {
 	}
 	synced, syncSettings := workspaceSync(spec, r.SyncWorkspace)
 	doc, err := Translate(Spec{
-		Machine: spec.Machine, Combined: spec.Combined, Agents: spec.Agents, Image: spec.Image,
+		Machine: spec.Machine, Combined: spec.Combined, Image: spec.Image,
 		Tools: spec.Tools, VMType: r.VMType, MountType: r.MountType, SSHAgent: hasAgent(agent), Synchronized: synced,
 	})
 	if err != nil {

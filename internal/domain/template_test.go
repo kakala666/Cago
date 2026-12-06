@@ -34,7 +34,7 @@ func richTemplate(t *testing.T) domain.Template {
 	pf, err := domain.NewPortForward(3000, 0, false)
 	assert.NilError(t, err)
 	m.PortForwards = []domain.PortForward{pf}
-	m.Agents = []domain.AgentSelection{{Name: agentName(t, "codex")}}
+	m.Tools = []domain.ToolSelection{{Name: toolName(t, "codex")}}
 	id, err := domain.ParseIdentityName("work")
 	assert.NilError(t, err)
 	m.Identity = &id
@@ -58,7 +58,7 @@ func TestTemplate_InstantiateCopiesTheConfiguration(t *testing.T) {
 	m.Layer.Mounts[0].Writable = false
 	m.Layer.StartupScripts[0].Content = "changed"
 	m.PortForwards[0].LAN = true
-	m.Agents[0].AutoUpdate = true
+	m.Tools[0].Update = true
 	other, err := domain.ParseIdentityName("other")
 	assert.NilError(t, err)
 	*m.Identity = other
@@ -69,7 +69,7 @@ func TestTemplate_InstantiateCopiesTheConfiguration(t *testing.T) {
 	assert.Assert(t, again.Layer.Mounts[0].Writable)
 	assert.Equal(t, again.Layer.StartupScripts[0].Content, "echo hi")
 	assert.Assert(t, !again.PortForwards[0].LAN)
-	assert.Assert(t, !again.Agents[0].AutoUpdate)
+	assert.Assert(t, !again.Tools[0].Update)
 	assert.Equal(t, again.Identity.String(), "work")
 }
 

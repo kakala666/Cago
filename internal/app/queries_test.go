@@ -85,15 +85,18 @@ func TestListTemplates_UserTemplatesOverrideBuiltIns(t *testing.T) {
 	assert.DeepEqual(t, got, []string{"claude-code-dev/user/mine", "team/user/mine"})
 }
 
-func TestListAgents_MarksBuiltIns(t *testing.T) {
+func TestListTools_MarksBuiltIns(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
 
-	list, problems, err := h.svc.ListAgents(t.Context())
+	list, problems, err := h.svc.ListTools(t.Context())
 
 	assert.NilError(t, err)
 	assert.Equal(t, len(problems), 0)
-	assert.Equal(t, len(list), 2)
-	assert.Equal(t, list[0].Definition.Name.String(), "claude-code")
-	assert.Assert(t, list[0].BuiltIn)
+	var got []string
+	for _, s := range list {
+		assert.Assert(t, s.BuiltIn)
+		got = append(got, s.Definition.Name.String())
+	}
+	assert.DeepEqual(t, got, []string{"bun", "claude-code", "git", "node"})
 }

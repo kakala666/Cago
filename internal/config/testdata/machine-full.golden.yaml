@@ -21,10 +21,10 @@ portForwards:
 locale:
   language: zh_CN.UTF-8
   timezone: Asia/Shanghai
-agents:
-  - name: claude-code
-  - name: codex
-    autoUpdate: true
+tools:
+  - claude-code
+  - codex:
+      update: true
 workspace: /work/app
 env:
   GIT_EDITOR: nano

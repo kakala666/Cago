@@ -57,7 +57,9 @@ type toolDefinitionFile struct {
 	Default      bool     `yaml:"default,omitempty"`
 	AsRoot       bool     `yaml:"asRoot,omitempty"`
 	NeedsNetwork bool     `yaml:"needsNetwork,omitempty"`
+	Requires     []string `yaml:"requires,omitempty"`
 	Script       string   `yaml:"script"`
+	Update       string   `yaml:"update,omitempty"`
 }
 
 // ParseTool parses and validates a Tool definition file (kind: Tool).
@@ -72,59 +74,17 @@ func ParseTool(data []byte) (domain.ToolDefinition, error) {
 	}
 	d := domain.ToolDefinition{
 		Name: name, Description: f.Description, Versions: f.Versions,
-		Default: f.Default, AsRoot: f.AsRoot, NeedsNetwork: f.NeedsNetwork, Script: f.Script,
+		Default: f.Default, AsRoot: f.AsRoot, NeedsNetwork: f.NeedsNetwork, Script: f.Script, Update: f.Update,
+	}
+	for i, req := range f.Requires {
+		n, err := domain.ParseToolName(req)
+		if err != nil {
+			return domain.ToolDefinition{}, fieldErr(fmt.Sprintf("requires[%d]", i), err)
+		}
+		d.Requires = append(d.Requires, n)
 	}
 	if err := d.Validate(); err != nil {
 		return domain.ToolDefinition{}, err
-	}
-	return d, nil
-}
-
-type agentDefinitionFile struct {
-	APIVersion  string   `yaml:"apiVersion"`
-	Kind        string   `yaml:"kind"`
-	Name        string   `yaml:"name"`
-	Description string   `yaml:"description,omitempty"`
-	Install     string   `yaml:"install"`
-	Update      string   `yaml:"update,omitempty"`
-	ConfigDirs  []string `yaml:"configDirs,omitempty"`
-	RequiredEnv []string `yaml:"requiredEnv,omitempty"`
-	Command     string   `yaml:"command"`
-}
-
-// ParseAgent parses and validates an Agent definition file (kind: Agent).
-func ParseAgent(data []byte) (domain.AgentDefinition, error) {
-	var f agentDefinitionFile
-	if err := decode(data, "Agent", &f); err != nil {
-		return domain.AgentDefinition{}, err
-	}
-	name, err := domain.ParseAgentName(f.Name)
-	if err != nil {
-		return domain.AgentDefinition{}, fieldErr("name", err)
-	}
-	d := domain.AgentDefinition{
-		Name:        name,
-		Description: f.Description,
-		Install:     f.Install,
-		Update:      f.Update,
-		Command:     f.Command,
-	}
-	for i, dir := range f.ConfigDirs {
-		p, err := domain.ParseGuestPath(dir)
-		if err != nil {
-			return domain.AgentDefinition{}, fieldErr(fmt.Sprintf("configDirs[%d]", i), err)
-		}
-		d.ConfigDirs = append(d.ConfigDirs, p)
-	}
-	for i, env := range f.RequiredEnv {
-		n, err := domain.ParseEnvName(env)
-		if err != nil {
-			return domain.AgentDefinition{}, fieldErr(fmt.Sprintf("requiredEnv[%d]", i), err)
-		}
-		d.RequiredEnv = append(d.RequiredEnv, n)
-	}
-	if err := d.Validate(); err != nil {
-		return domain.AgentDefinition{}, err
 	}
 	return d, nil
 }

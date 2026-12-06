@@ -32,7 +32,7 @@ script: |
   for b in node npm npx corepack; do
     ln -sf "/usr/local/lib/nodejs/bin/$b" "/usr/local/bin/$b"
   done
-  # Global packages go into ~, so that Agents install and update without sudo.
+  # Global packages go into ~, so that they install and update without sudo.
   mkdir -p /usr/local/lib/nodejs/etc
   echo 'prefix=${HOME}/.npm-global' > /usr/local/lib/nodejs/etc/npmrc
   echo 'export PATH="$HOME/.npm-global/bin:$PATH"' > /etc/profile.d/cago-npm-global.sh

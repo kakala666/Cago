@@ -1,8 +1,0 @@
-apiVersion: cago/v1
-kind: Agent
-name: pi
-description: Pi coding agent
-install: npm install -g @mariozechner/pi-coding-agent
-update: npm install -g @mariozechner/pi-coding-agent@latest
-configDirs: [~/.pi]
-command: pi

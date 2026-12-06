@@ -38,14 +38,14 @@ const MaxMachineNameLength = 32
 // reservedMachineNames are words a Machine cannot be named, because the CLI
 // uses (or may later use) them as subcommands of `cago` (ADR-0011).
 var reservedMachineNames = map[string]bool{
-	"agent": true, "cp": true, "completion": true, "config": true,
+	"cp": true, "completion": true, "config": true,
 	"create": true, "daemon": true, "delete": true, "doctor": true,
 	"edit": true, "egress": true, "exec": true, "help": true,
 	"identity": true, "image": true, "info": true, "init": true,
 	"list": true, "login": true, "logs": true, "ls": true,
 	"mount": true, "port": true, "ports": true, "restart": true, "rm": true,
 	"run": true, "secret": true, "shell": true, "snapshot": true, "ssh": true,
-	"start": true, "status": true, "stop": true, "sync": true, "template": true,
+	"start": true, "status": true, "stop": true, "sync": true, "template": true, "tool": true,
 	"update": true, "version": true,
 }
 
@@ -71,7 +71,7 @@ func ParseMachineName(s string) (MachineName, error) {
 	return MachineName{value: name}, nil
 }
 
-// nameSyntaxProblem checks the syntax shared by Machine and Agent names:
+// nameSyntaxProblem checks the syntax shared by Machine and Tool names:
 // 1-32 ASCII letters, digits or '-', starting with a letter and not ending
 // with '-'. Letters of either case are accepted here. It returns "" if valid.
 func nameSyntaxProblem(s string) MachineNameReason {

@@ -28,7 +28,6 @@ const (
 type MachineSpec struct {
 	Machine  domain.Machine  // Locale resolved: nothing follows the host any more
 	Combined domain.Combined // the Machine combined with its Identity
-	Agents   []domain.ResolvedAgent
 	// Tools are installed before the Provision Scripts (ADR-0014).
 	Tools   []domain.ResolvedTool
 	Image   domain.Image
@@ -103,11 +102,8 @@ type Store interface {
 	LoadIdentity(name domain.IdentityName) (domain.Identity, error)
 	DeleteIdentity(name domain.IdentityName) error
 	ListIdentities() ([]domain.Identity, []domain.LoadProblem)
-	IdentityDir(name domain.IdentityName) domain.HostPath
-	EnsureDir(dir domain.HostPath) error
 	LoadTemplate(name domain.TemplateName) (domain.Template, error)
 	ListTemplates() ([]domain.Template, []domain.LoadProblem)
-	ListAgents() ([]domain.AgentDefinition, []domain.LoadProblem)
 	// ListTools lists the user's own Tool definitions (ADR-0014).
 	ListTools() ([]domain.ToolDefinition, []domain.LoadProblem)
 }
@@ -136,9 +132,8 @@ type Host interface {
 	AvailableMemory() (domain.Size, bool)
 }
 
-// Catalog provides the built-in Agents, Templates and Tools.
+// Catalog provides the built-in Templates and Tools.
 type Catalog interface {
-	Agents() ([]domain.AgentDefinition, error)
 	Templates() ([]domain.Template, error)
 	Tools() ([]domain.ToolDefinition, error)
 }
