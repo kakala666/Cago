@@ -5,6 +5,7 @@ package supervisor
 
 import (
 	"context"
+	"net"
 
 	"github.com/lima-vm/lima/v2/pkg/limatype"
 )
@@ -15,6 +16,9 @@ type DriverHooks interface {
 	// UseNetworkSocket connects the Machine's network card to the network
 	// stack served on the Unix socket path.
 	UseNetworkSocket(path string) error
+	// SetGuestAgentDialer makes the driver reach the guest agent with dial;
+	// nil restores the driver's own way.
+	SetGuestAgentDialer(dial func(context.Context) (net.Conn, error))
 }
 
 // Setup is what Start wires up for a Machine.
@@ -32,17 +36,23 @@ type Setup struct {
 // its VM driver.
 type Wiring struct {
 	network *machineNetwork
+	unreach func()
 }
 
-// Start serves the Machine's network stack and hooks it into the driver. It
-// must run before the host agent is created, which starts the VM. Stop
-// undoes it.
+// Start serves the Machine's network stack and hooks it, and the guest agent
+// channel over it, into the driver. It must run before the host agent is
+// created, which starts the VM. Stop undoes it.
 func Start(ctx context.Context, s Setup) (*Wiring, error) {
 	network, err := startNetwork(ctx, s.Instance, s.Driver)
 	if err != nil {
 		return nil, err
 	}
-	return &Wiring{network: network}, nil
+	unreach, err := network.reachGuestAgent(s.Instance, s.SSHKeyFile, s.Driver)
+	if err != nil {
+		network.Close()
+		return nil, err
+	}
+	return &Wiring{network: network, unreach: unreach}, nil
 }
 
 // ExposeSSH forwards the host's SSH port of the Machine to its sshd.
@@ -50,7 +60,8 @@ func (w *Wiring) ExposeSSH(sshAddress string, sshLocalPort int) error {
 	return w.network.exposeSSH(sshAddress, sshLocalPort)
 }
 
-// Stop closes the network stack and unhooks the driver.
+// Stop unhooks the driver and closes the network stack.
 func (w *Wiring) Stop() {
+	w.unreach()
 	w.network.Close()
 }

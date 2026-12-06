@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"runtime"
 	"sync"
 	"syscall"
@@ -26,6 +27,8 @@ import (
 	_ "github.com/lima-vm/lima/v2/pkg/driver/qemu"
 	"github.com/lima-vm/lima/v2/pkg/hostagent"
 	"github.com/lima-vm/lima/v2/pkg/hostagent/api/server"
+	"github.com/lima-vm/lima/v2/pkg/limatype/dirnames"
+	"github.com/lima-vm/lima/v2/pkg/limatype/filenames"
 	"github.com/lima-vm/lima/v2/pkg/store"
 	"github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
@@ -110,16 +113,19 @@ func hostagentAction(cmd *cobra.Command, args []string) error {
 	if err := useOwnVirtiofsd(); err != nil {
 		return err
 	}
-	network, err := startNetwork(ctx, inst, qemuHooks{})
+	configDir, err := dirnames.LimaConfigDir()
 	if err != nil {
 		return err
 	}
-	defer network.Close()
-	unreach, err := network.reachGuestAgent(inst)
+	wiring, err := Start(ctx, Setup{
+		Instance:   inst,
+		Driver:     qemuHooks{},
+		SSHKeyFile: filepath.Join(configDir, filenames.UserPrivateKey),
+	})
 	if err != nil {
 		return err
 	}
-	defer unreach()
+	defer wiring.Stop()
 	ha, err := hostagent.New(ctx, args[0], stdout, haSignal, opts...)
 	if err != nil {
 		return err
@@ -128,7 +134,7 @@ func hostagentAction(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := network.exposeSSH(inst.SSHAddress, info.SSHLocalPort); err != nil {
+	if err := wiring.ExposeSSH(inst.SSHAddress, info.SSHLocalPort); err != nil {
 		return fmt.Errorf("forwarding the SSH port: %w", err)
 	}
 	stopSync, err := startSync(ctx, inst, info.SSHLocalPort)

@@ -4,6 +4,8 @@
 package supervisor
 
 import (
+	"context"
+	"net"
 	"os"
 
 	"github.com/lima-vm/lima/v2/pkg/driver/qemu"
@@ -16,4 +18,8 @@ type qemuHooks struct{}
 
 func (qemuHooks) UseNetworkSocket(path string) error {
 	return os.Setenv(qemu.CagoNetstackSocketEnv, path)
+}
+
+func (qemuHooks) SetGuestAgentDialer(dial func(context.Context) (net.Conn, error)) {
+	qemu.SetCagoGuestAgentDialer(dial)
 }

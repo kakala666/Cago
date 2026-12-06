@@ -100,3 +100,17 @@ func TestStartServesTheNetworkSocketToTheDriver(t *testing.T) {
 	assert.NilError(t, err)
 	conn.Close()
 }
+
+func TestStopUnhooksTheGuestAgentDialer(t *testing.T) {
+	t.Parallel()
+	setup, driver := newSetup(t)
+
+	w, err := supervisor.Start(t.Context(), setup)
+	assert.NilError(t, err)
+	_, hooked, _ := driver.state()
+	assert.Assert(t, hooked, "the driver should reach the guest agent through the network stack")
+
+	w.Stop()
+	_, hooked, _ = driver.state()
+	assert.Assert(t, !hooked, "the dialer must not outlive the Machine")
+}
