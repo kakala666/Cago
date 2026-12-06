@@ -6,6 +6,7 @@ package app_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -183,6 +184,57 @@ func TestEvents_PortAndSyncChangesArePublishedInOrder(t *testing.T) {
 		{Machine: "work", Port: &app.PortChange{Port: p5432}},
 		{Machine: "work", Port: &app.PortChange{Port: p3000, Removed: true}},
 		{Machine: "work", Sync: &synced},
+	})
+}
+
+// none checks that no event is waiting.
+func none(t *testing.T, sub *app.Subscription) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	ev, err := sub.Next(ctx)
+	assert.ErrorIs(t, err, context.Canceled, "unexpected %+v", ev)
+}
+
+// While only a Mount's progress changes, its sync is published once a
+// second, with the latest progress; any other change is published at once.
+func TestEvents_SyncProgressIsPaced(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		h := newHarness(t)
+		sub := must(h.svc.Subscribe(""))
+		defer sub.Close()
+		watching(t, h)
+		work := must(domain.ParseMachineName("work"))
+		copying := func(target string, n int) *app.MountSyncStatus {
+			return &app.MountSyncStatus{Target: target, State: "Staging files on beta", Progress: fmt.Sprintf("%d/100 files", n)}
+		}
+		change := func(s *app.MountSyncStatus) {
+			h.runtime.Change(work, app.MachineChange{Sync: s})
+		}
+
+		for n := 1; n <= 50; n++ {
+			change(copying("/work/app", n))
+		}
+		change(copying("/work/docs", 7)) // another Mount has its own pace
+		synctest.Wait()
+		assert.DeepEqual(t, next(t, sub), app.Event{Machine: "work", Sync: copying("/work/app", 1)})
+		assert.DeepEqual(t, next(t, sub), app.Event{Machine: "work", Sync: copying("/work/docs", 7)})
+		none(t, sub)
+
+		<-time.After(time.Second)
+		synctest.Wait()
+		assert.DeepEqual(t, next(t, sub), app.Event{Machine: "work", Sync: copying("/work/app", 50)})
+		none(t, sub)
+
+		change(copying("/work/app", 51))
+		done := &app.MountSyncStatus{Target: "/work/app", State: "Watching for changes"}
+		change(done)
+		synctest.Wait()
+		assert.DeepEqual(t, next(t, sub), app.Event{Machine: "work", Sync: done})
+		<-time.After(5 * time.Second)
+		synctest.Wait()
+		none(t, sub) // 51 is out of date
 	})
 }
 
