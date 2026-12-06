@@ -24,6 +24,7 @@ type Runtime struct {
 	ports    map[domain.MachineName][]app.PortStatus
 	syncs    map[domain.MachineName][]app.MountSyncStatus
 	kept     []string
+	moves    [][2]string
 }
 
 // PruneImages records which images to keep.
@@ -32,6 +33,21 @@ func (r *Runtime) PruneImages(_ context.Context, keep []string) error {
 	defer r.mu.Unlock()
 	r.kept = keep
 	return nil
+}
+
+// MoveStorage records the move.
+func (r *Runtime) MoveStorage(_ context.Context, from, to string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.moves = append(r.moves, [2]string{from, to})
+	return nil
+}
+
+// Moves returns the storage moves so far, each from and to.
+func (r *Runtime) Moves() [][2]string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.moves
 }
 
 // KeptImages returns what the last PruneImages kept.

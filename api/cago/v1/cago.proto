@@ -53,6 +53,10 @@ service CagoService {
   rpc SetSecret(SetSecretRequest) returns (SetSecretResponse);
   rpc DeleteSecret(DeleteSecretRequest) returns (DeleteSecretResponse);
 
+  // MoveStorage moves the images and the Machines' disks to another
+  // directory, while no Machine runs.
+  rpc MoveStorage(MoveStorageRequest) returns (MoveStorageResponse);
+
   // Catalogs.
   rpc ListTemplates(ListTemplatesRequest) returns (ListTemplatesResponse);
   rpc ListTools(ListToolsRequest) returns (ListToolsResponse);
@@ -260,6 +264,12 @@ message PortStatus {
   string host_address = 3;
   string error = 4;
 }
+
+message MoveStorageRequest {
+  string dir = 1; // an absolute host directory
+}
+
+message MoveStorageResponse {}
 
 message GetMountSyncRequest {
   string machine = 1;

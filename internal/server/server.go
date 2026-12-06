@@ -194,6 +194,11 @@ func (s *Server) ListPorts(ctx context.Context, req *cagov1.ListPortsRequest) (*
 	return resp, nil
 }
 
+// MoveStorage moves the images and the Machines' disks to another directory.
+func (s *Server) MoveStorage(ctx context.Context, req *cagov1.MoveStorageRequest) (*cagov1.MoveStorageResponse, error) {
+	return &cagov1.MoveStorageResponse{}, toStatus(s.svc.MoveStorage(ctx, req.GetDir()))
+}
+
 // GetMountSync reports the sync of a running Machine's synced Mounts.
 func (s *Server) GetMountSync(ctx context.Context, req *cagov1.GetMountSyncRequest) (*cagov1.GetMountSyncResponse, error) {
 	mounts, err := s.svc.MachineSync(ctx, req.GetMachine())

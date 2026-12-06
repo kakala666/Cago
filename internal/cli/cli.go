@@ -111,7 +111,7 @@ func (c *cmdCtx) root() *cobra.Command {
 	root.SetErr(c.env.Stderr)
 	root.SetFlagErrorFunc(func(_ *cobra.Command, err error) error { return &usageError{msg: err.Error()} })
 	root.AddCommand(
-		c.createCmd(), c.listCmd(), c.startCmd(), c.stopCmd(), c.portsCmd(), c.syncCmd(), c.deleteCmd(), c.editCmd(),
+		c.createCmd(), c.listCmd(), c.startCmd(), c.stopCmd(), c.portsCmd(), c.syncCmd(), c.storageCmd(), c.deleteCmd(), c.editCmd(),
 		c.runCmd(), c.shellCmd(), c.snapshotCmd(), c.identityCmd(), c.secretCmd(),
 		c.templateCmd(), c.toolCmd(), c.versionCmd(),
 	)

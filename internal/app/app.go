@@ -62,6 +62,9 @@ type Runtime interface {
 	// PruneImages removes downloaded images other than those in keep: each
 	// Machine has its own copy of the image it was created from.
 	PruneImages(ctx context.Context, keep []string) error
+	// MoveStorage moves the images and the Machines' disks from one storage
+	// directory to another, while no Machine runs.
+	MoveStorage(ctx context.Context, from, to string) error
 }
 
 // MountSyncStatus is the sync of one Mount as it is.
@@ -110,6 +113,9 @@ type Store interface {
 	ListTemplates() ([]domain.Template, []domain.LoadProblem)
 	// LoadSettings reads Cago's own settings, the defaults if there are none.
 	LoadSettings() (domain.Settings, error)
+	SaveSettings(s domain.Settings) error
+	// ConfigDir is the configuration directory the store keeps its files in.
+	ConfigDir() domain.HostPath
 	// ListTools lists the user's own Tool definitions (ADR-0014).
 	ListTools() ([]domain.ToolDefinition, []domain.LoadProblem)
 }

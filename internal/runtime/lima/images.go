@@ -20,6 +20,8 @@ import (
 // download cache. A Machine keeps its own copy of the image it was created
 // from, so the cache needs only the images new Machines would download.
 func (r *Runtime) PruneImages(_ context.Context, keep []string) error {
+	r.storage.RLock()
+	defer r.storage.RUnlock()
 	cacheDir := os.Getenv("LIMA_CACHE_HOME")
 	if cacheDir == "" {
 		return nil // Lima's cache in the user's cache directory is not Cago's

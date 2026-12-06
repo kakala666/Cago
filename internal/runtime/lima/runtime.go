@@ -45,6 +45,9 @@ type Runtime struct {
 
 	mu    sync.Mutex
 	locks map[domain.MachineName]*sync.Mutex
+	// storage is held for reading by every operation on a Machine, and for
+	// writing while the storage directory moves.
+	storage sync.RWMutex
 }
 
 var _ app.Runtime = (*Runtime)(nil)
@@ -52,6 +55,7 @@ var _ app.Runtime = (*Runtime)(nil)
 // lock serializes lifecycle operations on one Machine, e.g. two concurrent
 // `cago work ...` both auto-starting it.
 func (r *Runtime) lock(name domain.MachineName) func() {
+	r.storage.RLock() // the storage does not move under an operation (MoveStorage)
 	r.mu.Lock()
 	if r.locks == nil {
 		r.locks = map[domain.MachineName]*sync.Mutex{}
@@ -63,7 +67,10 @@ func (r *Runtime) lock(name domain.MachineName) func() {
 	}
 	r.mu.Unlock()
 	l.Lock()
-	return l.Unlock
+	return func() {
+		l.Unlock()
+		r.storage.RUnlock()
+	}
 }
 
 // inspect returns the Lima instance, or nil if the Machine has no VM yet.

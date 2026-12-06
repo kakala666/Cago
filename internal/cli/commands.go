@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -434,6 +435,29 @@ func scope(owner string, identity bool) *cagov1.SecretScope {
 		return &cagov1.SecretScope{Owner: &cagov1.SecretScope_Identity{Identity: owner}}
 	}
 	return &cagov1.SecretScope{Owner: &cagov1.SecretScope_Machine{Machine: owner}}
+}
+
+func (c *cmdCtx) storageCmd() *cobra.Command {
+	cmd := &cobra.Command{Use: "storage", Short: "Manage where the images and machine disks are kept"}
+	cmd.AddCommand(&cobra.Command{
+		Use:   "move DIR",
+		Short: "Move the images and machine disks to DIR (all machines must be stopped)",
+		Args:  args(cobra.ExactArgs(1)),
+		RunE: func(_ *cobra.Command, a []string) error {
+			dir, err := filepath.Abs(a[0])
+			if err != nil {
+				return err
+			}
+			return c.call("", func(client cagov1.CagoServiceClient) error {
+				if _, err := client.MoveStorage(c.ctx, &cagov1.MoveStorageRequest{Dir: dir}); err != nil {
+					return err
+				}
+				c.say("storage.moved", dir)
+				return nil
+			})
+		},
+	})
+	return cmd
 }
 
 func (c *cmdCtx) templateCmd() *cobra.Command {

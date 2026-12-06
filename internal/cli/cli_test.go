@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -188,6 +189,25 @@ func TestPorts(t *testing.T) {
 
 	res = r.run(t, "", i18n.English, "ports", "ghost")
 	assert.Assert(t, strings.Contains(res.stderr, "does not exist"), res.stderr)
+}
+
+func TestStorageMove(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	assert.Equal(t, r.run(t, "", i18n.English, "create", "work").code, 0)
+	assert.Equal(t, r.run(t, "", i18n.English, "work", "true").code, 0) // starts it
+	big := filepath.Join(t.TempDir(), "CagoData")
+
+	res := r.run(t, "", i18n.English, "storage", "move", big)
+	assert.Equal(t, res.code, 1)
+	assert.Assert(t, strings.Contains(res.stderr, "Stop these machines first: work"), res.stderr)
+	res = r.run(t, "", i18n.Chinese, "storage", "move", big)
+	assert.Assert(t, strings.Contains(res.stderr, "请先停止这些机器：work"), res.stderr)
+
+	assert.Equal(t, r.run(t, "", i18n.English, "stop", "work").code, 0)
+	res = r.run(t, "", i18n.English, "storage", "move", big)
+	assert.Equal(t, res.code, 0, res.stderr)
+	assert.Assert(t, strings.Contains(res.stdout, "Moved the images and machine disks to "+big), res.stdout)
 }
 
 func TestMountSync(t *testing.T) {

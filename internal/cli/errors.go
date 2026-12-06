@@ -58,6 +58,8 @@ func (c *cmdCtx) describe(err error, subject string) string {
 		return c.p.T("error.no-proxy-user", meta["machine"])
 	case reason == "identity-in-use":
 		return c.p.T("error.identity-in-use", meta["identity"], meta["machines"])
+	case reason == "machines-running":
+		return c.p.T("error.machines-running", meta["machines"])
 	case st.Code() == codes.InvalidArgument:
 		return c.p.T("error.invalid-config", st.Message())
 	default:

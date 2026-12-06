@@ -54,6 +54,7 @@ const (
 	CagoService_GetMountSync_FullMethodName        = "/cago.v1.CagoService/GetMountSync"
 	CagoService_SetSecret_FullMethodName           = "/cago.v1.CagoService/SetSecret"
 	CagoService_DeleteSecret_FullMethodName        = "/cago.v1.CagoService/DeleteSecret"
+	CagoService_MoveStorage_FullMethodName         = "/cago.v1.CagoService/MoveStorage"
 	CagoService_ListTemplates_FullMethodName       = "/cago.v1.CagoService/ListTemplates"
 	CagoService_ListTools_FullMethodName           = "/cago.v1.CagoService/ListTools"
 )
@@ -92,6 +93,9 @@ type CagoServiceClient interface {
 	GetMountSync(ctx context.Context, in *GetMountSyncRequest, opts ...grpc.CallOption) (*GetMountSyncResponse, error)
 	SetSecret(ctx context.Context, in *SetSecretRequest, opts ...grpc.CallOption) (*SetSecretResponse, error)
 	DeleteSecret(ctx context.Context, in *DeleteSecretRequest, opts ...grpc.CallOption) (*DeleteSecretResponse, error)
+	// MoveStorage moves the images and the Machines' disks to another
+	// directory, while no Machine runs.
+	MoveStorage(ctx context.Context, in *MoveStorageRequest, opts ...grpc.CallOption) (*MoveStorageResponse, error)
 	// Catalogs.
 	ListTemplates(ctx context.Context, in *ListTemplatesRequest, opts ...grpc.CallOption) (*ListTemplatesResponse, error)
 	ListTools(ctx context.Context, in *ListToolsRequest, opts ...grpc.CallOption) (*ListToolsResponse, error)
@@ -328,6 +332,16 @@ func (c *cagoServiceClient) DeleteSecret(ctx context.Context, in *DeleteSecretRe
 	return out, nil
 }
 
+func (c *cagoServiceClient) MoveStorage(ctx context.Context, in *MoveStorageRequest, opts ...grpc.CallOption) (*MoveStorageResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(MoveStorageResponse)
+	err := c.cc.Invoke(ctx, CagoService_MoveStorage_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *cagoServiceClient) ListTemplates(ctx context.Context, in *ListTemplatesRequest, opts ...grpc.CallOption) (*ListTemplatesResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ListTemplatesResponse)
@@ -382,6 +396,9 @@ type CagoServiceServer interface {
 	GetMountSync(context.Context, *GetMountSyncRequest) (*GetMountSyncResponse, error)
 	SetSecret(context.Context, *SetSecretRequest) (*SetSecretResponse, error)
 	DeleteSecret(context.Context, *DeleteSecretRequest) (*DeleteSecretResponse, error)
+	// MoveStorage moves the images and the Machines' disks to another
+	// directory, while no Machine runs.
+	MoveStorage(context.Context, *MoveStorageRequest) (*MoveStorageResponse, error)
 	// Catalogs.
 	ListTemplates(context.Context, *ListTemplatesRequest) (*ListTemplatesResponse, error)
 	ListTools(context.Context, *ListToolsRequest) (*ListToolsResponse, error)
@@ -460,6 +477,9 @@ func (UnimplementedCagoServiceServer) SetSecret(context.Context, *SetSecretReque
 }
 func (UnimplementedCagoServiceServer) DeleteSecret(context.Context, *DeleteSecretRequest) (*DeleteSecretResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method DeleteSecret not implemented")
+}
+func (UnimplementedCagoServiceServer) MoveStorage(context.Context, *MoveStorageRequest) (*MoveStorageResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method MoveStorage not implemented")
 }
 func (UnimplementedCagoServiceServer) ListTemplates(context.Context, *ListTemplatesRequest) (*ListTemplatesResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListTemplates not implemented")
@@ -873,6 +893,24 @@ func _CagoService_DeleteSecret_Handler(srv interface{}, ctx context.Context, dec
 	return interceptor(ctx, in, info, handler)
 }
 
+func _CagoService_MoveStorage_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MoveStorageRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CagoServiceServer).MoveStorage(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CagoService_MoveStorage_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CagoServiceServer).MoveStorage(ctx, req.(*MoveStorageRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _CagoService_ListTemplates_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ListTemplatesRequest)
 	if err := dec(in); err != nil {
@@ -999,6 +1037,10 @@ var CagoService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "DeleteSecret",
 			Handler:    _CagoService_DeleteSecret_Handler,
+		},
+		{
+			MethodName: "MoveStorage",
+			Handler:    _CagoService_MoveStorage_Handler,
 		},
 		{
 			MethodName: "ListTemplates",

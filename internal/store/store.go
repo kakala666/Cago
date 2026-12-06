@@ -183,6 +183,24 @@ func (s *Store) ListTemplates() (templates []domain.Template, problems []Problem
 	return listFiles(s.path("templates"), config.ParseTemplate, func(t domain.Template) string { return t.Name.String() })
 }
 
+// ConfigDir is the configuration directory the store keeps its files in.
+func (s *Store) ConfigDir() domain.HostPath {
+	p, err := domain.ParseHostPath(s.root)
+	if err != nil {
+		panic(err) // unreachable: Open validated the absolute root
+	}
+	return p
+}
+
+// SaveSettings writes settings.yaml.
+func (s *Store) SaveSettings(settings domain.Settings) error {
+	data, err := config.FormatSettings(settings)
+	if err != nil {
+		return err
+	}
+	return writeAtomic(s.path(settingsFile), data)
+}
+
 // LoadSettings reads settings.yaml; without one, the settings are the
 // defaults.
 func (s *Store) LoadSettings() (domain.Settings, error) {

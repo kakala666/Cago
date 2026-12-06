@@ -56,37 +56,38 @@ func invalid(reason string, metadata map[string]string) classified {
 //nolint:gocyclo // a flat table of error types is the clearest form
 func classify(err error) classified {
 	var (
-		machineName   *domain.MachineNameError
-		identityName  *domain.IdentityNameError
-		snapshotName  *domain.SnapshotNameError
-		toolName      *domain.ToolNameError
-		templateName  *domain.TemplateNameError
-		proxyErr      *domain.ProxyError
-		egressErr     *domain.EgressError
-		guestPath     *domain.GuestPathError
-		hostPath      *domain.HostPathError
-		mountConflict *domain.MountConflictError
-		envName       *domain.EnvNameError
-		envConflict   *domain.EnvConflictError
-		localeErr     *domain.LocaleError
-		sizeErr       *domain.SizeError
-		portErr       *domain.PortError
-		forwardErr    *domain.PortForwardConflictError
-		resourcesErr  *domain.ResourcesError
-		syncMountErr  *domain.SyncMountError
-		machineErr    *domain.MachineError
-		toolUpdate    *domain.ToolUpdateError
-		headerErr     *config.HeaderError
-		stateErr      *app.MachineStateError
-		missingSecret *app.MissingSecretError
-		identityInUse *app.IdentityInUseError
-		lowMemory     *app.InsufficientMemoryError
-		noProxyUser   *app.NoProxyUserError
-		notRunning    *app.NotRunningError
-		offlineTools  *app.OfflineToolsError
-		unknownTool   *domain.UnknownToolError
-		toolVersion   *domain.ToolVersionError
-		toolDef       *domain.ToolDefinitionError
+		machineName     *domain.MachineNameError
+		identityName    *domain.IdentityNameError
+		snapshotName    *domain.SnapshotNameError
+		toolName        *domain.ToolNameError
+		templateName    *domain.TemplateNameError
+		proxyErr        *domain.ProxyError
+		egressErr       *domain.EgressError
+		guestPath       *domain.GuestPathError
+		hostPath        *domain.HostPathError
+		mountConflict   *domain.MountConflictError
+		envName         *domain.EnvNameError
+		envConflict     *domain.EnvConflictError
+		localeErr       *domain.LocaleError
+		sizeErr         *domain.SizeError
+		portErr         *domain.PortError
+		forwardErr      *domain.PortForwardConflictError
+		resourcesErr    *domain.ResourcesError
+		syncMountErr    *domain.SyncMountError
+		machineErr      *domain.MachineError
+		toolUpdate      *domain.ToolUpdateError
+		headerErr       *config.HeaderError
+		stateErr        *app.MachineStateError
+		missingSecret   *app.MissingSecretError
+		identityInUse   *app.IdentityInUseError
+		machinesRunning *app.MachinesRunningError
+		lowMemory       *app.InsufficientMemoryError
+		noProxyUser     *app.NoProxyUserError
+		notRunning      *app.NotRunningError
+		offlineTools    *app.OfflineToolsError
+		unknownTool     *domain.UnknownToolError
+		toolVersion     *domain.ToolVersionError
+		toolDef         *domain.ToolDefinitionError
 	)
 	switch {
 	case errors.Is(err, domain.ErrNotFound):
@@ -114,6 +115,10 @@ func classify(err error) classified {
 		}}
 	case errors.As(err, &noProxyUser):
 		return classified{code: codes.FailedPrecondition, reason: "no-proxy-user", metadata: map[string]string{"machine": noProxyUser.Machine}}
+	case errors.As(err, &machinesRunning):
+		return classified{code: codes.FailedPrecondition, reason: "machines-running", metadata: map[string]string{
+			"machines": strings.Join(machinesRunning.Machines, ", "),
+		}}
 	case errors.As(err, &identityInUse):
 		return classified{code: codes.FailedPrecondition, reason: "identity-in-use", metadata: map[string]string{
 			"identity": identityInUse.Identity, "machines": strings.Join(identityInUse.Machines, ","),

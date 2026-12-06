@@ -396,3 +396,41 @@ func TestPruneImages_KeepsWhatNewMachinesWouldDownload(t *testing.T) {
 		"https://images.example.invalid/release/debian13-minimal.qcow2",
 	})
 }
+
+func TestMoveStorage(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	big := filepath.Join(t.TempDir(), "CagoData")
+
+	assert.NilError(t, h.svc.MoveStorage(t.Context(), big))
+
+	assert.DeepEqual(t, h.runtime.Moves(), [][2]string{{h.dataDir, big}})
+	settings := must(h.store.LoadSettings())
+	assert.Equal(t, settings.Storage.String(), big)
+
+	// Back into the configuration directory: the default again.
+	assert.NilError(t, h.svc.MoveStorage(t.Context(), h.dataDir))
+	assert.DeepEqual(t, h.runtime.Moves(), [][2]string{{h.dataDir, big}, {big, h.dataDir}})
+	assert.Equal(t, must(h.store.LoadSettings()).Storage, domain.HostPath{})
+
+	// Where it already is: nothing to do.
+	assert.NilError(t, h.svc.MoveStorage(t.Context(), h.dataDir))
+	assert.Equal(t, len(h.runtime.Moves()), 2)
+
+	var pathErr *domain.HostPathError
+	assert.Assert(t, errors.As(h.svc.MoveStorage(t.Context(), "relative"), &pathErr))
+}
+
+func TestMoveStorage_RefusesWhileMachinesRun(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	must(h.svc.CreateMachine(t.Context(), app.CreateMachineRequest{Name: "work"}))
+	assert.NilError(t, h.svc.StartMachine(t.Context(), "work"))
+
+	err := h.svc.MoveStorage(t.Context(), filepath.Join(t.TempDir(), "CagoData"))
+
+	var running *app.MachinesRunningError
+	assert.Assert(t, errors.As(err, &running), "got %v", err)
+	assert.DeepEqual(t, running.Machines, []string{"work"})
+	assert.Equal(t, len(h.runtime.Moves()), 0)
+}
