@@ -5,6 +5,7 @@ package server
 
 import (
 	"errors"
+	"maps"
 	"strings"
 
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
@@ -82,6 +83,7 @@ func classify(err error) classified {
 		identityInUse   *app.IdentityInUseError
 		machinesRunning *app.MachinesRunningError
 		lowMemory       *app.InsufficientMemoryError
+		hostCheck       *app.HostCheckError
 		noProxyUser     *app.NoProxyUserError
 		notRunning      *app.NotRunningError
 		offlineTools    *app.OfflineToolsError
@@ -107,6 +109,14 @@ func classify(err error) classified {
 		return classified{code: codes.ResourceExhausted, reason: "insufficient-memory", metadata: map[string]string{
 			"machine": lowMemory.Machine, "needed": lowMemory.Needed.String(), "available": lowMemory.Available.String(),
 		}}
+	case errors.As(err, &hostCheck):
+		// The check's details, with its name and reason, so that clients
+		// describe it as `cago doctor` does.
+		metadata := map[string]string{}
+		maps.Copy(metadata, hostCheck.Check.Details)
+		metadata["check"] = hostCheck.Check.Name
+		metadata["check-reason"] = hostCheck.Check.Reason
+		return classified{code: codes.FailedPrecondition, reason: "host-check", metadata: metadata}
 	case errors.As(err, &notRunning):
 		return classified{code: codes.FailedPrecondition, reason: "not-running", metadata: map[string]string{"machine": notRunning.Machine}}
 	case errors.As(err, &offlineTools):

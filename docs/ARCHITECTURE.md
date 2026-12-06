@@ -137,7 +137,7 @@ Cago/
 
 ### Cago 自带的 QEMU（Windows）
 
-- Windows 上，Cago 自带一份打过补丁的 QEMU（`cago-whpx-nested`，源码在 [CagoDev/QEMU](https://github.com/CagoDev/QEMU)），放在 cagod 旁边的 `qemu/` 目录，不用也不受用户装的 QEMU 影响。cagod 启动时把它放在自己 `PATH` 的最前面：Lima 从 `PATH` 里找 `qemu-system-*` 和 `qemu-img`，QEMU 从自己所在的目录加载 DLL 和固件，监管进程继承 cagod 的环境。没有这个目录（没取到它的开发构建）时才退回宿主上的 QEMU，并记一条警告。
+- Windows 上，Cago 自带一份打过补丁的 QEMU（`cago-whpx-nested`，源码在 [CagoDev/QEMU](https://github.com/CagoDev/QEMU)），放在 cagod 旁边的 `qemu/` 目录，不用也不受用户装的 QEMU 影响。cagod 启动时把它放在自己 `PATH` 的最前面：Lima 从 `PATH` 里找 `qemu-system-*` 和 `qemu-img`，QEMU 从自己所在的目录加载 DLL 和固件，监管进程继承 cagod 的环境。它缺失或不完整（例如没取到它的开发构建、发布包没解压完整）时，不退回宿主上可能有问题的 QEMU：宿主检查报告失败并说明如何获取，启动机器和操作快照（要用 `qemu-img`）都直接报错，提示运行 `cago doctor`（适配层的 `Runtime.CagosQEMU`）。
 - 补丁修的是 WHPX 在嵌套虚拟化下的问题：部分 Windows 11 22H2（build 22621）主机在处理器特性里报告支持嵌套虚拟化，却不认识对应的分区属性，原版 QEMU 11.1 因此启动失败（[QEMU #4383](https://gitlab.com/qemu-project/qemu/-/work_items/4383)）；另外，原版 11.1.0 在嵌套虚拟化下用 `-cpu host` 时固件可能崩溃（CI 的 runner 就是嵌套虚拟化）。有了这份 QEMU，中断控制器留在 WHPX 里（`kernel-irqchip` 开启），CPU 型号用 `host`。
 - 发布在 Cago 仓库的 Release `qemu-<版本>-cago<n>`：安装包和内容相同的免安装 zip。`hack/build` 下载 zip、核对写死的 sha512、解压到 `_output/bin/qemu/`；CI 不另装 QEMU。
 - Linux 上不自带 QEMU，使用宿主自己装的 `qemu-system-<arch>`，跟着发行版的安全更新走（ADR-0016）。宿主检查确认它的版本和当前用户对 `/dev/kvm` 的访问权限，不满足时给出安装或修复命令。
@@ -276,12 +276,13 @@ Cago 在所有宿主上都改为：监管进程经自己的网络栈，在进程
 
 ### 宿主检查（`cago doctor`）
 
-宿主检查逐项确认宿主能否运行机器。每一项是 `internal/platform` 里一个注入探测器的纯函数，结果是"通过、警告或失败"之一，带一个稳定的原因代码（如 `qemu/too-old`）、消息需要的值和修复命令；命令行按原因代码生成中英文文案，修复命令不翻译。应用层的用例经宿主接口取得结果，API 是 `CheckHost`。`cago doctor` 逐项打印，有失败项时以非零状态退出；cagod 启动时也运行同一套检查并记进日志。
+宿主检查逐项确认宿主能否运行机器。每一项是 `internal/platform` 里一个注入探测器的纯函数，结果是"通过、警告或失败"之一，带一个稳定的原因代码（如 `qemu/too-old`）、消息需要的值和修复命令；命令行按原因代码生成中英文文案，修复命令不翻译。应用层的用例经宿主接口取得结果，API 是 `CheckHost`。`cago doctor` 逐项打印，有失败项时以非零状态退出；cagod 启动时也运行同一套检查并记进日志。机器因某项检查失败而不能启动时（目前只有 Cago 自带的 QEMU），错误带上这一项（`app.HostCheckError`，API 的原因代码 `host-check`），命令行用同样的文案说明，并提示运行 `cago doctor`。
 
 | 宿主 | 检查项 |
 |---|---|
 | Linux | QEMU：`qemu-system-<架构>` 是否存在、版本是否不低于 7.2（Cago 的网络栈用 `-netdev stream`，见第 8 节）；不满足时给出常见发行版的安装命令 |
-| Windows、macOS | 暂无 |
+| Windows | Windows 虚拟机监控程序平台（WHPX）：像 QEMU 一样经它的 API（`WinHvPlatform.dll`）探测，不需要管理员权限。没有这个 API 说明功能没启用，给出启用命令并说明要重启；API 在但虚拟机监控程序没运行，说明还没重启、启动时关闭了虚拟机监控程序（`hypervisorlaunchtype`），或固件里关闭了虚拟化<br>Cago 自带的 QEMU：`qemu/` 里有 `qemu-system-x86_64.exe`、`qemu-img.exe` 和固件 `share/edk2-x86_64-code.fd`；缺少时说明重新下载发布包或运行 `go run ./hack/build`。只在后端使用自带的 QEMU 时检查（`Host.WithCagosQEMU`），失败时机器也不会启动（见第 4 节） |
+| macOS | 暂无 |
 
 ### 配置文件
 

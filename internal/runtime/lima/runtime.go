@@ -43,6 +43,10 @@ type Runtime struct {
 	GuestAgent string
 	VMType     string // "qemu" on Windows and Linux, "vz" on macOS
 	MountType  string
+	// CagosQEMU, where Machines run with the QEMU that comes with Cago
+	// (Backend.CagosQEMU), checks it. A Machine starts only if it passes:
+	// never with another QEMU the host has on PATH.
+	CagosQEMU func() domain.HostCheck
 
 	mu    sync.Mutex
 	locks map[domain.MachineName]*sync.Mutex
@@ -74,6 +78,18 @@ func (r *Runtime) lock(name domain.MachineName) func() {
 	}
 }
 
+// needCagosQEMU fails if Machines run with Cago's QEMU and it fails its
+// check: QEMU and qemu-img would otherwise come from elsewhere on PATH.
+func (r *Runtime) needCagosQEMU() error {
+	if r.CagosQEMU == nil {
+		return nil
+	}
+	if check := r.CagosQEMU(); check.Status == domain.HostCheckFailed {
+		return &app.HostCheckError{Check: check}
+	}
+	return nil
+}
+
 // inspect returns the Lima instance, or nil if the Machine has no VM yet.
 func inspect(ctx context.Context, name domain.MachineName) (*limatype.Instance, error) {
 	inst, err := store.Inspect(ctx, name.String())
@@ -98,6 +114,9 @@ func (r *Runtime) Status(ctx context.Context, name domain.MachineName) (app.Stat
 func (r *Runtime) Start(ctx context.Context, spec app.MachineSpec, report func(app.StartProgress)) error {
 	name := spec.Machine.Name
 	defer r.lock(name)()
+	if err := r.needCagosQEMU(); err != nil {
+		return err
+	}
 	agent := agentConfig(spec.SSH)
 	if err := checkMounts(r.VMType, r.MountType, spec.Combined.Mounts); err != nil {
 		return err
@@ -332,7 +351,12 @@ func (r *Runtime) ListSnapshots(ctx context.Context, name domain.MachineName) ([
 	return snaps, err
 }
 
+// snapshots lists the VM's Snapshots with qemu-img, so it too needs Cago's
+// QEMU where Machines run with it.
 func (r *Runtime) snapshots(ctx context.Context, name domain.MachineName) (*limatype.Instance, []domain.Snapshot, error) {
+	if err := r.needCagosQEMU(); err != nil {
+		return nil, nil, err
+	}
 	inst, err := inspect(ctx, name)
 	if err != nil {
 		return nil, nil, err

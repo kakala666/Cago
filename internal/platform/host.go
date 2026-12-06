@@ -19,7 +19,20 @@ type Host struct {
 	language domain.Language
 	timezone domain.Timezone
 	home     domain.HostPath
+	// cagosQEMU is where the QEMU that comes with Cago lies, if Machines
+	// run with it (WithCagosQEMU).
+	cagosQEMU string
 }
+
+// WithCagosQEMU returns the host with Machines running on the QEMU that comes
+// with Cago, in dir; Check then checks it (CheckCagosQEMU).
+func (h Host) WithCagosQEMU(dir string) Host {
+	h.cagosQEMU = dir
+	return h
+}
+
+// CheckCagosQEMU checks the QEMU that comes with Cago (WithCagosQEMU).
+func (h Host) CheckCagosQEMU() domain.HostCheck { return CheckCagosQEMU(h.cagosQEMU, fileExists) }
 
 // Language returns the host's language.
 func (h Host) Language() domain.Language { return h.language }
@@ -40,8 +53,15 @@ func (Host) AvailableMemory() (domain.Size, bool) {
 	return domain.MiB(bytes >> 20), true
 }
 
-// Check runs the Host Checks of this platform.
-func (Host) Check(ctx context.Context) []domain.HostCheck { return hostChecks(ctx) }
+// Check runs the Host Checks of this platform, and of the QEMU that comes
+// with Cago if Machines run with it.
+func (h Host) Check(ctx context.Context) []domain.HostCheck {
+	checks := hostChecks(ctx)
+	if h.cagosQEMU != "" {
+		checks = append(checks, h.CheckCagosQEMU())
+	}
+	return checks
+}
 
 // MemAvailableFromMeminfo reads MemAvailable from Linux's /proc/meminfo,
 // rounded down to whole MiB. Kernels before 3.14 do not report it.

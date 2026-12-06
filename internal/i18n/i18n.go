@@ -75,6 +75,13 @@ func Keys() []string { return slices.Sorted(maps.Keys(catalog)) }
 
 type message struct{ en, zh string }
 
+// What a missing or incomplete Cago's QEMU means, and how to get it.
+const (
+	cagosQEMUOnlyEN = "Cago runs machines only with its own QEMU, not one installed on the host. " +
+		"Download the Cago release package again and unpack all of it, or, building Cago from source, fetch it with go run ./hack/build."
+	cagosQEMUOnlyZH = "Cago 只用自带的 QEMU 运行机器，不用宿主上装的。请重新下载 Cago 的发布包并完整解压；如果从源码构建 Cago，用 go run ./hack/build 取得它。"
+)
+
 var catalog = map[string]message{
 	"machines.header":     {"NAME\tSTATUS\tIDENTITY\tCPUS\tMEMORY\tDISK\tEGRESS", "名称\t状态\t身份\tCPU\t内存\t磁盘\t出口"},
 	"status.not-created":  {"not created", "未创建"},
@@ -182,6 +189,36 @@ var catalog = map[string]message{
 		"Machine %s needs %s of memory, but only %s is free. Stop another machine or give this one less memory (cago edit %[1]s).",
 		"机器 %s 需要 %s 内存，但宿主机只剩 %s 可用。请先停止其他机器，或调小这台机器的内存（cago edit %[1]s）。",
 	},
+	"error.host-check": {
+		"Machines cannot run on this host. %s: %s Run cago doctor for how to fix it.",
+		"这台宿主机无法运行机器。%s：%s运行 cago doctor 查看修复方法。",
+	},
+	// Host Checks on Windows.
+	"check.name.whpx": {"Windows Hypervisor Platform", "Windows 虚拟机监控程序平台"},
+	"check.whpx/ok":   {"enabled and running", "已启用，正在运行"},
+	"check.whpx/not-enabled": {
+		"not enabled; QEMU needs it to run machines. Enable it, then restart Windows.",
+		"没有启用，QEMU 需要它来运行机器。启用后需要重启 Windows。",
+	},
+	"check.whpx/no-hypervisor": {
+		"enabled, but the hypervisor is not running. If you enabled it just now, restart Windows. " +
+			"Otherwise the hypervisor may be turned off at boot (turn it on with bcdedit /set hypervisorlaunchtype auto, then restart), " +
+			"or virtualization (Intel VT-x, AMD-V) may be off in the firmware (BIOS/UEFI) settings.",
+		"已启用，但虚拟机监控程序没有运行。如果刚刚启用，请重启 Windows；" +
+			"否则可能是启动时关闭了虚拟机监控程序（用 bcdedit /set hypervisorlaunchtype auto 打开后重启），或者固件（BIOS/UEFI）设置里关闭了虚拟化（Intel VT-x、AMD-V）。",
+	},
+	"check.whpx/unknown":    {"could not tell whether it is enabled: %s", "无法确定是否已启用：%s"},
+	"check.name.cagos-qemu": {"Cago's QEMU", "Cago 自带的 QEMU"},
+	"check.cagos-qemu/ok":   {"complete, in %s", "完整，位于 %s"},
+	"check.cagos-qemu/missing": {
+		"not found in %s. " + cagosQEMUOnlyEN,
+		"在 %s 里没有找到。" + cagosQEMUOnlyZH,
+	},
+	"check.cagos-qemu/incomplete": {
+		"%s lacks %s. " + cagosQEMUOnlyEN,
+		"%s 里缺少 %s。" + cagosQEMUOnlyZH,
+	},
+
 	"doctor.nothing": {"There is nothing to check on this host yet.", "这台宿主机暂时没有需要检查的项。"},
 	"doctor.line":    {"%s: %s", "%s：%s"},
 	"doctor.fix":     {"To fix it, run the command for your system:", "修复方法，运行与你的系统对应的命令："},
