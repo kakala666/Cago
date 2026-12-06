@@ -267,7 +267,8 @@ func (s *Service) identityLayer(m domain.Machine) (*domain.Layer, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &id.Layer, nil
+	layer := id.EffectiveLayer()
+	return &layer, nil
 }
 
 // check validates a Machine together with its Identity and the Tool catalog.
@@ -302,15 +303,16 @@ func (s *Service) resolve(m domain.Machine) (domain.Combined, []domain.ResolvedT
 // spec assembles the MachineSpec: combined layers, resolved Tools and
 // Locale, the image and the Secret values.
 func (s *Service) spec(ctx context.Context, m domain.Machine) (MachineSpec, error) {
-	combined, tools, err := s.resolve(m)
-	if err != nil {
-		return MachineSpec{}, err
-	}
+	// Resolved first: the language selects Tools.
 	if m.Locale.Language.FollowsHost() {
 		m.Locale.Language = s.d.Host.Language()
 	}
 	if m.Locale.Timezone.FollowsHost() {
 		m.Locale.Timezone = s.d.Host.Timezone()
+	}
+	combined, tools, err := s.resolve(m)
+	if err != nil {
+		return MachineSpec{}, err
 	}
 	image, err := s.d.Images.Image(ctx, m.Image)
 	if err != nil {
@@ -361,7 +363,7 @@ func (s *Service) tools(m domain.Machine) ([]domain.ResolvedTool, error) {
 	if err != nil {
 		return nil, err
 	}
-	return domain.ResolveTools(m.Tools, m.DefaultTools, catalog)
+	return domain.ResolveTools(domain.WithLocaleTools(m.Tools, m.Locale.Language), m.DefaultTools, catalog)
 }
 
 // OfflineToolsError reports an Offline Machine whose Tools its image lacks:

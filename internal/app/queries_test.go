@@ -98,5 +98,5 @@ func TestListTools_MarksBuiltIns(t *testing.T) {
 		assert.Assert(t, s.BuiltIn)
 		got = append(got, s.Definition.Name.String())
 	}
-	assert.DeepEqual(t, got, []string{"bun", "claude-code", "git", "node"})
+	assert.DeepEqual(t, got, []string{"bun", "cjk-fonts", "claude-code", "git", "node"})
 }

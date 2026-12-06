@@ -14,7 +14,7 @@ mounts:
 mountType: reverse-sshfs
 provision:
 - mode: system
-  script: "#!/bin/bash\nset -eu -o pipefail\nmarker=/var/lib/cago-provisioned/a9c9495621c26af9\n[ -e \"$marker\" ] && exit 0\nscript=$(mktemp)\ntrap 'rm -f \"$script\"' EXIT\necho 'c2V0IC1ldQpleHBvcnQgREVCSUFOX0ZST05URU5EPW5vbmludGVyYWN0aXZlCnNlZCAtaSAncy9eIyAqXCh6aF9DTi5VVEYtOCBVVEYtOFwpL1wxLycgL2V0Yy9sb2NhbGUuZ2VuCmxvY2FsZS1nZW4KdXBkYXRlLWxvY2FsZSBMQU5HPXpoX0NOLlVURi04CmRwa2cgLXMgZm9udHMtbm90by1jamsgPi9kZXYvbnVsbCAyPiYxIHx8IHsgYXB0LWdldCB1cGRhdGU7IGFwdC1nZXQgaW5zdGFsbCAteSBmb250cy1ub3RvLWNqazsgfQo=' | base64 -d >\"$script\"\nchmod +x \"$script\"\nif head -c2 \"$script\" | grep -q '^#!'; then \"$script\"; else bash \"$script\"; fi\nmkdir -p \"$(dirname \"$marker\")\"\ntouch \"$marker\"\n"
+  script: "#!/bin/bash\nset -eu -o pipefail\nmarker=/var/lib/cago-provisioned/892f09cb00d120ae\n[ -e \"$marker\" ] && exit 0\nscript=$(mktemp)\ntrap 'rm -f \"$script\"' EXIT\necho 'c2V0IC1ldQpzZWQgLWkgJ3MvXiMgKlwoemhfQ04uVVRGLTggVVRGLThcKS9cMS8nIC9ldGMvbG9jYWxlLmdlbgpsb2NhbGUtZ2VuCnVwZGF0ZS1sb2NhbGUgTEFORz16aF9DTi5VVEYtOAo=' | base64 -d >\"$script\"\nchmod +x \"$script\"\nif head -c2 \"$script\" | grep -q '^#!'; then \"$script\"; else bash \"$script\"; fi\nmkdir -p \"$(dirname \"$marker\")\"\ntouch \"$marker\"\n"
 - mode: user
   script: "#!/bin/bash\nset -eu -o pipefail\nmarker=\"$HOME/.local/state/cago-provisioned\"/dbe6e587e22f2298\n[ -e \"$marker\" ] && exit 0\nscript=$(mktemp)\ntrap 'rm -f \"$script\"' EXIT\necho 'ZXhwb3J0IFZFUlNJT049JycKbnBtIGluc3RhbGwgLWcgQGFudGhyb3BpYy1haS9jbGF1ZGUtY29kZQ==' | base64 -d >\"$script\"\nchmod +x \"$script\"\nif head -c2 \"$script\" | grep -q '^#!'; then \"$script\"; else bash \"$script\"; fi\nmkdir -p \"$(dirname \"$marker\")\"\ntouch \"$marker\"\n"
 - mode: system

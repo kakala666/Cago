@@ -126,7 +126,7 @@ func TestStartMachine_AssemblesTheFullSpec(t *testing.T) {
 	for _, r := range spec.Tools {
 		tools = append(tools, r.Definition.Name.String())
 	}
-	assert.DeepEqual(t, tools, []string{"git", "node", "claude-code"})
+	assert.DeepEqual(t, tools, []string{"cjk-fonts", "git", "node", "claude-code"})
 	assert.Equal(t, spec.Machine.Locale.Language.String(), "zh_CN.UTF-8", "follow-the-host is resolved")
 	assert.Equal(t, spec.Machine.Locale.Timezone.String(), "Asia/Shanghai")
 	assert.Equal(t, spec.Image.Arch, "x86_64")
@@ -160,8 +160,36 @@ func TestStartMachine_InstallsTheDefaultAndSelectedTools(t *testing.T) {
 		}
 	})
 	assert.NilError(t, err)
-	assert.DeepEqual(t, toolNames(spec), []string{"git@", "node@22", "bun@"})
+	assert.DeepEqual(t, toolNames(spec), []string{"cjk-fonts@", "git@", "node@22", "bun@"})
 	assert.Equal(t, spec.Image.Kind, domain.GoldenImage)
+}
+
+// Shortcuts become ordinary scripts and Tools (ADR-0015): the Identity's git
+// user a Provision Script, a CJK language the cjk-fonts Tool.
+func TestStartMachine_TurnsShortcutsIntoScriptsAndTools(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	id := domain.Identity{
+		Name: must(domain.ParseIdentityName("work")),
+		Git:  domain.GitConfig{UserName: "Ann", Email: "ann@example.com"},
+	}
+	assert.NilError(t, h.store.CreateIdentity(id))
+	spec, err := startWith(t, h, func(m *domain.Machine) {
+		m.Identity = &id.Name
+		m.DefaultTools = false
+	})
+	assert.NilError(t, err)
+	assert.Assert(t, strings.Contains(spec.Combined.ProvisionScripts[0].Content, "git config --global user.name 'Ann'"))
+	// The host's language is zh_CN.
+	assert.DeepEqual(t, toolNames(spec), []string{"cjk-fonts@"})
+
+	spec, err = startWith(t, newHarness(t), func(m *domain.Machine) {
+		m.DefaultTools = false
+		m.Locale.Language = must(domain.ParseLanguage("en_US"))
+	})
+	assert.NilError(t, err)
+	assert.Equal(t, len(spec.Tools), 0)
+	assert.Equal(t, len(spec.Combined.ProvisionScripts), 0)
 }
 
 func TestStartMachine_BootsTheChosenImage(t *testing.T) {
@@ -185,7 +213,7 @@ func TestStartMachine_AnOfflineMachineCannotDownloadTools(t *testing.T) {
 			offline(m)
 			m.Tools = []domain.ToolSelection{{Name: must(domain.ParseToolName("bun"))}}
 		},
-		"git, node": func(m *domain.Machine) { offline(m); m.Image = domain.MinimalImage },
+		"cjk-fonts, git, node": func(m *domain.Machine) { offline(m); m.Image = domain.MinimalImage },
 	} {
 		_, err := startWith(t, newHarness(t), edit)
 		var toolsErr *app.OfflineToolsError

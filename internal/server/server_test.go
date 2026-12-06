@@ -271,4 +271,5 @@ func TestCatalogs(t *testing.T) {
 	assert.DeepEqual(t, claude.GetRequires(), []string{"node"})
 	assert.DeepEqual(t, byName["node"].GetVersions(), []string{"24", "22"})
 	assert.Assert(t, byName["node"].GetDefault())
+	assert.Assert(t, byName["cjk-fonts"].GetDefault())
 }

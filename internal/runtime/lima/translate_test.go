@@ -251,6 +251,18 @@ func TestTranslate_ToolsRunBeforeTheUsersProvisionScripts(t *testing.T) {
 	})
 }
 
+// The locale script only sets the language: fonts come from the cjk-fonts
+// Tool, which a CJK language selects (ADR-0015).
+func TestTranslate_TheLocaleScriptInstallsNothing(t *testing.T) {
+	t.Parallel()
+	out, err := limaruntime.Translate(spec(t, `D:\code`))
+	assert.NilError(t, err)
+	scripts := scriptsIn(t, out)
+	i := slices.IndexFunc(scripts, func(s string) bool { return strings.Contains(s, "update-locale LANG=zh_CN.UTF-8") })
+	assert.Assert(t, i >= 0, "%q", scripts)
+	assert.Assert(t, !strings.Contains(scripts[i], "apt-get"), scripts[i])
+}
+
 func TestTranslate_ToolUpdatesRunAtEveryBootBeforeTheUsersStartupScripts(t *testing.T) {
 	t.Parallel()
 	out, err := limaruntime.Translate(spec(t, `D:\code`))

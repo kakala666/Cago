@@ -104,12 +104,13 @@ func (Catalog) Templates() ([]domain.Template, error) {
 	return []domain.Template{{Name: must(domain.ParseTemplateName("claude-code-dev")), Machine: m}}, nil
 }
 
-// Tools returns two default Tools, node (versions 24 and 22) and git, and two
-// optional ones, bun and claude-code (which requires node and has an
-// update); all download what the image lacks.
+// Tools returns three default Tools, cjk-fonts, git and node (versions 24 and
+// 22), and two optional ones, bun and claude-code (which requires node and
+// has an update); all download what the image lacks.
 func (Catalog) Tools() ([]domain.ToolDefinition, error) {
 	return []domain.ToolDefinition{
 		{Name: must(domain.ParseToolName("bun")), NeedsNetwork: true, Script: "install bun"},
+		{Name: must(domain.ParseToolName("cjk-fonts")), Default: true, AsRoot: true, NeedsNetwork: true, Script: "install fonts"},
 		{
 			Name: must(domain.ParseToolName("claude-code")), NeedsNetwork: true, Script: "npm i -g claude",
 			Requires: []domain.ToolName{must(domain.ParseToolName("node"))}, Update: "npm i -g claude@latest",

@@ -190,17 +190,14 @@ systemctl enable --now cago-ssh-agent.socket
 `
 }
 
-// localeScript generates and selects the locale, installing CJK fonts when needed.
+// localeScript generates and selects the locale. Fonts are a Tool (cjk-fonts)
+// the language selects, not part of it (ADR-0015).
 func localeScript(lang domain.Language) string {
 	var b strings.Builder
-	b.WriteString("set -eu\nexport DEBIAN_FRONTEND=noninteractive\n")
+	b.WriteString("set -eu\n")
 	fmt.Fprintf(&b, "sed -i 's/^# *\\(%s UTF-8\\)/\\1/' /etc/locale.gen\n", lang)
 	b.WriteString("locale-gen\n")
 	fmt.Fprintf(&b, "update-locale LANG=%s\n", lang)
-	if lang.NeedsCJKFonts() {
-		// The Golden Image has them (the cjk-fonts Tool).
-		b.WriteString("dpkg -s fonts-noto-cjk >/dev/null 2>&1 || { apt-get update; apt-get install -y fonts-noto-cjk; }\n")
-	}
 	return b.String()
 }
 

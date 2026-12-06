@@ -44,10 +44,36 @@ type Identity struct {
 	SSH   SSHConfig
 }
 
-// GitConfig is the git user configured inside the Machine.
+// GitConfig is the git user configured inside the Machine. It is a shortcut
+// (ADR-0015): EffectiveLayer turns it into a Provision Script.
 type GitConfig struct {
 	UserName string
 	Email    string
+}
+
+// EffectiveLayer is the Identity's layer with its shortcuts turned into
+// scripts: the git user, if set, becomes the first Provision Script.
+func (i Identity) EffectiveLayer() Layer {
+	layer := i.Layer
+	if i.Git == (GitConfig{}) {
+		return layer
+	}
+	var b strings.Builder
+	b.WriteString("if ! command -v git >/dev/null; then\n" +
+		"  echo 'cago: git is not installed; skipping its user name and email' >&2\n  exit 0\nfi\n")
+	if i.Git.UserName != "" {
+		b.WriteString("git config --global user.name " + shellQuote(i.Git.UserName) + "\n")
+	}
+	if i.Git.Email != "" {
+		b.WriteString("git config --global user.email " + shellQuote(i.Git.Email) + "\n")
+	}
+	layer.ProvisionScripts = append([]Script{{Content: b.String()}}, i.Layer.ProvisionScripts...)
+	return layer
+}
+
+// shellQuote quotes s as one word for a POSIX shell.
+func shellQuote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
 // SSHConfig says which SSH keys the Machine may use through ssh-agent

@@ -5,6 +5,7 @@ package domain_test
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 
 	"gotest.tools/v3/assert"
@@ -93,4 +94,21 @@ func TestLanguage_ZeroValueFollowsHost(t *testing.T) {
 	lang, err := domain.ParseLanguage("zh_CN")
 	assert.NilError(t, err)
 	assert.Assert(t, !lang.FollowsHost())
+}
+
+// Choosing a CJK language is a shortcut (ADR-0015) that selects the
+// cjk-fonts Tool.
+func TestLocaleTools_CJKLanguagesSelectTheFontsTool(t *testing.T) {
+	t.Parallel()
+	zh, err := domain.ParseLanguage("zh_CN")
+	assert.NilError(t, err)
+	en, err := domain.ParseLanguage("en_US")
+	assert.NilError(t, err)
+	bun := domain.ToolSelection{Name: toolName(t, "bun")}
+	fonts := domain.ToolSelection{Name: toolName(t, "cjk-fonts")}
+
+	assert.Equal(t, fmt.Sprint(domain.WithLocaleTools([]domain.ToolSelection{bun}, zh)), fmt.Sprint([]domain.ToolSelection{bun, fonts}))
+	assert.Equal(t, fmt.Sprint(domain.WithLocaleTools([]domain.ToolSelection{bun}, en)), fmt.Sprint([]domain.ToolSelection{bun}))
+	// Already selected, perhaps at a version.
+	assert.Equal(t, fmt.Sprint(domain.WithLocaleTools([]domain.ToolSelection{fonts}, zh)), fmt.Sprint([]domain.ToolSelection{fonts}))
 }
