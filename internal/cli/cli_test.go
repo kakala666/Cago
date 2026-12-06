@@ -510,6 +510,46 @@ No check failed; see the warnings above.
 	assert.Assert(t, strings.HasPrefix(doctorSays(t, passed, i18n.Chinese), "[通过] virtiofsd：沙箱可以运行\n"))
 }
 
+func TestDoctor_SecretService(t *testing.T) {
+	t.Parallel()
+	noBus := domain.HostCheck{
+		Name: "secret-service", Status: domain.HostCheckFailed, Reason: "secret-service/no-session-bus",
+		Details: map[string]string{"error": "dbus: couldn't determine address of session bus"},
+	}
+	missing := domain.HostCheck{
+		Name: "secret-service", Status: domain.HostCheckFailed, Reason: "secret-service/missing",
+		Fix: []domain.HostFix{{Label: "Debian, Ubuntu", Command: "sudo apt install gnome-keyring"}},
+	}
+	passed := domain.HostCheck{Name: "secret-service", Status: domain.HostCheckPassed, Reason: "secret-service/ok"}
+
+	assert.Equal(t, doctorSays(t, missing, i18n.English),
+		`[FAIL] Secret Service: there is no Secret Service on the D-Bus session bus. Cago keeps Secrets only there, never in plain files: install one, such as GNOME Keyring, then log in again.
+    To fix it, run the command for your system:
+      Debian, Ubuntu: sudo apt install gnome-keyring
+
+1 check failed: machines cannot run until it is fixed.
+`)
+	assert.Equal(t, doctorSays(t, missing, i18n.Chinese),
+		`[失败] Secret Service：D-Bus 会话总线上没有 Secret Service。Cago 只把机密保存在其中，不会退回明文文件：请安装一个（例如 GNOME Keyring），然后重新登录。
+    修复方法，运行与你的系统对应的命令：
+      Debian, Ubuntu：sudo apt install gnome-keyring
+
+有 1 项检查失败，修复之前无法运行机器。
+`)
+	assert.Assert(t, strings.HasPrefix(doctorSays(t, noBus, i18n.English),
+		"[FAIL] Secret Service: cannot reach the D-Bus session bus, where the Secret Service runs. Cago keeps Secrets only there, never in plain files. "+
+			"Log in to a desktop session; on a server without one, start a shell with dbus-run-session -- bash, "+
+			"unlock a keyring in it with gnome-keyring-daemon --unlock --components=secrets (it reads the password from standard input), "+
+			"and run cago from that shell. (dbus: couldn't determine address of session bus)\n"))
+	assert.Assert(t, strings.HasPrefix(doctorSays(t, noBus, i18n.Chinese),
+		"[失败] Secret Service：无法连接 D-Bus 会话总线，Secret Service 运行在它上面。Cago 只把机密保存在其中，不会退回明文文件。"+
+			"请登录桌面会话；没有桌面的服务器上，先用 dbus-run-session -- bash 打开一个 shell，"+
+			"在其中用 gnome-keyring-daemon --unlock --components=secrets 解锁密钥环（它从标准输入读取密码），"+
+			"再从这个 shell 运行 cago。（dbus: couldn't determine address of session bus）\n"))
+	assert.Assert(t, strings.HasPrefix(doctorSays(t, passed, i18n.English), "[ok] Secret Service: available on the session bus\n"))
+	assert.Assert(t, strings.HasPrefix(doctorSays(t, passed, i18n.Chinese), "[通过] Secret Service：会话总线上可用\n"))
+}
+
 func TestDoctor_NothingToCheck(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)

@@ -226,6 +226,22 @@ var catalog = map[string]message{
 		"Cago's virtiofsd is missing, so Mounts are shared over SSHFS, which is slower. Install Cago from a release package. (%s)",
 		"缺少 Cago 的 virtiofsd，因此挂载改用较慢的 SSHFS 共享。请用发布包安装 Cago。（%s）",
 	},
+	"check.name.secret-service": {"Secret Service", "Secret Service"},
+	"check.secret-service/ok":   {"available on the session bus", "会话总线上可用"},
+	"check.secret-service/no-session-bus": {
+		"cannot reach the D-Bus session bus, where the Secret Service runs. Cago keeps Secrets only there, never in plain files. " +
+			"Log in to a desktop session; on a server without one, start a shell with dbus-run-session -- bash, " +
+			"unlock a keyring in it with gnome-keyring-daemon --unlock --components=secrets (it reads the password from standard input), " +
+			"and run cago from that shell. (%s)",
+		"无法连接 D-Bus 会话总线，Secret Service 运行在它上面。Cago 只把机密保存在其中，不会退回明文文件。" +
+			"请登录桌面会话；没有桌面的服务器上，先用 dbus-run-session -- bash 打开一个 shell，" +
+			"在其中用 gnome-keyring-daemon --unlock --components=secrets 解锁密钥环（它从标准输入读取密码），" +
+			"再从这个 shell 运行 cago。（%s）",
+	},
+	"check.secret-service/missing": {
+		"there is no Secret Service on the D-Bus session bus. Cago keeps Secrets only there, never in plain files: install one, such as GNOME Keyring, then log in again.",
+		"D-Bus 会话总线上没有 Secret Service。Cago 只把机密保存在其中，不会退回明文文件：请安装一个（例如 GNOME Keyring），然后重新登录。",
+	},
 	"error.invalid-config": {"Invalid configuration: %s", "配置无效：%s"},
 	"error.generic":        {"Error: %s", "错误：%s"},
 }
