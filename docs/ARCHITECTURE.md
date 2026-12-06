@@ -25,7 +25,7 @@
 ```
 
 - 机器的生命周期独立于界面和命令行：关掉界面后机器照常运行（ADR-0004）。
-- `cagod` 是唯一持有状态的进程，命令行和界面都不直接读写配置目录和存储目录。
+- `cagod` 是唯一持有状态的进程，命令行和界面都不直接读写配置目录和存储目录。唯一的例外是 cagod 的日志：命令行在后台启动 cagod 时创建配置目录，并把 cagod 的输出追加到其中的 `cagod.log`（见 §2）。
 - 监管进程基于 Lima 的 hostagent 实现，Lima 的 `StartWithPaths` 允许调用方指定它的可执行文件路径。
 
 ## 2. 分层与依赖规则
@@ -51,9 +51,10 @@
 | `internal/cli` | `client`、`api`、`i18n`；例外：`hostsetup`，见下 |
 | 其他所有包 | **禁止 import Lima**（`github.com/lima-vm/lima/...`） |
 
-入口层有两个例外，depguard 的规则（`server-layer`、`cli-layer`）只禁止访问适配层的 `runtime`、`store` 等包，所以允许它们：
+入口层有三个例外，depguard 的规则（`server-layer`、`cli-layer`）只禁止访问适配层的 `runtime`、`store` 等包，所以允许它们：
 
 - **命令行可以调用宿主设置**（`internal/hostsetup`）：`sudo cago setup` 要用管理员权限改宿主（例如安装 virtiofsd 的 AppArmor 配置），不能交给以普通用户运行的 cagod，只能由命令行直接做。
+- **命令行写 cagod 的日志**：命令行后台启动 cagod 时（`cmd/cago` 经 `internal/platform` 的 `StartDetached`），先创建配置目录，再把 cagod 的标准输出和标准错误追加到 `<配置目录>/cagod.log`。日志必须在 cagod 启动之前由启动它的一方打开：cagod 在初始化完成前崩溃或报错退出时，它的输出只能这样记下来，命令行再据此报告原因和日志位置（见 §6 的"cagod 的后台启动"）。命令行不读写配置目录里的其他内容（版本不一致的警告只给出 `cagod.pid` 的路径，不读它）。
 - **服务层可以使用配置格式**（`internal/config`）：YAML 是 API 契约的一部分，服务层要按配置格式解析和输出机器、身份等的 YAML，并把格式错误映射成 API 的错误。
 
 其他约定：
