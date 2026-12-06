@@ -393,6 +393,10 @@ func TestEgressProxy(t *testing.T) {
 	// bash's /dev/tcp resolves with the system resolver, i.e. the Machine's DNS.
 	const get = `exec 3<>/dev/tcp/example.test/80 && printf 'GET / HTTP/1.0\r\nHost: example.test\r\n\r\n' >&3 && cat <&3`
 	out := h.mustCago(ctx, "", "proxied", "bash", "-c", get)
+	// Its boot takes minutes in CI against seconds locally: how long each
+	// boot script ran, and what failed.
+	h.cago(ctx, "", "proxied", "sudo", "sh", "-c",
+		"systemd-analyze blame | head -15; journalctl -b -u cloud-final --no-pager -o short-monotonic | tail -60")
 	assert.Assert(t, strings.Contains(out, "hello-through-the-proxy"), out)
 	// Everything the Machine reaches goes through the proxy (apt's package
 	// downloads at first boot too), and always by name: the host resolves
