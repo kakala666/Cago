@@ -201,6 +201,17 @@ var catalog = map[string]message{
 		"could not tell the version of %s; Cago needs %s or later.",
 		"无法确定 %s 的版本，Cago 需要 %s 或更新的版本。",
 	},
+	"check.name.kvm": {"KVM", "KVM"},
+	"check.kvm/ok":   {"/dev/kvm is usable", "/dev/kvm 可以使用"},
+	"check.kvm/no-access": {
+		"you cannot open /dev/kvm. Add yourself to the kvm group, then log out and in again: a new group applies from the next login.",
+		"当前用户无法打开 /dev/kvm。请把自己加入 kvm 组，然后注销并重新登录：新加入的组从下次登录起才生效。",
+	},
+	"check.kvm/missing": {
+		"/dev/kvm does not exist. Turn on hardware virtualization (Intel VT-x or AMD-V) in the firmware settings and load KVM's module; if this host is itself a virtual machine, turn on nested virtualization.",
+		"/dev/kvm 不存在。请在固件设置中开启硬件虚拟化（Intel VT-x 或 AMD-V）并加载 KVM 模块；如果这台宿主机本身是虚拟机，请开启嵌套虚拟化。",
+	},
+	"check.kvm/error":      {"cannot use /dev/kvm: %s", "无法使用 /dev/kvm：%s"},
 	"error.invalid-config": {"Invalid configuration: %s", "配置无效：%s"},
 	"error.generic":        {"Error: %s", "错误：%s"},
 }

@@ -417,6 +417,55 @@ func TestDoctor_EachOutcome(t *testing.T) {
 	}
 }
 
+// doctorSays runs `cago doctor` on a host with the single check, in lang.
+func doctorSays(t *testing.T, check domain.HostCheck, lang i18n.Lang) string {
+	t.Helper()
+	r := newRigOn(t, apptest.Host{Checks: []domain.HostCheck{check}})
+	return r.run(t, "", lang, "doctor").stdout
+}
+
+func TestDoctor_KVM(t *testing.T) {
+	t.Parallel()
+	noAccess := domain.HostCheck{
+		Name: "kvm", Status: domain.HostCheckFailed, Reason: "kvm/no-access",
+		Fix: []domain.HostFix{{Label: "Linux", Command: "sudo usermod -aG kvm $USER"}},
+	}
+	missing := domain.HostCheck{
+		Name: "kvm", Status: domain.HostCheckFailed, Reason: "kvm/missing",
+		Fix: []domain.HostFix{{Label: "Intel", Command: "sudo modprobe kvm_intel"}},
+	}
+	broken := domain.HostCheck{
+		Name: "kvm", Status: domain.HostCheckFailed, Reason: "kvm/error",
+		Details: map[string]string{"error": "open /dev/kvm: device or resource busy"},
+	}
+	passed := domain.HostCheck{Name: "kvm", Status: domain.HostCheckPassed, Reason: "kvm/ok"}
+
+	assert.Equal(t, doctorSays(t, noAccess, i18n.English),
+		`[FAIL] KVM: you cannot open /dev/kvm. Add yourself to the kvm group, then log out and in again: a new group applies from the next login.
+    To fix it, run the command for your system:
+      Linux: sudo usermod -aG kvm $USER
+
+1 check failed: machines cannot run until it is fixed.
+`)
+	assert.Equal(t, doctorSays(t, noAccess, i18n.Chinese),
+		`[失败] KVM：当前用户无法打开 /dev/kvm。请把自己加入 kvm 组，然后注销并重新登录：新加入的组从下次登录起才生效。
+    修复方法，运行与你的系统对应的命令：
+      Linux：sudo usermod -aG kvm $USER
+
+有 1 项检查失败，修复之前无法运行机器。
+`)
+	assert.Assert(t, strings.HasPrefix(doctorSays(t, missing, i18n.English),
+		"[FAIL] KVM: /dev/kvm does not exist. Turn on hardware virtualization (Intel VT-x or AMD-V) in the firmware settings and load KVM's module; if this host is itself a virtual machine, turn on nested virtualization.\n"))
+	assert.Assert(t, strings.HasPrefix(doctorSays(t, missing, i18n.Chinese),
+		"[失败] KVM：/dev/kvm 不存在。请在固件设置中开启硬件虚拟化（Intel VT-x 或 AMD-V）并加载 KVM 模块；如果这台宿主机本身是虚拟机，请开启嵌套虚拟化。\n"))
+	assert.Assert(t, strings.HasPrefix(doctorSays(t, broken, i18n.English),
+		"[FAIL] KVM: cannot use /dev/kvm: open /dev/kvm: device or resource busy\n"))
+	assert.Assert(t, strings.HasPrefix(doctorSays(t, broken, i18n.Chinese),
+		"[失败] KVM：无法使用 /dev/kvm：open /dev/kvm: device or resource busy\n"))
+	assert.Assert(t, strings.HasPrefix(doctorSays(t, passed, i18n.English), "[ok] KVM: /dev/kvm is usable\n"))
+	assert.Assert(t, strings.HasPrefix(doctorSays(t, passed, i18n.Chinese), "[通过] KVM：/dev/kvm 可以使用\n"))
+}
+
 func TestDoctor_NothingToCheck(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)

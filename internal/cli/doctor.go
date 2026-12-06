@@ -20,6 +20,10 @@ var checkArgs = map[string][]string{
 	"qemu/missing":         {"binary"},
 	"qemu/too-old":         {"binary", "version", "minimum"},
 	"qemu/unknown-version": {"binary", "minimum"},
+	"kvm/ok":               nil,
+	"kvm/no-access":        nil,
+	"kvm/missing":          nil,
+	"kvm/error":            {"error"},
 }
 
 // doctorCmd shows the Host Checks; it fails if any check failed.
