@@ -36,7 +36,11 @@ func (c *cmdCtx) connect() (cagov1.CagoServiceClient, func(), error) {
 	if err != nil || c.env.StartCagod == nil {
 		return client, closeConn, err
 	}
-	if _, err := client.GetVersion(c.ctx, &cagov1.GetVersionRequest{}); status.Code(err) != codes.Unavailable {
+	v, err := client.GetVersion(c.ctx, &cagov1.GetVersionRequest{})
+	if status.Code(err) != codes.Unavailable {
+		if err == nil {
+			c.checkVersion(v.GetCago())
+		}
 		return client, closeConn, nil
 	}
 	closeConn()
@@ -86,6 +90,15 @@ func (c *cmdCtx) probe(ctx context.Context) (cagov1.CagoServiceClient, func(), b
 		return nil, nil, false
 	}
 	return client, closeConn, true
+}
+
+// checkVersion warns when a running cagod is of another version than this
+// cago, as after an upgrade while the old cagod keeps running.
+func (c *cmdCtx) checkVersion(cagod string) {
+	if c.env.Version == "" || cagod == c.env.Version {
+		return
+	}
+	c.printf(c.env.Stderr, "%s\n", c.p.T("cagod.version-mismatch", c.env.Version, cagod, c.env.CagodPIDFile))
 }
 
 // localizedError is an error the CLI words itself.
