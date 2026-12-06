@@ -119,7 +119,10 @@ jobs:
           lima-guestagent.Linux-x86_64.gz lima-guestagent.Linux-aarch64.gz
           mutagen-agent.Linux-x86_64.gz mutagen-agent.Linux-aarch64.gz"
         if [ "$OS" = windows ]; then
-          required="$required qemu/qemu-system-x86_64.exe qemu/qemu-img.exe"
+          # What `cago doctor` checks of Cago's QEMU (internal/platform).
+          for f in $(tr -d '\r' < internal/platform/cagos-qemu-files.txt); do
+            required="$required qemu/$f"
+          done
         else
           required="$required virtiofsd"
         fi

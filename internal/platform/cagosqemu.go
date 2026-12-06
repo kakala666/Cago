@@ -4,6 +4,7 @@
 package platform
 
 import (
+	_ "embed"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,11 +12,16 @@ import (
 	"github.com/kakala666/cago/internal/domain"
 )
 
-// cagosQEMUFiles are what Lima needs of the QEMU that comes with Cago (its
-// Windows x64 build, docs/ARCHITECTURE.md §4): QEMU, qemu-img, and the UEFI
-// firmware, which Lima looks for in share/ beside QEMU. QEMU's DLLs lie beside
-// it too; they are not listed one by one.
-var cagosQEMUFiles = []string{"qemu-system-x86_64.exe", "qemu-img.exe", "share/edk2-x86_64-code.fd"}
+// cagosQEMUFileList lists what Lima needs of the QEMU that comes with Cago
+// (its Windows x64 build, docs/ARCHITECTURE.md §4), one path a line: QEMU,
+// qemu-img, and the UEFI firmware, which Lima looks for in share/ beside
+// QEMU. QEMU's DLLs lie beside it too; they are not listed one by one. The
+// release workflow checks the Windows package against the same file.
+//
+//go:embed cagos-qemu-files.txt
+var cagosQEMUFileList string
+
+var cagosQEMUFiles = strings.Fields(cagosQEMUFileList)
 
 // CheckCagosQEMU checks that the QEMU that comes with Cago is complete in dir.
 // Where Cago brings its own QEMU it uses no other, so a failure keeps
