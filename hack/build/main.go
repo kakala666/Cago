@@ -8,8 +8,9 @@
 // It builds cago, cagod and cago-supervisor for the host, and Lima's guest
 // agent for Linux guests (amd64 and arm64), gzipped as Lima expects:
 // lima-guestagent.Linux-<arch>.gz next to cagod, and Mutagen's agent likewise
-// (mutagen-agent.Linux-<arch>.gz). On Linux it fetches virtiofsd. CAGO_GUEST_ARCHES (e.g.
-// "amd64") limits the guest architectures, to save time in CI.
+// (mutagen-agent.Linux-<arch>.gz). On Linux it fetches virtiofsd, on Windows
+// Cago's QEMU (into qemu/). CAGO_GUEST_ARCHES (e.g. "amd64") limits the guest
+// architectures, to save time in CI.
 package main
 
 import (
@@ -17,6 +18,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/hex"
 	"fmt"
 	"io"
@@ -80,6 +82,11 @@ func build() error {
 			return err
 		}
 	}
+	if runtime.GOOS == "windows" && runtime.GOARCH == "amd64" {
+		if err := fetchQEMU(filepath.Join(out, "qemu")); err != nil {
+			return err
+		}
+	}
 	fmt.Fprintln(os.Stdout, "built into", out)
 	return nil
 }
@@ -128,6 +135,79 @@ func fetchVirtiofsd(dest string) error {
 		return err
 	}
 	return os.WriteFile(dest, binary, 0o755) //nolint:gosec // an executable
+}
+
+// Cago's QEMU for Windows: QEMU with fixes for WHPX under nested
+// virtualization, and every DLL it needs (release qemu-11.1.93-cago1).
+const (
+	qemuURL    = "https://github.com/kakala666/Cago/releases/download/qemu-11.1.93-cago1/qemu-w64-11.1.93-cago1.zip"
+	qemuSHA512 = "75f17eee7267be1fa282735bb0c882a111331fa0fdc792be928607a972564ecf575a49db9f967e25f8c25b529c0d44e4c2f19fe56b35ef5ca9af7992123f2ef7"
+	// qemuStamp, inside the directory, names the zip it came from.
+	qemuStamp = ".cago-qemu"
+)
+
+// fetchQEMU unpacks Cago's QEMU into dir unless that build is already there.
+func fetchQEMU(dir string) error {
+	if stamp, err := os.ReadFile(filepath.Join(dir, qemuStamp)); err == nil && string(stamp) == qemuSHA512 {
+		return nil
+	}
+	fmt.Fprintln(os.Stdout, "fetching", qemuURL)
+	resp, err := http.Get(qemuURL) //nolint:noctx // a build step, bounded by the client's defaults
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("fetching QEMU: %s", resp.Status)
+	}
+	data, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return err
+	}
+	if sum := sha512.Sum512(data); hex.EncodeToString(sum[:]) != qemuSHA512 {
+		return fmt.Errorf("QEMU download does not match its pinned SHA-512")
+	}
+	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		return err
+	}
+	if err := os.RemoveAll(dir); err != nil {
+		return err
+	}
+	for _, f := range zr.File {
+		if err := unzipFile(f, dir); err != nil {
+			return err
+		}
+	}
+	return os.WriteFile(filepath.Join(dir, qemuStamp), []byte(qemuSHA512), 0o644) //nolint:gosec // not secret
+}
+
+// unzipFile writes one entry of a zip under dir, refusing paths that leave it.
+func unzipFile(f *zip.File, dir string) error {
+	dest := filepath.Join(dir, filepath.FromSlash(f.Name))
+	if !strings.HasPrefix(dest, filepath.Clean(dir)+string(filepath.Separator)) {
+		return fmt.Errorf("zip entry %q leaves %s", f.Name, dir)
+	}
+	if f.FileInfo().IsDir() {
+		return os.MkdirAll(dest, 0o755)
+	}
+	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+		return err
+	}
+	in, err := f.Open()
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.Create(dest) //nolint:gosec // dest is checked to lie inside dir
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(out, in); err != nil { //nolint:gosec // our own pinned archive
+		out.Close()
+		return err
+	}
+	return out.Close()
 }
 
 // goBuild runs `go build` in dir (the main module if empty) with extra env.

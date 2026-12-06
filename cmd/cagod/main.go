@@ -69,13 +69,12 @@ func run(ctx context.Context) error {
 			return err
 		}
 	}
-	ensureQEMUOnPath()
-
 	exe, err := os.Executable()
 	if err != nil {
 		return err
 	}
 	binDir := filepath.Dir(exe)
+	useCagosQEMU(binDir)
 	st, err := store.Open(dataDir)
 	if err != nil {
 		return err
@@ -164,12 +163,18 @@ func mountType(ctx context.Context, binDir string) string {
 	return "virtiofs"
 }
 
-// ensureQEMUOnPath adds QEMU's default Windows install directory to PATH when
-// qemu-system is not already found.
-func ensureQEMUOnPath() {
+// useCagosQEMU puts the QEMU that comes with Cago first on PATH, for cagod and
+// the supervisors it starts. Without it (a build that did not fetch it), QEMU
+// is whatever the host has, or else QEMU's default Windows install directory.
+func useCagosQEMU(binDir string) {
 	if runtime.GOOS != "windows" {
 		return
 	}
+	if _, err := os.Stat(limaruntime.QEMUDir(binDir)); err == nil {
+		_ = os.Setenv("PATH", limaruntime.PathWithQEMU(binDir, os.Getenv("PATH")))
+		return
+	}
+	slog.Warn("Cago's QEMU is missing; using the host's", "expected", limaruntime.QEMUDir(binDir))
 	if _, err := exec.LookPath("qemu-system-x86_64"); err == nil {
 		return
 	}

@@ -121,13 +121,18 @@ Cago/
 - **hostagent 的生命周期**：Lima 用 `exec.CommandContext(ctx)` 启动 hostagent，ctx 结束时会杀掉它。`limactl` 里 ctx 与命令同生命周期；cagod 里 ctx 只属于一次请求，所以适配层传入 `context.WithoutCancel(ctx)`，机器不随请求结束而停止。
 - **时区**：Lima 在 Windows 上不会自动跟随宿主时区（`hostTimeZone()` 返回空）。"跟随宿主"由 Cago 的平台层解析成具体的 IANA 时区名，再交给翻译层。
 
+### Cago 自带的 QEMU（Windows）
+
+- Windows 上，Cago 自带一份打过补丁的 QEMU（`cago-whpx-nested`，源码在 [CagoDev/QEMU](https://github.com/CagoDev/QEMU)），放在 cagod 旁边的 `qemu/` 目录，不用也不受用户装的 QEMU 影响。cagod 启动时把它放在自己 `PATH` 的最前面：Lima 从 `PATH` 里找 `qemu-system-*` 和 `qemu-img`，QEMU 从自己所在的目录加载 DLL 和固件，监管进程继承 cagod 的环境。没有这个目录（没取到它的开发构建）时才退回宿主上的 QEMU，并记一条警告。
+- 补丁修的是 WHPX 在嵌套虚拟化下的问题：部分 Windows 11 22H2（build 22621）主机在处理器特性里报告支持嵌套虚拟化，却不认识对应的分区属性，原版 QEMU 11.1 因此启动失败（[QEMU #4383](https://gitlab.com/qemu-project/qemu/-/work_items/4383)）；另外，原版 11.1.0 在嵌套虚拟化下用 `-cpu host` 时固件可能崩溃（CI 的 runner 就是嵌套虚拟化）。有了这份 QEMU，中断控制器留在 WHPX 里（`kernel-irqchip` 开启），CPU 型号用 `host`。
+- 发布在 Cago 仓库的 Release `qemu-<版本>-cago<n>`：安装包和内容相同的免安装 zip。`hack/build` 下载 zip、核对写死的 sha512、解压到 `_output/bin/qemu/`；CI 不另装 QEMU。
+
 ### Cago 对 Lima 的改动
 
 - **日志文件句柄**（`pkg/instance/start.go`）：上游启动 hostagent 后不关闭父进程一侧的日志文件句柄。`limactl` 很快退出，所以没问题；cagod 常驻，在 Windows 上会导致实例目录删不掉。改为启动后立即关闭。
 - **停止机器一定会结束**（`pkg/hostagent/events`）：上游的平滑停止曾在 Windows 上越过自己的期限一直阻塞（等待跟踪日志文件的协程退出），并因此一直占着机器的锁。改为不再等待该协程。适配层另外给平滑停止设了 7 分钟上限，超时或失败就强制停止。
 - **cidata.iso 的临时目录**（`pkg/iso9660util`）：上游每次生成 cidata.iso，都在临时目录留下一个和 ISO 一样大（约 30 MB）的工作目录，每启动一次就多一个。改为生成后删除。
-- **QEMU 11.1 与 Windows 11 22H2 的 WHPX**（`pkg/driver/qemu/whpx*.go`）：部分 22H2（build 22621）主机的 WHPX 在处理器特性里报告支持嵌套虚拟化（`NestedVirtSupport=1`），却不认识对应的分区属性（读写都返回 `WHV_E_UNKNOWN_PROPERTY`）。QEMU 11.0.50 起据此开启嵌套虚拟化，失败就退出（[QEMU #4383](https://gitlab.com/qemu-project/qemu/-/work_items/4383)）。驱动启动前探测一次 WHPX，只在这种主机上改用 `-accel whpx,kernel-irqchip=off`（中断控制器改由 QEMU 模拟，I/O 密集时有性能损失）。以后附带打过补丁的 QEMU 时，应当识别这个构建，保持 `kernel-irqchip` 开启。
-- **CPU 型号**（`pkg/driver/qemu/qemu.go`）：硬件加速时用 `-cpu host`，Windows（WHPX）上也是。上游在 Windows 上、QEMU 11.1.1 之前用 `qemu64`，它没有 SSE4.2 和 AVX，Bun 这类程序跑不起来（[#2](https://github.com/kakala666/Cago/issues/2)）。上游这样做是为了避开 QEMU 11.1.0 在嵌套虚拟化下的一个回归，Cago 附带的 QEMU 修好了它。
+- **CPU 型号**（`pkg/driver/qemu/qemu.go`）：硬件加速时用 `-cpu host`，Windows（WHPX）上也是。上游在 Windows 上、QEMU 11.1.1 之前用 `qemu64`，它没有 SSE4.2 和 AVX，Bun 这类程序跑不起来（[#2](https://github.com/kakala666/Cago/issues/2)）。上游这样做是为了避开 QEMU 11.1.0 在嵌套虚拟化下的一个回归，Cago 自带的 QEMU 修好了它（见上）。
 - **网络**（`pkg/driver/qemu/cago_netstack.go`）：让 QEMU 接到 Cago 自己的网络栈，见第 7 节。
 - **guest agent 通道**（`pkg/driver/qemu/cago_guestagent.go`）：见下文。
 - **virtiofsd**（`pkg/driver/qemu/cago_virtiofsd.go`）：优先使用环境变量 `CAGO_VIRTIOFSD` 指定的、随 Cago 发布的 virtiofsd，见第 5 节。
@@ -328,7 +333,7 @@ cagod 每次启动机器前，在实例目录写入 `egress.json`（出口方式
 
 | 里程碑 | 内容 |
 |---|---|
-| **M1** 命令行预览版 | 解决 Windows 的挂载和控制通道；`cagod` 加命令行；机器、身份、模板、工具；出口；Debian 13 镜像，可配置镜像站下载；打包（附带打过补丁的 QEMU） |
+| **M1** 命令行预览版 | 解决 Windows 的挂载和控制通道；`cagod` 加命令行；机器、身份、模板、工具；出口；Debian 13 镜像，可配置镜像站下载；打包（自带打过补丁的 QEMU） |
 | **M2** 1.0 | Tauri 桌面界面 |
 | **M3** | macOS（Virtualization.framework）和 Linux（QEMU/KVM） |
 | 之后 | 图形应用的单窗口转发、更多代理协议、可选的 Hyper-V 后端、把装好的机器存为本地镜像 |

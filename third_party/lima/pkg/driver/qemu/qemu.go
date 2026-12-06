@@ -636,16 +636,6 @@ func Cmdline(ctx context.Context, cfg Config) (exe string, args []string, err er
 			// This will disable CPU S3/S4 state.
 			args = append(args, "-global", "ICH9-LPC.disable_s3=1")
 			args = append(args, "-global", "ICH9-LPC.disable_s4=1")
-		case "whpx":
-			// (Cago) See whpxUserspaceIRQChip.
-			if whpxUserspaceIRQChip(probeWHPXNested(), version) {
-				logrus.Info("This Windows reports nested virtualization support but cannot enable it; " +
-					"running QEMU with kernel-irqchip=off, which costs some I/O performance")
-				args = appendArgsIfNoConflict(args, "-machine", "q35")
-				args = appendArgsIfNoConflict(args, "-accel", "whpx,kernel-irqchip=off")
-			} else {
-				args = appendArgsIfNoConflict(args, "-machine", "q35,accel="+accel)
-			}
 		default:
 			args = appendArgsIfNoConflict(args, "-machine", "q35,accel="+accel)
 		}
