@@ -245,7 +245,7 @@ CLI 输出与 UI 都提供中文和英文，默认跟随系统语言，可以手
 
 | 事项 | 状态 | 说明 |
 |---|---|---|
-| Windows 目录挂载方案 | 待验证（M1 首要） | QEMU 的 Windows 版没有 9p 和 virtiofs；reverse-sshfs 性能差，文件变化通知不可用。候选方案：在 Machine 内用 SMB 挂载宿主目录、为 QEMU 的 Windows 版实现文件共享、同步模式。用户看到的仍然只是 Mount。 |
+| Windows 目录挂载方案 | 已决定（ADR-0013），待本机验证 | Workspace 用 Mutagen 同步引擎双向同步到 Machine 内的 ext4，其他 Mount 用 reverse-sshfs。用户看到的仍然只是 Mount。 |
 | Windows 控制通道 | 待验证（M1） | QEMU 的 Windows 版没有 vsock，需要改用 virtio-serial 或网络通道。 |
 | genericcloud 内核驱动 | 待验证 | 确认 cloud 内核是否满足挂载、vsock 和以后的图形需求，必要时在黄金镜像中改装通用内核。 |
 | 遥测 | 待定 | 目前不做。如果以后加入，只能使用首次启动时随机生成的 UUID 区分安装，不得使用任何能识别用户的信息（git 凭证、用户名、机器信息等）。 |
