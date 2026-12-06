@@ -29,7 +29,7 @@ func TestCheckWHPX(t *testing.T) {
 		state       platform.WHPXState
 		err         error
 		wantStatus  domain.HostCheckStatus
-		wantReason  string
+		wantReason  domain.HostCheckReason
 		wantDetails map[string]string
 		wantFix     []domain.HostFix
 	}{

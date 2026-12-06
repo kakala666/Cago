@@ -31,7 +31,7 @@ func CheckWHPX(ctx context.Context, probe func(context.Context) (WHPXState, erro
 	state, err := probe(ctx)
 	if err != nil {
 		return domain.HostCheck{
-			Name: "whpx", Status: domain.HostCheckWarning, Reason: "whpx/unknown",
+			Name: "whpx", Status: domain.HostCheckWarning, Reason: domain.WHPXUnknown,
 			Details: map[string]string{"error": err.Error()},
 		}
 	}
@@ -39,15 +39,15 @@ func CheckWHPX(ctx context.Context, probe func(context.Context) (WHPXState, erro
 	switch state {
 	case WHPXNotEnabled:
 		return domain.HostCheck{
-			Name: "whpx", Status: domain.HostCheckFailed, Reason: "whpx/not-enabled",
+			Name: "whpx", Status: domain.HostCheckFailed, Reason: domain.WHPXNotEnabled,
 			Fix: []domain.HostFix{{Label: admin, Command: "Enable-WindowsOptionalFeature -Online -FeatureName HypervisorPlatform -All"}},
 		}
 	case WHPXNoHypervisor:
 		return domain.HostCheck{
-			Name: "whpx", Status: domain.HostCheckFailed, Reason: "whpx/no-hypervisor",
+			Name: "whpx", Status: domain.HostCheckFailed, Reason: domain.WHPXNoHypervisor,
 			Fix: []domain.HostFix{{Label: admin, Command: "bcdedit /set hypervisorlaunchtype auto"}},
 		}
 	default:
-		return domain.HostCheck{Name: "whpx", Status: domain.HostCheckPassed, Reason: "whpx/ok"}
+		return domain.HostCheck{Name: "whpx", Status: domain.HostCheckPassed, Reason: domain.WHPXOK}
 	}
 }

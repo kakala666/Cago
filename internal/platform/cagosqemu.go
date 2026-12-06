@@ -4,6 +4,7 @@
 package platform
 
 import (
+	_ "embed"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,11 +12,16 @@ import (
 	"github.com/kakala666/cago/internal/domain"
 )
 
-// cagosQEMUFiles are what Lima needs of the QEMU that comes with Cago (its
-// Windows x64 build, docs/ARCHITECTURE.md §4): QEMU, qemu-img, and the UEFI
-// firmware, which Lima looks for in share/ beside QEMU. QEMU's DLLs lie beside
-// it too; they are not listed one by one.
-var cagosQEMUFiles = []string{"qemu-system-x86_64.exe", "qemu-img.exe", "share/edk2-x86_64-code.fd"}
+// cagosQEMUFileList lists what Lima needs of the QEMU that comes with Cago
+// (its Windows x64 build, docs/ARCHITECTURE.md §4), one path a line: QEMU,
+// qemu-img, and the UEFI firmware, which Lima looks for in share/ beside
+// QEMU. QEMU's DLLs lie beside it too; they are not listed one by one. The
+// release workflow checks the Windows package against the same file.
+//
+//go:embed cagos-qemu-files.txt
+var cagosQEMUFileList string
+
+var cagosQEMUFiles = strings.Fields(cagosQEMUFileList)
 
 // CheckCagosQEMU checks that the QEMU that comes with Cago is complete in dir.
 // Where Cago brings its own QEMU it uses no other, so a failure keeps
@@ -27,7 +33,7 @@ func CheckCagosQEMU(dir string, exists func(path string) bool) domain.HostCheck 
 			missing = append(missing, f)
 		}
 	}
-	fail := func(reason string, details map[string]string) domain.HostCheck {
+	fail := func(reason domain.HostCheckReason, details map[string]string) domain.HostCheck {
 		return domain.HostCheck{
 			Name: "cagos-qemu", Status: domain.HostCheckFailed, Reason: reason, Details: details,
 			// The release package has it; a development build fetches it.
@@ -37,13 +43,13 @@ func CheckCagosQEMU(dir string, exists func(path string) bool) domain.HostCheck 
 	switch len(missing) {
 	case 0:
 		return domain.HostCheck{
-			Name: "cagos-qemu", Status: domain.HostCheckPassed, Reason: "cagos-qemu/ok",
+			Name: "cagos-qemu", Status: domain.HostCheckPassed, Reason: domain.CagosQEMUOK,
 			Details: map[string]string{"dir": dir},
 		}
 	case len(cagosQEMUFiles):
-		return fail("cagos-qemu/missing", map[string]string{"dir": dir})
+		return fail(domain.CagosQEMUMissing, map[string]string{"dir": dir})
 	default:
-		return fail("cagos-qemu/incomplete", map[string]string{"dir": dir, "missing": strings.Join(missing, ", ")})
+		return fail(domain.CagosQEMUIncomplete, map[string]string{"dir": dir, "missing": strings.Join(missing, ", ")})
 	}
 }
 

@@ -193,6 +193,10 @@ var catalog = map[string]message{
 		"Machines cannot run on this host. %s: %s Run cago doctor for how to fix it.",
 		"这台宿主机无法运行机器。%s：%s运行 cago doctor 查看修复方法。",
 	},
+	"error.secret-store": {
+		"Cago cannot reach the host's credential store, where it keeps Secrets. %s: %s Run cago doctor for how to fix it.",
+		"Cago 无法访问宿主机的凭据存储，机密保存在其中。%s：%s运行 cago doctor 查看修复方法。",
+	},
 	// Host Checks on Windows.
 	"check.name.whpx": {"Windows Hypervisor Platform", "Windows 虚拟机监控程序平台"},
 	"check.whpx/ok":   {"enabled and running", "已启用，正在运行"},

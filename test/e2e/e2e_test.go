@@ -349,8 +349,11 @@ func TestMachineLifecycle(t *testing.T) {
 
 	h.mustCago(ctx, "it's a $ecret\n", "secret", "set", "e2e", "E2E_TOKEN")
 	h.mustCago(ctx, "", "stop", "e2e")
-	out = h.mustCago(ctx, "", "e2e", "printenv", "E2E_TOKEN")
+	assert.Equal(t, machineStatus(t, h.mustCago(ctx, "", "ls"), "e2e"), "stopped")
+	// A command starts the stopped Machine first, and runs.
+	out = h.mustCago(ctx, "", "run", "e2e", "--", "printenv", "E2E_TOKEN")
 	assert.Equal(t, strings.TrimSpace(out), "it's a $ecret", "secrets are injected on start")
+	assert.Equal(t, machineStatus(t, h.mustCago(ctx, "", "ls"), "e2e"), "running")
 
 	h.mustCago(ctx, "", "stop", "e2e")
 	h.mustCago(ctx, "", "rm", "e2e")
@@ -554,4 +557,16 @@ func eventually(t *testing.T, cond func() bool, what string) {
 		assert.Assert(t, time.Now().Before(deadline), what)
 		time.Sleep(500 * time.Millisecond)
 	}
+}
+
+// machineStatus is the status `cago ls` (its output ls) shows for machine.
+func machineStatus(t *testing.T, ls, machine string) string {
+	t.Helper()
+	for line := range strings.Lines(ls) {
+		if f := strings.Fields(line); len(f) >= 2 && f[0] == machine {
+			return f[1]
+		}
+	}
+	t.Fatalf("cago ls does not list %s:\n%s", machine, ls)
+	return ""
 }

@@ -45,7 +45,7 @@ func (s *Server) GetVersion(context.Context, *cagov1.GetVersionRequest) (*cagov1
 func (s *Server) CheckHost(ctx context.Context, _ *cagov1.CheckHostRequest) (*cagov1.CheckHostResponse, error) {
 	resp := &cagov1.CheckHostResponse{}
 	for _, c := range s.svc.CheckHost(ctx) {
-		check := &cagov1.HostCheck{Name: c.Name, Status: toHostCheckStatus(c.Status), Reason: c.Reason, Details: c.Details}
+		check := &cagov1.HostCheck{Name: c.Name, Status: toHostCheckStatus(c.Status), Reason: string(c.Reason), Details: c.Details}
 		for _, f := range c.Fix {
 			check.Fix = append(check.Fix, &cagov1.HostFix{Label: f.Label, Command: f.Command})
 		}

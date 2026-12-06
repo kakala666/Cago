@@ -20,7 +20,7 @@ var stageOrder = map[app.StartStage]int{
 	app.StageSyncing:          4,
 }
 
-// StartProgress turns what Lima and the sync report while a Machine starts
+// startTracker turns what Lima and the sync report while a Machine starts
 // into the app's start stages, and passes each change on:
 //
 //   - Lima's image download is downloading the image; once it completes, the
@@ -32,7 +32,7 @@ var stageOrder = map[app.StartStage]int{
 //
 // A download reports only every percent (every few MiB if its size is
 // unknown). It is safe for concurrent use.
-type StartProgress struct {
+type startTracker struct {
 	report func(app.StartProgress)
 
 	mu      sync.Mutex
@@ -41,9 +41,9 @@ type StartProgress struct {
 	stopped bool
 }
 
-// NewStartProgress returns a StartProgress that reports to report.
-func NewStartProgress(report func(app.StartProgress)) *StartProgress {
-	return &StartProgress{report: report}
+// newStartTracker returns a startTracker that reports to report.
+func newStartTracker(report func(app.StartProgress)) *startTracker {
+	return &startTracker{report: report}
 }
 
 // unknownSizeStep is how far a download of unknown size goes between reports.
@@ -51,7 +51,7 @@ const unknownSizeStep = 4 << 20
 
 // Downloaded reports Lima's image download: done bytes of total, which is
 // negative when unknown.
-func (p *StartProgress) Downloaded(done, total int64) {
+func (p *startTracker) Downloaded(done, total int64) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	total = max(total, 0)
@@ -71,7 +71,7 @@ func (p *StartProgress) Downloaded(done, total int64) {
 }
 
 // HostAgentEvent reports an event of the Machine's host agent.
-func (p *StartProgress) HostAgentEvent(ev events.Event) {
+func (p *startTracker) HostAgentEvent(ev events.Event) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.move(app.StartProgress{Stage: app.StageBooting})
@@ -81,7 +81,7 @@ func (p *StartProgress) HostAgentEvent(ev events.Event) {
 }
 
 // Synced reports the status of the first sync.
-func (p *StartProgress) Synced(s mountsync.Status) {
+func (p *startTracker) Synced(s mountsync.Status) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	next := app.StartProgress{Stage: app.StageSyncing}
@@ -93,14 +93,14 @@ func (p *StartProgress) Synced(s mountsync.Status) {
 }
 
 // Stop ends the reports: the start has returned.
-func (p *StartProgress) Stop() {
+func (p *startTracker) Stop() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.stopped = true
 }
 
 // move reports next unless it is what was reported last or an earlier stage.
-func (p *StartProgress) move(next app.StartProgress) {
+func (p *startTracker) move(next app.StartProgress) {
 	if p.stopped || p.any && (next == p.last || stageOrder[next.Stage] < stageOrder[p.last.Stage]) {
 		return
 	}

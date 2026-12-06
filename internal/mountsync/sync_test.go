@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"gotest.tools/v3/assert"
@@ -94,43 +95,56 @@ func eventually(t *testing.T, path, content string) {
 	}
 }
 
-func TestWaitingGivesUpOnAStuckSync(t *testing.T) {
-	dir := t.TempDir()
-	since := time.Now()
-	stuck := mountsync.Status{
-		Started: since, Updated: since,
-		Mounts: []mountsync.MountStatus{{Guest: "/work/app", State: "connecting", Error: "connection refused"}},
-	}
-	assert.NilError(t, mountsync.WriteStatus(dir, stuck))
+// The waiting tests read status files only, not Mutagen's engine, so they
+// run in parallel, on synctest's clock.
 
-	_, err := mountsync.WaitReady(t.Context(), dir, since, 300*time.Millisecond, nil)
-	var stalled *mountsync.StalledError
-	assert.Assert(t, errors.As(err, &stalled), "got %v", err)
-	assert.ErrorContains(t, err, "connection refused")
+func TestWaitingGivesUpOnAStuckSync(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		dir := t.TempDir()
+		since := time.Now()
+		stuck := mountsync.Status{
+			Started: since, Updated: since,
+			Mounts: []mountsync.MountStatus{{Guest: "/work/app", State: "connecting", Error: "connection refused"}},
+		}
+		assert.NilError(t, mountsync.WriteStatus(dir, stuck))
+
+		_, err := mountsync.WaitReady(t.Context(), dir, since, time.Minute, nil)
+		var stalled *mountsync.StalledError
+		assert.Assert(t, errors.As(err, &stalled), "got %v", err)
+		assert.ErrorContains(t, err, "connection refused")
+		assert.Assert(t, time.Since(since) > time.Minute, "gave up after %v", time.Since(since))
+	})
 }
 
 func TestWaitingReportsEachChange(t *testing.T) {
-	dir := t.TempDir()
-	since := time.Now()
-	copying := []mountsync.MountStatus{{Guest: "/work/app", State: "staging", Progress: "2/5 files", ReceivedFiles: 2, ExpectedFiles: 5}}
-	assert.NilError(t, mountsync.WriteStatus(dir, mountsync.Status{Started: since, Updated: since, Mounts: copying}))
-	var seen [][]mountsync.MountStatus
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		dir := t.TempDir()
+		since := time.Now()
+		copying := []mountsync.MountStatus{{Guest: "/work/app", State: "staging", Progress: "2/5 files", ReceivedFiles: 2, ExpectedFiles: 5}}
+		assert.NilError(t, mountsync.WriteStatus(dir, mountsync.Status{Started: since, Updated: since, Mounts: copying}))
+		var seen [][]mountsync.MountStatus
 
-	_, err := mountsync.WaitReady(t.Context(), dir, since, 300*time.Millisecond, func(s mountsync.Status) {
-		seen = append(seen, s.Mounts)
+		_, err := mountsync.WaitReady(t.Context(), dir, since, time.Minute, func(s mountsync.Status) {
+			seen = append(seen, s.Mounts)
+		})
+
+		assert.Assert(t, errors.As(err, new(*mountsync.StalledError)), "got %v", err)
+		assert.DeepEqual(t, seen, [][]mountsync.MountStatus{copying})
 	})
-
-	assert.Assert(t, errors.As(err, new(*mountsync.StalledError)), "got %v", err)
-	assert.DeepEqual(t, seen, [][]mountsync.MountStatus{copying})
 }
 
 func TestWaitingIgnoresAnEarlierRun(t *testing.T) {
-	dir := t.TempDir()
-	earlier := time.Now().Add(-time.Hour)
-	assert.NilError(t, mountsync.WriteStatus(dir, mountsync.Status{Started: earlier, Ready: true, Updated: earlier}))
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		dir := t.TempDir()
+		earlier := time.Now().Add(-time.Hour)
+		assert.NilError(t, mountsync.WriteStatus(dir, mountsync.Status{Started: earlier, Ready: true, Updated: earlier}))
 
-	_, err := mountsync.WaitReady(t.Context(), dir, time.Now(), 300*time.Millisecond, nil)
-	assert.ErrorContains(t, err, "did not start")
+		_, err := mountsync.WaitReady(t.Context(), dir, time.Now(), time.Minute, nil)
+		assert.ErrorContains(t, err, "did not start")
+	})
 }
 
 func TestChangesTravelBothWays(t *testing.T) {

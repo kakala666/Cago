@@ -34,14 +34,14 @@ func TestCheckCagosQEMU_RealFiles(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "qemu")
 	h = h.WithCagosQEMU(dir)
 
-	assert.Equal(t, h.CheckCagosQEMU().Reason, "cagos-qemu/missing", "no directory")
+	assert.Equal(t, h.CheckCagosQEMU().Reason, domain.CagosQEMUMissing, "no directory")
 
 	assert.NilError(t, os.MkdirAll(filepath.Join(dir, "share", "edk2-x86_64-code.fd"), 0o700))
 	for _, f := range []string{"qemu-system-x86_64.exe", "qemu-img.exe"} {
 		assert.NilError(t, os.WriteFile(filepath.Join(dir, f), nil, 0o600))
 	}
 	c := h.CheckCagosQEMU()
-	assert.Equal(t, c.Reason, "cagos-qemu/incomplete", "a directory is not the firmware")
+	assert.Equal(t, c.Reason, domain.CagosQEMUIncomplete, "a directory is not the firmware")
 	assert.Equal(t, c.Details["missing"], "share/edk2-x86_64-code.fd")
 
 	assert.NilError(t, os.Remove(filepath.Join(dir, "share", "edk2-x86_64-code.fd")))

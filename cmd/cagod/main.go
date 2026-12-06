@@ -105,8 +105,8 @@ func run(ctx context.Context) error {
 	}
 	host := detected.WithVirtiofsdProbe(probeVirtiofsd)
 	rt := &limaruntime.Runtime{
-		Supervisor: filepath.Join(binDir, "cago-supervisor"+exeSuffix()),
-		GuestAgent: filepath.Join(binDir, "lima-guestagent.Linux-"+limaArch()+".gz"),
+		Supervisor: filepath.Join(binDir, platform.ExeName("cago-supervisor")),
+		GuestAgent: filepath.Join(binDir, "lima-guestagent.Linux-"+platform.ArchName(runtime.GOARCH)+".gz"),
 		VMType:     backend.VMType,
 		MountType:  backend.MountType,
 	}
@@ -184,19 +184,4 @@ func logHostChecks(checks []domain.HostCheck) {
 			slog.Info("host check passed", attrs...)
 		}
 	}
-}
-
-func exeSuffix() string {
-	if runtime.GOOS == "windows" {
-		return ".exe"
-	}
-	return ""
-}
-
-// limaArch is Lima's name for the host architecture.
-func limaArch() string {
-	if runtime.GOARCH == "arm64" {
-		return "aarch64"
-	}
-	return "x86_64"
 }

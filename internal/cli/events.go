@@ -21,9 +21,16 @@ import (
 // then stops at the step that failed.
 const failureGrace = 2 * time.Second
 
+// successGrace is how long a successful operation waits for the event of
+// done, which cagod sent before answering. The event may still be lost: cagod
+// drops a slow caller's oldest events, and may stop sending altogether.
+const successGrace = 2 * time.Second
+
 // watching runs op while showing the named Machine's state changes and start
 // progress, until it reaches done. Without events (an older cagod) it just
 // runs op. Once op fails, nothing more is shown but the step that failed.
+// Once op succeeds, its result stands: the command does not wait for done
+// beyond successGrace, nor at all once events were dropped.
 func (c *cmdCtx) watching(client cagov1.CagoServiceClient, name string, done cagov1.MachineState, op func() error) error {
 	ctx, cancel := context.WithCancel(c.ctx)
 	defer cancel()
@@ -38,12 +45,18 @@ func (c *cmdCtx) watching(client cagov1.CagoServiceClient, name string, done cag
 
 	v := &eventView{c: c, machine: name, tty: c.env.StdoutTerminal}
 	shown := make(chan struct{})
+	dropped := make(chan struct{}) // closed once events were dropped
 	go func() {
 		defer close(shown)
+		lost := false
 		for {
 			ev, err := stream.Recv()
 			if err != nil {
 				return
+			}
+			if ev.GetDropped() > 0 && !lost {
+				lost = true
+				close(dropped)
 			}
 			if !v.show(ev, done) {
 				return
@@ -65,6 +78,13 @@ func (c *cmdCtx) watching(client cagov1.CagoServiceClient, name string, done cag
 		<-shown
 		return err
 	}
+	select {
+	case <-shown:
+	case <-dropped:
+	case <-time.After(successGrace):
+	}
+	v.stop()
+	cancel()
 	<-shown
 	return nil
 }
@@ -76,18 +96,18 @@ type eventView struct {
 	machine string
 	tty     bool
 
-	mu     sync.Mutex
-	failed bool
-	stage  cagov1.StartStage // the step shown last
-	open   bool              // the last line is drawn in place, not yet ended
+	mu      sync.Mutex
+	stopped bool
+	stage   cagov1.StartStage // the step shown last
+	open    bool              // the last line is drawn in place, not yet ended
 }
 
 // show shows ev and reports whether to go on: not after done, nor after a
-// report of a failure.
+// report of a failure, nor once stopped.
 func (v *eventView) show(ev *cagov1.WatchEventsResponse, done cagov1.MachineState) bool {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	if v.failed {
+	if v.stopped {
 		return false
 	}
 	if p := ev.GetStartProgress(); p != nil {
@@ -137,11 +157,19 @@ func (v *eventView) endLine() {
 	}
 }
 
+// stop stops showing events.
+func (v *eventView) stop() {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	v.stopped = true
+	v.endLine()
+}
+
 // fail stops showing events and names the step that failed, if any.
 func (v *eventView) fail() {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	v.failed = true
+	v.stopped = true
 	v.endLine()
 	if stage := v.c.stage(v.stage); stage != "" {
 		v.c.say("event.stage-failed", v.machine, stage)
