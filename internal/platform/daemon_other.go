@@ -15,5 +15,6 @@ import (
 func startDetached(newCmd func() *exec.Cmd) (*exec.Cmd, error) {
 	cmd := newCmd()
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	return cmd, cmd.Start()
+	err := cmd.Start()
+	return cmd, err
 }
