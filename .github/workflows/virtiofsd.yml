@@ -1,0 +1,75 @@
+# Builds virtiofsd for arm64 Linux hosts and publishes it as a release, on
+# demand. Upstream publishes only an x86_64 static build, which hack/build
+# fetches; this builds the arm64 one from the same tag, the way upstream builds
+# its own (static, musl), natively on an arm64 runner. hack/build pins the
+# result by its sha256.
+name: virtiofsd
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "virtiofsd tag, e.g. v1.15.0"
+        required: true
+        default: v1.15.0
+      release:
+        description: "Cago's release number for this build (virtiofsd-<version>-cago<n>)"
+        required: true
+        default: "1"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+    - name: Build
+      env:
+        VERSION: ${{ inputs.version }}
+      run: |
+        docker run --rm -v "$PWD:/out" -e VERSION rust:alpine sh -euxc '
+          apk add git musl-dev libcap-ng-static libseccomp-static
+          git clone --depth 1 --branch "$VERSION" https://gitlab.com/virtio-fs/virtiofsd.git /src
+          cd /src
+          RUSTFLAGS="-C target-feature=+crt-static -C link-self-contained=yes" \
+          LIBSECCOMP_LINK_TYPE=static LIBSECCOMP_LIB_PATH=/usr/lib \
+          LIBCAPNG_LINK_TYPE=static LIBCAPNG_LIB_PATH=/usr/lib \
+            cargo build --release --target aarch64-unknown-linux-musl
+          cp target/aarch64-unknown-linux-musl/release/virtiofsd /out/virtiofsd
+        '
+        file virtiofsd | tee /dev/stderr | grep -q "statically linked"
+        ./virtiofsd --version
+        mv virtiofsd "virtiofsd-$VERSION-aarch64"
+        sha256sum "virtiofsd-$VERSION-aarch64" > "virtiofsd-$VERSION-aarch64.sha256"
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      with:
+        name: virtiofsd
+        path: virtiofsd-*
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+      with:
+        name: virtiofsd
+    - name: Release
+      env:
+        GH_TOKEN: ${{ github.token }}
+        TAG: virtiofsd-${{ inputs.version }}-cago${{ inputs.release }}
+        VERSION: ${{ inputs.version }}
+      run: |
+        {
+          echo "virtiofsd $VERSION for arm64 (aarch64) Linux, built statically from"
+          echo "https://gitlab.com/virtio-fs/virtiofsd/-/tree/$VERSION (Apache-2.0 / BSD-3-Clause)"
+          echo "the way upstream builds its x86_64 release."
+          echo
+          echo '```'
+          cat virtiofsd-*.sha256
+          echo '```'
+        } > notes.md
+        gh release create "$TAG" -R "$GITHUB_REPOSITORY" --title "$TAG" --notes-file notes.md --latest=false virtiofsd-*
