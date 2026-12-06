@@ -41,7 +41,11 @@ func startSync(ctx context.Context, inst *limatype.Instance, sshPort int) (stop 
 	machine := &workspacesync.SSHMachine{
 		Agent: filepath.Join(filepath.Dir(exe), "mutagen-agent.Linux-"+inst.Arch+".gz"),
 		Command: func(remote string) (*exec.Cmd, error) {
-			return limaruntime.SSHCommand(ctx, &sshInst, remote)
+			cmd, err := limaruntime.SSHCommand(ctx, &sshInst, remote)
+			if err == nil {
+				detach(cmd)
+			}
+			return cmd, err
 		},
 	}
 	log := logWriter()

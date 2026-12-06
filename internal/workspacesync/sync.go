@@ -147,7 +147,9 @@ func Run(ctx context.Context, opts Options) error {
 	defer func() {
 		flushCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), flushTimeout)
 		defer cancel()
-		_ = manager.Flush(flushCtx, all, "", false)
+		if err := manager.Flush(flushCtx, all, "", false); err != nil {
+			logger.Warnf("The last cycle before stopping failed: %v", err)
+		}
 	}()
 
 	var index uint64

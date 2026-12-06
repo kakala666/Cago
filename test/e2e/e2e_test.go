@@ -438,12 +438,15 @@ func TestWorkspace(t *testing.T) {
 		h.mustCago(ctx, "", "ws", "sh", "-c", "mkdir -p node_modules/esbuild && echo linux > node_modules/esbuild/bin")
 
 		// A change made just before the Machine stops is not lost.
-		h.mustCago(ctx, "", "ws", "sh", "-c", "echo last > last.txt")
+		// Many, so that the sync has not caught up by itself.
+		h.mustCago(ctx, "", "ws", "sh", "-c", "mkdir last && for i in $(seq 200); do echo last > last/$i.txt; done")
 		h.mustCago(ctx, "", "stop", "ws")
-		data, err := os.ReadFile(filepath.Join(host, "last.txt"))
-		assert.NilError(t, err)
-		assert.Equal(t, string(data), "last\n")
-		_, err = os.Stat(filepath.Join(host, "node_modules", "esbuild"))
+		for _, name := range []string{"1.txt", "200.txt"} {
+			data, err := os.ReadFile(filepath.Join(host, "last", name))
+			assert.NilError(t, err, "a change made just before the stop was lost")
+			assert.Equal(t, string(data), "last\n")
+		}
+		_, err := os.Stat(filepath.Join(host, "node_modules", "esbuild"))
 		assert.Assert(t, os.IsNotExist(err), "the Machine's node_modules reached the host")
 	}
 
