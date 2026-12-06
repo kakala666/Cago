@@ -19,6 +19,10 @@ option go_package = "github.com/kakala666/cago/api/gen/cago/v1;cagov1";
 service CagoService {
   rpc GetVersion(GetVersionRequest) returns (GetVersionResponse);
 
+  // CheckHost runs the Host Checks: whether the host has what Machines need
+  // to run (`cago doctor`).
+  rpc CheckHost(CheckHostRequest) returns (CheckHostResponse);
+
   // Machines.
   rpc ListMachines(ListMachinesRequest) returns (ListMachinesResponse);
   rpc CreateMachine(CreateMachineRequest) returns (CreateMachineResponse);
@@ -67,6 +71,36 @@ message GetVersionRequest {}
 message GetVersionResponse {
   string cago = 1;
   string lima = 2;
+}
+
+message CheckHostRequest {}
+
+message CheckHostResponse {
+  repeated HostCheck checks = 1;
+}
+
+enum HostCheckStatus {
+  HOST_CHECK_STATUS_UNSPECIFIED = 0;
+  HOST_CHECK_STATUS_PASS = 1;
+  HOST_CHECK_STATUS_WARN = 2; // Machines run, but something may not work as well as it could
+  HOST_CHECK_STATUS_FAIL = 3; // Machines cannot run
+}
+
+// HostCheck is one Host Check. Clients build localized text from reason
+// (a stable code such as "qemu/too-old") and details, as for errors.
+message HostCheck {
+  string name = 1; // what was checked, e.g. "qemu"
+  HostCheckStatus status = 2;
+  string reason = 3;
+  map<string, string> details = 4;
+  repeated HostFix fix = 5;
+}
+
+// HostFix is a command that fixes a Host Check and where it applies
+// (e.g. "Debian, Ubuntu"). Neither is translated.
+message HostFix {
+  string label = 1;
+  string command = 2;
 }
 
 // A file that could not be loaded while listing; the rest of the list is valid.
