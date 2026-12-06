@@ -108,6 +108,15 @@ Cago/
 └─ go.mod
 ```
 
+### 预览版发布包
+
+`.github/workflows/release.yml` 在推送标签 `v<版本>` 时（或手动运行，此时由它创建标签）构建发布包，发布为同名的 GitHub Release；版本带后缀（如 `v0.1.0-preview.1`）时是预发布。每个平台在自己的 runner 上原生运行 `hack/build`（Linux arm64 用 arm64 runner），版本号通过 `-ldflags -X` 写进 `internal/version`，`_output/bin/` 的内容加上 `LICENSE`、`NOTICE` 打包成：
+
+- Windows x64：`cago-<版本>-windows-amd64.zip`，含自带的 QEMU（`qemu/`）；
+- Linux x64、arm64：`cago-<版本>-linux-<架构>.tar.gz`，含随 Cago 发布的 virtiofsd，不含 QEMU（ADR-0016）。
+
+打包后先检查必需的文件都在，再像用户那样解压并运行 `cagod -version`，确认版本号写对了。所有发布包的 SHA-256 汇总在 `SHA256SUMS` 里，也写进发布说明。
+
 ## 4. 与 Lima 的关系
 
 ### 基本做法
@@ -257,12 +266,22 @@ Cago 在所有宿主上都改为：监管进程经自己的网络栈，在进程
 - 输出追加到 `<配置目录>/cagod.log`。启动失败、启动中退出或超时，命令行报告原因和这个日志的位置。
 - 开始监听后，cagod 把自己的进程号写进 `<配置目录>/cagod.pid`，正常退出时删除（端到端测试据此清理）。
 - 两个命令同时启动 cagod 时，后启动的那个因端点已被占用而退出，两个命令都连到先启动的那个。
+- 命令行连接时用 `GetVersion` 判断 cagod 是否在运行，顺便比对版本：cagod 的版本和 `cago` 不一致时（比如升级后旧的 cagod 还在运行），在标准错误上打印警告，提示结束 `cagod.pid` 里记录的进程来重启 cagod，命令照常执行。
 
 随登录启动的系统注册（计划任务、systemd 用户服务）留给安装包阶段。
 
 ### 宿主信息
 
 "跟随宿主"的语言和时区，在 `cagod` 启动时检测一次。Windows 上读取 `GetUserDefaultLocaleName` 和注册表里的 `TimeZoneKeyName`，再按 Unicode CLDR 的 `windowsZones.xml` 转成 IANA 时区名（映射表由 `hack/gen-windowszones` 生成）；其他平台读取 `LC_ALL`/`LANG`、`TZ` 和 `/etc/localtime`。检测不到时保持未解析，机器使用镜像的默认值。
+
+### 宿主检查（`cago doctor`）
+
+宿主检查逐项确认宿主能否运行机器。每一项是 `internal/platform` 里一个注入探测器的纯函数，结果是"通过、警告或失败"之一，带一个稳定的原因代码（如 `qemu/too-old`）、消息需要的值和修复命令；命令行按原因代码生成中英文文案，修复命令不翻译。应用层的用例经宿主接口取得结果，API 是 `CheckHost`。`cago doctor` 逐项打印，有失败项时以非零状态退出；cagod 启动时也运行同一套检查并记进日志。
+
+| 宿主 | 检查项 |
+|---|---|
+| Linux | QEMU：`qemu-system-<架构>` 是否存在、版本是否不低于 7.2（Cago 的网络栈用 `-netdev stream`，见第 8 节）；不满足时给出常见发行版的安装命令 |
+| Windows、macOS | 暂无 |
 
 ### 配置文件
 

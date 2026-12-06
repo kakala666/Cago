@@ -41,6 +41,32 @@ func (s *Server) GetVersion(context.Context, *cagov1.GetVersionRequest) (*cagov1
 	return &cagov1.GetVersionResponse{Cago: s.versions.Cago, Lima: s.versions.Lima}, nil
 }
 
+// CheckHost runs the Host Checks.
+func (s *Server) CheckHost(ctx context.Context, _ *cagov1.CheckHostRequest) (*cagov1.CheckHostResponse, error) {
+	resp := &cagov1.CheckHostResponse{}
+	for _, c := range s.svc.CheckHost(ctx) {
+		check := &cagov1.HostCheck{Name: c.Name, Status: toHostCheckStatus(c.Status), Reason: c.Reason, Details: c.Details}
+		for _, f := range c.Fix {
+			check.Fix = append(check.Fix, &cagov1.HostFix{Label: f.Label, Command: f.Command})
+		}
+		resp.Checks = append(resp.Checks, check)
+	}
+	return resp, nil
+}
+
+func toHostCheckStatus(s domain.HostCheckStatus) cagov1.HostCheckStatus {
+	switch s {
+	case domain.HostCheckPassed:
+		return cagov1.HostCheckStatus_HOST_CHECK_STATUS_PASS
+	case domain.HostCheckWarning:
+		return cagov1.HostCheckStatus_HOST_CHECK_STATUS_WARN
+	case domain.HostCheckFailed:
+		return cagov1.HostCheckStatus_HOST_CHECK_STATUS_FAIL
+	default:
+		return cagov1.HostCheckStatus_HOST_CHECK_STATUS_UNSPECIFIED
+	}
+}
+
 // ListMachines lists Machines with their status.
 func (s *Server) ListMachines(ctx context.Context, _ *cagov1.ListMachinesRequest) (*cagov1.ListMachinesResponse, error) {
 	list, problems, err := s.svc.ListMachines(ctx)

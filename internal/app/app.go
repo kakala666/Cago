@@ -164,6 +164,9 @@ type Host interface {
 	// AvailableMemory is the memory the host can give a starting Machine
 	// without swapping; false if the platform cannot tell.
 	AvailableMemory() (domain.Size, bool)
+	// Check runs the Host Checks: whether the host has what Machines need
+	// to run, and how to fix what it lacks.
+	Check(ctx context.Context) []domain.HostCheck
 }
 
 // Catalog provides the built-in Templates and Tools.

@@ -11,6 +11,7 @@ import (
 
 	"gotest.tools/v3/assert"
 
+	"github.com/kakala666/cago/internal/domain"
 	"github.com/kakala666/cago/internal/platform"
 )
 
@@ -24,4 +25,19 @@ func TestDetectHost(t *testing.T) {
 		assert.Assert(t, known && free.Bytes() > 0, "available memory is read on Windows and Linux")
 	}
 	t.Logf("language=%q timezone=%q home=%q free=%s", h.Language(), h.Timezone(), h.HomeDir(), free)
+}
+
+// TestHostChecks runs the real Host Checks: the hosts integration tests run
+// on can run Machines, so none fails.
+func TestHostChecks(t *testing.T) {
+	h, err := platform.DetectHost()
+	assert.NilError(t, err)
+	checks := h.Check(t.Context())
+	for _, c := range checks {
+		t.Logf("%s: %s %s %v", c.Name, c.Status, c.Reason, c.Details)
+		assert.Assert(t, c.Status != domain.HostCheckFailed, "%s: %s %v", c.Name, c.Reason, c.Details)
+	}
+	if runtime.GOOS == "linux" {
+		assert.Assert(t, len(checks) > 0 && checks[0].Name == "qemu" && checks[0].Status == domain.HostCheckPassed)
+	}
 }

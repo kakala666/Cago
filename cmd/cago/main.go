@@ -20,6 +20,7 @@ import (
 	"github.com/kakala666/cago/internal/client"
 	"github.com/kakala666/cago/internal/i18n"
 	"github.com/kakala666/cago/internal/platform"
+	"github.com/kakala666/cago/internal/version"
 )
 
 func main() {
@@ -44,7 +45,13 @@ func run(ctx context.Context) int {
 		Lang:       i18n.Detect(os.Getenv, hostLanguage),
 		Connect:    client.Connect,
 		StartCagod: startCagod,
+		Version:    version.Version,
 		Edit:       edit,
+	}
+	if pe, err := platform.CurrentEnv(); err == nil {
+		if configDir, err := platform.ConfigDir(pe); err == nil {
+			env.CagodPIDFile = platform.CagodPIDFile(configDir)
+		}
 	}
 	if fd := int(os.Stdin.Fd()); term.IsTerminal(fd) { //nolint:gosec // file descriptors fit in int
 		env.Terminal = terminal{fd: fd}

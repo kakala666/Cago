@@ -37,6 +37,12 @@ type Env struct {
 	// StartCagod starts the Installation's cagod in the background, when
 	// Connect finds none running; nil leaves cagod alone.
 	StartCagod func(ctx context.Context) (Cagod, error)
+	// Version is this cago's version. When StartCagod is set, the CLI warns
+	// on stderr if the cagod it connects to reports another one.
+	Version string
+	// CagodPIDFile is where cagod records its process ID; that warning names
+	// it, as stopping that process is how to restart cagod.
+	CagodPIDFile string
 	// Edit opens path in the user's editor and returns when it is closed.
 	Edit func(path string) error
 	// ReadSecret prompts on the terminal without echo; nil when stdin is not a terminal.
@@ -119,7 +125,7 @@ func (c *cmdCtx) root() *cobra.Command {
 	root.AddCommand(
 		c.createCmd(), c.listCmd(), c.startCmd(), c.stopCmd(), c.portsCmd(), c.syncCmd(), c.storageCmd(), c.setupCmd(), c.deleteCmd(), c.editCmd(),
 		c.runCmd(), c.shellCmd(), c.snapshotCmd(), c.identityCmd(), c.secretCmd(),
-		c.templateCmd(), c.toolCmd(), c.versionCmd(),
+		c.templateCmd(), c.toolCmd(), c.doctorCmd(), c.versionCmd(),
 	)
 	return root
 }

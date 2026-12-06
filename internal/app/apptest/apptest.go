@@ -77,11 +77,15 @@ func (Image) Image(_ context.Context, kind domain.ImageKind) (domain.Image, erro
 	}, nil
 }
 
-// Host is a host in China using Chinese, with home C:\Users\me and
-// FreeMemory available (zero: unknown).
+// Host is a host in China using Chinese, with home C:\Users\me,
+// FreeMemory available (zero: unknown) and Checks as its Host Checks.
 type Host struct {
 	FreeMemory domain.Size
+	Checks     []domain.HostCheck
 }
+
+// Check returns Checks.
+func (h Host) Check(context.Context) []domain.HostCheck { return h.Checks }
 
 // AvailableMemory returns FreeMemory, unknown if zero.
 func (h Host) AvailableMemory() (domain.Size, bool) { return h.FreeMemory, h.FreeMemory.Bytes() > 0 }
