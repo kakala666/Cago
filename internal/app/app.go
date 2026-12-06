@@ -111,6 +111,21 @@ type PortStatus struct {
 	Error    string
 }
 
+// PortChange is a change of one of a running Machine's Port Forwards: it
+// listens on the host (or failed to, with Port.Error set), or it is Removed.
+type PortChange struct {
+	Port    PortStatus
+	Removed bool
+}
+
+// MachineChange is a change of a running Machine that the Runtime reports
+// while it watches: one of its Port Forwards, or the sync of one of its
+// synced Mounts. Exactly one is set.
+type MachineChange struct {
+	Port *PortChange
+	Sync *MountSyncStatus
+}
+
 // ExecIO connects a command to the caller's terminal or streams.
 type ExecIO struct {
 	Stdin  io.Reader
