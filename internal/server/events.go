@@ -35,12 +35,34 @@ func (s *Server) WatchEvents(req *cagov1.WatchEventsRequest, stream grpc.ServerS
 }
 
 func toEvent(ev app.Event) *cagov1.WatchEventsResponse {
-	return &cagov1.WatchEventsResponse{
+	resp := &cagov1.WatchEventsResponse{
 		Machine: ev.Machine,
 		Dropped: uint32(ev.Dropped), //nolint:gosec // bounded by the events published
-		Event: &cagov1.WatchEventsResponse_MachineState{MachineState: &cagov1.MachineStateChanged{
-			State: toStateEnum(ev.State), Error: ev.Error,
-		}},
+	}
+	if p := ev.Progress; p != nil {
+		resp.Event = &cagov1.WatchEventsResponse_StartProgress{StartProgress: &cagov1.StartProgress{
+			Stage: toStageEnum(p.Stage), Done: p.Done, Total: p.Total,
+		}}
+		return resp
+	}
+	resp.Event = &cagov1.WatchEventsResponse_MachineState{MachineState: &cagov1.MachineStateChanged{
+		State: toStateEnum(ev.State), Error: ev.Error,
+	}}
+	return resp
+}
+
+func toStageEnum(s app.StartStage) cagov1.StartStage {
+	switch s {
+	case app.StageDownloadingImage:
+		return cagov1.StartStage_START_STAGE_DOWNLOADING_IMAGE
+	case app.StageBooting:
+		return cagov1.StartStage_START_STAGE_BOOTING
+	case app.StageProvisioning:
+		return cagov1.StartStage_START_STAGE_PROVISIONING
+	case app.StageSyncing:
+		return cagov1.StartStage_START_STAGE_SYNCING
+	default:
+		return cagov1.StartStage_START_STAGE_UNSPECIFIED
 	}
 }
 
