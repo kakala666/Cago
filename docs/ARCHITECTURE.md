@@ -177,7 +177,9 @@ Cago 在所有宿主上都改为：监管进程经自己的网络栈，在进程
 |---|---|---|
 | Windows | reverse-sshfs | QEMU 的 Windows 版没有 9p 和 virtiofs。 |
 | Linux | virtiofs；不可用时 reverse-sshfs | Debian cloud 内核没有 9p，virtiofs 和 FUSE 是内建的。virtiofsd 随 Cago 发布（上游的静态构建，固定版本并校验哈希，放在 `cago-supervisor` 旁边），宿主不用安装。上游只发布 x86_64 的构建；arm64 的由 Cago 用同一个版本、同样的方式（静态、musl）在 CI 里构建（`.github/workflows/virtiofsd.yml`），发布为 Release `virtiofsd-<版本>-cago<n>`。 |
-| macOS | virtiofs（vz） | |
+| macOS | virtiofs（vz） | 规则已写好，但 vz 驱动尚未注册，cagod 启动时报错"尚不支持"。 |
+
+虚拟机类型、共享方式、是否使用自带的 QEMU 由 Lima 适配层的后端选择（`SelectBackend`）按宿主的操作系统和 virtiofsd 的试运行结果一处决定，cagod 的入口只调用它。
 
 - **virtiofsd 一定在沙箱里运行**：沙箱（用户命名空间加 `pivot_root`）防止机器借符号链接或 `..` 逃出共享目录。不带沙箱（`--sandbox none`）等于让机器能读写宿主用户的任何文件，Cago 从不这样运行。Ubuntu 23.10 起默认禁止普通程序创建用户命名空间，所以要以管理员身份运行一次 `sudo cago setup`：它把 AppArmor 规则（`internal/hostsetup/cago-virtiofsd.apparmor`，只为 Cago 自带的 virtiofsd 开放这一项）写进 `/etc/apparmor.d/` 并加载；没有启用 AppArmor 的宿主和其他平台什么都不用做。cagod 启动时试运行一次 virtiofsd：沙箱起不来（例如没运行过 `cago setup`）就改用 reverse-sshfs，并在日志里提示运行它。
 - **使用 virtiofs 的 Linux 宿主上，只读挂载暂时不可用**：virtiofsd 不支持只读共享，Lima 只能在机器里以只读方式挂载，而机器里的 root 可以重新挂成可写。在解决之前，启动带只读挂载的机器会报错，要求改为可写或改为同步。
