@@ -133,10 +133,11 @@ Cago/
 | 宿主 | 方式 | 说明 |
 |---|---|---|
 | Windows | reverse-sshfs；Workspace 所在的 Mount 改为同步（见下） | QEMU 的 Windows 版没有 9p 和 virtiofs。 |
-| Linux | virtiofs | Debian cloud 内核没有 9p 驱动，virtiofs 与 FUSE 是内建的。virtiofsd 随 Cago 发布（上游的静态构建，固定版本并校验哈希，放在 `cago-supervisor` 旁边），宿主无需安装；Cago 对 Lima 的改动（`pkg/driver/qemu/cago_virtiofsd.go`）让 Lima 优先使用环境变量 `CAGO_VIRTIOFSD` 指定的这一份。上游没有 arm64 构建，打包时另行解决。 |
+| Linux | virtiofs；不可用时 reverse-sshfs | Debian cloud 内核没有 9p 驱动，virtiofs 与 FUSE 是内建的。virtiofsd 随 Cago 发布（上游的静态构建，固定版本并校验哈希，放在 `cago-supervisor` 旁边），宿主无需安装；Cago 对 Lima 的改动（`pkg/driver/qemu/cago_virtiofsd.go`）让 Lima 优先使用环境变量 `CAGO_VIRTIOFSD` 指定的这一份。上游没有 arm64 构建，打包时另行解决。 |
 | macOS | virtiofs（vz） | |
 
-- **只读 Mount 在 Linux 宿主上暂不可用**：virtiofsd 不支持只读共享，Lima 只能在 Machine 内以只读方式挂载，而 Machine 里的 root 可以重新挂成可写。在解决之前，启动含只读 Mount 的 Machine 会报错，要求改为可写。
+- **virtiofsd 一定在沙箱里运行**：沙箱（用户命名空间加 `pivot_root`）防止 Machine 借符号链接或 `..` 逃出共享目录；不带沙箱（`--sandbox none`）等于让 Agent 能读写宿主用户的任何文件，Cago 从不这样运行。Ubuntu 23.10 起默认禁止普通程序创建用户命名空间，因此 Linux 安装包要安装 `packaging/linux/apparmor/cago-virtiofsd`（只为 Cago 自带的 virtiofsd 开放这一项）。cagod 启动时试运行一次 virtiofsd：沙箱起不来（例如未安装该规则）就改用 reverse-sshfs，并在日志中说明原因。
+- **只读 Mount 在使用 virtiofs 的 Linux 宿主上暂不可用**：virtiofsd 不支持只读共享，Lima 只能在 Machine 内以只读方式挂载，而 Machine 里的 root 可以重新挂成可写。在解决之前，启动含只读 Mount 的 Machine 会报错，要求改为可写。
 - virtiofs 与 9p、SSHFS 一样，宿主上的修改不会触发 Machine 内的文件变化通知。
 
 ### Windows 上的 Workspace 同步（ADR-0013，`internal/workspacesync`）

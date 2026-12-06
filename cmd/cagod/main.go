@@ -88,7 +88,7 @@ func run(ctx context.Context) error {
 		Supervisor: filepath.Join(binDir, "cago-supervisor"+exeSuffix()),
 		GuestAgent: filepath.Join(binDir, "lima-guestagent.Linux-"+limaArch()+".gz"),
 		VMType:     "qemu",
-		MountType:  mountType(),
+		MountType:  mountType(ctx, binDir),
 		// QEMU on Windows shares directories only over SSHFS (ADR-0013).
 		SyncWorkspace: runtime.GOOS == "windows",
 	}
@@ -140,10 +140,21 @@ func limaArch() string {
 }
 
 // mountType is how Mounts are shared on each platform: QEMU on Windows has
-// only SSHFS (the Workspace is synchronized instead, ADR-0013); elsewhere
-// virtiofs, as the Debian cloud kernel has no 9p.
-func mountType() string {
-	if runtime.GOOS == "windows" {
+// only SSHFS (the Workspace is synchronized instead, ADR-0013); macOS has
+// virtiofs. On Linux, virtiofs (the Debian cloud kernel has no 9p) with the
+// virtiofsd that comes with Cago, if its sandbox can run here; otherwise
+// SSHFS, which is slower.
+func mountType(ctx context.Context, binDir string) string {
+	switch runtime.GOOS {
+	case "windows":
+		return "reverse-sshfs"
+	case "darwin":
+		return "virtiofs"
+	}
+	err := limaruntime.ProbeVirtiofsd(ctx, filepath.Join(binDir, "virtiofsd"))
+	if err != nil {
+		slog.Warn("sharing Mounts over SSHFS, which is slower than virtiofs", "reason", err.Error(),
+			"fix", "install Cago's AppArmor profile for its virtiofsd (packaging/linux/apparmor/cago-virtiofsd)")
 		return "reverse-sshfs"
 	}
 	return "virtiofs"

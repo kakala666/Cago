@@ -1,0 +1,20 @@
+# Lets Cago's virtiofsd create the user namespace of its sandbox, which
+# Ubuntu 23.10 and later forbid to unprivileged programs by default. The
+# sandbox keeps a Machine from escaping the directories shared with it; Cago
+# never runs virtiofsd without it. Without this profile, Cago shares Mounts
+# over SSHFS instead.
+#
+# The installer replaces @VIRTIOFSD@ with the absolute path of the virtiofsd
+# it installs next to cago-supervisor, writes the result to
+# /etc/apparmor.d/cago-virtiofsd and loads it:
+#
+#   apparmor_parser -r /etc/apparmor.d/cago-virtiofsd
+
+abi <abi/4.0>,
+include <tunables/global>
+
+profile cago-virtiofsd @VIRTIOFSD@ flags=(unconfined) {
+  userns,
+
+  include if exists <local/cago-virtiofsd>
+}

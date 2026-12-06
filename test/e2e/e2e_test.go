@@ -418,6 +418,13 @@ func TestWorkspace(t *testing.T) {
 	// Commands start in the Workspace, which already holds the host's files.
 	out := h.mustCago(ctx, "", "ws", "sh", "-c", "pwd && cat src/main.go")
 	assert.Equal(t, out, "/work/app\npackage main")
+	// Where the host allows Cago's virtiofsd its sandbox (CI installs the
+	// AppArmor profile), Mounts must not have fallen back to SSHFS.
+	virtiofs := os.Getenv("CAGO_E2E_VIRTIOFS") == "1"
+	if virtiofs {
+		out := h.mustCago(ctx, "", "ws", "findmnt", "-n", "-o", "FSTYPE", "/work/app")
+		assert.Equal(t, strings.TrimSpace(out), "virtiofs")
+	}
 
 	h.mustCago(ctx, "", "ws", "sh", "-c", "echo from-the-machine > made-in-machine.txt")
 	eventually(t, func() bool {
@@ -453,7 +460,7 @@ func TestWorkspace(t *testing.T) {
 	h.mustCago(ctx, "", "stop", "ws")
 	h.mustCago(ctx, "", "rm", "ws")
 
-	if runtime.GOOS == "linux" {
+	if virtiofs {
 		// virtiofsd cannot share read-only: such a Mount is refused rather
 		// than silently writable.
 		readOnly := "apiVersion: cago/v1\nkind: Template\nname: e2e-ro\nresources:\n  cpus: 2\n  memory: 2GiB\n  disk: 20GiB\n" +
