@@ -283,8 +283,22 @@ func TestMachineLifecycle(t *testing.T) {
 	h.mustCago(ctx, "", "create", "e2e", "--template", "e2e-small")
 	t.Cleanup(func() { h.cleanupRm("e2e") })
 
-	out := h.mustCago(ctx, "", "e2e", "uname", "-s")
-	assert.Equal(t, strings.TrimSpace(out), "Linux", "the first command starts the machine")
+	// The start shows its progress; not on a terminal, one line per step,
+	// without control characters. The image may already be downloaded.
+	out := h.mustCago(ctx, "", "start", "e2e")
+	var steps []string
+	for line := range strings.Lines(out) {
+		assert.Assert(t, !strings.ContainsAny(line, "\r\x1b"), "control characters: %q", line)
+		if step := strings.TrimSpace(line); step != "e2e: downloading the image" {
+			steps = append(steps, step)
+		}
+	}
+	assert.DeepEqual(t, steps, []string{
+		"e2e: starting", "e2e: booting", "e2e: running the init scripts", "e2e: running", "Started machine e2e.",
+	})
+
+	out = h.mustCago(ctx, "", "e2e", "uname", "-s")
+	assert.Equal(t, strings.TrimSpace(out), "Linux")
 
 	_, _, code := h.cago(ctx, "", "e2e", "sh", "-c", "exit 3")
 	assert.Equal(t, code, 3, "the command's exit code is passed through")

@@ -13,6 +13,7 @@ import (
 	"gotest.tools/v3/assert"
 
 	cagov1 "github.com/kakala666/cago/api/gen/cago/v1"
+	"github.com/kakala666/cago/internal/app"
 )
 
 // watch subscribes to the events of machine (every Machine if empty) and
@@ -64,6 +65,43 @@ func TestWatchEvents_StreamsMachineStates(t *testing.T) {
 		"work MACHINE_STATE_CREATED",
 		"work MACHINE_STATE_STARTING",
 		"work MACHINE_STATE_RUNNING",
+	})
+}
+
+func TestWatchEvents_StreamsStartProgress(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	ctx := t.Context()
+	_, err := e.client.CreateMachine(ctx, &cagov1.CreateMachineRequest{Name: "work"})
+	assert.NilError(t, err)
+	stream := watch(t, e, "work")
+	e.runtime.ReportOnStart(
+		app.StartProgress{Stage: app.StageDownloadingImage, Done: 100, Total: 300},
+		app.StartProgress{Stage: app.StageBooting},
+		app.StartProgress{Stage: app.StageProvisioning},
+		app.StartProgress{Stage: app.StageSyncing, Done: 2, Total: 5},
+	)
+
+	_, err = e.client.StartMachine(ctx, &cagov1.StartMachineRequest{Name: "work"})
+	assert.NilError(t, err)
+
+	var got []string
+	for range 6 {
+		ev, err := stream.Recv()
+		assert.NilError(t, err)
+		if p := ev.GetStartProgress(); p != nil {
+			got = append(got, fmt.Sprintf("%s %d/%d", p.GetStage(), p.GetDone(), p.GetTotal()))
+		} else {
+			got = append(got, ev.GetMachineState().GetState().String())
+		}
+	}
+	assert.DeepEqual(t, got, []string{
+		"MACHINE_STATE_STARTING",
+		"START_STAGE_DOWNLOADING_IMAGE 100/300",
+		"START_STAGE_BOOTING 0/0",
+		"START_STAGE_PROVISIONING 0/0",
+		"START_STAGE_SYNCING 2/5",
+		"MACHINE_STATE_RUNNING",
 	})
 }
 

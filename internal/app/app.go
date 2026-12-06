@@ -37,10 +37,32 @@ type MachineSpec struct {
 	SSH domain.SSHConfig
 }
 
+// StartStage is a step in starting a Machine.
+type StartStage string
+
+// Start stages, in the order a start goes through them; a start skips the
+// ones it does not need (the image is downloaded only once, and only Machines
+// with synced Mounts sync).
+const (
+	StageDownloadingImage StartStage = "downloading-image"
+	StageBooting          StartStage = "booting"
+	StageProvisioning     StartStage = "provisioning" // running the Provision Scripts
+	StageSyncing          StartStage = "syncing"      // the first sync of the synced Mounts
+)
+
+// StartProgress is how far a start has got. Done and Total count bytes while
+// downloading the image and files while syncing; Total is 0 when unknown, and
+// both are 0 in the other stages.
+type StartProgress struct {
+	Stage       StartStage
+	Done, Total int64
+}
+
 // Runtime runs Machines. Start creates the VM on first use and applies the
-// current configuration on every start.
+// current configuration on every start; it reports its progress to progress,
+// never after it returns.
 type Runtime interface {
-	Start(ctx context.Context, spec MachineSpec) error
+	Start(ctx context.Context, spec MachineSpec, progress func(StartProgress)) error
 	Stop(ctx context.Context, name domain.MachineName) error
 	Delete(ctx context.Context, name domain.MachineName) error // no error if never created
 	Status(ctx context.Context, name domain.MachineName) (Status, error)
