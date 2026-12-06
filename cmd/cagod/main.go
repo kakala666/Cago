@@ -16,6 +16,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"syscall"
 
 	"google.golang.org/grpc"
@@ -117,6 +118,13 @@ func run(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("listening on %s: %w", ep.Address, err)
 	}
+	// Only the cagod that listens records itself: a second one, started while
+	// this one runs, exits above.
+	pidFile := platform.CagodPIDFile(configDir)
+	if err := os.WriteFile(pidFile, []byte(strconv.Itoa(os.Getpid())+"\n"), 0o600); err != nil {
+		slog.Warn("could not record the process ID", "file", pidFile, "error", err)
+	}
+	defer os.Remove(pidFile)
 	srv := grpc.NewServer()
 	cagov1.RegisterCagoServiceServer(srv, server.New(svc, server.Versions{
 		Cago: version.Version, Lima: limaruntime.EngineVersion(),
