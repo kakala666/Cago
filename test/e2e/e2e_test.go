@@ -272,6 +272,11 @@ func TestDoctor(t *testing.T) {
 	assert.Assert(t, !strings.Contains(out, "[FAIL]"), out)
 	if runtime.GOOS == "linux" {
 		assert.Assert(t, strings.Contains(out, "[ok] QEMU: qemu-system-"), out)
+		assert.Assert(t, strings.Contains(out, "[ok] KVM: "), out)
+		assert.Assert(t, strings.Contains(out, "[ok] Secret Service: "), out)
+		if os.Getenv("CAGO_E2E_VIRTIOFS") == "1" { // sudo cago setup ran
+			assert.Assert(t, strings.Contains(out, "[ok] virtiofsd: "), out)
+		}
 	}
 }
 
