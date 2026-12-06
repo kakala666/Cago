@@ -175,6 +175,13 @@ var catalog = map[string]message{
 		"Machine %s needs %s of memory, but only %s is free. Stop another machine or give this one less memory (cago edit %[1]s).",
 		"机器 %s 需要 %s 内存，但宿主机只剩 %s 可用。请先停止其他机器，或调小这台机器的内存（cago edit %[1]s）。",
 	},
+	"error.read-only-mount": {
+		"Mount %s of machine %s is read-only, but this host shares Mounts over virtiofs, whose virtiofsd can share a directory only writable, " +
+			"so Cago does not start the machine. Make the Mount writable (writable: true), " +
+			"or synced (sync: true) to give the machine a copy that follows the host's files: cago edit %[2]s",
+		"机器 %[2]s 的挂载 %[1]s 是只读的，但这台宿主机通过 virtiofs 共享挂载，而 virtiofsd 只能以可写方式共享目录，因此 Cago 不启动这台机器。" +
+			"请把挂载改为可写（writable: true），或者改为同步（sync: true），让机器里保存一份跟随宿主文件变化的副本：cago edit %[2]s",
+	},
 	"doctor.nothing": {"There is nothing to check on this host yet.", "这台宿主机暂时没有需要检查的项。"},
 	"doctor.line":    {"%s: %s", "%s：%s"},
 	"doctor.fix":     {"To fix it, run the command for your system:", "修复方法，运行与你的系统对应的命令："},

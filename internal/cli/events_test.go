@@ -5,6 +5,7 @@ package cli_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"google.golang.org/grpc"
@@ -13,6 +14,7 @@ import (
 	"gotest.tools/v3/assert"
 
 	cagov1 "github.com/kakala666/cago/api/gen/cago/v1"
+	"github.com/kakala666/cago/internal/app"
 	"github.com/kakala666/cago/internal/i18n"
 )
 
@@ -28,6 +30,26 @@ func TestStartAndStop_ShowTheStateChanges(t *testing.T) {
 	res = r.run(t, "", i18n.Chinese, "stop", "work")
 	assert.Equal(t, res.code, 0, res.stderr)
 	assert.Equal(t, res.stdout, "work：停止中\nwork：已停止\n已停止机器 work。\n")
+}
+
+func TestStart_ARefusedReadOnlyMountSaysWhyAndHowToFixIt(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	assert.Equal(t, r.run(t, "", i18n.English, "create", "work").code, 0)
+	r.runtime.FailStart(&app.ReadOnlyMountError{Machine: "work", Target: "/work/docs"})
+
+	res := r.run(t, "", i18n.English, "start", "work")
+	assert.Assert(t, res.code != 0)
+	assert.Assert(t, strings.Contains(res.stderr,
+		"Mount /work/docs of machine work is read-only, but this host shares Mounts over virtiofs, whose virtiofsd can share a directory only writable, "+
+			"so Cago does not start the machine. Make the Mount writable (writable: true), "+
+			"or synced (sync: true) to give the machine a copy that follows the host's files: cago edit work"), res.stderr)
+
+	res = r.run(t, "", i18n.Chinese, "start", "work")
+	assert.Assert(t, res.code != 0)
+	assert.Assert(t, strings.Contains(res.stderr,
+		"机器 work 的挂载 /work/docs 是只读的，但这台宿主机通过 virtiofs 共享挂载，而 virtiofsd 只能以可写方式共享目录，因此 Cago 不启动这台机器。"+
+			"请把挂载改为可写（writable: true），或者改为同步（sync: true），让机器里保存一份跟随宿主文件变化的副本：cago edit work"), res.stderr)
 }
 
 // noEvents is a client of a cagod without WatchEvents (an older one).

@@ -54,6 +54,8 @@ func (c *cmdCtx) describe(err error, subject string) string {
 		return c.p.T("error.missing-secret", meta["name"], meta["origin"], meta["owner"])
 	case reason == "insufficient-memory":
 		return c.p.T("error.insufficient-memory", meta["machine"], meta["needed"], meta["available"])
+	case reason == "read-only-mount":
+		return c.p.T("error.read-only-mount", meta["target"], meta["machine"])
 	case reason == "not-running":
 		return c.p.T("error.not-running", meta["machine"])
 	case reason == "offline-tools":
