@@ -232,7 +232,8 @@ Cago/
 - Machine 的 `image` 为 `golden`（默认）或 `minimal`；`tools` 在默认 Tool 之上追加，或改变其版本（`- bun`、`- node: 22`）；`defaultTools: false` 去掉默认 Tool。
 - 内置 Tool 在 `internal/builtin/tools/`，用户自定义的放在数据目录的 `tools/`，同名时用户的优先。默认 Tool：`build-tools`、`cjk-fonts`、`curl`、`git`、`jq`、`node`（Node.js 官方发布，默认 24，可选 22；npm 全局目录在 `~/.npm-global`）、`ripgrep`、`unzip`；可选：`bun`、`uv`。
 - 启动 Machine 时，每个 Tool 生成一个 Provision Script（`export VERSION=...` 加上 Tool 的脚本），排在语言设置之后、用户的 Provision Script 之前；脚本开头检查是否已满足，满足即退出。版本改变时脚本内容随之改变，于是重新执行，替换旧版本。
-- Offline 模式的 Machine，若有需要联网、而 Image 中没有的 Tool（Golden Image 只含默认 Tool 的默认版本），启动时即报错。在 Cago 自己的 Image 发布之前，Debian 官方镜像充当 Minimal Image，Tool 都在首次开机时下载。
+- Offline 模式的 Machine，若有需要联网、而 Image 中没有的 Tool（Golden Image 只含默认 Tool 的默认版本），启动时即报错。
+- 两种 Image 都由 `.github/workflows/images.yml` 在 CI 中以 virt-customize 从 Debian 官方 genericcloud 镜像构建（`images/debian13/build.sh`，不开机），每周一次以带上安全更新，发布为 GitHub Release `image-debian13-YYYYMMDD`。Minimal Image 加上 Cago 自身所需（`rsync`、`sshfs`、调高的 inotify 监听数，关闭 apt 定时任务）；Golden Image 再加上默认 Tool。Cago 使用的版本及其 sha512 写在 `internal/images`，更新它需要一次提交。可以用 `from_run` 发布之前某次运行已构建的镜像，不必重新构建。
 - 虚拟机的 CPU 型号在硬件加速时为 `host`，Windows 上也是（WHPX）：Lima 上游在 Windows 上默认用 `qemu64`，它缺少 SSE4.2/AVX，Bun 等程序无法运行，Cago 改掉了这一默认值（[#2](https://github.com/kakala666/Cago/issues/2)）。
 
 ### Identity 与 Machine 的合并
@@ -281,7 +282,7 @@ CLI 输出与 UI 都提供中文和英文，默认跟随系统语言，可以手
 | Windows 目录挂载方案 | 已实现（ADR-0013） | Workspace 用 Mutagen 同步引擎双向同步到 Machine 内的 ext4，其他 Mount 用 reverse-sshfs，见第 4 节。用户看到的仍然只是 Mount。 |
 | Windows 控制通道 | 已实现（[#1](https://github.com/kakala666/Cago/issues/1)） | 见第 4 节"guest agent 通道"。 |
 | genericcloud 内核驱动 | 部分已验证 | 内核 6.12 cloud 版：没有 9p，virtiofs 与 FUSE 内建（因此 Linux 宿主改用 virtiofs）。vsock 和以后的图形需求仍待确认，必要时在黄金镜像中改装通用内核。 |
-| 黄金镜像预装软件 | 待做（M1 黄金镜像） | Lima 的开机脚本在镜像缺少 `rsync`（以及 Windows 上挂载用的 `sshfs`）时，第一次开机现场 `apt-get` 安装：Offline、代理不通或网络慢时装不上或很慢（CI 上曾因此开机 8 分钟），sshfs 装不上则 Mount 不可用。黄金镜像应预装它们，开机不再联网安装。同一镜像还要调高 `fs.inotify.max_user_watches`。 |
+| 黄金镜像预装软件 | 已完成 | Minimal 与 Golden Image 都预装 `rsync`、`sshfs`（否则 Lima 第一次开机现场 `apt-get` 安装，Offline 或代理不通时装不上，CI 上曾因此开机 8 分钟），并调高 `fs.inotify.max_user_watches`。 |
 | 遥测 | 待定 | 目前不做。如果以后加入，只能使用首次启动时随机生成的 UUID 区分安装，不得使用任何能识别用户的信息（git 凭证、用户名、机器信息等）。 |
 
 ## 10. 路线图
