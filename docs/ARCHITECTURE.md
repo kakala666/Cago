@@ -276,7 +276,7 @@ Cago 在所有宿主上都改为：监管进程经自己的网络栈，在进程
 
 ### 宿主检查（`cago doctor`）
 
-宿主检查逐项确认宿主能否运行机器。每一项是 `internal/platform` 里一个注入探测器的纯函数，结果是"通过、警告或失败"之一，带一个稳定的原因代码（如 `qemu/too-old`）、消息需要的值和修复命令；命令行按原因代码生成中英文文案，修复命令不翻译。应用层的用例经宿主接口取得结果，API 是 `CheckHost`。`cago doctor` 逐项打印，有失败项时以非零状态退出；cagod 启动时也运行同一套检查并记进日志。机器因某项检查失败而不能启动时（目前只有 Cago 自带的 QEMU），错误带上这一项（`app.HostCheckError`，API 的原因代码 `host-check`），命令行用同样的文案说明，并提示运行 `cago doctor`。
+宿主检查逐项确认宿主能否运行机器。每一项是 `internal/platform` 里一个注入探测器的纯函数，结果是"通过、警告或失败"之一，带一个稳定的原因代码（如 `qemu/too-old`，领域层的 `domain.HostCheckReason` 常量）、消息需要的值和修复命令；命令行按原因代码生成中英文文案，修复命令不翻译，不认识的新代码原样显示。应用层的用例经宿主接口取得结果，API 是 `CheckHost`。`cago doctor` 逐项打印，有失败项时以非零状态退出；cagod 启动时也运行同一套检查并记进日志。机器因某项检查失败而不能启动时（目前只有 Cago 自带的 QEMU），错误带上这一项（`app.HostCheckError`，API 的原因代码 `host-check`），命令行用同样的文案说明，并提示运行 `cago doctor`。同样，没有 Secret Service 时（连不上 D-Bus 会话总线，或总线上没有它），读写机密的操作报 `app.SecretStoreError`，带上 Secret Service 检查对应的结果（API 的原因代码 `secret-store`），命令行说明凭据存储无法访问的原因，并提示运行 `cago doctor`。
 
 | 宿主 | 检查项 |
 |---|---|

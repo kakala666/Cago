@@ -25,3 +25,15 @@ func (e *HostCheckError) Error() string {
 	return fmt.Sprintf("machines cannot run on this host: host check %s failed (%s %v); see cago doctor",
 		e.Check.Name, e.Check.Reason, e.Check.Details)
 }
+
+// SecretStoreError reports that the host credential store, where Secrets are
+// kept, cannot be reached: Check is the Host Check it fails, e.g. no Secret
+// Service on Linux. Cago never falls back to plain files (ADR-0007).
+type SecretStoreError struct {
+	Check domain.HostCheck
+}
+
+func (e *SecretStoreError) Error() string {
+	return fmt.Sprintf("the host credential store cannot be reached: host check %s failed (%s %v); see cago doctor",
+		e.Check.Name, e.Check.Reason, e.Check.Details)
+}

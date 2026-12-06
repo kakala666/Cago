@@ -10,8 +10,10 @@ import (
 	"errors"
 	"fmt"
 
+	dbus "github.com/godbus/dbus/v5"
 	"github.com/zalando/go-keyring"
 
+	"github.com/kakala666/cago/internal/app"
 	"github.com/kakala666/cago/internal/domain"
 )
 
@@ -26,11 +28,54 @@ type backend interface {
 	Delete(service, user string) error
 }
 
+// systemKeyring is the host credential store. On Linux it first checks that
+// the D-Bus session bus, where the Secret Service runs, can be reached, which
+// go-keyring's errors do not tell apart.
 type systemKeyring struct{}
 
-func (systemKeyring) Get(s, u string) (string, error) { return keyring.Get(s, u) }
-func (systemKeyring) Set(s, u, v string) error        { return keyring.Set(s, u, v) }
-func (systemKeyring) Delete(s, u string) error        { return keyring.Delete(s, u) }
+func (systemKeyring) Get(s, u string) (string, error) {
+	if err := reachSessionBus(); err != nil {
+		return "", err
+	}
+	return keyring.Get(s, u)
+}
+
+func (systemKeyring) Set(s, u, v string) error {
+	if err := reachSessionBus(); err != nil {
+		return err
+	}
+	return keyring.Set(s, u, v)
+}
+
+func (systemKeyring) Delete(s, u string) error {
+	if err := reachSessionBus(); err != nil {
+		return err
+	}
+	return keyring.Delete(s, u)
+}
+
+// noSessionBusError reports that the D-Bus session bus cannot be reached.
+type noSessionBusError struct{ err error }
+
+func (e *noSessionBusError) Error() string {
+	return "cannot reach the D-Bus session bus: " + e.err.Error()
+}
+func (e *noSessionBusError) Unwrap() error { return e.err }
+
+// serviceUnknown is the D-Bus error for a call to a name nothing owns, as
+// when no Secret Service is installed.
+const serviceUnknown = "org.freedesktop.DBus.Error.ServiceUnknown"
+
+// dbusErrorName is the name of the D-Bus error in err's chain, if any.
+func dbusErrorName(err error) string {
+	if e, ok := errors.AsType[dbus.Error](err); ok {
+		return e.Name
+	}
+	if e, ok := errors.AsType[*dbus.Error](err); ok {
+		return e.Name
+	}
+	return ""
+}
 
 // Keyring implements app.SecretStore on the host credential store.
 type Keyring struct {
@@ -73,11 +118,22 @@ func (k *Keyring) DeleteSecret(_ context.Context, origin domain.SecretOrigin, ow
 	return mapErr(u, k.b.Delete(k.service, u))
 }
 
-// mapErr names the key, never the value, and maps "not found" to the domain error.
+// mapErr names the key, never the value, maps "not found" to the domain error,
+// and a missing Secret Service to the Host Check that explains it.
 func mapErr(key string, err error) error {
+	noBus, isNoBus := errors.AsType[*noSessionBusError](err)
 	switch {
 	case err == nil:
 		return nil
+	case isNoBus:
+		return fmt.Errorf("secret %s: %w", key, &app.SecretStoreError{Check: domain.HostCheck{
+			Name: "secret-service", Status: domain.HostCheckFailed, Reason: domain.SecretServiceNoSessionBus,
+			Details: map[string]string{"error": noBus.err.Error()},
+		}})
+	case dbusErrorName(err) == serviceUnknown:
+		return fmt.Errorf("secret %s: %w", key, &app.SecretStoreError{Check: domain.HostCheck{
+			Name: "secret-service", Status: domain.HostCheckFailed, Reason: domain.SecretServiceMissing,
+		}})
 	case errors.Is(err, keyring.ErrNotFound):
 		return fmt.Errorf("secret %s: %w", key, domain.ErrNotFound)
 	case errors.Is(err, keyring.ErrSetDataTooBig):

@@ -308,6 +308,29 @@ func TestSecretValueComesFromStdinOnly(t *testing.T) {
 	assert.Equal(t, res.code, 2, "a value on the command line would end up in shell history")
 }
 
+func TestSecret_WithoutACredentialStoreSaysHowToFixIt(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	assert.Equal(t, r.run(t, "", i18n.English, "create", "work").code, 0)
+	r.secrets.Fail(&app.SecretStoreError{Check: domain.HostCheck{
+		Name: "secret-service", Status: domain.HostCheckFailed, Reason: domain.SecretServiceMissing,
+	}})
+
+	res := r.run(t, "sk\n", i18n.English, "secret", "set", "work", "GH_TOKEN")
+	assert.Equal(t, res.code, 1)
+	assert.Assert(t, strings.Contains(res.stderr,
+		"Cago cannot reach the host's credential store, where it keeps Secrets. Secret Service: there is no Secret Service on the D-Bus session bus. "+
+			"Cago keeps Secrets only there, never in plain files: install one, such as GNOME Keyring, then log in again. "+
+			"Run cago doctor for how to fix it."), res.stderr)
+
+	res = r.run(t, "", i18n.Chinese, "secret", "rm", "--proxy", "work")
+	assert.Equal(t, res.code, 1)
+	assert.Assert(t, strings.Contains(res.stderr,
+		"Cago 无法访问宿主机的凭据存储，机密保存在其中。Secret Service：D-Bus 会话总线上没有 Secret Service。"+
+			"Cago 只把机密保存在其中，不会退回明文文件：请安装一个（例如 GNOME Keyring），然后重新登录。"+
+			"运行 cago doctor 查看修复方法。"), res.stderr)
+}
+
 func TestEdit(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)

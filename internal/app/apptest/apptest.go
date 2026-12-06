@@ -16,12 +16,21 @@ import (
 
 // Secrets is an in-memory credential store keyed by "origin/owner/name".
 type Secrets struct {
-	mu sync.Mutex
-	m  map[string]string
+	mu   sync.Mutex
+	m    map[string]string
+	fail error
 }
 
 // NewSecrets returns an empty Secrets.
 func NewSecrets() *Secrets { return &Secrets{m: map[string]string{}} }
+
+// Fail makes every later operation fail with err, as when the host
+// credential store cannot be reached.
+func (s *Secrets) Fail(err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.fail = err
+}
 
 func key(origin domain.SecretOrigin, owner, name string) string {
 	return fmt.Sprintf("%s/%s/%s", origin, owner, name)
@@ -31,6 +40,9 @@ func key(origin domain.SecretOrigin, owner, name string) string {
 func (s *Secrets) Secret(_ context.Context, origin domain.SecretOrigin, owner, name string) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.fail != nil {
+		return "", s.fail
+	}
 	v, ok := s.m[key(origin, owner, name)]
 	if !ok {
 		return "", domain.ErrNotFound
@@ -42,6 +54,9 @@ func (s *Secrets) Secret(_ context.Context, origin domain.SecretOrigin, owner, n
 func (s *Secrets) SetSecret(_ context.Context, origin domain.SecretOrigin, owner, name, value string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.fail != nil {
+		return s.fail
+	}
 	s.m[key(origin, owner, name)] = value
 	return nil
 }
@@ -50,6 +65,9 @@ func (s *Secrets) SetSecret(_ context.Context, origin domain.SecretOrigin, owner
 func (s *Secrets) DeleteSecret(_ context.Context, origin domain.SecretOrigin, owner, name string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.fail != nil {
+		return s.fail
+	}
 	k := key(origin, owner, name)
 	if _, ok := s.m[k]; !ok {
 		return domain.ErrNotFound

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	dbus "github.com/godbus/dbus/v5"
 	"gotest.tools/v3/assert"
 
 	"github.com/kakala666/cago/internal/app"
@@ -66,4 +67,50 @@ func TestKeyring_ErrorsNeverContainTheValue(t *testing.T) {
 	assert.ErrorContains(t, err, "too large")
 	assert.Assert(t, !errors.Is(err, domain.ErrNotFound))
 	assert.Assert(t, !strings.Contains(fmt.Sprintf("%+v", err), value))
+}
+
+// Without a Secret Service, Linux has no credential store, and Cago never
+// falls back to plain files (ADR-0007): the error names the Host Check that
+// cago doctor explains how to fix.
+func TestKeyring_WithoutASecretServiceNamesTheHostCheck(t *testing.T) {
+	t.Parallel()
+	busErr := errors.New("dbus: DBUS_SESSION_BUS_ADDRESS not set")
+	tests := []struct {
+		name string
+		err  error
+		want domain.HostCheck
+	}{
+		{
+			name: "no session bus",
+			err:  secrets.NoSessionBus(busErr),
+			want: domain.HostCheck{
+				Name: "secret-service", Status: domain.HostCheckFailed, Reason: domain.SecretServiceNoSessionBus,
+				Details: map[string]string{"error": busErr.Error()},
+			},
+		},
+		{
+			name: "no Secret Service on the bus",
+			err: dbus.Error{
+				Name: "org.freedesktop.DBus.Error.ServiceUnknown",
+				Body: []any{"The name org.freedesktop.secrets was not provided by any .service files"},
+			},
+			want: domain.HostCheck{Name: "secret-service", Status: domain.HostCheckFailed, Reason: domain.SecretServiceMissing},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			k := secrets.NewKeyringWithBackend(secrets.FailingBackend{Err: tt.err}, "cago")
+			_, getErr := k.Secret(t.Context(), domain.FromMachine, "work", "TOKEN")
+			for _, err := range []error{
+				getErr,
+				k.SetSecret(t.Context(), domain.FromMachine, "work", "TOKEN", "sk-1"),
+				k.DeleteSecret(t.Context(), domain.FromMachine, "work", "TOKEN"),
+			} {
+				storeErr, ok := errors.AsType[*app.SecretStoreError](err)
+				assert.Assert(t, ok, "%v", err)
+				assert.DeepEqual(t, storeErr.Check, tt.want)
+			}
+		})
+	}
 }
