@@ -54,3 +54,16 @@ func TestSelectBackend_PicksTheVMAndMountTypeForTheHost(t *testing.T) {
 		})
 	}
 }
+
+// macOS's rule is vz with virtiofs, but Cago does not register Lima's vz
+// driver yet: choosing it fails plainly instead of at the first start.
+func TestSelectBackend_VZOnMacOSIsNotSupportedYet(t *testing.T) {
+	t.Parallel()
+	for _, arch := range []string{"arm64", "amd64"} {
+		_, err := SelectBackend(t.Context(), HostInfo{OS: "darwin", Arch: arch}, virtiofsdThat(nil))
+		var unsupported *UnsupportedBackendError
+		assert.Assert(t, errors.As(err, &unsupported), "%v", err)
+		assert.DeepEqual(t, unsupported.Backend, Backend{VMType: "vz", MountType: "virtiofs"})
+		assert.ErrorContains(t, err, "not supported yet")
+	}
+}
