@@ -226,6 +226,15 @@ Cago 在所有宿主上都改为：监管进程经自己的网络栈，在进程
 
 "跟随宿主"的语言和时区，在 `cagod` 启动时检测一次。Windows 上读取 `GetUserDefaultLocaleName` 和注册表里的 `TimeZoneKeyName`，再按 Unicode CLDR 的 `windowsZones.xml` 转成 IANA 时区名（映射表由 `hack/gen-windowszones` 生成）；其他平台读取 `LC_ALL`/`LANG`、`TZ` 和 `/etc/localtime`。检测不到时保持未解析，机器使用镜像的默认值。
 
+### 宿主检查（`cago doctor`）
+
+宿主检查逐项确认宿主能否运行机器。每一项是 `internal/platform` 里一个注入探测器的纯函数，结果是"通过、警告或失败"之一，带一个稳定的原因代码（如 `qemu/too-old`）、消息需要的值和修复命令；命令行按原因代码生成中英文文案，修复命令不翻译。应用层的用例经宿主接口取得结果，API 是 `CheckHost`。`cago doctor` 逐项打印，有失败项时以非零状态退出；cagod 启动时也运行同一套检查并记进日志。
+
+| 宿主 | 检查项 |
+|---|---|
+| Linux | QEMU：`qemu-system-<架构>` 是否存在、版本是否不低于 7.2（Cago 的网络栈用 `-netdev stream`，见第 8 节）；不满足时给出常见发行版的安装命令 |
+| Windows、macOS | 暂无 |
+
 ### 配置文件
 
 - 所有配置都是人能读懂的 YAML，带 `apiVersion: cago/v1` 和 `kind`（`Machine`、`Identity`、`Template`、`Tool`、`Settings`）。格式变更时必须提供自动迁移。不用 `cago.dev/v1` 这种域名形式，因为项目并不拥有对应的域名。
