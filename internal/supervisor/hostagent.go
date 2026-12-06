@@ -110,7 +110,7 @@ func hostagentAction(cmd *cobra.Command, args []string) error {
 	if err := useOwnVirtiofsd(); err != nil {
 		return err
 	}
-	network, err := startNetwork(ctx, inst)
+	network, err := startNetwork(ctx, inst, qemuHooks{})
 	if err != nil {
 		return err
 	}

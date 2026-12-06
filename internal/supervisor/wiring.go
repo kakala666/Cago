@@ -1,0 +1,56 @@
+// SPDX-FileCopyrightText: Copyright The Cago Authors
+// SPDX-License-Identifier: Apache-2.0
+
+package supervisor
+
+import (
+	"context"
+
+	"github.com/lima-vm/lima/v2/pkg/limatype"
+)
+
+// DriverHooks is how the supervisor hooks Cago into the VM driver that runs
+// in its process (docs/ARCHITECTURE.md §4). Only QEMU implements it today.
+type DriverHooks interface {
+	// UseNetworkSocket connects the Machine's network card to the network
+	// stack served on the Unix socket path.
+	UseNetworkSocket(path string) error
+}
+
+// Setup is what Start wires up for a Machine.
+type Setup struct {
+	Instance *limatype.Instance
+	Driver   DriverHooks
+	// SSHKeyFile is Lima's private key, which the guest agent channel logs
+	// in with.
+	SSHKeyFile string
+	// VirtiofsdDir is where the virtiofsd that comes with Cago would be.
+	VirtiofsdDir string
+}
+
+// Wiring is a Machine's network stack and guest agent channel, hooked into
+// its VM driver.
+type Wiring struct {
+	network *machineNetwork
+}
+
+// Start serves the Machine's network stack and hooks it into the driver. It
+// must run before the host agent is created, which starts the VM. Stop
+// undoes it.
+func Start(ctx context.Context, s Setup) (*Wiring, error) {
+	network, err := startNetwork(ctx, s.Instance, s.Driver)
+	if err != nil {
+		return nil, err
+	}
+	return &Wiring{network: network}, nil
+}
+
+// ExposeSSH forwards the host's SSH port of the Machine to its sshd.
+func (w *Wiring) ExposeSSH(sshAddress string, sshLocalPort int) error {
+	return w.network.exposeSSH(sshAddress, sshLocalPort)
+}
+
+// Stop closes the network stack and unhooks the driver.
+func (w *Wiring) Stop() {
+	w.network.Close()
+}
