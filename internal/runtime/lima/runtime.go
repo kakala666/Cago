@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/lima-vm/lima/v2/pkg/downloader"
 	"github.com/lima-vm/lima/v2/pkg/instance"
 	"github.com/lima-vm/lima/v2/pkg/limatype"
 	"github.com/lima-vm/lima/v2/pkg/limatype/filenames"
@@ -94,7 +95,7 @@ func (r *Runtime) Status(ctx context.Context, name domain.MachineName) (app.Stat
 // Start creates the VM on first use, otherwise rewrites its lima.yaml from the
 // current configuration, starts it, then injects the Secret values. A running
 // Machine only gets its Secrets refreshed; other changes apply on the next start.
-func (r *Runtime) Start(ctx context.Context, spec app.MachineSpec, _ func(app.StartProgress)) error {
+func (r *Runtime) Start(ctx context.Context, spec app.MachineSpec, report func(app.StartProgress)) error {
 	name := spec.Machine.Name
 	defer r.lock(name)()
 	agent := agentConfig(spec.SSH)
@@ -141,11 +142,15 @@ func (r *Runtime) Start(ctx context.Context, spec app.MachineSpec, _ func(app.St
 			return err
 		}
 		started := time.Now()
+		progress := NewStartProgress(report)
+		defer progress.Stop()
 		// Lima starts the host agent with exec.CommandContext(ctx), which kills
 		// it when ctx is done. In limactl ctx lives as long as the command; here
 		// it is one request's, so the host agent would die with the request and
 		// leave QEMU running without it. The Machine outlives the request.
-		if err := instance.StartWithPaths(context.WithoutCancel(ctx), inst, false, false, r.Supervisor, r.GuestAgent); err != nil {
+		startCtx := downloader.WithProgress(context.WithoutCancel(ctx), progress.Downloaded)
+		startCtx = instance.WithEventHandler(startCtx, progress.HostAgentEvent)
+		if err := instance.StartWithPaths(startCtx, inst, false, false, r.Supervisor, r.GuestAgent); err != nil {
 			return err
 		}
 		if inst, err = store.Inspect(ctx, name.String()); err != nil {
@@ -154,7 +159,8 @@ func (r *Runtime) Start(ctx context.Context, spec app.MachineSpec, _ func(app.St
 		// Nothing should work in a synced Mount before it holds the host's
 		// files.
 		if len(synced) > 0 {
-			if _, err := mountsync.WaitReady(ctx, syncDir, started, syncStall); err != nil {
+			progress.Synced(mountsync.Status{})
+			if _, err := mountsync.WaitReady(ctx, syncDir, started, syncStall, progress.Synced); err != nil {
 				return fmt.Errorf("machine %s: %w", name, err)
 			}
 		}
