@@ -108,6 +108,15 @@ Cago/
 └─ go.mod
 ```
 
+### 预览版发布包
+
+`.github/workflows/release.yml` 在推送标签 `v<版本>` 时（或手动运行，此时由它创建标签）构建发布包，发布为同名的 GitHub Release；版本带后缀（如 `v0.1.0-preview.1`）时是预发布。每个平台在自己的 runner 上原生运行 `hack/build`（Linux arm64 用 arm64 runner），版本号通过 `-ldflags -X` 写进 `internal/version`，`_output/bin/` 的内容加上 `LICENSE`、`NOTICE` 打包成：
+
+- Windows x64：`cago-<版本>-windows-amd64.zip`，含自带的 QEMU（`qemu/`）；
+- Linux x64、arm64：`cago-<版本>-linux-<架构>.tar.gz`，含随 Cago 发布的 virtiofsd，不含 QEMU（ADR-0016）。
+
+打包后先检查必需的文件都在，再像用户那样解压并运行 `cagod -version`，确认版本号写对了。所有发布包的 SHA-256 汇总在 `SHA256SUMS` 里，也写进发布说明。
+
 ## 4. 与 Lima 的关系
 
 ### 基本做法
