@@ -34,6 +34,7 @@ type rig struct {
 	client  cagov1.CagoServiceClient
 	runtime *fake.Runtime
 	secrets *apptest.Secrets
+	tty     bool // stdout is a terminal
 }
 
 func newRig(t *testing.T) rig {
@@ -73,12 +74,13 @@ func (r rig) run(t *testing.T, stdin string, lang i18n.Lang, args ...string) res
 	t.Helper()
 	var stdout, stderr bytes.Buffer
 	code := cli.Run(t.Context(), cli.Env{
-		Args:   args,
-		Stdin:  strings.NewReader(stdin),
-		Stdout: &stdout,
-		Stderr: &stderr,
-		Cwd:    `C:\Users\me`,
-		Lang:   lang,
+		Args:           args,
+		Stdin:          strings.NewReader(stdin),
+		Stdout:         &stdout,
+		Stderr:         &stderr,
+		Cwd:            `C:\Users\me`,
+		Lang:           lang,
+		StdoutTerminal: r.tty,
 		Connect: func(context.Context) (cagov1.CagoServiceClient, func(), error) {
 			return r.client, func() {}, nil
 		},

@@ -5,14 +5,25 @@ package cli
 
 import (
 	"context"
+	"fmt"
+	"io"
 	"sync"
+	"time"
+
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	cagov1 "github.com/kakala666/cago/api/gen/cago/v1"
 )
 
-// watching runs op while showing the named Machine's state changes, until it
-// reaches done. Without events (an older cagod) it just runs op. Once op
-// fails, nothing more is shown, so the output stops at the failed step.
+// failureGrace is how long a failed operation waits for cagod's report of
+// where the Machine was left, which follows the progress so far: the output
+// then stops at the step that failed.
+const failureGrace = 2 * time.Second
+
+// watching runs op while showing the named Machine's state changes and start
+// progress, until it reaches done. Without events (an older cagod) it just
+// runs op. Once op fails, nothing more is shown but the step that failed.
 func (c *cmdCtx) watching(client cagov1.CagoServiceClient, name string, done cagov1.MachineState, op func() error) error {
 	ctx, cancel := context.WithCancel(c.ctx)
 	defer cancel()
@@ -25,8 +36,7 @@ func (c *cmdCtx) watching(client cagov1.CagoServiceClient, name string, done cag
 		return op()
 	}
 
-	var mu sync.Mutex
-	quiet := false
+	v := &eventView{c: c, machine: name, tty: c.env.StdoutTerminal}
 	shown := make(chan struct{})
 	go func() {
 		defer close(shown)
@@ -35,31 +45,153 @@ func (c *cmdCtx) watching(client cagov1.CagoServiceClient, name string, done cag
 			if err != nil {
 				return
 			}
-			st := ev.GetMachineState()
-			if st == nil {
-				continue
-			}
-			mu.Lock()
-			if !quiet {
-				c.say("event.machine-state", ev.GetMachine(), c.state(st.GetState()))
-			}
-			mu.Unlock()
-			if st.GetState() == done {
+			if !v.show(ev, done) {
 				return
 			}
 		}
 	}()
 
 	if err := op(); err != nil {
-		mu.Lock()
-		quiet = true
-		mu.Unlock()
+		// A failure of the operation itself (an internal error) comes after
+		// the events of its progress; one that kept it from starting has none.
+		if status.Code(err) == codes.Internal {
+			select {
+			case <-shown:
+			case <-time.After(failureGrace):
+			}
+		}
+		v.fail()
 		cancel()
 		<-shown
 		return err
 	}
 	<-shown
 	return nil
+}
+
+// eventView shows a Machine's events as they arrive. On a terminal a start's
+// progress is drawn in place; elsewhere only each new step is printed.
+type eventView struct {
+	c       *cmdCtx
+	machine string
+	tty     bool
+
+	mu     sync.Mutex
+	failed bool
+	stage  cagov1.StartStage // the step shown last
+	open   bool              // the last line is drawn in place, not yet ended
+}
+
+// show shows ev and reports whether to go on: not after done, nor after a
+// report of a failure.
+func (v *eventView) show(ev *cagov1.WatchEventsResponse, done cagov1.MachineState) bool {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.failed {
+		return false
+	}
+	if p := ev.GetStartProgress(); p != nil {
+		v.progress(p)
+		return true
+	}
+	st := ev.GetMachineState()
+	if st == nil {
+		return true
+	}
+	if st.GetError() != "" {
+		return false // the operation reports the failure itself
+	}
+	v.endLine()
+	v.c.say("event.machine-state", ev.GetMachine(), v.c.state(st.GetState()))
+	return st.GetState() != done
+}
+
+func (v *eventView) progress(p *cagov1.StartProgress) {
+	stage := v.c.stage(p.GetStage())
+	if stage == "" {
+		return
+	}
+	changed := p.GetStage() != v.stage
+	v.stage = p.GetStage()
+	if !v.tty {
+		if changed {
+			v.c.say("event.machine-state", v.machine, stage)
+		}
+		return
+	}
+	if changed {
+		v.endLine()
+	}
+	text := v.c.p.T("event.machine-state", v.machine, stage)
+	if count := v.c.count(p); count != "" {
+		text += " " + count
+	}
+	_, _ = io.WriteString(v.c.env.Stdout, "\r\x1b[K"+text)
+	v.open = true
+}
+
+func (v *eventView) endLine() {
+	if v.open {
+		_, _ = io.WriteString(v.c.env.Stdout, "\n")
+		v.open = false
+	}
+}
+
+// fail stops showing events and names the step that failed, if any.
+func (v *eventView) fail() {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	v.failed = true
+	v.endLine()
+	if stage := v.c.stage(v.stage); stage != "" {
+		v.c.say("event.stage-failed", v.machine, stage)
+	}
+}
+
+func (c *cmdCtx) stage(s cagov1.StartStage) string {
+	switch s {
+	case cagov1.StartStage_START_STAGE_DOWNLOADING_IMAGE:
+		return c.p.T("stage.downloading")
+	case cagov1.StartStage_START_STAGE_BOOTING:
+		return c.p.T("stage.booting")
+	case cagov1.StartStage_START_STAGE_PROVISIONING:
+		return c.p.T("stage.provisioning")
+	case cagov1.StartStage_START_STAGE_SYNCING:
+		return c.p.T("stage.syncing")
+	default:
+		return ""
+	}
+}
+
+// count renders a step's count, if it has one: bytes while downloading,
+// files while syncing.
+func (c *cmdCtx) count(p *cagov1.StartProgress) string {
+	done, total := p.GetDone(), p.GetTotal()
+	switch {
+	case p.GetStage() == cagov1.StartStage_START_STAGE_DOWNLOADING_IMAGE && total > 0:
+		return c.p.T("progress.bytes", sizeText(done), sizeText(total), done*100/total)
+	case p.GetStage() == cagov1.StartStage_START_STAGE_DOWNLOADING_IMAGE && done > 0:
+		return sizeText(done)
+	case p.GetStage() == cagov1.StartStage_START_STAGE_SYNCING && total > 0:
+		return c.p.T("progress.files", done, total)
+	default:
+		return ""
+	}
+}
+
+// sizeText renders n in binary units, e.g. "150.0 MiB".
+func sizeText(n int64) string {
+	if n < 1024 {
+		return fmt.Sprintf("%d B", n)
+	}
+	v := float64(n) / 1024
+	for _, unit := range []string{"KiB", "MiB", "GiB"} {
+		if v < 1024 {
+			return fmt.Sprintf("%.1f %s", v, unit)
+		}
+		v /= 1024
+	}
+	return fmt.Sprintf("%.1f TiB", v)
 }
 
 func (c *cmdCtx) state(s cagov1.MachineState) string {

@@ -43,6 +43,9 @@ type Env struct {
 	ReadSecret func(prompt string) (string, error)
 	// Terminal is nil when stdin is not a terminal.
 	Terminal Terminal
+	// StdoutTerminal is set when Stdout is a terminal: progress is drawn in
+	// place there, and printed as plain lines of the key steps elsewhere.
+	StdoutTerminal bool
 }
 
 // Exit codes besides a command's own.
