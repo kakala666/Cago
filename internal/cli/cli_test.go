@@ -466,6 +466,50 @@ func TestDoctor_KVM(t *testing.T) {
 	assert.Assert(t, strings.HasPrefix(doctorSays(t, passed, i18n.Chinese), "[通过] KVM：/dev/kvm 可以使用\n"))
 }
 
+func TestDoctor_Virtiofsd(t *testing.T) {
+	t.Parallel()
+	const denied = "virtiofsd cannot run here: Error entering sandbox"
+	apparmor := domain.HostCheck{
+		Name: "virtiofsd", Status: domain.HostCheckWarning, Reason: "virtiofsd/apparmor",
+		Details: map[string]string{"error": denied},
+		Fix:     []domain.HostFix{{Label: "AppArmor", Command: "sudo cago setup"}},
+	}
+	sandbox := domain.HostCheck{
+		Name: "virtiofsd", Status: domain.HostCheckWarning, Reason: "virtiofsd/sandbox",
+		Details: map[string]string{"error": denied},
+	}
+	missing := domain.HostCheck{
+		Name: "virtiofsd", Status: domain.HostCheckWarning, Reason: "virtiofsd/missing",
+		Details: map[string]string{"error": "fork/exec /opt/cago/virtiofsd: no such file or directory"},
+	}
+	passed := domain.HostCheck{Name: "virtiofsd", Status: domain.HostCheckPassed, Reason: "virtiofsd/ok"}
+
+	assert.Equal(t, doctorSays(t, apparmor, i18n.English),
+		`[WARN] virtiofsd: AppArmor keeps Cago's virtiofsd from starting its sandbox, so Mounts are shared over SSHFS, which is slower. sudo cago setup installs an AppArmor profile that allows it for Cago's virtiofsd alone; restart cagod after running it. (virtiofsd cannot run here: Error entering sandbox)
+    To fix it, run the command for your system:
+      AppArmor: sudo cago setup
+
+No check failed; see the warnings above.
+`)
+	assert.Equal(t, doctorSays(t, apparmor, i18n.Chinese),
+		`[警告] virtiofsd：AppArmor 不允许 Cago 的 virtiofsd 启动沙箱，因此挂载改用较慢的 SSHFS 共享。sudo cago setup 会安装一份 AppArmor 配置，只允许 Cago 的 virtiofsd 启动沙箱；运行后请重启 cagod。（virtiofsd cannot run here: Error entering sandbox）
+    修复方法，运行与你的系统对应的命令：
+      AppArmor：sudo cago setup
+
+没有检查失败，请留意上面的警告。
+`)
+	assert.Assert(t, strings.HasPrefix(doctorSays(t, sandbox, i18n.English),
+		"[WARN] virtiofsd: Cago's virtiofsd cannot start its sandbox, so Mounts are shared over SSHFS, which is slower. (virtiofsd cannot run here: Error entering sandbox)\n"))
+	assert.Assert(t, strings.HasPrefix(doctorSays(t, sandbox, i18n.Chinese),
+		"[警告] virtiofsd：Cago 的 virtiofsd 无法启动沙箱，因此挂载改用较慢的 SSHFS 共享。（virtiofsd cannot run here: Error entering sandbox）\n"))
+	assert.Assert(t, strings.HasPrefix(doctorSays(t, missing, i18n.English),
+		"[WARN] virtiofsd: Cago's virtiofsd is missing, so Mounts are shared over SSHFS, which is slower. Install Cago from a release package. (fork/exec /opt/cago/virtiofsd: no such file or directory)\n"))
+	assert.Assert(t, strings.HasPrefix(doctorSays(t, missing, i18n.Chinese),
+		"[警告] virtiofsd：缺少 Cago 的 virtiofsd，因此挂载改用较慢的 SSHFS 共享。请用发布包安装 Cago。（fork/exec /opt/cago/virtiofsd: no such file or directory）\n"))
+	assert.Assert(t, strings.HasPrefix(doctorSays(t, passed, i18n.English), "[ok] virtiofsd: its sandbox can run\n"))
+	assert.Assert(t, strings.HasPrefix(doctorSays(t, passed, i18n.Chinese), "[通过] virtiofsd：沙箱可以运行\n"))
+}
+
 func TestDoctor_NothingToCheck(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)

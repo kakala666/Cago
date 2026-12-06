@@ -212,6 +212,20 @@ var catalog = map[string]message{
 		"/dev/kvm 不存在。请在固件设置中开启硬件虚拟化（Intel VT-x 或 AMD-V）并加载 KVM 模块；如果这台宿主机本身是虚拟机，请开启嵌套虚拟化。",
 	},
 	"check.kvm/error":      {"cannot use /dev/kvm: %s", "无法使用 /dev/kvm：%s"},
+	"check.name.virtiofsd": {"virtiofsd", "virtiofsd"},
+	"check.virtiofsd/ok":   {"its sandbox can run", "沙箱可以运行"},
+	"check.virtiofsd/apparmor": {
+		"AppArmor keeps Cago's virtiofsd from starting its sandbox, so Mounts are shared over SSHFS, which is slower. sudo cago setup installs an AppArmor profile that allows it for Cago's virtiofsd alone; restart cagod after running it. (%s)",
+		"AppArmor 不允许 Cago 的 virtiofsd 启动沙箱，因此挂载改用较慢的 SSHFS 共享。sudo cago setup 会安装一份 AppArmor 配置，只允许 Cago 的 virtiofsd 启动沙箱；运行后请重启 cagod。（%s）",
+	},
+	"check.virtiofsd/sandbox": {
+		"Cago's virtiofsd cannot start its sandbox, so Mounts are shared over SSHFS, which is slower. (%s)",
+		"Cago 的 virtiofsd 无法启动沙箱，因此挂载改用较慢的 SSHFS 共享。（%s）",
+	},
+	"check.virtiofsd/missing": {
+		"Cago's virtiofsd is missing, so Mounts are shared over SSHFS, which is slower. Install Cago from a release package. (%s)",
+		"缺少 Cago 的 virtiofsd，因此挂载改用较慢的 SSHFS 共享。请用发布包安装 Cago。（%s）",
+	},
 	"error.invalid-config": {"Invalid configuration: %s", "配置无效：%s"},
 	"error.generic":        {"Error: %s", "错误：%s"},
 }

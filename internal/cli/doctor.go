@@ -24,6 +24,10 @@ var checkArgs = map[string][]string{
 	"kvm/no-access":        nil,
 	"kvm/missing":          nil,
 	"kvm/error":            {"error"},
+	"virtiofsd/ok":         nil,
+	"virtiofsd/apparmor":   {"error"},
+	"virtiofsd/sandbox":    {"error"},
+	"virtiofsd/missing":    {"error"},
 }
 
 // doctorCmd shows the Host Checks; it fails if any check failed.
