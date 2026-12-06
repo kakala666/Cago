@@ -84,6 +84,7 @@ func classify(err error) classified {
 		lowMemory       *app.InsufficientMemoryError
 		noProxyUser     *app.NoProxyUserError
 		notRunning      *app.NotRunningError
+		readOnlyMount   *app.ReadOnlyMountError
 		offlineTools    *app.OfflineToolsError
 		unknownTool     *domain.UnknownToolError
 		toolVersion     *domain.ToolVersionError
@@ -106,6 +107,10 @@ func classify(err error) classified {
 	case errors.As(err, &lowMemory):
 		return classified{code: codes.ResourceExhausted, reason: "insufficient-memory", metadata: map[string]string{
 			"machine": lowMemory.Machine, "needed": lowMemory.Needed.String(), "available": lowMemory.Available.String(),
+		}}
+	case errors.As(err, &readOnlyMount):
+		return classified{code: codes.FailedPrecondition, reason: "read-only-mount", metadata: map[string]string{
+			"machine": readOnlyMount.Machine, "target": readOnlyMount.Target,
 		}}
 	case errors.As(err, &notRunning):
 		return classified{code: codes.FailedPrecondition, reason: "not-running", metadata: map[string]string{"machine": notRunning.Machine}}
