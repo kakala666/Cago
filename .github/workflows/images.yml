@@ -50,12 +50,18 @@ jobs:
       run: |
         sudo apt-get update
         sudo apt-get install -y libguestfs-tools qemu-utils
-        # passt, libguestfs' default network, fails on the runners; without
-        # it libguestfs uses QEMU's user network.
-        sudo apt-get remove -y passt
         # libguestfs boots the host's kernel, which Ubuntu keeps unreadable.
         sudo chmod 0644 /boot/vmlinuz*
         if [ -e /dev/kvm ]; then sudo chmod 0666 /dev/kvm; fi
+    - name: Diagnose libguestfs' network
+      continue-on-error: true
+      env:
+        LIBGUESTFS_BACKEND: direct
+      run: |
+        passt --version || true
+        ls -l /etc/apparmor.d/ | grep -i passt || true
+        timeout 300 libguestfs-test-tool 2>&1 | grep -iE "passt|network|apparmor|denied|error|slirp|netdev" | head -60 || true
+        sudo dmesg | grep -i -E "apparmor.*passt|passt" | tail -20 || true
     - name: The default Tools' scripts
       run: go run ./hack/toolscripts "$RUNNER_TEMP/tools"
     - name: Build

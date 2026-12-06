@@ -34,22 +34,15 @@ echo "== base: $base_url"
 curl -fL --retry 3 -o "$work/base.qcow2" "$base_url"
 echo "$base_sum  $work/base.qcow2" | sha512sum -c -
 
-# The image's resolv.conf points at systemd-resolved, which does not run
-# while virt-customize works: use QEMU's user network DNS meanwhile, and put
-# the image's back afterwards.
-dns_on=(--run-command 'mv /etc/resolv.conf /etc/resolv.conf.cago && echo "nameserver 10.0.2.3" >/etc/resolv.conf')
-dns_off=(--run-command 'rm /etc/resolv.conf && mv /etc/resolv.conf.cago /etc/resolv.conf')
-
 echo "== minimal: what Cago itself needs"
 cp "$work/base.qcow2" "$work/minimal.qcow2"
-virt-customize -a "$work/minimal.qcow2" "${dns_on[@]}" \
+virt-customize -a "$work/minimal.qcow2" \
 	--run-command 'apt-get update -q -o APT::Update::Error-Mode=any' \
 	--run-command 'DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends rsync sshfs fuse3' \
 	--upload "$here/90-cago.conf:/etc/sysctl.d/90-cago.conf" \
 	--run-command 'systemctl disable apt-daily.timer apt-daily-upgrade.timer' \
 	--run-command 'DEBIAN_FRONTEND=noninteractive apt-get purge -y -q unattended-upgrades || true' \
 	--run-command 'apt-get clean && rm -rf /var/lib/apt/lists/*' \
-	"${dns_off[@]}" \
 	--truncate /etc/machine-id
 
 echo "== golden: the minimal image with the default Tools"
@@ -58,9 +51,8 @@ runs=()
 for script in "$tools"/*.sh; do
 	runs+=(--run "$script")
 done
-virt-customize -a "$work/golden.qcow2" "${dns_on[@]}" "${runs[@]}" \
+virt-customize -a "$work/golden.qcow2" "${runs[@]}" \
 	--run-command 'apt-get clean && rm -rf /var/lib/apt/lists/* /root/.npm /tmp/*' \
-	"${dns_off[@]}" \
 	--truncate /etc/machine-id
 
 echo "== check"
