@@ -115,6 +115,11 @@ func hostagentAction(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	defer network.Close()
+	unreach, err := network.reachGuestAgent(inst)
+	if err != nil {
+		return err
+	}
+	defer unreach()
 	ha, err := hostagent.New(ctx, args[0], stdout, haSignal, opts...)
 	if err != nil {
 		return err

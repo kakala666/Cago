@@ -381,3 +381,24 @@ func TestExposeForwardsAHostPortIntoTheGuest(t *testing.T) {
 	defer c.Close()
 	roundTrip(t, c, "ssh-ish")
 }
+
+func TestDialGuestReachesAGuestPortWithoutAHostPort(t *testing.T) {
+	t.Parallel()
+	n, g := attach(t, &dialRecorder{})
+	ln, err := gonet.ListenTCP(g, tcpip.FullAddress{NIC: 1, Port: 22}, ipv4.ProtocolNumber)
+	assert.NilError(t, err)
+	defer ln.Close()
+	go func() {
+		c, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		_, _ = io.Copy(c, c)
+		c.Close()
+	}()
+
+	c, err := n.DialGuest(t.Context(), 22)
+	assert.NilError(t, err)
+	defer c.Close()
+	roundTrip(t, c, "guest agent, over ssh")
+}

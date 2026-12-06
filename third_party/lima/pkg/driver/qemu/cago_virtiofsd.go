@@ -15,12 +15,12 @@ import (
 const CagoVirtiofsdEnv = "CAGO_VIRTIOFSD"
 
 // cagoVirtiofsd returns the virtiofsd CagoVirtiofsdEnv names, if any.
-func cagoVirtiofsd() (string, bool, error) {
-	path := os.Getenv(CagoVirtiofsdEnv)
+func cagoVirtiofsd() (path string, set bool, err error) {
+	path = os.Getenv(CagoVirtiofsdEnv)
 	if path == "" {
 		return "", false, nil
 	}
-	if _, err := os.Stat(path); err != nil {
+	if _, err = os.Stat(path); err != nil {
 		return "", true, fmt.Errorf("%s: %w", CagoVirtiofsdEnv, err)
 	}
 	return path, true, nil

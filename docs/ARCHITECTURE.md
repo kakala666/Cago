@@ -119,6 +119,7 @@ Cago/
   | DNS | 宿主解析 | A 记录返回 `198.18.0.0/15` 中的替身地址，连接时换回域名交给代理解析；AAAA 无应答；其余拒绝 | 全部拒绝 |
   | UDP、ICMP | 转发 | 丢弃（代理无法承载） | 丢弃 |
   | 网关（宿主） | Host Access：只放行配置的宿主端口（TCP、UDP），直连宿主 `127.0.0.1`，不经代理；默认一个都不放行 | 同左 | 同左 |
+- **guest agent 通道**（[#1](https://github.com/kakala666/Cago/issues/1)，`internal/guestagent`，Cago 对 Lima 的改动在 `pkg/driver/qemu/cago_guestagent.go`）：QEMU 的 Windows 版没有 vsock，上游在 Windows 上改用 virtio-serial，并注明它不完全可靠（lima-vm/lima#2064）；Linux 上则由 ssh 命令把 guest agent 的 Unix socket 转发到宿主，而 Windows 的 ssh 做不到。Cago 在两种宿主上都改为：`cago-supervisor` 经自己的网络栈在进程内直连 Machine 的 sshd（`Network.DialGuest`，宿主和 Machine 内都不多开端口），用 Lima 的密钥登录后，以 SSH 的 Unix socket 转发连到 `/run/lima-guestagent.sock`；所有连接共用一条 SSH 连接，断开（如 Machine 重启）后自动重连。guest agent 不再配置串口。端口转发的数据默认也经由这条通道（Lima 的 gRPC 隧道）；Machine 上网不经过它。
 - **停止 Machine 一定会结束**：上游的平滑停止曾在 Windows 上越过自身期限一直阻塞（等待跟踪日志文件的协程退出），并因此一直持有 Machine 的锁。Cago 对 Lima 的改动（`pkg/hostagent/events`）不再等待该协程；适配层另给平滑停止设 7 分钟上限，超时或失败即强制停止。
 - **cidata.iso 的临时目录**（Cago 对 Lima 的改动，`pkg/iso9660util`）：上游每次生成 cidata.iso 都在临时目录留下一个与 ISO 同大小（约 30 MB）的工作目录，每启动一次就堆积一个；改为生成后删除。
 - **CI 覆盖**：Lima 是独立的 Go 模块，`go test ./...` 不包含它；CI 的单元测试另外运行被 Cago 改动过的 Lima 包（代码中以 "(Cago)" 标注），新增改动时要把包加入 `.github/workflows/ci.yml` 的列表。
@@ -270,7 +271,7 @@ CLI 输出与 UI 都提供中文和英文，默认跟随系统语言，可以手
 | 事项 | 状态 | 说明 |
 |---|---|---|
 | Windows 目录挂载方案 | 已实现（ADR-0013） | Workspace 用 Mutagen 同步引擎双向同步到 Machine 内的 ext4，其他 Mount 用 reverse-sshfs，见第 4 节。用户看到的仍然只是 Mount。 |
-| Windows 控制通道 | 已决定，待实现（[#1](https://github.com/kakala666/Cago/issues/1)） | QEMU 的 Windows 版没有 vsock，Lima 目前用 virtio-serial，上游注明它不完全可靠（lima-vm/lima#2064）。改为经 Cago 自己的网络栈连接 guest agent，与 ssh-agent 转发的做法相同。 |
+| Windows 控制通道 | 已实现（[#1](https://github.com/kakala666/Cago/issues/1)） | 见第 4 节"guest agent 通道"。 |
 | genericcloud 内核驱动 | 部分已验证 | 内核 6.12 cloud 版：没有 9p，virtiofs 与 FUSE 内建（因此 Linux 宿主改用 virtiofs）。vsock 和以后的图形需求仍待确认，必要时在黄金镜像中改装通用内核。 |
 | 黄金镜像预装软件 | 待做（M1 黄金镜像） | Lima 的开机脚本在镜像缺少 `rsync`（以及 Windows 上挂载用的 `sshfs`）时，第一次开机现场 `apt-get` 安装：Offline、代理不通或网络慢时装不上或很慢（CI 上曾因此开机 8 分钟），sshfs 装不上则 Mount 不可用。黄金镜像应预装它们，开机不再联网安装。同一镜像还要调高 `fs.inotify.max_user_watches`。 |
 | 遥测 | 待定 | 目前不做。如果以后加入，只能使用首次启动时随机生成的 UUID 区分安装，不得使用任何能识别用户的信息（git 凭证、用户名、机器信息等）。 |

@@ -373,7 +373,7 @@ func (l *LimaQemuDriver) Start(ctx context.Context) (chan error, error) {
 		LimaYAML:     l.Instance.Config,
 		SSHLocalPort: l.SSHLocalPort,
 		SSHAddress:   l.Instance.SSHAddress,
-		VirtioGA:     l.virtioPort != "",
+		VirtioGA:     l.guestAgentPort() != "", // (Cago)
 	}
 	qExe, qArgs, err := Cmdline(ctx, qCfg)
 	if err != nil {
@@ -903,6 +903,11 @@ func (l *LimaQemuDriver) ListSnapshots(ctx context.Context) ([]driver.Snapshot, 
 }
 
 func (l *LimaQemuDriver) GuestAgentConn(ctx context.Context) (net.Conn, string, error) {
+	// (Cago) Cago's own way to the guest agent, if set.
+	if dial := cagoGuestAgentDialer(); dial != nil {
+		conn, err := dial(ctx)
+		return conn, "cago", err
+	}
 	var d net.Dialer
 	dialContext, err := d.DialContext(ctx, "unix", filepath.Join(l.Instance.Dir, filenames.GuestAgentSock))
 	return dialContext, "unix", err
@@ -966,7 +971,7 @@ func (l *LimaQemuDriver) Info(_ context.Context) driver.Info {
 	if l.Instance != nil && l.Instance.Dir != "" {
 		info.InstanceDir = l.Instance.Dir
 	}
-	info.VirtioPort = l.virtioPort
+	info.VirtioPort = l.guestAgentPort() // (Cago)
 	info.VsockPort = l.vSockPort
 
 	info.Features = driver.DriverFeatures{
@@ -1008,7 +1013,8 @@ func (l *LimaQemuDriver) Unregister(_ context.Context) error {
 
 func (l *LimaQemuDriver) ForwardGuestAgent(_ context.Context) bool {
 	// if driver is not providing, use host agent
-	return l.vSockPort == 0 && l.virtioPort == ""
+	// (Cago) Nor when Cago reaches the guest agent itself.
+	return cagoGuestAgentDialer() == nil && l.vSockPort == 0 && l.virtioPort == ""
 }
 
 func (l *LimaQemuDriver) AdditionalSetupForSSH(_ context.Context) error {

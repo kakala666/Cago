@@ -328,7 +328,6 @@ func (n *Network) Expose(hostAddr string, guestPort uint16) (string, error) {
 	n.mu.Lock()
 	n.listeners = append(n.listeners, ln)
 	n.mu.Unlock()
-	target := tcpip.FullAddress{NIC: nic, Addr: ipv4Addr(GuestIP), Port: guestPort}
 	go func() {
 		for {
 			c, err := ln.Accept()
@@ -336,9 +335,7 @@ func (n *Network) Expose(hostAddr string, guestPort uint16) (string, error) {
 				return
 			}
 			go func() {
-				ctx, cancel := context.WithTimeout(n.ctx, dialTimeout)
-				in, err := gonet.DialContextTCP(ctx, n.stack, target, ipv4.ProtocolNumber)
-				cancel()
+				in, err := n.DialGuest(n.ctx, guestPort)
 				if err != nil {
 					c.Close()
 					return
@@ -348,6 +345,15 @@ func (n *Network) Expose(hostAddr string, guestPort uint16) (string, error) {
 		}
 	}()
 	return ln.Addr().String(), nil
+}
+
+// DialGuest connects to guestPort on the Machine from inside this process:
+// no port on the host.
+func (n *Network) DialGuest(ctx context.Context, guestPort uint16) (net.Conn, error) {
+	ctx, cancel := context.WithTimeout(ctx, dialTimeout)
+	defer cancel()
+	target := tcpip.FullAddress{NIC: nic, Addr: ipv4Addr(GuestIP), Port: guestPort}
+	return gonet.DialContextTCP(ctx, n.stack, target, ipv4.ProtocolNumber)
 }
 
 // Close stops the network.
