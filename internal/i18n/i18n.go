@@ -75,6 +75,13 @@ func Keys() []string { return slices.Sorted(maps.Keys(catalog)) }
 
 type message struct{ en, zh string }
 
+// What a missing or incomplete Cago's QEMU means, and how to get it.
+const (
+	cagosQEMUOnlyEN = "Cago runs machines only with its own QEMU, not one installed on the host. " +
+		"Download the Cago release package again and unpack all of it, or, building Cago from source, run the command below."
+	cagosQEMUOnlyZH = "Cago 只用自带的 QEMU 运行机器，不用宿主上装的。请重新下载 Cago 的发布包并完整解压；如果从源码构建 Cago，运行下面的命令。"
+)
+
 var catalog = map[string]message{
 	"machines.header":     {"NAME\tSTATUS\tIDENTITY\tCPUS\tMEMORY\tDISK\tEGRESS", "名称\t状态\t身份\tCPU\t内存\t磁盘\t出口"},
 	"status.not-created":  {"not created", "未创建"},
@@ -189,7 +196,17 @@ var catalog = map[string]message{
 		"已启用，但虚拟机监控程序没有运行。如果刚刚启用，请重启 Windows；" +
 			"否则可能是启动时关闭了虚拟机监控程序（运行下面的命令后重启），或者固件（BIOS/UEFI）设置里关闭了虚拟化（Intel VT-x、AMD-V）。",
 	},
-	"check.whpx/unknown": {"could not tell whether it is enabled: %s", "无法确定是否已启用：%s"},
+	"check.whpx/unknown":    {"could not tell whether it is enabled: %s", "无法确定是否已启用：%s"},
+	"check.name.cagos-qemu": {"Cago's QEMU", "Cago 自带的 QEMU"},
+	"check.cagos-qemu/ok":   {"complete, in %s", "完整，位于 %s"},
+	"check.cagos-qemu/missing": {
+		"not found in %s. " + cagosQEMUOnlyEN,
+		"在 %s 里没有找到。" + cagosQEMUOnlyZH,
+	},
+	"check.cagos-qemu/incomplete": {
+		"%s lacks %s. " + cagosQEMUOnlyEN,
+		"%s 里缺少 %s。" + cagosQEMUOnlyZH,
+	},
 
 	"doctor.nothing": {"There is nothing to check on this host yet.", "这台宿主机暂时没有需要检查的项。"},
 	"doctor.line":    {"%s: %s", "%s：%s"},

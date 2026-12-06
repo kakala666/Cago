@@ -22,6 +22,11 @@ var checkArgs = map[string][]string{
 	"whpx/no-hypervisor": nil,
 	"whpx/unknown":       {"error"},
 
+	// Where Cago brings its own QEMU (Windows)
+	"cagos-qemu/ok":         {"dir"},
+	"cagos-qemu/missing":    {"dir"},
+	"cagos-qemu/incomplete": {"dir", "missing"},
+
 	// Linux
 	"qemu/ok":              {"binary", "version"},
 	"qemu/missing":         {"binary"},

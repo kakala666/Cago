@@ -45,6 +45,78 @@ func TestDoctor_WHPXNotEnabledSaysHowToEnableItAndToRestart(t *testing.T) {
 `)
 }
 
+func TestDoctor_CagosQEMUMissingSaysHowToGetIt(t *testing.T) {
+	t.Parallel()
+	r := newRigOn(t, apptest.Host{Checks: []domain.HostCheck{{
+		Name: "cagos-qemu", Status: domain.HostCheckFailed, Reason: "cagos-qemu/missing",
+		Details: map[string]string{"dir": `C:\Cago\qemu`},
+		Fix:     []domain.HostFix{{Label: "Cago source tree", Command: "go run ./hack/build"}},
+	}}})
+
+	res := r.run(t, "", i18n.English, "doctor")
+
+	assert.Equal(t, res.code, 1, res.stderr)
+	assert.Equal(t, res.stdout, `[FAIL] Cago's QEMU: not found in C:\Cago\qemu. Cago runs machines only with its own QEMU, not one installed on the host. `+
+		`Download the Cago release package again and unpack all of it, or, building Cago from source, run the command below.
+    To fix it, run the command for your system:
+      Cago source tree: go run ./hack/build
+
+1 check failed: machines cannot run until it is fixed.
+`)
+
+	res = r.run(t, "", i18n.Chinese, "doctor")
+
+	assert.Equal(t, res.code, 1, res.stderr)
+	assert.Equal(t, res.stdout, `[失败] Cago 自带的 QEMU：在 C:\Cago\qemu 里没有找到。Cago 只用自带的 QEMU 运行机器，不用宿主上装的。`+
+		`请重新下载 Cago 的发布包并完整解压；如果从源码构建 Cago，运行下面的命令。
+    修复方法，运行与你的系统对应的命令：
+      Cago source tree：go run ./hack/build
+
+有 1 项检查失败，修复之前无法运行机器。
+`)
+}
+
+func TestDoctor_CagosQEMUOutcomes(t *testing.T) {
+	t.Parallel()
+	incomplete := domain.HostCheck{
+		Name: "cagos-qemu", Status: domain.HostCheckFailed, Reason: "cagos-qemu/incomplete",
+		Details: map[string]string{"dir": `C:\Cago\qemu`, "missing": "qemu-img.exe, share/edk2-x86_64-code.fd"},
+	}
+	ok := domain.HostCheck{
+		Name: "cagos-qemu", Status: domain.HostCheckPassed, Reason: "cagos-qemu/ok",
+		Details: map[string]string{"dir": `C:\Cago\qemu`},
+	}
+	tests := []struct {
+		name  string
+		check domain.HostCheck
+		lang  i18n.Lang
+		want  string
+	}{
+		{
+			"incomplete", incomplete, i18n.English,
+			`[FAIL] Cago's QEMU: C:\Cago\qemu lacks qemu-img.exe, share/edk2-x86_64-code.fd. ` +
+				"Cago runs machines only with its own QEMU, not one installed on the host. " +
+				"Download the Cago release package again and unpack all of it, or, building Cago from source, run the command below.\n",
+		},
+		{
+			"incomplete zh", incomplete, i18n.Chinese,
+			`[失败] Cago 自带的 QEMU：C:\Cago\qemu 里缺少 qemu-img.exe, share/edk2-x86_64-code.fd。` +
+				"Cago 只用自带的 QEMU 运行机器，不用宿主上装的。请重新下载 Cago 的发布包并完整解压；如果从源码构建 Cago，运行下面的命令。\n",
+		},
+		{"ok", ok, i18n.English, `[ok] Cago's QEMU: complete, in C:\Cago\qemu` + "\n"},
+		{"ok zh", ok, i18n.Chinese, `[通过] Cago 自带的 QEMU：完整，位于 C:\Cago\qemu` + "\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			r := newRigOn(t, apptest.Host{Checks: []domain.HostCheck{tt.check}})
+			res := r.run(t, "", tt.lang, "doctor")
+			first, _, _ := strings.Cut(res.stdout, "\n")
+			assert.Equal(t, first+"\n", tt.want)
+		})
+	}
+}
+
 func TestDoctor_WHPXOutcomes(t *testing.T) {
 	t.Parallel()
 	noHypervisor := domain.HostCheck{Name: "whpx", Status: domain.HostCheckFailed, Reason: "whpx/no-hypervisor"}
