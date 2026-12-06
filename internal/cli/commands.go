@@ -73,7 +73,11 @@ func (c *cmdCtx) listCmd() *cobra.Command {
 
 func (c *cmdCtx) startCmd() *cobra.Command {
 	return c.simple("start NAME", "Start a machine", func(client cagov1.CagoServiceClient, name string) error {
-		if _, err := client.StartMachine(c.ctx, &cagov1.StartMachineRequest{Name: name}); err != nil {
+		err := c.watching(client, name, cagov1.MachineState_MACHINE_STATE_RUNNING, func() error {
+			_, err := client.StartMachine(c.ctx, &cagov1.StartMachineRequest{Name: name})
+			return err
+		})
+		if err != nil {
 			return err
 		}
 		c.say("machine.started", name)
@@ -83,7 +87,11 @@ func (c *cmdCtx) startCmd() *cobra.Command {
 
 func (c *cmdCtx) stopCmd() *cobra.Command {
 	return c.simple("stop NAME", "Stop a machine", func(client cagov1.CagoServiceClient, name string) error {
-		if _, err := client.StopMachine(c.ctx, &cagov1.StopMachineRequest{Name: name}); err != nil {
+		err := c.watching(client, name, cagov1.MachineState_MACHINE_STATE_STOPPED, func() error {
+			_, err := client.StopMachine(c.ctx, &cagov1.StopMachineRequest{Name: name})
+			return err
+		})
+		if err != nil {
 			return err
 		}
 		c.say("machine.stopped", name)

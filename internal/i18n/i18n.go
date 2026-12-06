@@ -76,12 +76,17 @@ func Keys() []string { return slices.Sorted(maps.Keys(catalog)) }
 type message struct{ en, zh string }
 
 var catalog = map[string]message{
-	"machines.header":    {"NAME\tSTATUS\tIDENTITY\tCPUS\tMEMORY\tDISK\tEGRESS", "名称\t状态\t身份\tCPU\t内存\t磁盘\t出口"},
-	"status.not-created": {"not created", "未创建"},
-	"status.stopped":     {"stopped", "已停止"},
-	"status.running":     {"running", "运行中"},
-	"status.broken":      {"broken", "已损坏"},
-	"status.unknown":     {"unknown", "未知"},
+	"machines.header":     {"NAME\tSTATUS\tIDENTITY\tCPUS\tMEMORY\tDISK\tEGRESS", "名称\t状态\t身份\tCPU\t内存\t磁盘\t出口"},
+	"status.not-created":  {"not created", "未创建"},
+	"status.stopped":      {"stopped", "已停止"},
+	"status.running":      {"running", "运行中"},
+	"status.broken":       {"broken", "已损坏"},
+	"status.unknown":      {"unknown", "未知"},
+	"state.created":       {"created", "已创建"},
+	"state.starting":      {"starting", "启动中"},
+	"state.stopping":      {"stopping", "停止中"},
+	"state.deleted":       {"deleted", "已删除"},
+	"event.machine-state": {"%s: %s", "%s：%s"},
 
 	"identities.header": {"NAME\tSECRETS\tMOUNTS", "名称\t机密\t挂载"},
 	"templates.header":  {"NAME\tSOURCE\tTOOLS\tDESCRIPTION", "名称\t来源\t工具\t说明"},
