@@ -10,7 +10,7 @@ Cago 采用测试驱动开发（TDD）：先写一个失败的测试，再写刚
 | 集成测试 | 真实启动 QEMU/Lima、真实的系统凭据存储等 | `go test -tags=integration ./...` | 分钟级 |
 | 端到端测试（E2E） | `test/e2e/`，从命令行到机器的完整流程 | `go test -tags=e2e ./test/e2e/...` | 分钟级 |
 
-- **默认的 `go test ./...` 只运行单元测试**，永远不启动虚拟机、不访问网络、不读写用户的真实数据目录。
+- **默认的 `go test ./...` 只运行单元测试**，永远不启动虚拟机、不访问网络、不读写用户的真实配置目录和存储目录。
 - 集成测试与 E2E 测试的文件以 `//go:build integration` 或 `//go:build e2e` 开头，在 CI 中必跑。
 - `third_party/lima` 是独立的 Go 模块，不包含在根目录的 `go test ./...` 中。
 

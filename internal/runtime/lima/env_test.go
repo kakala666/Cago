@@ -10,7 +10,7 @@ import (
 	"gotest.tools/v3/assert"
 )
 
-func TestEnvKeepsLimaInsideTheDataDir(t *testing.T) {
+func TestEnvKeepsLimaInsideTheStorageDir(t *testing.T) {
 	t.Parallel()
 	dataDir := filepath.Join("E:", "tmp", "Cago")
 	assert.DeepEqual(t, Env(dataDir), map[string]string{

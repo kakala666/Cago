@@ -14,6 +14,17 @@ type Settings struct {
 	// ImageMirrors are base URLs serving Cago's image releases, tried before
 	// GitHub in order (ADR-0006).
 	ImageMirrors []string
+	// Storage is where the images and the Machines' disks are kept, which
+	// take much room; the zero value means the configuration directory.
+	Storage HostPath
+}
+
+// StorageDir is where the images and the Machines' disks are kept.
+func (s Settings) StorageDir(configDir HostPath) HostPath {
+	if s.Storage == (HostPath{}) {
+		return configDir
+	}
+	return s.Storage
 }
 
 // ImageMirrorError reports an image mirror that is not an http(s) base URL.

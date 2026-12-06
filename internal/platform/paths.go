@@ -33,26 +33,28 @@ func CurrentEnv() (Env, error) {
 	return Env{GOOS: runtime.GOOS, Home: home, Getenv: os.Getenv}, nil
 }
 
-// DataDir returns Cago's data directory: CAGO_HOME if set, otherwise
-// %LOCALAPPDATA%\Cago on Windows, ~/Library/Application Support/Cago on macOS,
-// and $XDG_DATA_HOME/cago (default ~/.local/share/cago) elsewhere.
-func DataDir(e Env) (string, error) {
+// ConfigDir returns Cago's configuration directory, which determines the
+// Installation: CAGO_HOME if set, otherwise ~/.cago on every platform. It
+// holds the configuration files and, unless the settings move them, the
+// images and the Machines' disks.
+func ConfigDir(e Env) (string, error) {
 	if dir := e.Getenv("CAGO_HOME"); dir != "" {
 		return dir, nil
 	}
-	return defaultDataDir(e)
+	return defaultConfigDir(e)
 }
 
 // Namespace names the Installation for everything host-wide: cagod's pipe or
-// socket and the credential store. The default data directory is "cago";
-// any other is "cago-" and 8 hex digits of its path's hash, so Installations
-// in different data directories (a test run beside real use) never meet.
+// socket and the credential store. The default configuration directory is
+// "cago"; any other is "cago-" and 8 hex digits of its path's hash, so
+// Installations in different directories (a test run beside real use) never
+// meet.
 func Namespace(e Env) (string, error) {
-	dir, err := DataDir(e)
+	dir, err := ConfigDir(e)
 	if err != nil {
 		return "", err
 	}
-	def, err := defaultDataDir(e)
+	def, err := defaultConfigDir(e)
 	if err != nil {
 		return "", err
 	}
@@ -72,24 +74,11 @@ func pathKey(goos, p string) string {
 	return path.Clean(p)
 }
 
-func defaultDataDir(e Env) (string, error) {
+func defaultConfigDir(e Env) (string, error) {
 	if e.Home == "" {
 		return "", errors.New("cannot determine the home directory")
 	}
-	switch e.GOOS {
-	case "windows":
-		if local := e.Getenv("LOCALAPPDATA"); local != "" {
-			return join(e.GOOS, local, "Cago"), nil
-		}
-		return join(e.GOOS, e.Home, "AppData", "Local", "Cago"), nil
-	case "darwin":
-		return join(e.GOOS, e.Home, "Library", "Application Support", "Cago"), nil
-	default:
-		if xdg := e.Getenv("XDG_DATA_HOME"); xdg != "" {
-			return join(e.GOOS, xdg, "cago"), nil
-		}
-		return join(e.GOOS, e.Home, ".local", "share", "cago"), nil
-	}
+	return join(e.GOOS, e.Home, ".cago"), nil
 }
 
 // Endpoint is where cagod listens: a named pipe on Windows, a Unix socket elsewhere.

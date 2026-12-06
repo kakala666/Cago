@@ -15,35 +15,34 @@ func env(goos, home string, vars map[string]string) platform.Env {
 	return platform.Env{GOOS: goos, Home: home, Getenv: func(k string) string { return vars[k] }}
 }
 
-func TestDataDir(t *testing.T) {
+// Like ~/.ssh and ~/.claude: the same place on every platform.
+func TestConfigDir(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name string
 		env  platform.Env
 		want string
 	}{
-		{"windows", env("windows", `C:\Users\me`, map[string]string{"LOCALAPPDATA": `C:\Users\me\AppData\Local`}), `C:\Users\me\AppData\Local\Cago`},
-		{"windows without LOCALAPPDATA", env("windows", `C:\Users\me`, nil), `C:\Users\me\AppData\Local\Cago`},
-		{"macos", env("darwin", "/Users/me", nil), "/Users/me/Library/Application Support/Cago"},
-		{"linux with XDG", env("linux", "/home/me", map[string]string{"XDG_DATA_HOME": "/data/me"}), "/data/me/cago"},
-		{"linux default", env("linux", "/home/me", nil), "/home/me/.local/share/cago"},
+		{"windows", env("windows", `C:\Users\me`, map[string]string{"LOCALAPPDATA": `C:\Users\me\AppData\Local`}), `C:\Users\me\.cago`},
+		{"macos", env("darwin", "/Users/me", nil), "/Users/me/.cago"},
+		{"linux", env("linux", "/home/me", map[string]string{"XDG_DATA_HOME": "/data/me"}), "/home/me/.cago"},
 		{"CAGO_HOME overrides", env("windows", `C:\Users\me`, map[string]string{"CAGO_HOME": `D:\cago`}), `D:\cago`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			got, err := platform.DataDir(tt.env)
+			got, err := platform.ConfigDir(tt.env)
 			assert.NilError(t, err)
 			assert.Equal(t, got, tt.want)
 		})
 	}
-	_, err := platform.DataDir(env("linux", "", nil))
+	_, err := platform.ConfigDir(env("linux", "", nil))
 	assert.ErrorContains(t, err, "home")
 }
 
 func TestNamespace(t *testing.T) {
 	t.Parallel()
-	win := map[string]string{"LOCALAPPDATA": `C:\Users\me\AppData\Local`}
+	win := map[string]string{}
 	ns := func(goos string, vars map[string]string) string {
 		t.Helper()
 		got, err := platform.Namespace(env(goos, `C:\Users\me`, vars))
@@ -51,9 +50,9 @@ func TestNamespace(t *testing.T) {
 		return got
 	}
 
-	// The default data directory keeps the plain name, set or not.
+	// The default configuration directory keeps the plain name, set or not.
 	assert.Equal(t, ns("windows", win), "cago")
-	win["CAGO_HOME"] = `c:\users\ME\AppData\Local\Cago\`
+	win["CAGO_HOME"] = `c:\users\ME\.Cago\`
 	assert.Equal(t, ns("windows", win), "cago", "Windows paths compare case-insensitively")
 
 	// Any other data directory is a separate Installation with its own name.
@@ -90,11 +89,11 @@ func TestEndpoint(t *testing.T) {
 	assert.Equal(t, ep.Network, "pipe")
 	assert.Equal(t, ep.Address, `\\.\pipe\cago-me-two`, "one pipe per user")
 
-	ep, err = platform.EndpointFor(env("linux", "/home/me", map[string]string{"XDG_RUNTIME_DIR": "/run/user/1000"}), "/home/me/.local/share/cago")
+	ep, err = platform.EndpointFor(env("linux", "/home/me", map[string]string{"XDG_RUNTIME_DIR": "/run/user/1000"}), "/home/me/.cago")
 	assert.NilError(t, err)
 	assert.DeepEqual(t, ep, platform.Endpoint{Network: "unix", Address: "/run/user/1000/cago/cagod.sock"})
 
-	ep, err = platform.EndpointFor(env("darwin", "/Users/me", nil), "/Users/me/Library/Application Support/Cago")
+	ep, err = platform.EndpointFor(env("darwin", "/Users/me", nil), "/Users/me/.cago")
 	assert.NilError(t, err)
-	assert.Equal(t, ep.Address, "/Users/me/Library/Application Support/Cago/cagod.sock")
+	assert.Equal(t, ep.Address, "/Users/me/.cago/cagod.sock")
 }

@@ -24,7 +24,7 @@ func Connect(_ context.Context) (cagov1.CagoServiceClient, func(), error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	dataDir, err := platform.DataDir(env)
+	dataDir, err := platform.ConfigDir(env)
 	if err != nil {
 		return nil, nil, err
 	}

@@ -23,6 +23,7 @@ import (
 	cagov1 "github.com/kakala666/cago/api/gen/cago/v1"
 	"github.com/kakala666/cago/internal/app"
 	"github.com/kakala666/cago/internal/builtin"
+	"github.com/kakala666/cago/internal/domain"
 	"github.com/kakala666/cago/internal/images"
 	"github.com/kakala666/cago/internal/platform"
 	limaruntime "github.com/kakala666/cago/internal/runtime/lima"
@@ -53,18 +54,32 @@ func run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	dataDir, err := platform.DataDir(env)
+	configDir, err := platform.ConfigDir(env)
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(dataDir, 0o700); err != nil {
+	if err := os.MkdirAll(configDir, 0o700); err != nil {
 		return err
 	}
 	namespace, err := platform.Namespace(env)
 	if err != nil {
 		return err
 	}
-	for name, value := range limaruntime.Env(dataDir) {
+	st, err := store.Open(configDir)
+	if err != nil {
+		return err
+	}
+	// The images and the Machines' disks may live elsewhere (settings.yaml's
+	// storage), as Lima's instances and download cache.
+	settings, err := st.LoadSettings()
+	if err != nil {
+		return err
+	}
+	configPath, err := domain.ParseHostPath(configDir)
+	if err != nil {
+		return err
+	}
+	for name, value := range limaruntime.Env(settings.StorageDir(configPath).String()) {
 		if err := os.Setenv(name, value); err != nil {
 			return err
 		}
@@ -75,10 +90,6 @@ func run(ctx context.Context) error {
 	}
 	binDir := filepath.Dir(exe)
 	useCagosQEMU(binDir)
-	st, err := store.Open(dataDir)
-	if err != nil {
-		return err
-	}
 	host, err := platform.DetectHost()
 	if err != nil {
 		return err
@@ -98,7 +109,7 @@ func run(ctx context.Context) error {
 		Catalog: builtin.Catalog{},
 	})
 
-	ep, err := platform.EndpointFor(env, dataDir)
+	ep, err := platform.EndpointFor(env, configDir)
 	if err != nil {
 		return err
 	}
@@ -110,7 +121,7 @@ func run(ctx context.Context) error {
 	cagov1.RegisterCagoServiceServer(srv, server.New(svc, server.Versions{
 		Cago: version.Version, Lima: limaruntime.EngineVersion(),
 	}))
-	slog.Info("cagod listening", "endpoint", ep.Address, "data", dataDir)
+	slog.Info("cagod listening", "endpoint", ep.Address, "config", configDir, "storage", os.Getenv("LIMA_HOME"))
 	go func() {
 		<-ctx.Done()
 		srv.GracefulStop()

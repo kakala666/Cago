@@ -16,6 +16,9 @@ type SettingsFile struct {
 	// ImageMirrors are base URLs serving Cago's image releases, tried before
 	// GitHub.
 	ImageMirrors []string `yaml:"imageMirrors,omitempty"`
+	// Storage is where the images and the Machines' disks are kept; the
+	// configuration directory if unset. `cago storage move` changes it.
+	Storage string `yaml:"storage,omitempty"`
 }
 
 // ParseSettings parses and validates a settings file.
@@ -32,10 +35,21 @@ func ParseSettings(data []byte) (domain.Settings, error) {
 		}
 		s.ImageMirrors = append(s.ImageMirrors, mirror)
 	}
+	if f.Storage != "" {
+		storage, err := domain.ParseHostPath(f.Storage)
+		if err != nil {
+			return domain.Settings{}, fieldErr("storage", err)
+		}
+		s.Storage = storage
+	}
 	return s, nil
 }
 
 // FormatSettings renders settings as a settings file.
 func FormatSettings(s domain.Settings) ([]byte, error) {
-	return encode(SettingsFile{APIVersion: APIVersion, Kind: "Settings", ImageMirrors: s.ImageMirrors})
+	f := SettingsFile{APIVersion: APIVersion, Kind: "Settings", ImageMirrors: s.ImageMirrors}
+	if s.Storage != (domain.HostPath{}) {
+		f.Storage = s.Storage.Slash()
+	}
+	return encode(f)
 }

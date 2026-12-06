@@ -6,12 +6,13 @@ package lima
 import "path/filepath"
 
 // Env is the environment Lima must see, set before any Lima code runs: its
-// instances (LIMA_HOME) and its download cache (LIMA_CACHE_HOME) both live in
-// Cago's data directory, apart from any Lima the user installed.
-func Env(dataDir string) map[string]string {
+// instances (LIMA_HOME, the Machines' disks) and its download cache
+// (LIMA_CACHE_HOME, the images) both live in Cago's storage directory, apart
+// from any Lima the user installed.
+func Env(storageDir string) map[string]string {
 	return map[string]string{
-		"LIMA_HOME":       filepath.Join(dataDir, "lima"),
-		"LIMA_CACHE_HOME": filepath.Join(dataDir, "images"),
+		"LIMA_HOME":       filepath.Join(storageDir, "lima"),
+		"LIMA_CACHE_HOME": filepath.Join(storageDir, "images"),
 	}
 }
 

@@ -30,3 +30,21 @@ func TestParseSettings(t *testing.T) {
 	assert.Assert(t, errors.As(err, &fieldErr), "got %v", err)
 	assert.Equal(t, fieldErr.Field, "imageMirrors[0]")
 }
+
+func TestParseSettings_Storage(t *testing.T) {
+	t.Parallel()
+	s, err := config.ParseSettings([]byte("apiVersion: cago/v1\nkind: Settings\nstorage: D:/CagoData\n"))
+	assert.NilError(t, err)
+	assert.Equal(t, s.Storage.String(), `D:\CagoData`)
+
+	out, err := config.FormatSettings(s)
+	assert.NilError(t, err)
+	again, err := config.ParseSettings(out)
+	assert.NilError(t, err, "%s", out)
+	assert.Equal(t, again.Storage, s.Storage)
+
+	_, err = config.ParseSettings([]byte("apiVersion: cago/v1\nkind: Settings\nstorage: relative/dir\n"))
+	var fieldErr *config.FieldError
+	assert.Assert(t, errors.As(err, &fieldErr), "got %v", err)
+	assert.Equal(t, fieldErr.Field, "storage")
+}
