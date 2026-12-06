@@ -269,6 +269,20 @@ func dumpLogs(t *testing.T, dataDir string) {
 	})
 }
 
+// TestDoctor: the hosts the E2E tests run on can run Machines, so every Host
+// Check passes or at most warns.
+func TestDoctor(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
+	defer cancel()
+	h := start(t)
+
+	out := h.mustCago(ctx, "", "doctor")
+	assert.Assert(t, !strings.Contains(out, "[FAIL]"), out)
+	if runtime.GOOS == "linux" {
+		assert.Assert(t, strings.Contains(out, "[ok] QEMU: qemu-system-"), out)
+	}
+}
+
 func TestMachineLifecycle(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 40*time.Minute)
 	defer cancel()
