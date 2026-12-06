@@ -11,11 +11,13 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
+	"maps"
 	"os"
 	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"syscall"
 
 	"google.golang.org/grpc"
@@ -136,6 +138,7 @@ func run(ctx context.Context) error {
 		<-ctx.Done()
 		srv.GracefulStop()
 	}()
+	go func() { logHostChecks(svc.CheckHost(ctx)) }()
 	// Images of earlier releases are no use to new Machines (ADR-0006).
 	go func() {
 		if err := svc.PruneImages(ctx); err != nil {
@@ -146,6 +149,26 @@ func run(ctx context.Context) error {
 		return err
 	}
 	return nil
+}
+
+// logHostChecks logs the Host Checks, so a host that cannot run Machines
+// shows in cagod's log before a Machine fails to start (`cago doctor` shows
+// the same, with how to fix it).
+func logHostChecks(checks []domain.HostCheck) {
+	for _, c := range checks {
+		attrs := []any{"check", c.Name, "reason", c.Reason}
+		for _, k := range slices.Sorted(maps.Keys(c.Details)) {
+			attrs = append(attrs, k, c.Details[k])
+		}
+		switch c.Status {
+		case domain.HostCheckFailed:
+			slog.Error("host check failed; see cago doctor", attrs...)
+		case domain.HostCheckWarning:
+			slog.Warn("host check warning; see cago doctor", attrs...)
+		default:
+			slog.Info("host check passed", attrs...)
+		}
+	}
 }
 
 func exeSuffix() string {
