@@ -303,7 +303,7 @@ func TestStartMachine_DoesNotCheckMemoryOfARunningMachine(t *testing.T) {
 	t.Parallel()
 	h := newHarnessOn(t, apptest.Host{FreeMemory: must(domain.ParseSize("1GiB"))})
 	m := must(h.svc.CreateMachine(t.Context(), app.CreateMachineRequest{Name: "work"}))
-	assert.NilError(t, h.runtime.Start(t.Context(), app.MachineSpec{Machine: m}))
+	assert.NilError(t, h.runtime.Start(t.Context(), app.MachineSpec{Machine: m}, func(app.StartProgress) {}))
 
 	// It already has its memory; starting it again refreshes its Secrets.
 	assert.NilError(t, h.svc.StartMachine(t.Context(), "work"))

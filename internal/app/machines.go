@@ -187,7 +187,9 @@ func (s *Service) StartMachine(ctx context.Context, name string) error {
 		return err
 	}
 	return s.transition(ctx, m.Name, MachineStarting, MachineRunning, func() error {
-		return s.d.Runtime.Start(ctx, spec)
+		return s.d.Runtime.Start(ctx, spec, func(p StartProgress) {
+			s.events.publish(Event{Machine: m.Name.String(), Progress: &p})
+		})
 	})
 }
 

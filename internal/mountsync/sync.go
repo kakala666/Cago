@@ -275,12 +275,14 @@ func describe(status *MountStatus, state *synchronization.State) {
 	}
 	status.Problems = status.Problems[:0]
 	status.Progress = ""
+	status.ReceivedFiles, status.ExpectedFiles = 0, 0
 	for _, e := range []*synchronization.EndpointState{state.AlphaState, state.BetaState} {
 		if e == nil {
 			continue
 		}
 		if p := e.StagingProgress; p != nil && p.ExpectedFiles > 0 {
 			status.Progress = fmt.Sprintf("%d/%d files", p.ReceivedFiles, p.ExpectedFiles)
+			status.ReceivedFiles, status.ExpectedFiles = p.ReceivedFiles, p.ExpectedFiles
 		}
 		for _, p := range append(e.ScanProblems, e.TransitionProblems...) {
 			status.Problems = append(status.Problems, p.Path+": "+p.Error)

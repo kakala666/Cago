@@ -26,6 +26,7 @@ type Runtime struct {
 	kept     []string
 	moves    [][2]string
 	startErr error
+	progress []app.StartProgress
 }
 
 // PruneImages records which images to keep.
@@ -88,10 +89,22 @@ func (r *Runtime) FailStart(err error) {
 	r.startErr = err
 }
 
-// Start records spec and marks the Machine running, unless FailStart was set.
-func (r *Runtime) Start(_ context.Context, spec app.MachineSpec) error {
+// ReportOnStart makes every later Start report steps as its progress, before
+// it succeeds or fails.
+func (r *Runtime) ReportOnStart(steps ...app.StartProgress) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	r.progress = steps
+}
+
+// Start reports the progress set with ReportOnStart, then records spec and
+// marks the Machine running, unless FailStart was set.
+func (r *Runtime) Start(_ context.Context, spec app.MachineSpec, progress func(app.StartProgress)) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, p := range r.progress {
+		progress(p)
+	}
 	if r.startErr != nil {
 		return r.startErr
 	}

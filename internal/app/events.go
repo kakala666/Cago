@@ -24,7 +24,8 @@ const (
 	MachineBroken   MachineState = "broken"
 )
 
-// Event is something that happened to a Machine.
+// Event is something that happened to a Machine: it reached State, or, when
+// Progress is set, its start got that far.
 type Event struct {
 	Machine string
 	// Dropped counts the events dropped just before this one because the
@@ -32,7 +33,8 @@ type Event struct {
 	Dropped int
 	State   MachineState
 	// Error is why the operation that led to State failed, if it did.
-	Error string
+	Error    string
+	Progress *StartProgress
 }
 
 // subscriptionBuffer is how many events a subscriber may fall behind before

@@ -109,6 +109,10 @@ type MountStatus struct {
 	State string `json:"state"`
 	// Progress counts the files being copied, while some are.
 	Progress string `json:"progress,omitempty"`
+	// ReceivedFiles and ExpectedFiles count the files being copied, while
+	// some are, as Progress says.
+	ReceivedFiles uint64 `json:"receivedFiles,omitempty"`
+	ExpectedFiles uint64 `json:"expectedFiles,omitempty"`
 	// Conflicts are the paths changed on both sides; neither is overwritten.
 	Conflicts []string `json:"conflicts,omitempty"`
 	// Problems are paths that could not be scanned or written.
@@ -131,8 +135,9 @@ func ReadStatus(dir string) (Status, error) {
 
 // WaitReady waits until a run of the sync started since then, whose status is
 // in dir, is ready. It gives up when the status has not changed for stall,
-// which means the sync is stuck (e.g. it cannot reach the Machine).
-func WaitReady(ctx context.Context, dir string, since time.Time, stall time.Duration) (Status, error) {
+// which means the sync is stuck (e.g. it cannot reach the Machine). Each
+// change of the status before it is ready goes to changed, unless it is nil.
+func WaitReady(ctx context.Context, dir string, since time.Time, stall time.Duration, changed func(Status)) (Status, error) {
 	ticker := time.NewTicker(100 * time.Millisecond)
 	defer ticker.Stop()
 	var last Status
@@ -145,6 +150,9 @@ func WaitReady(ctx context.Context, dir string, since time.Time, stall time.Dura
 			}
 			if !status.Updated.Equal(last.Updated) {
 				last, lastChange = status, time.Now()
+				if changed != nil {
+					changed(status)
+				}
 			}
 		}
 		if time.Since(lastChange) > stall {

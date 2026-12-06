@@ -148,6 +148,7 @@ Cago/
 - **停止机器一定会结束**（`pkg/hostagent/events`）：上游的平滑停止曾在 Windows 上越过自己的期限一直阻塞（等待跟踪日志文件的协程退出），并因此一直占着机器的锁。改为不再等待该协程。适配层另外给平滑停止设了 7 分钟上限，超时或失败就强制停止。
 - **cidata.iso 的临时目录**（`pkg/iso9660util`）：上游每次生成 cidata.iso，都在临时目录留下一个和 ISO 一样大（约 30 MB）的工作目录，每启动一次就多一个。改为生成后删除。
 - **CPU 型号**（`pkg/driver/qemu/qemu.go`）：硬件加速时用 `-cpu host`，Windows（WHPX）上也是。上游在 Windows 上、QEMU 11.1.1 之前用 `qemu64`，它没有 SSE4.2 和 AVX，Bun 这类程序跑不起来（[#2](https://github.com/kakala666/Cago/issues/2)）。上游这样做是为了避开 QEMU 11.1.0 在嵌套虚拟化下的一个回归，Cago 自带的 QEMU 修好了它（见上）。
+- **启动进度**：Lima 的下载进度条和 hostagent 事件只画在 `limactl` 的终端上，cagod 拿不到。增加两个经 context 传入的回调：`downloader.WithProgress`（`pkg/downloader`，HTTP 下载每写入一段就报告已下载和总字节数）和 `instance.WithEventHandler`（`pkg/instance/start.go`，启动时把 hostagent 的每个事件也交给调用方）。适配层据此上报启动进度，见第 7 节"事件流"。
 - **网络**（`pkg/driver/qemu/cago_netstack.go`）：让 QEMU 接到 Cago 自己的网络栈，见第 7 节。
 - **guest agent 通道**（`pkg/driver/qemu/cago_guestagent.go`）：见下文。
 - **virtiofsd**（`pkg/driver/qemu/cago_virtiofsd.go`）：优先使用环境变量 `CAGO_VIRTIOFSD` 指定的、随 Cago 发布的 virtiofsd，见第 5 节。
@@ -318,7 +319,8 @@ Cago 在所有宿主上都改为：监管进程经自己的网络栈，在进程
 
 - 应用层发布机器的状态变化（创建、启动中、运行中、停止中、已停止、删除；操作失败时报告机器所处的状态和原因），订阅时可以只看一台机器（`Service.Subscribe`）。API 是服务端流式 RPC `WatchEvents`：订阅就绪后先发出响应头，调用方等到响应头再操作，就不会漏掉这次操作引起的事件。
 - 发布从不等待订阅者：每个订阅者最多积压 64 个事件，再多就丢弃最旧的，下一个读到的事件带上丢弃的个数（`dropped`）。订阅者断开即退订，不留协程。
-- 命令行的 `cago start`、`cago stop` 订阅事件流并逐行显示状态变化；cagod 不支持事件流（旧版本）时只显示结果。
+- 启动进度（`StartProgress`）：启动机器时依次经过下载镜像（字节进度）、开机、执行初始化脚本、首次同步（文件进度），不需要的步骤跳过（镜像只下载一次，只有同步挂载的机器才同步）。运行时在 `Start` 里通过回调上报，应用层作为事件发布。Lima 适配层的映射（`lima.StartProgress`）：Lima 下载镜像的字节数是下载镜像，下载完成即进入开机；hostagent 的任何事件都表示开机中；hostagent 最后一项启动条件等的是启动脚本（其中执行初始化脚本），它开始等待即进入执行初始化脚本；同步挂载等待首次同步时，各挂载的文件数相加。下载每增加 1% 才上报一次。
+- 命令行的 `cago start`、`cago stop` 订阅事件流并显示状态变化和启动进度：标准输出是终端时，进度在同一行原地刷新，带字节数或文件数；不是终端时只在进入新步骤时打印一行，不输出控制字符。启动失败时，命令行等 cagod 报告机器所处的状态（它排在已有进度之后，最多等 2 秒），然后打印失败的步骤，原因输出到标准错误。cagod 不支持事件流（旧版本）时只显示结果。
 
 ### 执行命令
 
