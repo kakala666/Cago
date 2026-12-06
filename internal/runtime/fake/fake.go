@@ -25,6 +25,7 @@ type Runtime struct {
 	syncs    map[domain.MachineName][]app.MountSyncStatus
 	kept     []string
 	moves    [][2]string
+	startErr error
 }
 
 // PruneImages records which images to keep.
@@ -80,10 +81,20 @@ func New() *Runtime {
 	return &Runtime{machines: map[domain.MachineName]*instance{}}
 }
 
-// Start records spec and marks the Machine running.
+// FailStart makes every later Start fail with err, leaving the Machine as it was.
+func (r *Runtime) FailStart(err error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.startErr = err
+}
+
+// Start records spec and marks the Machine running, unless FailStart was set.
 func (r *Runtime) Start(_ context.Context, spec app.MachineSpec) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.startErr != nil {
+		return r.startErr
+	}
 	inst, ok := r.machines[spec.Machine.Name]
 	if !ok {
 		inst = &instance{}

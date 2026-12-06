@@ -4,6 +4,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
@@ -17,6 +18,9 @@ func sprintf(format string, a ...any) string { return fmt.Sprintf(format, a...) 
 // describe turns an API error into a localized message, using the ErrorInfo
 // reason code and, where helpful, the subject the user named.
 func (c *cmdCtx) describe(err error, subject string) string {
+	if le, ok := errors.AsType[*localizedError](err); ok {
+		return c.p.T(le.key, le.args...)
+	}
 	st, ok := status.FromError(err)
 	if !ok {
 		return c.p.T("error.generic", err.Error())

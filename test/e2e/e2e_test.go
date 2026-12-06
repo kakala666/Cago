@@ -140,38 +140,30 @@ func start(t *testing.T) harness {
 	assert.NilError(t, os.MkdirAll(filepath.Join(dataDir, "templates"), 0o700))
 	assert.NilError(t, os.WriteFile(filepath.Join(dataDir, "templates", "e2e-small.yaml"), []byte(smallTemplate), 0o600))
 
-	logFile, err := os.Create(filepath.Join(dataDir, "cagod.log"))
-	assert.NilError(t, err)
-	cagod := exec.Command(h.exe("cagod"))
-	cagod.Env = h.env
-	cagod.Stdout, cagod.Stderr = logFile, logFile
-	assert.NilError(t, cagod.Start())
 	t.Cleanup(func() {
-		_ = cagod.Process.Kill()
-		_ = cagod.Wait()
-		logFile.Close()
 		if t.Failed() {
 			dumpLogs(t, dataDir)
 		}
 		cleanUp(t, dataDir, namespace)
 	})
 
-	deadline := time.Now().Add(30 * time.Second)
-	for {
-		_, _, code := h.cago(t.Context(), "", "version")
-		if code == 0 {
-			return h
-		}
-		assert.Assert(t, time.Now().Before(deadline), "cagod did not come up")
-		time.Sleep(500 * time.Millisecond)
-	}
+	// cagod is not running: the first command starts it in the background.
+	_, stderr, code := h.cago(t.Context(), "", "version")
+	assert.Equal(t, code, 0, "the CLI starts cagod: %s", stderr)
+	assert.Assert(t, strings.Contains(stderr, "starting it in the background"), stderr)
+	_, stderr, code = h.cago(t.Context(), "", "version")
+	assert.Equal(t, code, 0, stderr)
+	assert.Equal(t, stderr, "", "cagod is running now and is not started again")
+	return h
 }
 
 // cleanUp leaves only the image cache and Lima's SSH key in dataDir: it
-// kills every VM and host agent process the PID files name, removes all
-// other data, and forgets the test's Secrets.
+// kills cagod and every VM and host agent process the PID files name,
+// removes all other data, and forgets the test's Secrets.
 func cleanUp(t *testing.T, dataDir, namespace string) {
 	t.Helper()
+	// cagod first: it would start Machines and hold its log open.
+	killPIDFile(t, platform.CagodPIDFile(dataDir))
 	limaHome := filepath.Join(dataDir, "lima")
 	instances, _ := os.ReadDir(limaHome)
 	for _, inst := range instances {
