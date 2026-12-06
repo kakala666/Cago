@@ -437,70 +437,75 @@ func TestEgressProxy(t *testing.T) {
 	h.mustCago(ctx, "", "rm", "proxied")
 }
 
-// TestWorkspace checks a Workspace on a real Machine: mounted where the host
-// shares directories natively, kept as a synchronized copy on Windows
-// (ADR-0013). Either way, changes show on the other side.
-func TestWorkspace(t *testing.T) {
+// TestMounts checks Mounts on a real Machine: a shared one, which the host
+// shares natively (virtiofs) or over SSHFS, and a synced one, kept as a
+// synchronized copy (ADR-0013). Either way, changes show on the other side.
+func TestMounts(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 40*time.Minute)
 	defer cancel()
 	h := start(t)
 
-	host := filepath.Join(h.dataDir, "workspace")
+	host := filepath.Join(h.dataDir, "app")
+	shared := filepath.Join(h.dataDir, "shared")
 	assert.NilError(t, os.MkdirAll(filepath.Join(host, "src"), 0o755))
+	assert.NilError(t, os.MkdirAll(shared, 0o755))
 	assert.NilError(t, os.WriteFile(filepath.Join(host, "src", "main.go"), []byte("package main"), 0o644))
 	assert.NilError(t, os.MkdirAll(filepath.Join(host, "node_modules", "left-pad"), 0o755))
 	assert.NilError(t, os.WriteFile(filepath.Join(host, "node_modules", "left-pad", "index.js"), []byte("host build"), 0o644))
-	template := "apiVersion: cago/v1\nkind: Template\nname: e2e-ws\nresources:\n  cpus: 2\n  memory: 2GiB\n  disk: 20GiB\n" +
-		"mounts:\n- host: '" + host + "'\n  target: /work/app\n  writable: true\nworkspace: /work/app\n"
-	assert.NilError(t, os.WriteFile(filepath.Join(h.dataDir, "templates", "e2e-ws.yaml"), []byte(template), 0o600))
+	template := "apiVersion: cago/v1\nkind: Template\nname: e2e-mounts\nresources:\n  cpus: 2\n  memory: 2GiB\n  disk: 20GiB\n" +
+		"mounts:\n- host: '" + host + "'\n  target: /work/app\n  writable: true\n  sync: true\n" +
+		"- host: '" + shared + "'\n  target: /work/shared\n  writable: true\nworkdir: /work/app\n"
+	assert.NilError(t, os.WriteFile(filepath.Join(h.dataDir, "templates", "e2e-mounts.yaml"), []byte(template), 0o600))
 
-	h.mustCago(ctx, "", "create", "ws", "--template", "e2e-ws")
-	t.Cleanup(func() { h.cleanupRm("ws") })
+	h.mustCago(ctx, "", "create", "mounts", "--template", "e2e-mounts")
+	t.Cleanup(func() { h.cleanupRm("mounts") })
 
-	// Commands start in the Workspace, which already holds the host's files.
-	out := h.mustCago(ctx, "", "ws", "sh", "-c", "pwd && cat src/main.go")
+	// Commands start in the workdir, whose synced copy already holds the
+	// host's files; it is a directory of the Machine, not a mount.
+	out := h.mustCago(ctx, "", "mounts", "sh", "-c", "pwd && cat src/main.go")
 	assert.Equal(t, out, "/work/app\npackage main")
+	_, _, code := h.cago(ctx, "", "mounts", "mountpoint", "-q", "/work/app")
+	assert.Assert(t, code != 0, "the synced Mount is mounted")
 	// Where the host allows Cago's virtiofsd its sandbox (CI installs the
-	// AppArmor profile), Mounts must not have fallen back to SSHFS.
+	// AppArmor profile), shared Mounts must not have fallen back to SSHFS.
 	virtiofs := os.Getenv("CAGO_E2E_VIRTIOFS") == "1"
 	if virtiofs {
-		out := h.mustCago(ctx, "", "ws", "findmnt", "-n", "-o", "FSTYPE", "/work/app")
+		out := h.mustCago(ctx, "", "mounts", "findmnt", "-n", "-o", "FSTYPE", "/work/shared")
 		assert.Equal(t, strings.TrimSpace(out), "virtiofs")
 	}
 
-	h.mustCago(ctx, "", "ws", "sh", "-c", "echo from-the-machine > made-in-machine.txt")
-	eventually(t, func() bool {
-		data, err := os.ReadFile(filepath.Join(host, "made-in-machine.txt"))
-		return err == nil && string(data) == "from-the-machine\n"
-	}, "a file made in the Machine reaches the host")
-	assert.NilError(t, os.WriteFile(filepath.Join(host, "made-on-host.txt"), []byte("from-the-host"), 0o644))
-	eventually(t, func() bool {
-		out, _, code := h.cago(ctx, "", "ws", "cat", "made-on-host.txt")
-		return code == 0 && out == "from-the-host"
-	}, "a file made on the host reaches the Machine")
-
-	if runtime.GOOS == "windows" {
-		// Dependencies are each side's own: Windows builds do not run in
-		// the Machine.
-		_, _, code := h.cago(ctx, "", "ws", "test", "-e", "node_modules")
-		assert.Assert(t, code != 0, "the host's node_modules reached the Machine")
-		h.mustCago(ctx, "", "ws", "sh", "-c", "mkdir -p node_modules/esbuild && echo linux > node_modules/esbuild/bin")
-
-		// A change made just before the Machine stops is not lost.
-		// Many, so that the sync has not caught up by itself.
-		h.mustCago(ctx, "", "ws", "sh", "-c", "mkdir last && for i in $(seq 200); do echo last > last/$i.txt; done")
-		h.mustCago(ctx, "", "stop", "ws")
-		for _, name := range []string{"1.txt", "200.txt"} {
-			data, err := os.ReadFile(filepath.Join(host, "last", name))
-			assert.NilError(t, err, "a change made just before the stop was lost")
-			assert.Equal(t, string(data), "last\n")
-		}
-		_, err := os.Stat(filepath.Join(host, "node_modules", "esbuild"))
-		assert.Assert(t, os.IsNotExist(err), "the Machine's node_modules reached the host")
+	for _, dir := range []struct{ host, guest string }{{host, "/work/app"}, {shared, "/work/shared"}} {
+		h.mustCago(ctx, "", "mounts", "sh", "-c", "echo from-the-machine > "+dir.guest+"/made-in-machine.txt")
+		eventually(t, func() bool {
+			data, err := os.ReadFile(filepath.Join(dir.host, "made-in-machine.txt"))
+			return err == nil && string(data) == "from-the-machine\n"
+		}, "a file made in the Machine reaches the host: "+dir.guest)
+		assert.NilError(t, os.WriteFile(filepath.Join(dir.host, "made-on-host.txt"), []byte("from-the-host"), 0o644))
+		eventually(t, func() bool {
+			out, _, code := h.cago(ctx, "", "mounts", "cat", dir.guest+"/made-on-host.txt")
+			return code == 0 && out == "from-the-host"
+		}, "a file made on the host reaches the Machine: "+dir.guest)
 	}
 
-	h.mustCago(ctx, "", "stop", "ws")
-	h.mustCago(ctx, "", "rm", "ws")
+	// A synced Mount's dependencies are each side's own: host builds do not
+	// run in the Machine.
+	_, _, code = h.cago(ctx, "", "mounts", "test", "-e", "node_modules")
+	assert.Assert(t, code != 0, "the host's node_modules reached the Machine")
+	h.mustCago(ctx, "", "mounts", "sh", "-c", "mkdir -p node_modules/esbuild && echo linux > node_modules/esbuild/bin")
+
+	// A change made just before the Machine stops is not lost. Many, so that
+	// the sync has not caught up by itself.
+	h.mustCago(ctx, "", "mounts", "sh", "-c", "mkdir last && for i in $(seq 200); do echo last > last/$i.txt; done")
+	h.mustCago(ctx, "", "stop", "mounts")
+	for _, name := range []string{"1.txt", "200.txt"} {
+		data, err := os.ReadFile(filepath.Join(host, "last", name))
+		assert.NilError(t, err, "a change made just before the stop was lost")
+		assert.Equal(t, string(data), "last\n")
+	}
+	_, err := os.Stat(filepath.Join(host, "node_modules", "esbuild"))
+	assert.Assert(t, os.IsNotExist(err), "the Machine's node_modules reached the host")
+
+	h.mustCago(ctx, "", "rm", "mounts")
 
 	if virtiofs {
 		// virtiofsd cannot share read-only: such a Mount is refused rather

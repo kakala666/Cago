@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright The Cago Authors
 // SPDX-License-Identifier: Apache-2.0
 
-package workspacesync_test
+package mountsync_test
 
 import (
 	"context"
@@ -14,7 +14,7 @@ import (
 
 	"gotest.tools/v3/assert"
 
-	"github.com/kakala666/cago/internal/workspacesync"
+	"github.com/kakala666/cago/internal/mountsync"
 )
 
 // These tests run Mutagen's real engine against a "Machine" that is another
@@ -37,24 +37,24 @@ func newFixture(t *testing.T) fixture {
 	return f
 }
 
-func (f fixture) settings() workspacesync.Settings {
-	return workspacesync.Settings{Host: f.host, Guest: f.guest, Writable: true, Ignores: workspacesync.DefaultIgnores}
+func (f fixture) settings() mountsync.Settings {
+	return mountsync.Settings{Host: f.host, Guest: f.guest, Writable: true, Ignores: mountsync.DefaultIgnores}
 }
 
 // run syncs until the returned function is called, after the first full cycle.
-func (f fixture) run(t *testing.T, s workspacesync.Settings) (stop func()) {
+func (f fixture) run(t *testing.T, mounts ...mountsync.Settings) (stop func()) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
 	since := time.Now()
 	done := make(chan error, 1)
 	go func() {
-		done <- workspacesync.Run(ctx, workspacesync.Options{
-			Settings: s,
+		done <- mountsync.Run(ctx, mountsync.Options{
+			Mounts:   mounts,
 			StateDir: f.state,
-			Machine:  workspacesync.LocalMachine{},
+			Machine:  mountsync.LocalMachine{},
 		})
 	}()
-	status, err := workspacesync.WaitReady(ctx, f.state, since, time.Minute)
+	status, err := mountsync.WaitReady(ctx, f.state, since, time.Minute)
 	assert.NilError(t, err, "status: %+v", status)
 	stopped := false
 	stop = func() {
@@ -97,11 +97,14 @@ func eventually(t *testing.T, path, content string) {
 func TestWaitingGivesUpOnAStuckSync(t *testing.T) {
 	dir := t.TempDir()
 	since := time.Now()
-	stuck := workspacesync.Status{Started: since, State: "connecting", Error: "connection refused", Updated: since}
-	assert.NilError(t, workspacesync.WriteStatus(dir, stuck))
+	stuck := mountsync.Status{
+		Started: since, Updated: since,
+		Mounts: []mountsync.MountStatus{{Guest: "/work/app", State: "connecting", Error: "connection refused"}},
+	}
+	assert.NilError(t, mountsync.WriteStatus(dir, stuck))
 
-	_, err := workspacesync.WaitReady(t.Context(), dir, since, 300*time.Millisecond)
-	var stalled *workspacesync.StalledError
+	_, err := mountsync.WaitReady(t.Context(), dir, since, 300*time.Millisecond)
+	var stalled *mountsync.StalledError
 	assert.Assert(t, errors.As(err, &stalled), "got %v", err)
 	assert.ErrorContains(t, err, "connection refused")
 }
@@ -109,9 +112,9 @@ func TestWaitingGivesUpOnAStuckSync(t *testing.T) {
 func TestWaitingIgnoresAnEarlierRun(t *testing.T) {
 	dir := t.TempDir()
 	earlier := time.Now().Add(-time.Hour)
-	assert.NilError(t, workspacesync.WriteStatus(dir, workspacesync.Status{Started: earlier, Ready: true, Updated: earlier}))
+	assert.NilError(t, mountsync.WriteStatus(dir, mountsync.Status{Started: earlier, Ready: true, Updated: earlier}))
 
-	_, err := workspacesync.WaitReady(t.Context(), dir, time.Now(), 300*time.Millisecond)
+	_, err := mountsync.WaitReady(t.Context(), dir, time.Now(), 300*time.Millisecond)
 	assert.ErrorContains(t, err, "did not start")
 }
 
@@ -206,7 +209,7 @@ func TestAForgottenSyncStartsAgainFromTheHostsCopy(t *testing.T) {
 
 	// A snapshot restored: the Machine's copy goes back in time.
 	write(t, filepath.Join(f.guest, "a.txt"), "from the snapshot")
-	assert.NilError(t, workspacesync.Forget(f.state))
+	assert.NilError(t, mountsync.Forget(f.state))
 	f.run(t, f.settings())
 	eventually(t, filepath.Join(f.host, "a.txt"), "current")
 	eventually(t, filepath.Join(f.guest, "a.txt"), "current")
@@ -222,11 +225,70 @@ func TestConflictsAreReportedAndNothingIsOverwritten(t *testing.T) {
 	write(t, filepath.Join(f.guest, "notes.txt"), "machine edit")
 	f.run(t, f.settings())
 
-	status, err := workspacesync.ReadStatus(f.state)
+	status, err := mountsync.ReadStatus(f.state)
 	assert.NilError(t, err)
-	assert.DeepEqual(t, status.Conflicts, []string{"notes.txt"})
+	assert.Equal(t, len(status.Mounts), 1)
+	assert.Equal(t, status.Mounts[0].Guest, f.guest)
+	assert.DeepEqual(t, status.Mounts[0].Conflicts, []string{"notes.txt"})
 	eventually(t, filepath.Join(f.host, "notes.txt"), "host edit")
 	eventually(t, filepath.Join(f.guest, "notes.txt"), "machine edit")
+}
+
+// second is another synced Mount beside the fixture's.
+func (f fixture) second(t *testing.T) mountsync.Settings {
+	t.Helper()
+	s := mountsync.Settings{
+		Host: filepath.Join(filepath.Dir(f.host), "docs"), Guest: filepath.Join(filepath.Dir(f.guest), "docs"),
+		Writable: true, Ignores: mountsync.DefaultIgnores,
+	}
+	assert.NilError(t, os.MkdirAll(s.Host, 0o755))
+	return s
+}
+
+func TestSeveralMountsSyncTogether(t *testing.T) {
+	f := newFixture(t)
+	docs := f.second(t)
+	write(t, filepath.Join(f.host, "main.go"), "package main")
+	write(t, filepath.Join(docs.Host, "README.md"), "# docs")
+	f.run(t, f.settings(), docs)
+
+	eventually(t, filepath.Join(f.guest, "main.go"), "package main")
+	eventually(t, filepath.Join(docs.Guest, "README.md"), "# docs")
+	write(t, filepath.Join(docs.Guest, "new.md"), "from the machine")
+	eventually(t, filepath.Join(docs.Host, "new.md"), "from the machine")
+
+	status, err := mountsync.ReadStatus(f.state)
+	assert.NilError(t, err)
+	assert.Assert(t, status.Ready)
+	var guests []string
+	for _, m := range status.Mounts {
+		guests = append(guests, m.Guest)
+	}
+	assert.DeepEqual(t, guests, []string{f.guest, docs.Guest})
+}
+
+func TestChangingOneMountLeavesTheOthersSync(t *testing.T) {
+	f := newFixture(t)
+	docs := f.second(t)
+	stop := f.run(t, f.settings(), docs)
+	stop()
+
+	// Made while the sync was down: a new sync of docs would wipe it.
+	write(t, filepath.Join(docs.Guest, "draft.md"), "made in the machine")
+	app := f.settings()
+	app.Ignores = append(app.Ignores, "dist")
+	stop = f.run(t, app, docs)
+	eventually(t, filepath.Join(docs.Host, "draft.md"), "made in the machine")
+	stop()
+
+	// A Mount no longer synced ends its sync.
+	stop = f.run(t, app)
+	write(t, filepath.Join(docs.Guest, "late.md"), "not synced any more")
+	write(t, filepath.Join(f.guest, "still.txt"), "synced")
+	eventually(t, filepath.Join(f.host, "still.txt"), "synced")
+	stop()
+	_, err := os.Stat(filepath.Join(docs.Host, "late.md"))
+	assert.Assert(t, os.IsNotExist(err), "docs is still synced")
 }
 
 func TestAReadOnlyMountIsMirrored(t *testing.T) {

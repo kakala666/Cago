@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright The Cago Authors
 // SPDX-License-Identifier: Apache-2.0
 
-package workspacesync
+package mountsync
 
 import (
 	"context"
@@ -12,6 +12,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/mutagen-io/mutagen/pkg/logging"
@@ -52,7 +53,8 @@ func (LocalMachine) register() {}
 
 // Options configure Run.
 type Options struct {
-	Settings Settings
+	// Mounts are the synced Mounts.
+	Mounts []Settings
 	// StateDir holds Mutagen's state and the status file.
 	StateDir string
 	Machine  Machine
@@ -61,11 +63,10 @@ type Options struct {
 }
 
 const (
-	sessionName = "workspace"
 	// settingsLabel holds a digest of the Settings a session was created
 	// with: other Settings need a new session.
 	settingsLabel = "cago-settings"
-	// retryDelay paces attempts to create the session while the Machine
+	// retryDelay paces attempts to create the sessions while the Machine
 	// cannot be reached.
 	retryDelay = 2 * time.Second
 	// statusInterval paces status writes while Mutagen reports progress.
@@ -74,10 +75,11 @@ const (
 	flushTimeout = 10 * time.Second
 )
 
-// Run keeps the Workspace in sync until ctx is done, writing its status into
-// StateDir. A sync that already exists for the same Settings carries on where
-// it stopped; otherwise the Machine's copy is emptied and filled from the
-// host's, which is the authority, as a Mount's host directory is.
+// Run keeps the Mounts in sync until ctx is done, writing their status into
+// StateDir. A Mount's sync that already exists for the same Settings carries
+// on where it stopped; otherwise the Machine's copy is emptied and filled
+// from the host's, which is the authority, as a Mount's host directory is.
+// The sync of a Mount no longer listed ends.
 //
 // Mutagen keeps process-wide state: one Run per process.
 func Run(ctx context.Context, opts Options) error {
@@ -95,7 +97,14 @@ func Run(ctx context.Context, opts Options) error {
 	logger := logging.NewLogger(logging.LevelInfo, logOut)
 	opts.Machine.register()
 
-	status := Status{Started: time.Now(), State: "starting"}
+	digests := make([]string, len(opts.Mounts))
+	status := Status{Started: time.Now()}
+	for i, m := range opts.Mounts {
+		if digests[i], err = settingsDigest(m); err != nil {
+			return err
+		}
+		status.Mounts = append(status.Mounts, MountStatus{Guest: m.Guest, State: "starting"})
+	}
 	var reported string
 	// report writes the status when it changed; Updated tells how long the
 	// sync has been making no progress.
@@ -124,14 +133,16 @@ func Run(ctx context.Context, opts Options) error {
 
 	all := &selection.Selection{All: true}
 	for {
-		err := ensureSession(ctx, manager, opts)
+		err := ensureSessions(ctx, manager, opts, digests)
 		if err == nil {
 			break
 		}
 		if ctx.Err() != nil {
 			return nil
 		}
-		status.State, status.Error = "connecting", err.Error()
+		for i := range status.Mounts {
+			status.Mounts[i].State, status.Mounts[i].Error = "connecting", err.Error()
+		}
 		if err := report(); err != nil {
 			return err
 		}
@@ -163,7 +174,16 @@ func Run(ctx context.Context, opts Options) error {
 		}
 		index = next
 		if len(states) > 0 {
-			describe(&status, states[0])
+			ready := true
+			for _, state := range states {
+				i := slices.Index(digests, state.Session.Labels[settingsLabel])
+				if i < 0 {
+					continue
+				}
+				describe(&status.Mounts[i], state)
+				ready = ready && state.SuccessfulCycles > 0
+			}
+			status.Ready = ready && len(states) == len(opts.Mounts)
 			if err := report(); err != nil {
 				return err
 			}
@@ -176,38 +196,50 @@ func Run(ctx context.Context, opts Options) error {
 	}
 }
 
-// ensureSession keeps the existing session if it was made for these Settings,
-// otherwise replaces it with a new one starting from the host's copy.
-func ensureSession(ctx context.Context, manager *synchronization.Manager, opts Options) error {
-	digest, err := settingsDigest(opts.Settings)
+// ensureSessions keeps the existing sessions made for these Settings, ends
+// the others, and creates the missing ones, each starting from the host's
+// copy.
+func ensureSessions(ctx context.Context, manager *synchronization.Manager, opts Options, digests []string) error {
+	_, states, err := manager.List(ctx, &selection.Selection{All: true}, 0)
 	if err != nil {
 		return err
 	}
-	all := &selection.Selection{All: true}
-	_, states, err := manager.List(ctx, all, 0)
-	if err != nil {
-		return err
+	kept := map[string]bool{}
+	var ended []string
+	for _, state := range states {
+		digest := state.Session.Labels[settingsLabel]
+		if slices.Contains(digests, digest) && !kept[digest] {
+			kept[digest] = true
+			continue
+		}
+		ended = append(ended, state.Session.Identifier)
 	}
-	if len(states) == 1 && states[0].Session.Labels[settingsLabel] == digest {
-		return nil
-	}
-	if len(states) > 0 {
-		if err := manager.Terminate(ctx, all, ""); err != nil {
-			return fmt.Errorf("ending the previous sync: %w", err)
+	if len(ended) > 0 {
+		if err := manager.Terminate(ctx, &selection.Selection{Specifications: ended}, ""); err != nil {
+			return fmt.Errorf("ending a previous sync: %w", err)
 		}
 	}
-	if err := opts.Machine.reset(ctx, opts.Settings.Guest); err != nil {
-		return fmt.Errorf("preparing %s in the machine: %w", opts.Settings.Guest, err)
+	for i, m := range opts.Mounts {
+		if kept[digests[i]] {
+			continue
+		}
+		if err := opts.Machine.reset(ctx, m.Guest); err != nil {
+			return fmt.Errorf("preparing %s in the machine: %w", m.Guest, err)
+		}
+		alpha := &urlpkg.URL{Kind: urlpkg.Kind_Synchronization, Protocol: urlpkg.Protocol_Local, Path: m.Host}
+		beta := opts.Machine.url(m.Guest)
+		_, err = manager.Create(ctx, alpha, beta, configuration(m),
+			&synchronization.Configuration{}, &synchronization.Configuration{},
+			fmt.Sprintf("mount%d", i), map[string]string{settingsLabel: digests[i]}, false, "")
+		if err != nil {
+			return err
+		}
+		kept[digests[i]] = true
 	}
-	alpha := &urlpkg.URL{Kind: urlpkg.Kind_Synchronization, Protocol: urlpkg.Protocol_Local, Path: opts.Settings.Host}
-	beta := opts.Machine.url(opts.Settings.Guest)
-	_, err = manager.Create(ctx, alpha, beta, configuration(opts.Settings),
-		&synchronization.Configuration{}, &synchronization.Configuration{},
-		sessionName, map[string]string{settingsLabel: digest}, false, "")
-	return err
+	return nil
 }
 
-// configuration is how Mutagen syncs a Workspace: both ways without ever
+// configuration is how Mutagen syncs a Mount: both ways without ever
 // overwriting a change made on both sides, or, for a read-only Mount, as a
 // mirror of the host's copy.
 func configuration(s Settings) *synchronization.Configuration {
@@ -233,13 +265,10 @@ func settingsDigest(s Settings) (string, error) {
 	return hex.EncodeToString(sum[:16]), nil
 }
 
-// describe updates status from Mutagen's state of the session.
-func describe(status *Status, state *synchronization.State) {
+// describe updates a Mount's status from Mutagen's state of its session.
+func describe(status *MountStatus, state *synchronization.State) {
 	status.State = state.Status.Description()
 	status.Error = state.LastError
-	if state.SuccessfulCycles > 0 {
-		status.Ready = true
-	}
 	status.Conflicts = status.Conflicts[:0]
 	for _, c := range state.Conflicts {
 		status.Conflicts = append(status.Conflicts, c.Root)

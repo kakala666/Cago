@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: Copyright The Cago Authors
 // SPDX-License-Identifier: Apache-2.0
 
-// Package workspacesync keeps a Machine's Workspace as a synchronized copy
-// inside the Machine where the host cannot share the directory fast enough:
-// Windows, whose QEMU has neither virtiofs nor 9p (ADR-0013). Mutagen's engine
-// runs in cago-supervisor; its agent runs in the Machine.
-package workspacesync
+// Package mountsync keeps a Machine's synced Mounts (`sync: true`) as copies
+// inside the Machine, synchronized both ways with the host's directories
+// (ADR-0013). Mutagen's engine runs in cago-supervisor, one session per
+// Mount; its agent runs in the Machine.
+package mountsync
 
 import (
 	"context"
@@ -35,8 +35,8 @@ var DefaultIgnores = []string{
 	"target",
 }
 
-// Settings describe a Machine's Workspace sync. cagod writes them into the
-// Machine's directory; cago-supervisor reads them.
+// Settings describe the sync of one Mount. cagod writes those of a Machine's
+// synced Mounts into the Machine's directory; cago-supervisor reads them.
 type Settings struct {
 	Host     string   `json:"host"`  // the Mount's host directory
 	Guest    string   `json:"guest"` // its target inside the Machine
@@ -45,8 +45,8 @@ type Settings struct {
 }
 
 const (
-	settingsFile = "workspace-sync.json"
-	statusFile   = "workspace-sync-status.json"
+	settingsFile = "mounts.json"
+	statusFile   = "status.json"
 	mutagenDir   = "mutagen"
 )
 
@@ -63,36 +63,48 @@ func Forget(dir string) error {
 	return os.RemoveAll(filepath.Join(dir, mutagenDir))
 }
 
-// WriteSettings stores s in dir, or removes them when s is nil.
-func WriteSettings(dir string, s *Settings) error {
+// WriteSettings stores the settings of the Machine's synced Mounts in dir,
+// or removes them when there are none.
+func WriteSettings(dir string, mounts []Settings) error {
 	path := filepath.Join(dir, settingsFile)
-	if s == nil {
+	if len(mounts) == 0 {
 		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
 		return nil
 	}
-	return writeJSON(path, s)
+	return writeJSON(path, mounts)
 }
 
-// ReadSettings returns the settings stored in dir, or nil if there are none.
-func ReadSettings(dir string) (*Settings, error) {
-	var s Settings
-	if err := readJSON(filepath.Join(dir, settingsFile), &s); err != nil {
+// ReadSettings returns the settings stored in dir, none if there are none.
+func ReadSettings(dir string) ([]Settings, error) {
+	var mounts []Settings
+	if err := readJSON(filepath.Join(dir, settingsFile), &mounts); err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil, nil
 		}
 		return nil, err
 	}
-	return &s, nil
+	return mounts, nil
 }
 
 // Status is the sync as cagod and the CLI see it.
 type Status struct {
 	// Started is when this run of the sync started.
 	Started time.Time `json:"started"`
-	// Ready is set once a full cycle has completed since the sync started.
+	// Ready is set once every Mount has completed a full cycle since the
+	// sync started.
 	Ready bool `json:"ready"`
+	// Mounts are the synced Mounts, in the order of their Settings.
+	Mounts []MountStatus `json:"mounts"`
+	// Updated is when the state last changed.
+	Updated time.Time `json:"updated"`
+}
+
+// MountStatus is the sync of one Mount.
+type MountStatus struct {
+	// Guest is the Mount's target inside the Machine.
+	Guest string `json:"guest"`
 	// State is Mutagen's description of what it is doing.
 	State string `json:"state"`
 	// Progress counts the files being copied, while some are.
@@ -103,8 +115,6 @@ type Status struct {
 	Problems []string `json:"problems,omitempty"`
 	// Error is the last error, e.g. while connecting to the Machine.
 	Error string `json:"error,omitempty"`
-	// Updated is when the state last changed.
-	Updated time.Time `json:"updated"`
 }
 
 // WriteStatus stores the status in dir.
@@ -154,14 +164,17 @@ type StalledError struct {
 }
 
 func (e *StalledError) Error() string {
-	switch {
-	case e.Status.Error != "":
-		return "workspace sync is stuck: " + e.Status.Error
-	case e.Status.State != "":
-		return "workspace sync is stuck: " + e.Status.State
-	default:
-		return "workspace sync did not start"
+	for _, m := range e.Status.Mounts {
+		if m.Error != "" {
+			return "the sync of " + m.Guest + " is stuck: " + m.Error
+		}
 	}
+	for _, m := range e.Status.Mounts {
+		if m.State != "" {
+			return "the sync of " + m.Guest + " is stuck: " + m.State
+		}
+	}
+	return "the mount sync did not start"
 }
 
 func writeJSON(path string, v any) error {

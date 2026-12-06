@@ -208,7 +208,7 @@ func TestTranslate_ASynchronizedMountIsNotMounted(t *testing.T) {
 		Target: must(domain.ParseGuestPath("~/.claude")),
 	}
 	s.Combined.Mounts = append(s.Combined.Mounts, claude)
-	s.Synchronized = &s.Combined.Mounts[0]
+	s.Combined.Mounts[0].Sync = true
 	out, err := limaruntime.Translate(s)
 	assert.NilError(t, err)
 	var targets []string

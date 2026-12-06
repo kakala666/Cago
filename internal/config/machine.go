@@ -35,13 +35,13 @@ type MachineBody struct {
 	DefaultTools *bool `yaml:"defaultTools,omitempty"`
 	// Tools are names ("bun"), one-entry maps of a name to a version
 	// ("node: 22") or to settings ("codex: {version: x, update: true}").
-	Tools     []any  `yaml:"tools,omitempty"`
-	Workspace string `yaml:"workspace,omitempty"`
-	// WorkspaceSync is on unless set to false.
-	WorkspaceSync *bool `yaml:"workspaceSync,omitempty"`
-	LayerFile     `yaml:",inline"`
-	AutoStart     bool   `yaml:"autoStart,omitempty"`
-	IdleStop      string `yaml:"idleStop,omitempty"`
+	Tools []any `yaml:"tools,omitempty"`
+	// Workdir is where commands run when the host's current directory lies
+	// in no Mount.
+	Workdir   string `yaml:"workdir,omitempty"`
+	LayerFile `yaml:",inline"`
+	AutoStart bool   `yaml:"autoStart,omitempty"`
+	IdleStop  string `yaml:"idleStop,omitempty"`
 }
 
 type resourcesFile struct {
@@ -79,6 +79,8 @@ type mountFile struct {
 	Host     string `yaml:"host"`
 	Target   string `yaml:"target"`
 	Writable bool   `yaml:"writable,omitempty"`
+	// Sync keeps a synchronized copy in the Machine instead of sharing.
+	Sync bool `yaml:"sync,omitempty"`
 }
 
 type scriptFile struct {
@@ -116,7 +118,7 @@ func applyBody(m *domain.Machine, f MachineBody) error {
 	m.AutoStart = f.AutoStart
 	steps := []func(*domain.Machine, MachineBody) error{
 		applyIdentity, applyResources, applyEgress, applyNetwork, applyLocale,
-		applyTools, applyMachineLayer, applyWorkspace, applyIdleStop,
+		applyTools, applyMachineLayer, applyWorkdir, applyIdleStop,
 	}
 	for _, step := range steps {
 		if err := step(m, f); err != nil {
@@ -310,18 +312,15 @@ func applyMachineLayer(m *domain.Machine, f MachineBody) error {
 	return nil
 }
 
-func applyWorkspace(m *domain.Machine, f MachineBody) error {
-	if f.WorkspaceSync != nil {
-		m.WorkspaceSync = *f.WorkspaceSync
-	}
-	if f.Workspace == "" {
+func applyWorkdir(m *domain.Machine, f MachineBody) error {
+	if f.Workdir == "" {
 		return nil
 	}
-	ws, err := domain.ParseGuestPath(f.Workspace)
+	dir, err := domain.ParseGuestPath(f.Workdir)
 	if err != nil {
-		return fieldErr("workspace", err)
+		return fieldErr("workdir", err)
 	}
-	m.Workspace = ws
+	m.Workdir = dir
 	return nil
 }
 
@@ -364,7 +363,7 @@ func parseLayer(f LayerFile) (domain.Layer, error) {
 		if err != nil {
 			return domain.Layer{}, fieldErr(fmt.Sprintf("mounts[%d].target", i), err)
 		}
-		layer.Mounts = append(layer.Mounts, domain.Mount{Host: host, Target: target, Writable: mf.Writable})
+		layer.Mounts = append(layer.Mounts, domain.Mount{Host: host, Target: target, Writable: mf.Writable, Sync: mf.Sync})
 	}
 	layer.ProvisionScripts = scripts(f.ProvisionScripts)
 	layer.StartupScripts = scripts(f.StartupScripts)

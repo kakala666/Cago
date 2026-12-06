@@ -190,7 +190,7 @@ func TestPorts(t *testing.T) {
 	assert.Assert(t, strings.Contains(res.stderr, "does not exist"), res.stderr)
 }
 
-func TestWorkspaceSync(t *testing.T) {
+func TestMountSync(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
 	assert.Equal(t, r.run(t, "", i18n.English, "create", "work").code, 0)
@@ -202,18 +202,25 @@ func TestWorkspaceSync(t *testing.T) {
 	assert.Equal(t, r.run(t, "", i18n.English, "work", "true").code, 0) // starts it
 	res = r.run(t, "", i18n.English, "sync", "work")
 	assert.Equal(t, res.code, 0, res.stderr)
-	assert.Assert(t, strings.Contains(res.stdout, "not synchronized"), res.stdout)
+	assert.Assert(t, strings.Contains(res.stdout, "no synced mounts"), res.stdout)
 
 	work, err := domain.ParseMachineName("work")
 	assert.NilError(t, err)
-	r.runtime.SetSync(work, &app.SyncStatus{
-		State:     "Watching for changes",
-		Conflicts: []string{"notes.txt", "src/app.go"},
-		Problems:  []string{"bad\x01name: invalid file name"},
+	r.runtime.SetSync(work, []app.MountSyncStatus{
+		{
+			Target:    "/work/app",
+			State:     "Watching for changes",
+			Conflicts: []string{"notes.txt", "src/app.go"},
+			Problems:  []string{"bad\x01name: invalid file name"},
+		},
+		{Target: "/home/cago/docs", State: "Scanning files", Progress: "3/10 files"},
 	})
 	res = r.run(t, "", i18n.English, "sync", "work")
 	assert.Equal(t, res.code, 0, res.stderr)
-	for _, want := range []string{"Watching for changes", "notes.txt", "src/app.go", "Changed on both sides", "invalid file name"} {
+	for _, want := range []string{
+		"/work/app", "Watching for changes", "notes.txt", "src/app.go", "Changed on both sides", "invalid file name",
+		"/home/cago/docs", "Scanning files", "3/10 files",
+	} {
 		assert.Assert(t, strings.Contains(res.stdout, want), "%q missing:\n%s", want, res.stdout)
 	}
 

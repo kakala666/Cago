@@ -23,7 +23,7 @@ on:
     - "internal/supervisor/**"
     - "internal/egress/**"
     - "internal/sshagent/**"
-    - "internal/workspacesync/**"
+    - "internal/mountsync/**"
     - "internal/images/**"
     - "internal/app/**"
     - "internal/server/**"

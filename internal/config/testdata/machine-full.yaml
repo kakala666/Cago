@@ -29,9 +29,10 @@ mounts:
   - host: D:\code\app
     target: /work/app
     writable: true
+    sync: true
   - host: D:\datasets
     target: /data
-workspace: /work/app
+workdir: /work/app
 provisionScripts:
   - content: |
       apt-get install -y ripgrep

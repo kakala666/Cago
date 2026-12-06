@@ -69,9 +69,9 @@ func (s *Service) MachinePorts(ctx context.Context, name string) ([]PortStatus, 
 	return s.d.Runtime.Ports(ctx, m.Name)
 }
 
-// MachineSync reports a running Machine's Workspace sync, or nil when its
-// Workspace is not kept as a synchronized copy.
-func (s *Service) MachineSync(ctx context.Context, name string) (*SyncStatus, error) {
+// MachineSync reports the sync of a running Machine's synced Mounts, none if
+// it has none.
+func (s *Service) MachineSync(ctx context.Context, name string) ([]MountSyncStatus, error) {
 	m, err := s.load(name)
 	if err != nil {
 		return nil, err
@@ -83,7 +83,7 @@ func (s *Service) MachineSync(ctx context.Context, name string) (*SyncStatus, er
 	if status != StatusRunning {
 		return nil, &NotRunningError{Machine: m.Name.String()}
 	}
-	return s.d.Runtime.WorkspaceSync(ctx, m.Name)
+	return s.d.Runtime.MountSync(ctx, m.Name)
 }
 
 // MachineSummary is a Machine with its run-time status.
@@ -288,9 +288,6 @@ func (s *Service) resolve(m domain.Machine) (domain.Combined, []domain.ResolvedT
 	}
 	combined, err := domain.Combine(layer, m.Layer)
 	if err != nil {
-		return domain.Combined{}, nil, err
-	}
-	if err := domain.ValidateWorkspace(m.Workspace, combined.Mounts); err != nil {
 		return domain.Combined{}, nil, err
 	}
 	tools, err := s.tools(m)

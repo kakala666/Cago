@@ -40,9 +40,6 @@ type Spec struct {
 	// SSHAgent gives the Machine its ssh-agent (served by the supervisor
 	// at egress.AgentAddr) as SSH_AUTH_SOCK.
 	SSHAgent bool
-	// Synchronized is the Mount kept as a synchronized copy instead of
-	// being mounted (ADR-0013), if any.
-	Synchronized *domain.Mount
 }
 
 // agentSocket is where the Machine's processes reach their ssh-agent.
@@ -83,8 +80,8 @@ func Translate(spec Spec) ([]byte, error) {
 		y.TimeZone = new(tz.String())
 	}
 	for _, mt := range spec.Combined.Mounts {
-		if spec.Synchronized != nil && mt.Target == spec.Synchronized.Target {
-			continue
+		if mt.Sync {
+			continue // cago-supervisor keeps a synchronized copy instead (ADR-0013)
 		}
 		y.Mounts = append(y.Mounts, limatype.Mount{
 			Location:   mt.Host.String(),

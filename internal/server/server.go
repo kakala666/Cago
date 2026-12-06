@@ -194,19 +194,20 @@ func (s *Server) ListPorts(ctx context.Context, req *cagov1.ListPortsRequest) (*
 	return resp, nil
 }
 
-// GetWorkspaceSync reports a running Machine's Workspace sync.
-func (s *Server) GetWorkspaceSync(ctx context.Context, req *cagov1.GetWorkspaceSyncRequest) (*cagov1.GetWorkspaceSyncResponse, error) {
-	sync, err := s.svc.MachineSync(ctx, req.GetMachine())
+// GetMountSync reports the sync of a running Machine's synced Mounts.
+func (s *Server) GetMountSync(ctx context.Context, req *cagov1.GetMountSyncRequest) (*cagov1.GetMountSyncResponse, error) {
+	mounts, err := s.svc.MachineSync(ctx, req.GetMachine())
 	if err != nil {
 		return nil, toStatus(err)
 	}
-	if sync == nil {
-		return &cagov1.GetWorkspaceSyncResponse{}, nil
+	resp := &cagov1.GetMountSyncResponse{}
+	for _, m := range mounts {
+		resp.Mounts = append(resp.Mounts, &cagov1.MountSync{
+			Target: m.Target, State: m.State, Progress: m.Progress,
+			Conflicts: m.Conflicts, Problems: m.Problems, Error: m.Error,
+		})
 	}
-	return &cagov1.GetWorkspaceSyncResponse{
-		Synchronized: true, State: sync.State, Progress: sync.Progress,
-		Conflicts: sync.Conflicts, Problems: sync.Problems, Error: sync.Error,
-	}, nil
+	return resp, nil
 }
 
 // SetSecret stores a Secret value in the host credential store.

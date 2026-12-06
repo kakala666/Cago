@@ -48,8 +48,8 @@ service CagoService {
   // Secrets: values go to the host credential store, never into files.
   // ListPorts lists a running Machine's Port Forwards as they are.
   rpc ListPorts(ListPortsRequest) returns (ListPortsResponse);
-  // GetWorkspaceSync reports a running Machine's Workspace sync (ADR-0013).
-  rpc GetWorkspaceSync(GetWorkspaceSyncRequest) returns (GetWorkspaceSyncResponse);
+  // GetMountSync reports the sync of a running Machine's synced Mounts (ADR-0013).
+  rpc GetMountSync(GetMountSyncRequest) returns (GetMountSyncResponse);
   rpc SetSecret(SetSecretRequest) returns (SetSecretResponse);
   rpc DeleteSecret(DeleteSecretRequest) returns (DeleteSecretResponse);
 
@@ -261,14 +261,19 @@ message PortStatus {
   string error = 4;
 }
 
-message GetWorkspaceSyncRequest {
+message GetMountSyncRequest {
   string machine = 1;
 }
 
-// GetWorkspaceSyncResponse is a Workspace sync as it is. synchronized is
-// false when the Machine's Workspace is mounted rather than synchronized.
-message GetWorkspaceSyncResponse {
-  bool synchronized = 1;
+// GetMountSyncResponse lists the Machine's synced Mounts; none when it has
+// none.
+message GetMountSyncResponse {
+  repeated MountSync mounts = 1;
+}
+
+// MountSync is the sync of one Mount as it is.
+message MountSync {
+  string target = 1; // the Mount's target inside the Machine
   string state = 2;
   string progress = 3;
   // conflicts are paths changed on both sides; neither was overwritten.

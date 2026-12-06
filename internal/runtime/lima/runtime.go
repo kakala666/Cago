@@ -29,7 +29,7 @@ import (
 	"github.com/kakala666/cago/internal/app"
 	"github.com/kakala666/cago/internal/domain"
 	"github.com/kakala666/cago/internal/egress"
-	"github.com/kakala666/cago/internal/workspacesync"
+	"github.com/kakala666/cago/internal/mountsync"
 )
 
 // Runtime implements app.Runtime with Lima. LIMA_HOME must point inside
@@ -42,10 +42,6 @@ type Runtime struct {
 	GuestAgent string
 	VMType     string // "qemu" on Windows and Linux, "vz" on macOS
 	MountType  string
-	// SyncWorkspace keeps the Workspace's Mount as a synchronized copy
-	// instead of mounting it: on Windows, whose QEMU shares directories only
-	// slowly (ADR-0013).
-	SyncWorkspace bool
 
 	mu    sync.Mutex
 	locks map[domain.MachineName]*sync.Mutex
@@ -98,10 +94,10 @@ func (r *Runtime) Start(ctx context.Context, spec app.MachineSpec) error {
 	if err := checkMounts(r.VMType, r.MountType, spec.Combined.Mounts); err != nil {
 		return err
 	}
-	synced, syncSettings := workspaceSync(spec, r.SyncWorkspace)
+	synced := syncSettings(spec.Combined.Mounts)
 	doc, err := Translate(Spec{
 		Machine: spec.Machine, Combined: spec.Combined, Image: spec.Image,
-		Tools: spec.Tools, VMType: r.VMType, MountType: r.MountType, SSHAgent: hasAgent(agent), Synchronized: synced,
+		Tools: spec.Tools, VMType: r.VMType, MountType: r.MountType, SSHAgent: hasAgent(agent),
 	})
 	if err != nil {
 		return err
@@ -133,8 +129,8 @@ func (r *Runtime) Start(ctx context.Context, spec app.MachineSpec) error {
 		if err := egress.WriteSettings(inst.Dir, settings); err != nil {
 			return err
 		}
-		syncDir := workspacesync.StateDir(inst.Dir)
-		if err := workspacesync.WriteSettings(syncDir, syncSettings); err != nil {
+		syncDir := mountsync.StateDir(inst.Dir)
+		if err := mountsync.WriteSettings(syncDir, synced); err != nil {
 			return err
 		}
 		started := time.Now()
@@ -148,10 +144,10 @@ func (r *Runtime) Start(ctx context.Context, spec app.MachineSpec) error {
 		if inst, err = store.Inspect(ctx, name.String()); err != nil {
 			return err
 		}
-		// Nothing should work in the Workspace before it holds the host's
+		// Nothing should work in a synced Mount before it holds the host's
 		// files.
-		if syncSettings != nil {
-			if _, err := workspacesync.WaitReady(ctx, syncDir, started, syncStall); err != nil {
+		if len(synced) > 0 {
+			if _, err := mountsync.WaitReady(ctx, syncDir, started, syncStall); err != nil {
 				return fmt.Errorf("machine %s: %w", name, err)
 			}
 		}
@@ -303,9 +299,9 @@ func (r *Runtime) ApplySnapshot(ctx context.Context, name domain.MachineName, sn
 	if err := snapshot.Load(ctx, inst, snap.String()); err != nil {
 		return err
 	}
-	// The Workspace's copy in the Machine went back in time with the disk;
+	// The synced Mounts' copies in the Machine went back in time with the disk;
 	// the host's copy is the current one (a Snapshot holds no Mount).
-	return workspacesync.Forget(workspacesync.StateDir(inst.Dir))
+	return mountsync.Forget(mountsync.StateDir(inst.Dir))
 }
 
 // DeleteSnapshot removes snap.

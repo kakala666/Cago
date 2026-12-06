@@ -16,20 +16,20 @@ import (
 	"github.com/lima-vm/lima/v2/pkg/limatype"
 	"github.com/sirupsen/logrus"
 
+	"github.com/kakala666/cago/internal/mountsync"
 	limaruntime "github.com/kakala666/cago/internal/runtime/lima"
-	"github.com/kakala666/cago/internal/workspacesync"
 )
 
 // syncStopTimeout bounds how long a stopping Machine waits for its sync to
 // save its state.
 const syncStopTimeout = 15 * time.Second
 
-// startSync starts the Workspace sync if cagod asked for one (ADR-0013). The
+// startSync starts the sync of the synced Mounts cagod listed (ADR-0013). The
 // returned function stops it and waits for it to save its state.
 func startSync(ctx context.Context, inst *limatype.Instance, sshPort int) (stop func(), err error) {
-	dir := workspacesync.StateDir(inst.Dir)
-	settings, err := workspacesync.ReadSettings(dir)
-	if err != nil || settings == nil {
+	dir := mountsync.StateDir(inst.Dir)
+	settings, err := mountsync.ReadSettings(dir)
+	if err != nil || len(settings) == 0 {
 		return func() {}, err
 	}
 	exe, err := os.Executable()
@@ -38,7 +38,7 @@ func startSync(ctx context.Context, inst *limatype.Instance, sshPort int) (stop 
 	}
 	sshInst := *inst
 	sshInst.SSHLocalPort = sshPort
-	machine := &workspacesync.SSHMachine{
+	machine := &mountsync.SSHMachine{
 		Agent: filepath.Join(filepath.Dir(exe), "mutagen-agent.Linux-"+inst.Arch+".gz"),
 		Command: func(remote string) (*exec.Cmd, error) {
 			cmd, err := limaruntime.SSHCommand(ctx, &sshInst, remote)
@@ -54,11 +54,11 @@ func startSync(ctx context.Context, inst *limatype.Instance, sshPort int) (stop 
 	go func() {
 		defer close(done)
 		defer log.Close()
-		err := workspacesync.Run(syncCtx, workspacesync.Options{
-			Settings: *settings, StateDir: dir, Machine: machine, Log: log,
+		err := mountsync.Run(syncCtx, mountsync.Options{
+			Mounts: settings, StateDir: dir, Machine: machine, Log: log,
 		})
 		if err != nil {
-			logrus.WithError(err).Error("Workspace sync stopped")
+			logrus.WithError(err).Error("Mount sync stopped")
 		}
 	}()
 	return func() {
@@ -66,7 +66,7 @@ func startSync(ctx context.Context, inst *limatype.Instance, sshPort int) (stop 
 		select {
 		case <-done:
 		case <-time.After(syncStopTimeout):
-			logrus.Warn("Workspace sync did not stop in time")
+			logrus.Warn("Mount sync did not stop in time")
 		}
 	}, nil
 }

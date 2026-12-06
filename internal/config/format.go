@@ -35,15 +35,12 @@ func formatBody(m domain.Machine) MachineBody {
 		},
 		Egress:    &egressFile{Mode: string(m.Egress.Mode())},
 		LayerFile: formatLayer(m.Layer),
-		Workspace: m.Workspace.String(),
+		Workdir:   m.Workdir.String(),
 		AutoStart: m.AutoStart,
 		IdleStop:  formatDuration(m.IdleStop),
 	}
 	if m.Identity != nil {
 		f.Identity = m.Identity.String()
-	}
-	if !m.WorkspaceSync {
-		f.WorkspaceSync = new(false)
 	}
 	if m.Image != domain.GoldenImage {
 		f.Image = string(m.Image)
@@ -109,7 +106,7 @@ func FormatIdentity(id domain.Identity) ([]byte, error) {
 func formatLayer(l domain.Layer) LayerFile {
 	f := LayerFile{Env: maps.Clone(l.Env), Secrets: l.Secrets}
 	for _, m := range l.Mounts {
-		f.Mounts = append(f.Mounts, mountFile{Host: m.Host.Slash(), Target: m.Target.String(), Writable: m.Writable})
+		f.Mounts = append(f.Mounts, mountFile{Host: m.Host.Slash(), Target: m.Target.String(), Writable: m.Writable, Sync: m.Sync})
 	}
 	for _, s := range l.ProvisionScripts {
 		f.ProvisionScripts = append(f.ProvisionScripts, scriptFile(s))

@@ -132,10 +132,10 @@ var catalog = map[string]message{
 	"ports.header": {"PROTOCOL\tMACHINE\tHOST", "协议\t机器内\t宿主机"},
 	"ports.failed": {"failed: %s", "失败：%s"},
 	"sync.none": {
-		"Machine %s's Workspace is not synchronized: it is mounted, or the machine has no Workspace.",
-		"机器 %s 的工作区没有使用同步：它是直接挂载的，或者这台机器没有工作区。",
+		"Machine %s has no synced mounts: its mounts are shared. Set sync: true on a mount to keep a synchronized copy in the machine.",
+		"机器 %s 没有设置同步的挂载，它的挂载都是共享方式。要在机器里保留一份同步的副本，请在挂载上设置 sync: true。",
 	},
-	"sync.state":    {"Workspace sync: %s", "工作区同步：%s"},
+	"sync.state":    {"%s: %s", "%s：%s"},
 	"sync.progress": {"Copying: %s", "正在复制：%s"},
 	"sync.error":    {"Last error: %s", "最近的错误：%s"},
 	"sync.conflicts": {

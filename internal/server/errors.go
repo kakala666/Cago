@@ -73,7 +73,7 @@ func classify(err error) classified {
 		portErr       *domain.PortError
 		forwardErr    *domain.PortForwardConflictError
 		resourcesErr  *domain.ResourcesError
-		workspaceErr  *domain.WorkspaceError
+		syncMountErr  *domain.SyncMountError
 		machineErr    *domain.MachineError
 		toolUpdate    *domain.ToolUpdateError
 		headerErr     *config.HeaderError
@@ -154,8 +154,8 @@ func classify(err error) classified {
 		return invalid("port-forward-conflict", nil)
 	case errors.As(err, &resourcesErr):
 		return invalid("resources", nil)
-	case errors.As(err, &workspaceErr):
-		return invalid("workspace", map[string]string{"workspace": workspaceErr.Workspace.String()})
+	case errors.As(err, &syncMountErr):
+		return invalid("sync-mount", map[string]string{"target": syncMountErr.Target.String()})
 	case errors.As(err, &machineErr):
 		return invalid("machine", nil)
 	case errors.As(err, &unknownTool):

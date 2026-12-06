@@ -22,7 +22,7 @@ type Runtime struct {
 	exitCode int
 	handler  ExecHandler
 	ports    map[domain.MachineName][]app.PortStatus
-	syncs    map[domain.MachineName]*app.SyncStatus
+	syncs    map[domain.MachineName][]app.MountSyncStatus
 }
 
 // ExecHandler simulates a command run through Exec and returns its exit code.
@@ -148,15 +148,15 @@ func (r *Runtime) Ports(_ context.Context, name domain.MachineName) ([]app.PortS
 	return r.ports[name], nil
 }
 
-// SetSync sets the Workspace sync a running Machine reports.
-func (r *Runtime) SetSync(name domain.MachineName, status *app.SyncStatus) {
+// SetSync sets the sync of the synced Mounts a running Machine reports.
+func (r *Runtime) SetSync(name domain.MachineName, status []app.MountSyncStatus) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.syncs = map[domain.MachineName]*app.SyncStatus{name: status}
+	r.syncs = map[domain.MachineName][]app.MountSyncStatus{name: status}
 }
 
-// WorkspaceSync returns what SetSync set, while the Machine runs.
-func (r *Runtime) WorkspaceSync(_ context.Context, name domain.MachineName) (*app.SyncStatus, error) {
+// MountSync returns what SetSync set, while the Machine runs.
+func (r *Runtime) MountSync(_ context.Context, name domain.MachineName) ([]app.MountSyncStatus, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if inst, ok := r.machines[name]; !ok || inst.status != app.StatusRunning {

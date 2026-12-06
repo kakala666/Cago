@@ -56,13 +56,14 @@ type Runtime interface {
 	// Ports lists the ports a running Machine has forwarded to the host
 	// (none if it is not running).
 	Ports(ctx context.Context, name domain.MachineName) ([]PortStatus, error)
-	// WorkspaceSync reports a running Machine's Workspace sync, or nil when
-	// its Workspace is not kept as a synchronized copy (ADR-0013).
-	WorkspaceSync(ctx context.Context, name domain.MachineName) (*SyncStatus, error)
+	// MountSync reports the sync of a running Machine's synced Mounts
+	// (ADR-0013), none if it has none.
+	MountSync(ctx context.Context, name domain.MachineName) ([]MountSyncStatus, error)
 }
 
-// SyncStatus is a Workspace sync as it is.
-type SyncStatus struct {
+// MountSyncStatus is the sync of one Mount as it is.
+type MountSyncStatus struct {
+	Target   string // the Mount's target inside the Machine
 	State    string // what it is doing
 	Progress string // the files being copied, while some are
 	// Conflicts are paths changed on both sides; neither was overwritten.

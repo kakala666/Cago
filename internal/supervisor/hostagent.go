@@ -76,7 +76,7 @@ func hostagentAction(cmd *cobra.Command, args []string) error {
 
 	signalCh := make(chan os.Signal, 1)
 	signal.Notify(signalCh, os.Interrupt, syscall.SIGTERM)
-	// A stop request first stops the Workspace sync, so that it saves its
+	// A stop request first stops the Mount sync, so that it saves its
 	// state while the Machine is still reachable, then reaches the host agent.
 	var syncStopper stopper
 	haSignal := make(chan os.Signal, 1)

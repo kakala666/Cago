@@ -90,7 +90,6 @@ func run(ctx context.Context) error {
 		VMType:     "qemu",
 		MountType:  mountType(ctx, binDir),
 		// QEMU on Windows shares directories only over SSHFS (ADR-0013).
-		SyncWorkspace: runtime.GOOS == "windows",
 	}
 	svc := app.New(app.Deps{
 		Store:   st,

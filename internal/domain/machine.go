@@ -29,12 +29,11 @@ type Machine struct {
 	// DefaultTools installs the default Tools; on by default.
 	DefaultTools bool
 	Layer        Layer
-	Workspace    GuestPath // zero value: none
-	// WorkspaceSync keeps the Workspace's Mount as a synchronized copy where
-	// the host cannot share it fast (Windows, ADR-0013). On by default.
-	WorkspaceSync bool
-	AutoStart     bool          // start together with cagod
-	IdleStop      time.Duration // stop after being idle this long; Never by default
+	// Workdir is where commands run when the host's current directory lies
+	// in no Mount; the zero value means the home directory.
+	Workdir   GuestPath
+	AutoStart bool          // start together with cagod
+	IdleStop  time.Duration // stop after being idle this long; Never by default
 }
 
 // NewMachine returns a Machine with default settings: default resources,
@@ -42,7 +41,7 @@ type Machine struct {
 func NewMachine(name MachineName) Machine {
 	return Machine{
 		Name: name, Resources: DefaultResources(), Egress: DirectEgress(),
-		Image: GoldenImage, DefaultTools: true, WorkspaceSync: true,
+		Image: GoldenImage, DefaultTools: true,
 	}
 }
 
@@ -55,8 +54,8 @@ type MachineError struct {
 func (e *MachineError) Error() string { return "invalid machine: " + e.Problem }
 
 // Validate checks the Machine on its own. Rules that depend on the bound
-// Identity (e.g. a Workspace inside an Identity Mount) are checked again when
-// the two are combined.
+// Identity (e.g. Mounts overlapping the Identity's) are checked again when the
+// two are combined.
 func (m Machine) Validate() error {
 	if err := m.Resources.Validate(); err != nil {
 		return err
@@ -64,11 +63,7 @@ func (m Machine) Validate() error {
 	if err := ValidatePortForwards(m.PortForwards); err != nil {
 		return err
 	}
-	combined, err := Combine(nil, m.Layer)
-	if err != nil {
-		return err
-	}
-	if err := ValidateWorkspace(m.Workspace, combined.Mounts); err != nil {
+	if _, err := Combine(nil, m.Layer); err != nil {
 		return err
 	}
 	seen := map[ToolName]bool{}

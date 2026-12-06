@@ -59,6 +59,9 @@ type Mount struct {
 	Host     HostPath
 	Target   GuestPath
 	Writable bool
+	// Sync keeps a copy inside the Machine, synchronized both ways with the
+	// host directory, instead of sharing the directory (ADR-0013).
+	Sync bool
 }
 
 // MountConflictReason is a stable code explaining why Mounts cannot be combined.
@@ -157,7 +160,11 @@ func combineMounts(identity *Layer, machine Layer) ([]Mount, error) {
 	}
 	mounts := slices.Collect(maps.Values(byTarget))
 	slices.SortFunc(mounts, func(a, b Mount) int { return cmp.Compare(a.Target.String(), b.Target.String()) })
-	return collapseNested(mounts)
+	kept, err := collapseNested(mounts)
+	if err != nil {
+		return nil, err
+	}
+	return kept, checkSyncedMounts(kept)
 }
 
 // collapseNested drops a Mount nested inside another when it is redundant:
@@ -172,7 +179,7 @@ func collapseNested(mounts []Mount) ([]Mount, error) {
 			kept = append(kept, m)
 			continue
 		}
-		if !m.Host.Equal(outer.Host.Join(rel)) || m.Writable != outer.Writable {
+		if !m.Host.Equal(outer.Host.Join(rel)) || m.Writable != outer.Writable || m.Sync != outer.Sync {
 			return nil, &MountConflictError{Reason: MountOverlapping, Target: m.Target, Other: outer.Target}
 		}
 	}

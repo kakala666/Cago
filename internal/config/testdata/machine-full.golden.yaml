@@ -25,7 +25,7 @@ tools:
   - claude-code
   - codex:
       update: true
-workspace: /work/app
+workdir: /work/app
 env:
   GIT_EDITOR: nano
 secrets:
@@ -34,6 +34,7 @@ mounts:
   - host: D:/code/app
     target: /work/app
     writable: true
+    sync: true
   - host: D:/datasets
     target: /data
 provisionScripts:

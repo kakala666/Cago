@@ -40,6 +40,6 @@ func (s *Service) Exec(ctx context.Context, req ExecRequest) (int, error) {
 		return 0, err
 	}
 	cwd, _ := domain.ParseHostPath(req.HostCwd) // an unusable cwd matches no Mount
-	workdir := domain.GuestWorkdir(cwd, combined.Mounts, m.Workspace)
+	workdir := domain.GuestWorkdir(cwd, combined.Mounts, m.Workdir)
 	return s.d.Runtime.Exec(ctx, m.Name, workdir, req.Command, req.IO)
 }

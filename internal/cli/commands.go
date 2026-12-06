@@ -105,32 +105,37 @@ func (c *cmdCtx) portsCmd() *cobra.Command {
 }
 
 func (c *cmdCtx) syncCmd() *cobra.Command {
-	return c.simple("sync NAME", "Show a running machine's Workspace sync: its state and any conflicts", func(client cagov1.CagoServiceClient, name string) error {
-		resp, err := client.GetWorkspaceSync(c.ctx, &cagov1.GetWorkspaceSyncRequest{Machine: name})
+	return c.simple("sync NAME", "Show the sync of a running machine's synced mounts: their state and any conflicts", func(client cagov1.CagoServiceClient, name string) error {
+		resp, err := client.GetMountSync(c.ctx, &cagov1.GetMountSyncRequest{Machine: name})
 		if err != nil {
 			return err
 		}
-		if !resp.GetSynchronized() {
+		if len(resp.GetMounts()) == 0 {
 			c.say("sync.none", name)
 			return nil
 		}
-		c.say("sync.state", resp.GetState())
-		if p := resp.GetProgress(); p != "" {
-			c.say("sync.progress", p)
-		}
-		if e := resp.GetError(); e != "" {
-			c.say("sync.error", e)
-		}
-		for _, list := range []struct {
-			key   string
-			paths []string
-		}{{"sync.conflicts", resp.GetConflicts()}, {"sync.problems", resp.GetProblems()}} {
-			if len(list.paths) == 0 {
-				continue
+		for i, m := range resp.GetMounts() {
+			if i > 0 {
+				c.printf(c.env.Stdout, "\n")
 			}
-			c.say(list.key)
-			for _, p := range list.paths {
-				c.printf(c.env.Stdout, "  %s\n", p)
+			c.say("sync.state", m.GetTarget(), m.GetState())
+			if p := m.GetProgress(); p != "" {
+				c.say("sync.progress", p)
+			}
+			if e := m.GetError(); e != "" {
+				c.say("sync.error", e)
+			}
+			for _, list := range []struct {
+				key   string
+				paths []string
+			}{{"sync.conflicts", m.GetConflicts()}, {"sync.problems", m.GetProblems()}} {
+				if len(list.paths) == 0 {
+					continue
+				}
+				c.say(list.key)
+				for _, p := range list.paths {
+					c.printf(c.env.Stdout, "  %s\n", p)
+				}
 			}
 		}
 		return nil

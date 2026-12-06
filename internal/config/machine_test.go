@@ -61,7 +61,8 @@ func TestParseMachine_FullFile(t *testing.T) {
 	assert.Equal(t, m.Layer.Mounts[0].Host.String(), `D:\code\app`)
 	assert.Assert(t, m.Layer.Mounts[0].Writable)
 	assert.Assert(t, !m.Layer.Mounts[1].Writable, "mounts are read-only unless writable")
-	assert.Equal(t, m.Workspace.String(), "/work/app")
+	assert.Assert(t, m.Layer.Mounts[0].Sync)
+	assert.Equal(t, m.Workdir.String(), "/work/app")
 	assert.DeepEqual(t, m.Layer.ProvisionScripts, []domain.Script{{Content: "apt-get install -y ripgrep\n", AsRoot: true}})
 	assert.DeepEqual(t, m.Layer.StartupScripts, []domain.Script{{Content: "echo started"}})
 	assert.Assert(t, m.AutoStart)
@@ -129,19 +130,20 @@ func TestParseMachine_RejectsAProxyPasswordInTheFile(t *testing.T) {
 	assert.Assert(t, !strings.Contains(err.Error(), password), "error leaked the password: %v", err)
 }
 
-func TestParseMachine_WorkspaceSyncIsOnUnlessTurnedOff(t *testing.T) {
+func TestParseMachine_MountsShareUnlessSynced(t *testing.T) {
 	t.Parallel()
-	m, err := config.ParseMachine([]byte("apiVersion: cago/v1\nkind: Machine\nname: w\n"))
+	m, err := config.ParseMachine([]byte("apiVersion: cago/v1\nkind: Machine\nname: w\nmounts:\n" +
+		"  - {host: 'D:/code/app', target: /work/app, writable: true, sync: true}\n" +
+		"  - {host: 'D:/data', target: /data}\n"))
 	assert.NilError(t, err)
-	assert.Assert(t, m.WorkspaceSync)
-
-	m, err = config.ParseMachine([]byte("apiVersion: cago/v1\nkind: Machine\nname: w\nworkspaceSync: false\n"))
-	assert.NilError(t, err)
-	assert.Assert(t, !m.WorkspaceSync)
+	assert.Assert(t, m.Layer.Mounts[0].Sync)
+	assert.Assert(t, !m.Layer.Mounts[1].Sync)
 
 	out, err := config.FormatMachine(m)
 	assert.NilError(t, err)
-	assert.Assert(t, strings.Contains(string(out), "workspaceSync: false"), "%s", out)
+	again, err := config.ParseMachine(out)
+	assert.NilError(t, err, "%s", out)
+	assert.Assert(t, again.Layer.Mounts[0].Sync && !again.Layer.Mounts[1].Sync, "%s", out)
 }
 
 func TestParseMachine_ImageAndTools(t *testing.T) {
@@ -224,7 +226,8 @@ update: update node
 
 func TestParseMachine_ValidatesTheWholeMachine(t *testing.T) {
 	t.Parallel()
-	_, err := config.ParseMachine([]byte("apiVersion: cago/v1\nkind: Machine\nname: w\nworkspace: /nowhere\n"))
-	var wsErr *domain.WorkspaceError
-	assert.Assert(t, errors.As(err, &wsErr), "got %v", err)
+	_, err := config.ParseMachine([]byte("apiVersion: cago/v1\nkind: Machine\nname: w\n" +
+		"mounts: [{host: 'D:/me', target: '~', sync: true}]\n"))
+	var syncErr *domain.SyncMountError
+	assert.Assert(t, errors.As(err, &syncErr), "got %v", err)
 }

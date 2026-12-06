@@ -4,7 +4,6 @@
 package domain_test
 
 import (
-	"errors"
 	"testing"
 
 	"gotest.tools/v3/assert"
@@ -55,7 +54,9 @@ func TestMachine_ValidateChecksItsParts(t *testing.T) {
 			m.Layer.Env = map[string]string{"TOKEN": "x"}
 			m.Layer.Secrets = []string{"TOKEN"}
 		},
-		"workspace": func(m *domain.Machine) { m.Workspace = guestPath(t, "/work/app") },
+		"synced home": func(m *domain.Machine) {
+			m.Layer.Mounts = []domain.Mount{synced(mount(t, `D:\me`, "~", true))}
+		},
 		"tools": func(m *domain.Machine) {
 			a := domain.ToolSelection{Name: toolName(t, "codex")}
 			m.Tools = []domain.ToolSelection{a, a}
@@ -65,8 +66,8 @@ func TestMachine_ValidateChecksItsParts(t *testing.T) {
 		mutate(&m)
 		assert.Assert(t, m.Validate() != nil, "expected %s to be validated", name)
 	}
-	var wsErr *domain.WorkspaceError
+	// The working directory need not lie in a Mount.
 	m := newMachine(t)
-	m.Workspace = guestPath(t, "/work/app")
-	assert.Assert(t, errors.As(m.Validate(), &wsErr))
+	m.Workdir = guestPath(t, "/srv/app")
+	assert.NilError(t, m.Validate())
 }
