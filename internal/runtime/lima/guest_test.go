@@ -16,6 +16,7 @@ import (
 
 	"github.com/kakala666/cago/internal/app"
 	"github.com/kakala666/cago/internal/domain"
+	"github.com/kakala666/cago/internal/sshagent"
 )
 
 func TestStatusFromLima(t *testing.T) {
@@ -48,6 +49,17 @@ func TestWithin(t *testing.T) {
 	})
 	assert.Assert(t, errors.Is(err, context.DeadlineExceeded), "%v", err)
 	assert.Assert(t, time.Since(start) < 5*time.Second)
+}
+
+func TestAgentConfig(t *testing.T) {
+	t.Parallel()
+	key, err := domain.ParseHostPath(`C:\Users\me\.ssh\id_ed25519`)
+	assert.NilError(t, err)
+	got := agentConfig(domain.SSHConfig{Keys: []domain.HostPath{key}})
+	assert.DeepEqual(t, got, sshagent.Config{Keys: []string{key.String()}})
+	assert.Assert(t, hasAgent(got))
+	assert.Assert(t, hasAgent(agentConfig(domain.SSHConfig{HostAgent: true})))
+	assert.Assert(t, !hasAgent(agentConfig(domain.SSHConfig{})))
 }
 
 func TestStartable(t *testing.T) {

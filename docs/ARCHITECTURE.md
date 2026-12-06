@@ -210,6 +210,8 @@ Cago/
 - 脚本：先执行 Identity 的，再执行 Machine 的。Provision Script 只在创建后执行一次，Startup Script 每次启动都执行；默认以 `cago` 用户运行，可以单独设为以 root 运行。
 - 多台 Machine 共用同一个 Identity 时，其挂载目录实时共享读写；也可以设为只读。
 - SSH 私钥默认通过 ssh-agent 转发使用，不以文件形式进入 Machine；用户也可以显式挂载 `~/.ssh`，Cago 不加阻止（ADR-0007）。
+  - 实现（`internal/sshagent`）：Identity 的 `ssh.keys` 由 `cago-supervisor` 读入内存，作为该 Machine 专属的 agent 提供（带口令的私钥暂不支持，提示改用 `ssh.hostAgent`）；`ssh.hostAgent` 则把每个连接转给宿主用户自己的 agent（Windows 为 `\\.\pipe\openssh-ssh-agent`，其他系统为 `SSH_AUTH_SOCK`）。配置文件中只有私钥路径。
+  - 通道：网络栈内部的专用地址 `192.168.5.4:6010` 由 supervisor 进程内直接应答，宿主上不监听任何端口，也不受 Host Access 约束。Machine 内由 systemd 的 `systemd-socket-proxyd` 把 `/run/cago/ssh-agent.sock`（属主 cago，权限 0600）转到该地址，并设置 `SSH_AUTH_SOCK`，所有进程（不只交互会话）都能使用。agent 中钥匙的注释只是文件名，不透露宿主上的路径。
 
 ### Agent
 

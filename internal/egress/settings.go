@@ -15,6 +15,7 @@ import (
 	"strconv"
 
 	"github.com/kakala666/cago/internal/domain"
+	"github.com/kakala666/cago/internal/sshagent"
 )
 
 // SettingsFile is where cagod leaves a Machine's Egress for cago-supervisor,
@@ -28,6 +29,8 @@ type Settings struct {
 	Proxy string            `json:"proxy,omitempty"` // URL, never with a password
 	// HostPorts are the host ports the Machine may reach (Host Access).
 	HostPorts []uint16 `json:"hostPorts,omitempty"`
+	// SSHAgent is the Machine's ssh-agent: key file paths, never keys.
+	SSHAgent sshagent.Config `json:"sshAgent,omitzero"`
 }
 
 // SettingsFor returns the Settings of a Machine's Egress and Host Access.

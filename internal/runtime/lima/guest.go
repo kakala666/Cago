@@ -18,6 +18,7 @@ import (
 
 	"github.com/kakala666/cago/internal/app"
 	"github.com/kakala666/cago/internal/domain"
+	"github.com/kakala666/cago/internal/sshagent"
 )
 
 // secretsFile is where Secret values live inside a running Machine: /run is
@@ -36,6 +37,21 @@ func statusFromLima(s limatype.Status) app.Status {
 	default:
 		return app.StatusBroken
 	}
+}
+
+// agentConfig is what the supervisor needs to serve the Identity's SSH
+// configuration as the Machine's ssh-agent: key file paths, never keys.
+func agentConfig(c domain.SSHConfig) sshagent.Config {
+	cfg := sshagent.Config{HostAgent: c.HostAgent}
+	for _, k := range c.Keys {
+		cfg.Keys = append(cfg.Keys, k.String())
+	}
+	return cfg
+}
+
+// hasAgent reports whether cfg gives the Machine an ssh-agent.
+func hasAgent(cfg sshagent.Config) bool {
+	return cfg.HostAgent || len(cfg.Keys) > 0
 }
 
 // within runs f with a context that ends after d, and returns once f does or,

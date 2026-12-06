@@ -89,9 +89,10 @@ func (r *Runtime) Status(ctx context.Context, name domain.MachineName) (app.Stat
 func (r *Runtime) Start(ctx context.Context, spec app.MachineSpec) error {
 	name := spec.Machine.Name
 	defer r.lock(name)()
+	agent := agentConfig(spec.SSH)
 	doc, err := Translate(Spec{
 		Machine: spec.Machine, Combined: spec.Combined, Agents: spec.Agents, Image: spec.Image,
-		VMType: r.VMType, MountType: r.MountType,
+		VMType: r.VMType, MountType: r.MountType, SSHAgent: hasAgent(agent),
 	})
 	if err != nil {
 		return err
@@ -118,7 +119,9 @@ func (r *Runtime) Start(ctx context.Context, spec app.MachineSpec) error {
 	}
 	if inst.Status != limatype.StatusRunning {
 		// cago-supervisor builds the Machine's network from these (ADR-0003).
-		if err := egress.WriteSettings(inst.Dir, egress.SettingsFor(spec.Machine.Egress, spec.Machine.HostAccess)); err != nil {
+		settings := egress.SettingsFor(spec.Machine.Egress, spec.Machine.HostAccess)
+		settings.SSHAgent = agent
+		if err := egress.WriteSettings(inst.Dir, settings); err != nil {
 			return err
 		}
 		// Lima starts the host agent with exec.CommandContext(ctx), which kills

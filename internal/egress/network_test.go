@@ -171,6 +171,34 @@ func TestGuestConnectionsGoThroughTheDialer(t *testing.T) {
 	assert.DeepEqual(t, d.seen(), []string{"tcp 203.0.113.10:443"})
 }
 
+// The ssh-agent address is served inside the network, by the handler given:
+// nothing on the host listens for it, and Host Access does not apply. A
+// Machine without an agent gets the connection refused.
+func TestAgentAddressReachesTheAgentHandler(t *testing.T) {
+	t.Parallel()
+	for _, mode := range []domain.EgressMode{domain.EgressDirect, domain.EgressOffline} {
+		t.Run(string(mode), func(t *testing.T) {
+			t.Parallel()
+			d := &dialRecorder{}
+			_, g := attachConfig(t, egress.Config{Mode: mode, Dialer: d, Agent: func(c net.Conn) {
+				defer c.Close()
+				_, _ = io.Copy(c, c)
+			}})
+			c, err := dialFromGuest(t, g, egress.AgentAddr)
+			assert.NilError(t, err)
+			defer c.Close()
+			roundTrip(t, c, "agent request")
+			assert.Equal(t, len(d.seen()), 0)
+		})
+	}
+	t.Run("no agent", func(t *testing.T) {
+		t.Parallel()
+		_, g := attach(t, &dialRecorder{})
+		_, err := dialFromGuest(t, g, egress.AgentAddr)
+		assert.Assert(t, err != nil)
+	})
+}
+
 // Host Access: the gateway is the host (host.lima.internal), and the Machine
 // reaches only the host ports it is given, in every Egress mode. That traffic
 // never goes through the Egress Dialer, so never through a proxy.

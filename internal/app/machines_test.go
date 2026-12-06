@@ -127,6 +127,26 @@ func TestStartMachine_AssemblesTheFullSpec(t *testing.T) {
 	assert.Equal(t, spec.Image.Arch, "x86_64")
 }
 
+// The Identity's SSH keys (or its use of the host's agent) reach the runtime,
+// which serves them to the Machine through an ssh-agent.
+func TestStartMachine_PassesTheIdentitysSSHConfig(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	key := must(domain.ParseHostPath(`C:\Users\me\.ssh\id_ed25519`))
+	assert.NilError(t, h.store.CreateIdentity(domain.Identity{
+		Name: must(domain.ParseIdentityName("git")),
+		SSH:  domain.SSHConfig{Keys: []domain.HostPath{key}},
+	}))
+	m := must(h.svc.CreateMachine(t.Context(), app.CreateMachineRequest{Name: "work", Identity: "git"}))
+	plain := must(h.svc.CreateMachine(t.Context(), app.CreateMachineRequest{Name: "plain"}))
+
+	assert.NilError(t, h.svc.StartMachine(t.Context(), "work"))
+	assert.NilError(t, h.svc.StartMachine(t.Context(), "plain"))
+
+	assert.DeepEqual(t, h.runtime.LastSpec(m.Name).SSH.Keys, []domain.HostPath{key})
+	assert.Assert(t, !h.runtime.LastSpec(plain.Name).SSH.HostAgent && len(h.runtime.LastSpec(plain.Name).SSH.Keys) == 0)
+}
+
 func TestStartMachine_RefusesWhenASecretIsMissing(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)

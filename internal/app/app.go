@@ -31,6 +31,9 @@ type MachineSpec struct {
 	Agents   []domain.ResolvedAgent
 	Image    domain.Image
 	Secrets  map[string]string // Secret values, injected at run time only
+	// SSH is the bound Identity's: the keys (or the host's agent) the
+	// Machine reaches through its ssh-agent.
+	SSH domain.SSHConfig
 }
 
 // Runtime runs Machines. Start creates the VM on first use and applies the

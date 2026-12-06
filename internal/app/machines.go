@@ -328,5 +328,13 @@ func (s *Service) spec(ctx context.Context, m domain.Machine) (MachineSpec, erro
 		}
 		secrets[name] = value
 	}
-	return MachineSpec{Machine: m, Combined: combined, Agents: agents, Image: image, Secrets: secrets}, nil
+	var ssh domain.SSHConfig
+	if m.Identity != nil {
+		id, err := s.d.Store.LoadIdentity(*m.Identity)
+		if err != nil {
+			return MachineSpec{}, err
+		}
+		ssh = id.SSH
+	}
+	return MachineSpec{Machine: m, Combined: combined, Agents: agents, Image: image, Secrets: secrets, SSH: ssh}, nil
 }

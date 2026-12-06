@@ -20,6 +20,7 @@ import (
 	"github.com/kakala666/cago/internal/egress"
 	"github.com/kakala666/cago/internal/platform"
 	"github.com/kakala666/cago/internal/secrets"
+	"github.com/kakala666/cago/internal/sshagent"
 )
 
 // netSocket is the network stack's socket in the instance directory; QEMU's
@@ -46,10 +47,15 @@ func startNetwork(ctx context.Context, inst *limatype.Instance) (*machineNetwork
 		return nil, err
 	}
 	logrus.Infof("Egress: %s", settings.Mode)
+	agent, err := sshagent.Handler(settings.SSHAgent)
+	if err != nil {
+		return nil, err
+	}
 	n, err := egress.New(egress.Config{
 		Mode:      settings.Mode,
 		Dialer:    dialer,
 		HostPorts: settings.HostPorts,
+		Agent:     agent,
 		GuestMAC:  limayaml.MACAddress(inst.Dir),
 	})
 	if err != nil {

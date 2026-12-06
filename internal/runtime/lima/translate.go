@@ -17,6 +17,7 @@ import (
 	"github.com/opencontainers/go-digest"
 
 	"github.com/kakala666/cago/internal/domain"
+	"github.com/kakala666/cago/internal/egress"
 )
 
 // GuestUser is the default user inside every Machine (ADR-0009).
@@ -36,7 +37,13 @@ type Spec struct {
 	Image     Image
 	VMType    string // "qemu" or "vz"
 	MountType string // e.g. "reverse-sshfs", "virtiofs"
+	// SSHAgent gives the Machine its ssh-agent (served by the supervisor
+	// at egress.AgentAddr) as SSH_AUTH_SOCK.
+	SSHAgent bool
 }
+
+// agentSocket is where the Machine's processes reach their ssh-agent.
+const agentSocket = "/run/cago/ssh-agent.sock"
 
 // Translate renders spec as a lima.yaml document. Secrets are never written:
 // lima.yaml is stored on disk and copied into the cloud-init image, so Secret
@@ -62,6 +69,12 @@ func Translate(spec Spec) ([]byte, error) {
 	}
 	if len(spec.Combined.Env) > 0 {
 		y.Env = maps.Clone(spec.Combined.Env)
+	}
+	if spec.SSHAgent {
+		if y.Env == nil {
+			y.Env = map[string]string{}
+		}
+		y.Env["SSH_AUTH_SOCK"] = agentSocket
 	}
 	if tz := m.Locale.Timezone; !tz.FollowsHost() {
 		y.TimeZone = new(tz.String())
@@ -110,6 +123,9 @@ func provisions(spec Spec) []limatype.Provision {
 	if lang := spec.Machine.Locale.Language; !lang.FollowsHost() {
 		out = append(out, once(limatype.ProvisionModeSystem, localeScript(lang)))
 	}
+	if spec.SSHAgent {
+		out = append(out, once(limatype.ProvisionModeSystem, agentScript()))
+	}
 	for _, s := range spec.Combined.ProvisionScripts {
 		out = append(out, once(mode(s), s.Content))
 	}
@@ -132,6 +148,39 @@ func mode(s domain.Script) limatype.ProvisionMode {
 		return limatype.ProvisionModeSystem
 	}
 	return limatype.ProvisionModeUser
+}
+
+// agentScript makes systemd listen on agentSocket and relay each connection
+// to the supervisor's ssh-agent at egress.AgentAddr; systemd-socket-proxyd
+// ships with systemd, so nothing has to be installed.
+func agentScript() string {
+	return `#!/bin/sh
+set -eu
+cat >/etc/systemd/system/cago-ssh-agent.socket <<'UNIT'
+[Unit]
+Description=Cago ssh-agent of the Machine (served on the host)
+
+[Socket]
+ListenStream=` + agentSocket + `
+SocketUser=cago
+SocketGroup=cago
+SocketMode=0600
+DirectoryMode=0755
+
+[Install]
+WantedBy=sockets.target
+UNIT
+cat >/etc/systemd/system/cago-ssh-agent.service <<'UNIT'
+[Unit]
+Description=Cago ssh-agent relay
+Requires=cago-ssh-agent.socket
+
+[Service]
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd ` + egress.AgentAddr + `
+UNIT
+systemctl daemon-reload
+systemctl enable --now cago-ssh-agent.socket
+`
 }
 
 // localeScript generates and selects the locale, installing CJK fonts when needed.

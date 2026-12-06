@@ -18,6 +18,7 @@ import (
 	"gotest.tools/v3/golden"
 
 	"github.com/kakala666/cago/internal/domain"
+	"github.com/kakala666/cago/internal/egress"
 	limaruntime "github.com/kakala666/cago/internal/runtime/lima"
 )
 
@@ -168,6 +169,36 @@ func TestTranslate_EmbedsUserScriptsVerbatim(t *testing.T) {
 	assert.Assert(t, slices.Contains(scripts, "#!/usr/bin/env python3\nprint('hi')\n"))
 	assert.Assert(t, slices.Contains(scripts, "npm install -g @anthropic-ai/claude-code"))
 	assert.Assert(t, slices.Contains(scripts, "npm install -g @anthropic-ai/claude-code@latest"))
+}
+
+// With an ssh-agent, the Machine reaches it at a socket only the cago user
+// can use, which systemd relays to the agent address of the network; every
+// login gets SSH_AUTH_SOCK. Without one, neither exists.
+func TestTranslate_SSHAgent(t *testing.T) {
+	t.Parallel()
+	s := spec(t, `D:\code`)
+	s.SSHAgent = true
+	out, err := limaruntime.Translate(s)
+	assert.NilError(t, err)
+	y := limaUnmarshal(t, out)
+	assert.Equal(t, y.Env["SSH_AUTH_SOCK"], "/run/cago/ssh-agent.sock")
+	var unit string
+	for _, sc := range scriptsIn(t, out) {
+		if strings.Contains(sc, "systemd-socket-proxyd") {
+			unit = sc
+		}
+	}
+	for _, want := range []string{"ListenStream=/run/cago/ssh-agent.sock", "SocketUser=cago", "SocketMode=0600", egress.AgentAddr} {
+		assert.Assert(t, strings.Contains(unit, want), "%q missing from:\n%s", want, unit)
+	}
+
+	out, err = limaruntime.Translate(spec(t, `D:\code`))
+	assert.NilError(t, err)
+	_, set := limaUnmarshal(t, out).Env["SSH_AUTH_SOCK"]
+	assert.Assert(t, !set)
+	for _, sc := range scriptsIn(t, out) {
+		assert.Assert(t, !strings.Contains(sc, "systemd-socket-proxyd"))
+	}
 }
 
 func TestTranslate_ProvisionScriptsRunOnceStartupScriptsEveryBoot(t *testing.T) {

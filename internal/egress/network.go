@@ -44,6 +44,11 @@ const (
 	GatewayIP = "192.168.5.2" // the host
 	DNSIP     = "192.168.5.3"
 	GuestIP   = "192.168.5.15"
+	// AgentIP:AgentPort is the ssh-agent, served inside the network itself
+	// (Config.Agent): nothing on the host listens for it.
+	AgentIP   = "192.168.5.4"
+	AgentPort = 6010
+	AgentAddr = "192.168.5.4:6010"
 
 	mtu         = 1500
 	gatewayMAC  = "5a:94:ef:e4:0c:dd"
@@ -66,7 +71,10 @@ type Config struct {
 	// HostPorts are the host's ports the Machine may reach at the gateway
 	// (Host Access); every other one is refused.
 	HostPorts []uint16
-	GuestMAC  string // the MAC address of the Machine's network card
+	// Agent serves the Machine's connections to AgentAddr (an ssh-agent);
+	// nil refuses them.
+	Agent    func(net.Conn)
+	GuestMAC string // the MAC address of the Machine's network card
 }
 
 // Network is one Machine's network.
@@ -76,6 +84,7 @@ type Network struct {
 	dialer Dialer
 	fake   *fakeIPs // Proxy mode: stand-in addresses for names
 	host   map[uint16]bool
+	agent  func(net.Conn)
 	ctx    context.Context
 	cancel context.CancelFunc
 
@@ -100,7 +109,7 @@ func New(cfg Config) (*Network, error) {
 	if err := pool.Reserve(GuestIP, cfg.GuestMAC); err != nil {
 		return nil, err
 	}
-	ep, err := tap.NewLinkEndpoint(false, mtu, gatewayMAC, GatewayIP, []string{GatewayIP, DNSIP})
+	ep, err := tap.NewLinkEndpoint(false, mtu, gatewayMAC, GatewayIP, []string{GatewayIP, DNSIP, AgentIP})
 	if err != nil {
 		return nil, err
 	}
@@ -113,7 +122,7 @@ func New(cfg Config) (*Network, error) {
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	n := &Network{stack: s, sw: sw, dialer: cfg.Dialer, host: map[uint16]bool{}, ctx: ctx, cancel: cancel}
+	n := &Network{stack: s, sw: sw, dialer: cfg.Dialer, host: map[uint16]bool{}, agent: cfg.Agent, ctx: ctx, cancel: cancel}
 	for _, p := range cfg.HostPorts {
 		n.host[p] = true
 	}
@@ -224,6 +233,10 @@ func (n *Network) serveDNS(ip string, mode domain.EgressMode) error {
 func (n *Network) tcpForwarder() *tcp.Forwarder {
 	return tcp.NewForwarder(n.stack, 0, 128, func(r *tcp.ForwarderRequest) {
 		id := r.ID()
+		if id.LocalAddress == ipv4Addr(AgentIP) {
+			n.serveAgent(r)
+			return
+		}
 		port := strconv.Itoa(int(id.LocalPort))
 		dialer := n.dialer
 		address := net.JoinHostPort(id.LocalAddress.String(), port)
@@ -259,6 +272,21 @@ func (n *Network) tcpForwarder() *tcp.Forwarder {
 		}
 		splice(gonet.NewTCPConn(&wq, ep), out)
 	})
+}
+
+// serveAgent hands a connection to AgentAddr to the agent, if there is one.
+func (n *Network) serveAgent(r *tcp.ForwarderRequest) {
+	if n.agent == nil || r.ID().LocalPort != AgentPort {
+		r.Complete(true)
+		return
+	}
+	var wq waiter.Queue
+	ep, tcpErr := r.CreateEndpoint(&wq)
+	r.Complete(false)
+	if tcpErr != nil {
+		return
+	}
+	n.agent(gonet.NewTCPConn(&wq, ep))
 }
 
 // splice copies both ways until both directions end. When one direction

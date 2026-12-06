@@ -13,6 +13,7 @@ on:
     - "internal/runtime/**"
     - "internal/supervisor/**"
     - "internal/egress/**"
+    - "internal/sshagent/**"
     - "internal/images/**"
     - "internal/app/**"
     - "internal/server/**"

@@ -19,6 +19,7 @@ require (
 	github.com/containers/gvisor-tap-vsock v0.9.0
 	github.com/miekg/dns v1.1.73
 	github.com/spf13/cobra v1.10.2
+	golang.org/x/crypto v0.59.0
 	golang.org/x/term v0.48.0
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20260928230214-8a89bd6388cc
 	gvisor.dev/gvisor v0.0.0-20260413194555-9680d69bf798
@@ -61,7 +62,6 @@ require (
 	github.com/spakin/netpbm v1.3.2 // indirect
 	github.com/spf13/pflag v1.1.0 // indirect
 	github.com/u-root/uio v0.0.0-20240224005618-d2acac8f3701 // indirect
-	golang.org/x/crypto v0.59.0 // indirect
 	golang.org/x/exp v0.0.0-20241108190413-2d47ceb2692f // indirect
 	golang.org/x/image v0.48.0 // indirect
 	golang.org/x/time v0.15.0 // indirect

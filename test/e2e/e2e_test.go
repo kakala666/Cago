@@ -13,7 +13,10 @@ package e2e
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
 	"encoding/base64"
+	"encoding/pem"
 	"io"
 	"net"
 	"net/http"
@@ -29,6 +32,7 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/crypto/ssh"
 	"gotest.tools/v3/assert"
 
 	"github.com/kakala666/cago/internal/domain"
@@ -336,7 +340,21 @@ func TestEgressProxy(t *testing.T) {
 		"egress:\n  mode: proxy\n  proxy: http://alice@" + proxy.Listener.Addr().String() + "\n"
 	assert.NilError(t, os.WriteFile(filepath.Join(h.dataDir, "templates", "e2e-proxy.yaml"), []byte(template), 0o600))
 
-	h.mustCago(ctx, "", "create", "proxied", "--template", "e2e-proxy")
+	// An Identity whose SSH key the Machine uses through its ssh-agent: the
+	// key stays on the host.
+	_, priv, err := ed25519.GenerateKey(rand.Reader)
+	assert.NilError(t, err)
+	block, err := ssh.MarshalPrivateKey(priv, "e2e")
+	assert.NilError(t, err)
+	keyPath := filepath.Join(h.dataDir, "e2e-key")
+	assert.NilError(t, os.WriteFile(keyPath, pem.EncodeToMemory(block), 0o600))
+	pub, err := ssh.NewPublicKey(priv.Public())
+	assert.NilError(t, err)
+	assert.NilError(t, os.MkdirAll(filepath.Join(h.dataDir, "identities", "git"), 0o700))
+	identity := "apiVersion: cago/v1\nkind: Identity\nname: git\nssh:\n  keys:\n    - " + filepath.ToSlash(keyPath) + "\n"
+	assert.NilError(t, os.WriteFile(filepath.Join(h.dataDir, "identities", "git", "identity.yaml"), []byte(identity), 0o600))
+
+	h.mustCago(ctx, "", "create", "proxied", "--template", "e2e-proxy", "--identity", "git")
 	t.Cleanup(func() { h.cleanupRm("proxied") })
 	// cago-supervisor reads it from the credential store; the Machine never sees it.
 	h.mustCago(ctx, "s3cret\n", "secret", "set", "--proxy", "proxied")
@@ -356,6 +374,14 @@ func TestEgressProxy(t *testing.T) {
 		assert.Assert(t, net.ParseIP(host) == nil, "the proxy was given an address, not a name: %v", asked)
 	}
 	mu.Unlock()
+
+	out = h.mustCago(ctx, "", "proxied", "ssh-add", "-l")
+	assert.Assert(t, strings.Contains(out, ssh.FingerprintSHA256(pub)), "the Identity's key is in the Machine's agent: %s", out)
+	// grep exits 2 on unreadable files even when it finds something, so judge by what it prints.
+	out = h.mustCago(ctx, "", "proxied", "sh", "-c", "grep -rl 'OPENSSH PRIVATE KEY' ~ /tmp /run 2>/dev/null; true")
+	assert.Equal(t, strings.TrimSpace(out), "", "the private key must not be in the Machine as a file")
+	assert.Assert(t, !strings.Contains(h.mustCago(ctx, "", "proxied", "ssh-add", "-l"), h.dataDir),
+		"the agent must not tell the Machine where the key lives on the host")
 
 	proxy.Close()
 	_, _, code := h.cago(ctx, "", "proxied", "bash", "-c", get)
