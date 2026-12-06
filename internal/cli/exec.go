@@ -6,6 +6,7 @@ package cli
 import (
 	"errors"
 	"io"
+	"strings"
 
 	cagov1 "github.com/kakala666/cago/api/gen/cago/v1"
 )
@@ -20,6 +21,10 @@ func (c *cmdCtx) exec(machine string, command []string) int {
 		return exitError
 	}
 	defer closeConn()
+	if err := c.autoStart(client, machine); err != nil {
+		c.fail(err, machine)
+		return exitError
+	}
 
 	stream, err := client.Exec(c.ctx)
 	if err != nil {
@@ -58,6 +63,28 @@ func (c *cmdCtx) exec(machine string, command []string) int {
 			return int(msg.ExitCode)
 		}
 	}
+}
+
+// autoStart starts machine if it is not running, showing the start's
+// progress as `cago start` does, but on stderr: stdout is the command's
+// alone. A running Machine shows nothing. One that cagod does not list, or a
+// cagod that cannot list, is left to Exec, which starts the Machine itself
+// or says what is wrong.
+func (c *cmdCtx) autoStart(client cagov1.CagoServiceClient, machine string) error {
+	resp, err := client.ListMachines(c.ctx, &cagov1.ListMachinesRequest{})
+	if err != nil {
+		return nil //nolint:nilerr // Exec reports it
+	}
+	for _, m := range resp.GetMachines() {
+		if !strings.EqualFold(m.GetName(), machine) || m.GetStatus() == cagov1.MachineStatus_MACHINE_STATUS_RUNNING {
+			continue
+		}
+		return c.watchingOn(c.env.Stderr, c.env.StderrTerminal, client, machine, cagov1.MachineState_MACHINE_STATE_RUNNING, func() error {
+			_, err := client.StartMachine(c.ctx, &cagov1.StartMachineRequest{Name: machine})
+			return err
+		})
+	}
+	return nil
 }
 
 // pumpStdin forwards the caller's input until it ends.

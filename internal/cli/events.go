@@ -32,6 +32,11 @@ const successGrace = 2 * time.Second
 // Once op succeeds, its result stands: the command does not wait for done
 // beyond successGrace, nor at all once events were dropped.
 func (c *cmdCtx) watching(client cagov1.CagoServiceClient, name string, done cagov1.MachineState, op func() error) error {
+	return c.watchingOn(c.env.Stdout, c.env.StdoutTerminal, client, name, done, op)
+}
+
+// watchingOn is watching that shows the events on out, a terminal if tty.
+func (c *cmdCtx) watchingOn(out io.Writer, tty bool, client cagov1.CagoServiceClient, name string, done cagov1.MachineState, op func() error) error {
 	ctx, cancel := context.WithCancel(c.ctx)
 	defer cancel()
 	stream, err := client.WatchEvents(ctx, &cagov1.WatchEventsRequest{Machine: name})
@@ -43,7 +48,7 @@ func (c *cmdCtx) watching(client cagov1.CagoServiceClient, name string, done cag
 		return op()
 	}
 
-	v := &eventView{c: c, machine: name, tty: c.env.StdoutTerminal}
+	v := &eventView{c: c, machine: name, out: out, tty: tty}
 	shown := make(chan struct{})
 	dropped := make(chan struct{}) // closed once events were dropped
 	go func() {
@@ -94,7 +99,8 @@ func (c *cmdCtx) watching(client cagov1.CagoServiceClient, name string, done cag
 type eventView struct {
 	c       *cmdCtx
 	machine string
-	tty     bool
+	out     io.Writer
+	tty     bool // out is a terminal
 
 	mu      sync.Mutex
 	stopped bool
@@ -122,7 +128,7 @@ func (v *eventView) show(ev *cagov1.WatchEventsResponse, done cagov1.MachineStat
 		return false // the operation reports the failure itself
 	}
 	v.endLine()
-	v.c.say("event.machine-state", ev.GetMachine(), v.c.state(st.GetState()))
+	v.say("event.machine-state", ev.GetMachine(), v.c.state(st.GetState()))
 	return st.GetState() != done
 }
 
@@ -135,7 +141,7 @@ func (v *eventView) progress(p *cagov1.StartProgress) {
 	v.stage = p.GetStage()
 	if !v.tty {
 		if changed {
-			v.c.say("event.machine-state", v.machine, stage)
+			v.say("event.machine-state", v.machine, stage)
 		}
 		return
 	}
@@ -146,15 +152,19 @@ func (v *eventView) progress(p *cagov1.StartProgress) {
 	if count := v.c.count(p); count != "" {
 		text += " " + count
 	}
-	_, _ = io.WriteString(v.c.env.Stdout, "\r\x1b[K"+text)
+	_, _ = io.WriteString(v.out, "\r\x1b[K"+text)
 	v.open = true
 }
 
 func (v *eventView) endLine() {
 	if v.open {
-		_, _ = io.WriteString(v.c.env.Stdout, "\n")
+		_, _ = io.WriteString(v.out, "\n")
 		v.open = false
 	}
+}
+
+func (v *eventView) say(key string, a ...any) {
+	v.c.printf(v.out, "%s\n", v.c.p.T(key, a...))
 }
 
 // stop stops showing events.
@@ -172,7 +182,7 @@ func (v *eventView) fail() {
 	v.stopped = true
 	v.endLine()
 	if stage := v.c.stage(v.stage); stage != "" {
-		v.c.say("event.stage-failed", v.machine, stage)
+		v.say("event.stage-failed", v.machine, stage)
 	}
 }
 

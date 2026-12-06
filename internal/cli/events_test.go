@@ -128,6 +128,64 @@ func TestStart_StopsAtTheFailedStep(t *testing.T) {
 	}
 }
 
+// A command in a stopped Machine starts it first and shows the start's
+// progress as `cago start` does, but on stderr: stdout is the command's alone.
+func TestExec_ShowsTheAutoStartOnStderr(t *testing.T) {
+	t.Parallel()
+	for _, errTTY := range []bool{false, true} {
+		t.Run(fmt.Sprintf("tty=%v", errTTY), func(t *testing.T) {
+			t.Parallel()
+			r := newRig(t)
+			assert.Equal(t, r.run(t, "", i18n.English, "create", "work").code, 0)
+			r.runtime.ReportOnStart(firstStart[2:4]...)
+			r.runtime.SetExecHandler(func(command []string, stdio app.ExecIO) int {
+				_, _ = stdio.Stdout.Write([]byte(strings.Join(command, " ")))
+				return 0
+			})
+			r.errTTY = errTTY
+
+			res := r.run(t, "", i18n.English, "work", "echo", "hi")
+			assert.Equal(t, res.code, 0, res.stderr)
+			assert.Equal(t, res.stdout, "echo hi")
+			want := "work: starting\nwork: booting\nwork: running the init scripts\nwork: running\n"
+			if errTTY {
+				want = "work: starting\n\r\x1b[Kwork: booting\n\r\x1b[Kwork: running the init scripts\nwork: running\n"
+			}
+			assert.Equal(t, res.stderr, want)
+
+			// Running now: nothing but the command's own output.
+			res = r.run(t, "", i18n.English, "run", "work", "--", "echo", "again")
+			assert.Equal(t, res.code, 0, res.stderr)
+			assert.Equal(t, res.stdout, "echo again")
+			assert.Equal(t, res.stderr, "")
+		})
+	}
+}
+
+func TestExec_AFailedAutoStartStopsAtTheFailedStep(t *testing.T) {
+	t.Parallel()
+	for _, errTTY := range []bool{false, true} {
+		t.Run(fmt.Sprintf("tty=%v", errTTY), func(t *testing.T) {
+			t.Parallel()
+			r := newRig(t)
+			assert.Equal(t, r.run(t, "", i18n.English, "create", "work").code, 0)
+			r.runtime.ReportOnStart(firstStart[2:4]...)
+			r.runtime.FailStart(errors.New("the boot scripts did not finish"))
+			r.errTTY = errTTY
+
+			res := r.run(t, "", i18n.English, "work", "echo", "hi")
+			assert.Equal(t, res.code, 1)
+			assert.Equal(t, res.stdout, "")
+			want := "work: starting\nwork: booting\nwork: running the init scripts\nwork: running the init scripts failed\n"
+			if errTTY {
+				want = "work: starting\n\r\x1b[Kwork: booting\n\r\x1b[Kwork: running the init scripts\nwork: running the init scripts failed\n"
+			}
+			assert.Assert(t, strings.HasPrefix(res.stderr, want), res.stderr)
+			assert.Assert(t, strings.Contains(res.stderr[len(want):], "the boot scripts did not finish"), res.stderr)
+		})
+	}
+}
+
 // noEvents is a client of a cagod without WatchEvents (an older one).
 type noEvents struct{ cagov1.CagoServiceClient }
 

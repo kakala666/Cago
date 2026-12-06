@@ -67,6 +67,10 @@ func run(ctx context.Context) int {
 		env.StdoutTerminal = true
 		enableVirtualTerminal()
 	}
+	if term.IsTerminal(int(os.Stderr.Fd())) { //nolint:gosec // file descriptors fit in int
+		env.StderrTerminal = true
+		enableVirtualTerminal()
+	}
 	return cli.Run(ctx, env)
 }
 
