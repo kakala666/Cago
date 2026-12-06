@@ -233,7 +233,7 @@ Cago/
 - 内置 Tool 在 `internal/builtin/tools/`，用户自定义的放在数据目录的 `tools/`，同名时用户的优先。默认 Tool：`build-tools`、`cjk-fonts`、`curl`、`git`、`jq`、`node`（Node.js 官方发布，默认 24，可选 22；npm 全局目录在 `~/.npm-global`）、`ripgrep`、`unzip`；可选：`bun`、`uv`。
 - 启动 Machine 时，每个 Tool 生成一个 Provision Script（`export VERSION=...` 加上 Tool 的脚本），排在语言设置之后、用户的 Provision Script 之前；脚本开头检查是否已满足，满足即退出。版本改变时脚本内容随之改变，于是重新执行，替换旧版本。
 - Offline 模式的 Machine，若有需要联网、而 Image 中没有的 Tool（Golden Image 只含默认 Tool 的默认版本），启动时即报错。在 Cago 自己的 Image 发布之前，Debian 官方镜像充当 Minimal Image，Tool 都在首次开机时下载。
-- Windows 主机上虚拟机的 CPU 型号目前是 `qemu64`，缺少 SSE4.2/AVX，需要它们的程序（例如 Bun）无法运行（[#2](https://github.com/kakala666/Cago/issues/2)）。
+- 虚拟机的 CPU 型号在硬件加速时为 `host`，Windows 上也是（WHPX）：Lima 上游在 Windows 上默认用 `qemu64`，它缺少 SSE4.2/AVX，Bun 等程序无法运行，Cago 改掉了这一默认值（[#2](https://github.com/kakala666/Cago/issues/2)）。
 
 ### Identity 与 Machine 的合并
 

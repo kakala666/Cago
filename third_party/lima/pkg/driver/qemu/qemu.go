@@ -1471,7 +1471,7 @@ var hasSMEDarwin = sync.OnceValue(func() bool {
 	return s == "1"
 })
 
-func hasHostCPU(qemuVersion *semver.Version) bool {
+func hasHostCPU(_ *semver.Version) bool {
 	switch runtime.GOOS {
 	case "darwin":
 		if hasSMEDarwin() {
@@ -1493,10 +1493,10 @@ func hasHostCPU(qemuVersion *semver.Version) bool {
 	case "linux":
 		return true
 	case "windows":
-		// Should have been 11.1.0, but it contained a regression when running in nested virt
-		if qemuVersion.LessThan(*semver.New("11.1.1")) {
-			return false
-		}
+		// (Cago) Always "host" under WHPX: the fallback, qemu64, lacks SSE4.2
+		// and AVX, which tools such as Bun require (kakala666/Cago#2).
+		// Upstream waits for QEMU 11.1.1 because of a nested-virt regression
+		// in 11.1.0; Cago ships a QEMU with that fixed.
 		return true
 	case "netbsd":
 		return false
