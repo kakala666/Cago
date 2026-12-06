@@ -272,6 +272,7 @@ CLI 输出与 UI 都提供中文和英文，默认跟随系统语言，可以手
 | Windows 目录挂载方案 | 已实现（ADR-0013） | Workspace 用 Mutagen 同步引擎双向同步到 Machine 内的 ext4，其他 Mount 用 reverse-sshfs，见第 4 节。用户看到的仍然只是 Mount。 |
 | Windows 控制通道 | 已决定，待实现（[#1](https://github.com/kakala666/Cago/issues/1)） | QEMU 的 Windows 版没有 vsock，Lima 目前用 virtio-serial，上游注明它不完全可靠（lima-vm/lima#2064）。改为经 Cago 自己的网络栈连接 guest agent，与 ssh-agent 转发的做法相同。 |
 | genericcloud 内核驱动 | 部分已验证 | 内核 6.12 cloud 版：没有 9p，virtiofs 与 FUSE 内建（因此 Linux 宿主改用 virtiofs）。vsock 和以后的图形需求仍待确认，必要时在黄金镜像中改装通用内核。 |
+| 黄金镜像预装软件 | 待做（M1 黄金镜像） | Lima 的开机脚本在镜像缺少 `rsync`（以及 Windows 上挂载用的 `sshfs`）时，第一次开机现场 `apt-get` 安装：Offline、代理不通或网络慢时装不上或很慢（CI 上曾因此开机 8 分钟），sshfs 装不上则 Mount 不可用。黄金镜像应预装它们，开机不再联网安装。同一镜像还要调高 `fs.inotify.max_user_watches`。 |
 | 遥测 | 待定 | 目前不做。如果以后加入，只能使用首次启动时随机生成的 UUID 区分安装，不得使用任何能识别用户的信息（git 凭证、用户名、机器信息等）。 |
 
 ## 10. 路线图
