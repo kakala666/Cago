@@ -1,13 +1,15 @@
-# Windows 上使用 QEMU + WHPX，而非 Hyper-V 或 WSL2
+# Windows 上使用 QEMU + WHPX，而不是 Hyper-V 或 WSL2
 
-各平台的虚拟化后端为：Windows 使用 QEMU + Windows Hypervisor Platform（WHPX）加速，macOS 使用 Virtualization.framework，Linux 使用 QEMU/KVM。Windows 上不选 Hyper-V，是因为它要求专业版及以上，会把家庭版用户挡在门外；不选 WSL2，是因为所有 WSL2 发行版共用同一个虚拟机与内核、默认共用网络栈，无法做到 Machine 之间的真正隔离，也无法对单个 Machine 强制网络出口。
+各平台的虚拟化后端是：Windows 用 QEMU 加 Windows 虚拟机监控程序平台（WHPX）加速，macOS 用 Virtualization.framework，Linux 用 QEMU/KVM。
 
-## Considered Options（考虑过的方案）
+Windows 上不选 Hyper-V，是因为它要求专业版及以上，会把家庭版用户挡在门外。不选 WSL2，是因为所有 WSL2 发行版共用同一个虚拟机和内核，默认还共用网络栈，做不到机器之间真正的隔离，也没法对单台机器强制网络出口。
 
-- **Hyper-V**：性能与集成度最好，但锁定专业版。日后可作为可选后端，供专业版用户追求性能时切换。
-- **WSL2**：最省事，但隔离与网络都不满足需求。
+## 考虑过的方案
 
-## Consequences（后果）
+- **Hyper-V**：性能和系统集成最好，但只有专业版能用。以后可以作为可选后端，供专业版用户追求性能时切换。
+- **WSL2**：最省事，但隔离和网络都不满足需求。
 
-- QEMU 的 Windows 版没有 9p 与 virtiofs，Windows 上的目录挂载性能是已知的主要技术风险，需要单独设计方案。
-- QEMU 的 Windows 版没有 vsock，宿主与 Machine 之间的控制通道需要使用其他传输方式。
+## 后果
+
+- QEMU 的 Windows 版没有 9p 和 virtiofs，Windows 上的目录挂载性能是主要的技术风险，需要单独设计方案（见 ADR-0013）。
+- QEMU 的 Windows 版没有 vsock，宿主和机器之间的控制通道要换别的传输方式。
