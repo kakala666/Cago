@@ -13,7 +13,6 @@ import (
 	"log/slog"
 	"maps"
 	"os"
-	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"runtime"
@@ -100,9 +99,6 @@ func run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if backend.CagosQEMU {
-		useCagosQEMU(binDir)
-	}
 	host, err := platform.DetectHost()
 	if err != nil {
 		return err
@@ -112,6 +108,16 @@ func run(ctx context.Context) error {
 		GuestAgent: filepath.Join(binDir, "lima-guestagent.Linux-"+limaArch()+".gz"),
 		VMType:     backend.VMType,
 		MountType:  backend.MountType,
+	}
+	if backend.CagosQEMU {
+		// Lima runs QEMU and qemu-img from PATH, so Cago's goes first. If it is
+		// missing or incomplete, Machines do not start, rather than run on
+		// whatever QEMU the host has (the check says how to get it).
+		if err := os.Setenv("PATH", limaruntime.PathWithQEMU(binDir, os.Getenv("PATH"))); err != nil {
+			return err
+		}
+		host = host.WithCagosQEMU(limaruntime.QEMUDir(binDir))
+		rt.CagosQEMU = host.CheckCagosQEMU
 	}
 	svc := app.New(app.Deps{
 		Store:   st,
@@ -192,22 +198,4 @@ func limaArch() string {
 		return "aarch64"
 	}
 	return "x86_64"
-}
-
-// useCagosQEMU puts the QEMU that comes with Cago first on PATH, for cagod and
-// the supervisors it starts. Without it (a build that did not fetch it), QEMU
-// is whatever the host has, or else QEMU's default Windows install directory.
-func useCagosQEMU(binDir string) {
-	if _, err := os.Stat(limaruntime.QEMUDir(binDir)); err == nil {
-		_ = os.Setenv("PATH", limaruntime.PathWithQEMU(binDir, os.Getenv("PATH")))
-		return
-	}
-	slog.Warn("Cago's QEMU is missing; using the host's", "expected", limaruntime.QEMUDir(binDir))
-	if _, err := exec.LookPath("qemu-system-x86_64"); err == nil {
-		return
-	}
-	dir := filepath.Join(os.Getenv("ProgramFiles"), "QEMU")
-	if _, err := os.Stat(dir); err == nil {
-		_ = os.Setenv("PATH", os.Getenv("PATH")+string(os.PathListSeparator)+dir)
-	}
 }
