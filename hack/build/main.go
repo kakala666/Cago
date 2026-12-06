@@ -77,8 +77,8 @@ func build() error {
 			return err
 		}
 	}
-	if runtime.GOOS == "linux" && runtime.GOARCH == "amd64" {
-		if err := fetchVirtiofsd(filepath.Join(out, "virtiofsd")); err != nil {
+	if src, ok := virtiofsdSources[runtime.GOARCH]; ok && runtime.GOOS == "linux" {
+		if err := fetchVirtiofsd(src, filepath.Join(out, "virtiofsd")); err != nil {
 			return err
 		}
 	}
@@ -91,22 +91,35 @@ func build() error {
 	return nil
 }
 
+// virtiofsdSource is where a static virtiofsd v1.15.0 build comes from, pinned
+// by its SHA-256: a zip, or the binary itself (InZip empty).
+type virtiofsdSource struct {
+	URL, SHA256, InZip string
+}
+
 // virtiofsd shares Mounts into Machines on Linux hosts (QEMU's virtiofs). It
-// is Rust: Cago ships upstream's static build, pinned. Upstream builds no
-// arm64 binary.
-const (
-	virtiofsdURL    = "https://gitlab.com/-/project/21523468/uploads/6b2e3aa5a9eca867555753993fcaf407/virtiofsd-v1.15.0.zip"
-	virtiofsdSHA256 = "e31a0a22e811d30a24d528b7082f1b46ca2564cec1c4980d7c85306c717744c7"
-	virtiofsdInZip  = "target/x86_64-unknown-linux-musl/release/virtiofsd"
-)
+// is Rust: Cago ships upstream's static x86_64 build, and for arm64, which
+// upstream does not build, its own build of the same tag
+// (.github/workflows/virtiofsd.yml).
+var virtiofsdSources = map[string]virtiofsdSource{
+	"amd64": {
+		URL:    "https://gitlab.com/-/project/21523468/uploads/6b2e3aa5a9eca867555753993fcaf407/virtiofsd-v1.15.0.zip",
+		SHA256: "e31a0a22e811d30a24d528b7082f1b46ca2564cec1c4980d7c85306c717744c7",
+		InZip:  "target/x86_64-unknown-linux-musl/release/virtiofsd",
+	},
+	"arm64": {
+		URL:    "https://github.com/kakala666/Cago/releases/download/virtiofsd-v1.15.0-cago1/virtiofsd-v1.15.0-aarch64",
+		SHA256: "c1da03f37a1bcbf8fe67cf6a5dfcd1eb5699949bb27d5684f97fb10b187fea05",
+	},
+}
 
 // fetchVirtiofsd puts virtiofsd at dest unless it is already there.
-func fetchVirtiofsd(dest string) error {
+func fetchVirtiofsd(src virtiofsdSource, dest string) error {
 	if _, err := os.Stat(dest); err == nil {
 		return nil
 	}
-	fmt.Fprintln(os.Stdout, "fetching", virtiofsdURL)
-	resp, err := http.Get(virtiofsdURL) //nolint:noctx // a build step, bounded by the client's defaults
+	fmt.Fprintln(os.Stdout, "fetching", src.URL)
+	resp, err := http.Get(src.URL) //nolint:noctx // a build step, bounded by the client's defaults
 	if err != nil {
 		return err
 	}
@@ -118,21 +131,23 @@ func fetchVirtiofsd(dest string) error {
 	if err != nil {
 		return err
 	}
-	if sum := sha256.Sum256(data); hex.EncodeToString(sum[:]) != virtiofsdSHA256 {
+	if sum := sha256.Sum256(data); hex.EncodeToString(sum[:]) != src.SHA256 {
 		return fmt.Errorf("virtiofsd download does not match its pinned SHA-256")
 	}
-	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
-	if err != nil {
-		return err
-	}
-	f, err := zr.Open(virtiofsdInZip)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	binary, err := io.ReadAll(f)
-	if err != nil {
-		return err
+	binary := data
+	if src.InZip != "" {
+		zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+		if err != nil {
+			return err
+		}
+		f, err := zr.Open(src.InZip)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		if binary, err = io.ReadAll(f); err != nil {
+			return err
+		}
 	}
 	return os.WriteFile(dest, binary, 0o755) //nolint:gosec // an executable
 }
