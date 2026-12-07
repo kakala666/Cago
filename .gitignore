@@ -14,6 +14,7 @@ coverage.*
 # 桌面界面的前端：依赖和构建产物（ui/dist/.gitkeep 要提交，让 Go 的 embed 不为空）
 /ui/node_modules/
 /ui/dist/app/
+/ui/*.tsbuildinfo
 
 # 编辑器与系统文件
 .idea/
