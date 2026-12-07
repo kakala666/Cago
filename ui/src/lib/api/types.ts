@@ -55,6 +55,9 @@ import type {
   TemplateConfig as GoTemplateConfig,
   TemplateMachine as GoTemplateMachine,
   ToolChoice,
+  Language,
+  LanguageChoice,
+  UIPrefs,
   VersionMismatch,
 } from "../../../bindings/github.com/kakala666/cago/internal/ui/models";
 
@@ -65,6 +68,7 @@ export {
   EgressMode,
   HostCheckStatus,
   ImageKind,
+  LanguageChoice,
   Operation,
   MachineState,
   StartStage,
@@ -106,6 +110,8 @@ export type {
   SnapshotEvent,
   StartProgressEvent,
   ToolChoice,
+  Language,
+  UIPrefs,
   VersionMismatch,
 };
 
@@ -369,6 +375,18 @@ export interface Api {
     chooseStorageDir(): Promise<string>;
     /** Moves the storage to dir, while no machine runs (code machines-running). */
     moveStorage(dir: string): Promise<Settings>;
+  };
+  /** The UI's own preferences, which it keeps in ui.yaml; cagod never sees them. */
+  prefs: {
+    get(): Promise<UIPrefs>;
+    /**
+     * Chooses the UI's language, which the Go side switches to at once, and
+     * then tells the UI to read everything again ("ui:reload"); fails with
+     * code language-from-env while CAGO_LANG decides it.
+     */
+    setLanguage(choice: LanguageChoice): Promise<Language>;
+    /** Saves the terminals' panel's height, in pixels, for the next run. */
+    setTerminalHeight(height: number): Promise<void>;
   };
 }
 

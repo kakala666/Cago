@@ -121,7 +121,7 @@ func (s *MachineService) toolOption(t *cagov1.ToolSummary) ToolOption {
 		Versions: append([]string{}, t.GetVersions()...), Requires: append([]string{}, t.GetRequires()...),
 		Updatable: t.GetUpdatable(),
 	}
-	if s.b.p.Lang() == i18n.Chinese && t.GetDescriptionZh() != "" {
+	if s.b.printer().Lang() == i18n.Chinese && t.GetDescriptionZh() != "" {
 		o.Description = t.GetDescriptionZh()
 	}
 	return o
@@ -165,7 +165,7 @@ func unresolvedTool(err error) string {
 // toolProblem is err, about the i-th Tool chosen (-1 for none), as cagod
 // would refuse it.
 func (s *MachineService) toolProblem(err error, i int) *ServiceError {
-	e := &ServiceError{Code: CodeInvalidConfig, Message: s.b.p.T("error.invalid-config", err.Error())}
+	e := &ServiceError{Code: CodeInvalidConfig, Message: s.b.printer().T("error.invalid-config", err.Error())}
 	if i >= 0 {
 		e.Field = fmt.Sprintf("tools[%d]", i)
 	}
@@ -240,7 +240,7 @@ func (s *MachineService) LocaleChoices(ctx context.Context) (LocaleChoices, erro
 // system's dialog opened at start ("" for the system's choice). It returns
 // "" when the user cancels.
 func (s *MachineService) ChooseMountFolder(_ context.Context, start string) (string, error) {
-	dir, err := s.folder.ChooseFolder(s.b.p.T("machines.choose-mount"), start)
+	dir, err := s.folder.ChooseFolder(s.b.printer().T("machines.choose-mount"), start)
 	if err != nil {
 		return "", s.b.uiError(err)
 	}

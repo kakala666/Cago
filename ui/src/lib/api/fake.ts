@@ -6,6 +6,7 @@ import {
   EgressMode,
   HostCheckStatus,
   ImageKind,
+  LanguageChoice,
   MachineState,
   Operation,
   StartStage,
@@ -16,6 +17,7 @@ import {
   type Failure,
   type HostCheck,
   type IdentityDetail,
+  type Language,
   type MachineDetail,
   type MachineRow,
   type MountSync,
@@ -41,7 +43,17 @@ import { planTools, sampleTools, type FakeTool } from "./fakeTools";
 
 export interface FakeOptions {
   machines?: MachineRow[];
+  /**
+   * The system's language, which the UI is in unless langChoice is another;
+   * English by default.
+   */
   lang?: "zh" | "en";
+  /** The language chosen in ui.yaml; the system's by default. */
+  langChoice?: LanguageChoice;
+  /** Whether CAGO_LANG decides the language, which is then lang. */
+  langFromEnv?: boolean;
+  /** The terminals' panel's height kept in ui.yaml; 0, by default, if never changed. */
+  terminalHeight?: number;
   version?: string;
   /** How connecting to cagod ends; ready by default. */
   cagod?: CagodStatus;
@@ -148,6 +160,8 @@ export interface FakeControl {
   readonly proxyPasswords: Readonly<Record<string, string>>;
   /** The folders the folder dialog was opened at, in order. */
   readonly folderStarts: readonly string[];
+  /** The UI's preferences as ui.yaml has them. */
+  uiPrefs(): { language: LanguageChoice; terminalHeight: number };
 }
 
 /** A terminal session on the fake, with what the UI sent it. */
@@ -225,6 +239,18 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
   const listeners = new Map<string, Set<Handler>>();
   const pending = new Map<string, { resolve: () => void; reject: (e: ApiError) => void }>();
   const calls: [string, string][] = [];
+  // The UI's preferences, as ui.yaml keeps them.
+  const systemLang = opts.lang ?? "en";
+  let langChoice = opts.langChoice ?? LanguageChoice.LanguageSystem;
+  let terminalHeight = opts.terminalHeight ?? 0;
+  const language = (): Language => ({
+    lang:
+      opts.langFromEnv === true || langChoice === LanguageChoice.LanguageSystem
+        ? systemLang
+        : langChoice,
+    choice: langChoice,
+    fromEnv: opts.langFromEnv ?? false,
+  });
   let settings: Omit<Settings, "version"> = { ...(opts.settings ?? defaultSettings) };
   // cagod's versions: a count of the saves, of the settings and of each Machine.
   let settingsSaves = 0;
@@ -524,6 +550,7 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
       settingsSaves++;
     },
     settings: copy,
+    uiPrefs: () => ({ language: langChoice, terminalHeight }),
   };
 
   function operation(op: "start" | "stop", name: string): Promise<void> {
@@ -547,8 +574,7 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
 
   const api: Api = {
     app: {
-      info: () =>
-        Promise.resolve({ lang: opts.lang ?? "en", version: opts.version ?? "0.0.0-fake" }),
+      info: () => Promise.resolve({ lang: language().lang, version: opts.version ?? "0.0.0-fake" }),
       cagod: () => Promise.resolve(opts.cagod ?? { ready: true }),
     },
     machines: {
@@ -873,6 +899,27 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
         settings = { ...settings, storageDir: dir };
         settingsSaves++;
         return copy();
+      },
+    },
+    prefs: {
+      get: () => Promise.resolve({ language: language(), terminalHeight }),
+      setLanguage: (choice) => {
+        if (opts.langFromEnv === true) {
+          return Promise.reject(
+            new ApiError(
+              "language-from-env",
+              "The language is set by the environment variable CAGO_LANG.",
+            ),
+          );
+        }
+        langChoice = choice;
+        // As the Go side: what it translated is read again.
+        emit("ui:reload", {});
+        return Promise.resolve(language());
+      },
+      setTerminalHeight: (height) => {
+        terminalHeight = height;
+        return Promise.resolve();
       },
     },
   };

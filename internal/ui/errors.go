@@ -60,6 +60,9 @@ const (
 	// CodeSecretsLeft: a Machine deleted, but not its Secrets or proxy
 	// password; the message says how to remove them by hand.
 	CodeSecretsLeft = "secrets-left"
+	// CodeLanguageFromEnv: the language cannot be chosen in the UI, as
+	// CAGO_LANG decides it.
+	CodeLanguageFromEnv = "language-from-env"
 )
 
 // uiError turns err into a *ServiceError with a message in b's language.
@@ -74,24 +77,24 @@ func (b *Backend) uiErrorAbout(err error, subject string) *ServiceError {
 		return e
 	}
 	if _, ok := errors.AsType[*client.StartError](err); ok {
-		return &ServiceError{Code: CodeCagodStart, Message: reason.Describe(b.p, err, subject)}
+		return &ServiceError{Code: CodeCagodStart, Message: reason.Describe(b.printer(), err, subject)}
 	}
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-		return &ServiceError{Code: CodeCanceled, Message: b.p.T("error.generic", err.Error())}
+		return &ServiceError{Code: CodeCanceled, Message: b.printer().T("error.generic", err.Error())}
 	}
 	st, ok := status.FromError(err)
 	if !ok {
-		return &ServiceError{Code: CodeInternal, Message: b.p.T("error.generic", err.Error())}
+		return &ServiceError{Code: CodeInternal, Message: b.printer().T("error.generic", err.Error())}
 	}
 	switch st.Code() {
 	case codes.Unavailable:
-		return &ServiceError{Code: CodeCagodUnavailable, Message: b.p.T("error.cagod-unavailable")}
+		return &ServiceError{Code: CodeCagodUnavailable, Message: b.printer().T("error.cagod-unavailable")}
 	case codes.Canceled, codes.DeadlineExceeded:
-		return &ServiceError{Code: CodeCanceled, Message: b.p.T("error.generic", st.Message())}
+		return &ServiceError{Code: CodeCanceled, Message: b.printer().T("error.generic", st.Message())}
 	}
 	code, field := reason.Code(err)
 	if code == "" {
 		code = CodeInternal
 	}
-	return &ServiceError{Code: code, Message: reason.Describe(b.p, err, subject), Field: field}
+	return &ServiceError{Code: code, Message: reason.Describe(b.printer(), err, subject), Field: field}
 }

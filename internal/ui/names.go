@@ -44,11 +44,11 @@ func (s *MachineService) CheckName(name string, taken []string) NameCheck {
 	out := NameCheck{Problem: problem, Suggestion: suggestName(name, used)}
 	switch problem {
 	case NameTaken:
-		out.Message = s.b.p.T("error.already-exists", strings.ToLower(name))
+		out.Message = s.b.printer().T("error.already-exists", strings.ToLower(name))
 	case string(domain.MachineNameReserved):
-		out.Message = s.b.p.T("error.reserved", strings.ToLower(name))
+		out.Message = s.b.printer().T("error.reserved", strings.ToLower(name))
 	default:
-		out.Message = s.b.p.T("name." + problem)
+		out.Message = s.b.printer().T("name." + problem)
 	}
 	return out
 }

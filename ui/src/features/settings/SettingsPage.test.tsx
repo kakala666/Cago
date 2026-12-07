@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { MachineState, type MachineRow } from "../../lib/api";
+import { LanguageChoice, MachineState, type MachineRow } from "../../lib/api";
 import { renderApp } from "../../test/renderApp";
 
 const stopped: MachineRow[] = [
@@ -157,5 +157,53 @@ describe("image mirrors changed elsewhere", () => {
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByText("Saved.")).toBeInTheDocument();
     expect(fake.settings().imageMirrors).toEqual(["https://mine.example/"]);
+  });
+});
+
+describe("the UI's language", () => {
+  function languages() {
+    return screen.findByRole("group", { name: /^(Language|界面语言)$/ });
+  }
+
+  it("switches at once, and is kept for the next time", async () => {
+    const { user, fake } = await renderApp("/settings", { machines: stopped });
+    const group = await languages();
+    expect(within(group).getByRole("button", { name: "Follow the system" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    await user.click(within(group).getByRole("button", { name: "中文" }));
+
+    // Every text of the UI, not only this page's.
+    expect(await screen.findByRole("heading", { name: "全局设置" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "机器" })).toBeInTheDocument();
+    expect(document.documentElement.lang).toBe("zh");
+    expect(fake.uiPrefs().language).toBe("zh");
+
+    await user.click(within(await languages()).getByRole("button", { name: "跟随系统" }));
+    expect(await screen.findByRole("heading", { name: "Settings" })).toBeInTheDocument();
+    expect(fake.uiPrefs().language).toBe("system");
+  });
+
+  it("opens in the language chosen", async () => {
+    await renderApp("/settings", { machines: stopped, langChoice: LanguageChoice.LanguageChinese });
+    const group = await languages();
+    expect(within(group).getByRole("button", { name: "中文" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByRole("heading", { name: "全局设置" })).toBeInTheDocument();
+  });
+
+  it("cannot be chosen while CAGO_LANG decides it", async () => {
+    await renderApp("/settings", { machines: stopped, langFromEnv: true });
+    const group = await languages();
+    for (const option of within(group).getAllByRole("button")) {
+      expect(option).toBeDisabled();
+    }
+    expect(
+      screen.getByText("The language is set by the environment variable CAGO_LANG."),
+    ).toBeInTheDocument();
   });
 });

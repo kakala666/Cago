@@ -423,6 +423,15 @@
   "settings": {
     "title": "Settings",
     "loadFailed": "Could not read the settings",
+    "language": {
+      "title": "Language",
+      "description": "The language of this window. The command line keeps following CAGO_LANG or the system's language.",
+      "system": "Follow the system",
+      "zh": "中文",
+      "en": "English",
+      "fromEnv": "The language is set by the environment variable CAGO_LANG.",
+      "failed": "Could not switch the language"
+    },
     "mirrors": {
       "title": "Image mirrors",
       "label": "Image mirrors",

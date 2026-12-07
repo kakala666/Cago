@@ -96,7 +96,7 @@ func (t *Terminals) Serve(c Conn) {
 	}
 	var open TerminalOpen
 	if err := json.Unmarshal(first, &open); err != nil || open.Machine == "" {
-		t.end(c, TerminalEnd{Error: t.b.p.T("error.generic", "malformed terminal session")})
+		t.end(c, TerminalEnd{Error: t.b.printer().T("error.generic", "malformed terminal session")})
 		return
 	}
 	cl, err := t.b.client(ctx)

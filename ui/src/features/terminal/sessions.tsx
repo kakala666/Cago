@@ -11,7 +11,14 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { MachineState, queryKeys, useStartMachine, type MachineRow } from "../../lib/api";
+import {
+  MachineState,
+  queryKeys,
+  useApi,
+  useStartMachine,
+  useUIPrefs,
+  type MachineRow,
+} from "../../lib/api";
 
 /**
  * Where a tab's session is: waiting for its Machine to start, running, ended
@@ -30,11 +37,13 @@ interface State {
   tabs: TerminalTab[];
   active: string | undefined;
   expanded: boolean;
-  /** The panel's height in pixels. */
-  height: number;
+  /** The panel's height in pixels, once the user changed it in this run. */
+  height: number | undefined;
 }
 
-export interface Terminals extends State {
+export interface Terminals extends Omit<State, "height"> {
+  /** The panel's height in pixels. */
+  height: number;
   /** Opens a terminal on machine in a new tab, starting the machine first if it is not running. */
   open: (machine: string) => void;
   /** Closes a tab, ending its session. */
@@ -46,6 +55,8 @@ export interface Terminals extends State {
 }
 
 const defaultHeight = 280;
+/** How long the height stays unchanged before it is saved, in milliseconds: dragging changes it all along. */
+const saveHeightAfter = 300;
 
 const TerminalsContext = createContext<Terminals | null>(null);
 
@@ -60,14 +71,31 @@ function startable(state: MachineState | undefined): boolean {
  */
 export function TerminalsProvider({ children }: { children: ReactNode }) {
   const qc = useQueryClient();
+  const api = useApi();
   const start = useStartMachine();
   const [state, setState] = useState<State>({
     tabs: [],
     active: undefined,
     expanded: false,
-    height: defaultHeight,
+    height: undefined,
   });
   const seq = useRef(0);
+  // As the UI last left it, from ui.yaml.
+  const saved = useUIPrefs().data?.terminalHeight;
+  const height = state.height ?? (saved !== undefined && saved > 0 ? saved : defaultHeight);
+
+  // Kept for the next run, once the user stops changing it.
+  useEffect(() => {
+    if (state.height === undefined) return;
+    const h = state.height;
+    const timer = setTimeout(() => {
+      // Not kept is no reason to bother the user: the next run opens it at the default.
+      api.prefs.setTerminalHeight(h).catch(() => undefined);
+    }, saveHeightAfter);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [api, state.height]);
 
   const terminals = useMemo<Terminals>(() => {
     const setPhase = (id: string, phase: Phase) => {
@@ -78,6 +106,7 @@ export function TerminalsProvider({ children }: { children: ReactNode }) {
     };
     return {
       ...state,
+      height,
       open(machine) {
         seq.current += 1;
         const id = `t${String(seq.current)}`;
@@ -130,7 +159,7 @@ export function TerminalsProvider({ children }: { children: ReactNode }) {
         tabs: s.tabs.map((t) => (t.id === id && t.phase === "starting" ? { ...t, phase } : t)),
       }));
     }
-  }, [state, qc, start]);
+  }, [state, height, qc, start]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

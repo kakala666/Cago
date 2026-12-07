@@ -141,7 +141,7 @@ func (s *MachineService) Delete(ctx context.Context, name string) error {
 	if _, getErr := c.GetMachineConfig(ctx, &cagov1.GetMachineConfigRequest{Name: name}); status.Code(getErr) == codes.NotFound {
 		return &ServiceError{
 			Code:    CodeSecretsLeft,
-			Message: s.b.p.T("error.secrets-left", name, uiErr.Message),
+			Message: s.b.printer().T("error.secrets-left", name, uiErr.Message),
 		}
 	}
 	return uiErr
