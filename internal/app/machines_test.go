@@ -238,6 +238,16 @@ func TestStartMachine_AnOfflineMachineCannotDownloadTools(t *testing.T) {
 		assert.Assert(t, errors.As(err, &toolsErr), "%s: got %v", want, err)
 		assert.Equal(t, strings.Join(toolsErr.Tools, ", "), want)
 	}
+
+	// The image holds the built-in git, not the user's own.
+	h := newHarness(t)
+	assert.NilError(t, os.MkdirAll(filepath.Join(h.dataDir, "tools"), 0o755))
+	assert.NilError(t, os.WriteFile(filepath.Join(h.dataDir, "tools", "git.yaml"), []byte(
+		"apiVersion: cago/v1\nkind: Tool\nname: git\ndefault: true\nasRoot: true\nneedsNetwork: true\nscript: build git\n"), 0o644))
+	_, err = startWith(t, h, offline)
+	var toolsErr *app.OfflineToolsError
+	assert.Assert(t, errors.As(err, &toolsErr), "got %v", err)
+	assert.DeepEqual(t, toolsErr.Tools, []string{"git"})
 }
 
 // The Identity's SSH keys (or its use of the host's agent) reach the runtime,

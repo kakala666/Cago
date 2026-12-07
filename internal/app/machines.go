@@ -347,9 +347,7 @@ func (s *Service) resolve(m domain.Machine) (domain.Combined, []domain.ResolvedT
 // Locale, the image and the Secret values.
 func (s *Service) spec(ctx context.Context, m domain.Machine) (MachineSpec, error) {
 	// Resolved first: the language selects Tools.
-	if m.Locale.Language.FollowsHost() {
-		m.Locale.Language = s.d.Host.Language()
-	}
+	m = s.withHostLanguage(m)
 	if m.Locale.Timezone.FollowsHost() {
 		m.Locale.Timezone = s.d.Host.Timezone()
 	}
@@ -397,6 +395,15 @@ func (s *Service) spec(ctx context.Context, m domain.Machine) (MachineSpec, erro
 	return MachineSpec{
 		Machine: m, Combined: combined, Tools: tools, Image: image, Secrets: secrets, SSH: ssh,
 	}, nil
+}
+
+// withHostLanguage replaces a language that follows the host by the host's,
+// which selects the Tools it needs.
+func (s *Service) withHostLanguage(m domain.Machine) domain.Machine {
+	if m.Locale.Language.FollowsHost() {
+		m.Locale.Language = s.d.Host.Language()
+	}
+	return m
 }
 
 // tools resolves the Machine's Tools in the built-in catalog merged with the

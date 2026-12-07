@@ -5,6 +5,7 @@ package app_test
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 
 	"gotest.tools/v3/assert"
@@ -83,6 +84,57 @@ func TestListTemplates_UserTemplatesOverrideBuiltIns(t *testing.T) {
 		got = append(got, s.Template.Name.String()+"/"+origin+"/"+s.Template.Description)
 	}
 	assert.DeepEqual(t, got, []string{"claude-code-dev/user/mine", "team/user/mine"})
+}
+
+// installed lists the Machine's Tools with why each is installed.
+func installed(t *testing.T, h harness, name string) []string {
+	t.Helper()
+	tools, err := h.svc.MachineTools(t.Context(), name)
+	assert.NilError(t, err)
+	var got []string
+	for _, r := range tools {
+		got = append(got, fmt.Sprint(r.Definition.Name, "@", r.Version, " ", r.Sources))
+	}
+	return got
+}
+
+func TestMachineTools_AsAtStart(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t) // the host's language is Chinese
+	m := must(h.svc.CreateMachine(t.Context(), app.CreateMachineRequest{Name: "work"}))
+
+	// Following the host's language, the default fonts are also the
+	// language's; node is a default Tool that claude-code requires.
+	assert.NilError(t, h.svc.UpdateMachine(t.Context(), "work", func(m *domain.Machine) error {
+		m.Tools = []domain.ToolSelection{{Name: must(domain.ParseToolName("claude-code"))}}
+		return nil
+	}))
+	assert.DeepEqual(t, installed(t, h, "work"), []string{
+		"cjk-fonts@ [default locale]",
+		"git@ [default]",
+		"node@24 [default dependency]",
+		"claude-code@ [selected]",
+	})
+
+	// Without the defaults, in English: only what is selected, and what it
+	// requires.
+	assert.NilError(t, h.svc.UpdateMachine(t.Context(), "work", func(m *domain.Machine) error {
+		m.DefaultTools = false
+		m.Locale.Language = must(domain.ParseLanguage("en_US"))
+		return nil
+	}))
+	assert.DeepEqual(t, installed(t, h, "work"), []string{"node@24 [dependency]", "claude-code@ [selected]"})
+
+	// A Tool that is no longer defined: an error says which.
+	m.Tools = []domain.ToolSelection{{Name: must(domain.ParseToolName("deno"))}}
+	assert.NilError(t, h.store.SaveMachine(m))
+	_, err := h.svc.MachineTools(t.Context(), "work")
+	var unknown *domain.UnknownToolError
+	assert.Assert(t, errors.As(err, &unknown), "got %v", err)
+	assert.Equal(t, unknown.Name, "deno")
+
+	_, err = h.svc.MachineTools(t.Context(), "ghost")
+	assert.Assert(t, errors.Is(err, domain.ErrNotFound))
 }
 
 func TestListTools_MarksBuiltIns(t *testing.T) {

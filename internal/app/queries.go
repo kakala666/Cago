@@ -16,6 +16,17 @@ func (s *Service) GetMachine(_ context.Context, name string) (domain.Machine, er
 	return s.load(name)
 }
 
+// MachineTools returns the Tools the named Machine gets when it next starts,
+// each with why: resolved as at start, its language following the host
+// replaced by the host's.
+func (s *Service) MachineTools(_ context.Context, name string) ([]domain.ResolvedTool, error) {
+	m, err := s.load(name)
+	if err != nil {
+		return nil, err
+	}
+	return s.tools(s.withHostLanguage(m))
+}
+
 // ReplaceMachine replaces a Machine's whole configuration (e.g. after `cago
 // edit`), with the same checks as UpdateMachine.
 func (s *Service) ReplaceMachine(ctx context.Context, m domain.Machine) error {
