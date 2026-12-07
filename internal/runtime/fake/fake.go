@@ -30,6 +30,8 @@ type Runtime struct {
 	meanwhile func()
 	changes   []machineChange
 	changed   chan struct{} // wakes Watch
+	usage     map[domain.MachineName]app.MachineUsage
+	usageErr  error
 }
 
 type machineChange struct {
@@ -81,6 +83,34 @@ func (r *Runtime) MoveStorage(_ context.Context, from, to string) error {
 	defer r.mu.Unlock()
 	r.moves = append(r.moves, [2]string{from, to})
 	return nil
+}
+
+// SetUsage makes Usage report u for the named Machine, as it is: Started
+// included whatever the Machine's status.
+func (r *Runtime) SetUsage(name domain.MachineName, u app.MachineUsage) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.usage == nil {
+		r.usage = map[domain.MachineName]app.MachineUsage{}
+	}
+	r.usage[name] = u
+}
+
+// FailUsage makes Usage fail with err; nil undoes it.
+func (r *Runtime) FailUsage(err error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.usageErr = err
+}
+
+// Usage returns what SetUsage set, nothing if it was not.
+func (r *Runtime) Usage(_ context.Context, name domain.MachineName) (app.MachineUsage, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.usageErr != nil {
+		return app.MachineUsage{}, r.usageErr
+	}
+	return r.usage[name], nil
 }
 
 // Moves returns the storage moves so far, each from and to.

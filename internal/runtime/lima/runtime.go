@@ -414,10 +414,17 @@ func (r *Runtime) DeleteSnapshot(ctx context.Context, name domain.MachineName, s
 	return snapshot.Del(ctx, inst, snap.String())
 }
 
-// ListSnapshots lists the VM's Snapshots.
+// ListSnapshots lists the VM's Snapshots: none for a Machine never started,
+// which has no disk yet, whether or not Cago's QEMU is there to list them.
 func (r *Runtime) ListSnapshots(ctx context.Context, name domain.MachineName) ([]domain.Snapshot, error) {
-	_, snaps, err := r.snapshots(ctx, name)
-	return snaps, err
+	inst, err := r.inspect(ctx, name)
+	if err != nil || inst == nil {
+		return nil, err
+	}
+	if err := r.needCagosQEMU(); err != nil {
+		return nil, err
+	}
+	return snapshotsOf(ctx, inst)
 }
 
 // snapshots lists the VM's Snapshots with qemu-img, so it too needs Cago's
@@ -433,9 +440,16 @@ func (r *Runtime) snapshots(ctx context.Context, name domain.MachineName) (*lima
 	if inst == nil {
 		return nil, nil, fmt.Errorf("machine %s has no VM yet: %w", name, domain.ErrNotFound)
 	}
+	snaps, err := snapshotsOf(ctx, inst)
+	return inst, snaps, err
+}
+
+// snapshotsOf lists the Snapshots of the VM inst; the caller has checked
+// Cago's QEMU.
+func snapshotsOf(ctx context.Context, inst *limatype.Instance) ([]domain.Snapshot, error) {
 	list, err := snapshot.List(ctx, inst)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	var out []domain.Snapshot
 	for _, s := range list {
@@ -449,7 +463,7 @@ func (r *Runtime) snapshots(ctx context.Context, name domain.MachineName) (*lima
 		}
 		out = append(out, snap)
 	}
-	return inst, out, nil
+	return out, nil
 }
 
 func (r *Runtime) existingSnapshot(ctx context.Context, name domain.MachineName, snap domain.SnapshotName) (*limatype.Instance, error) {

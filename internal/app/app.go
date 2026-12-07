@@ -10,6 +10,7 @@ import (
 	"context"
 	"io"
 	"sync"
+	"time"
 
 	"github.com/kakala666/cago/internal/domain"
 )
@@ -98,6 +99,20 @@ type Runtime interface {
 	// MoveStorage moves the images and the Machines' disks from one storage
 	// directory to another, while no Machine runs.
 	MoveStorage(ctx context.Context, from, to string) error
+	// Usage is what the Machine uses of the host: nothing for a Machine
+	// without a VM.
+	Usage(ctx context.Context, name domain.MachineName) (MachineUsage, error)
+}
+
+// MachineUsage is what a Machine uses of the host.
+type MachineUsage struct {
+	// Started is when the running VM started; zero when it does not run.
+	Started time.Time
+	// Disk is the space, in bytes, the Machine's files take on the host's
+	// disk, its Snapshots included: Snapshots share their data with the
+	// disk, so none has a size of its own. It may exceed the disk's
+	// configured size.
+	Disk int64
 }
 
 // MountSyncStatus is the sync of one Mount as it is.
@@ -175,6 +190,12 @@ type Store interface {
 	ConfigDir() domain.HostPath
 	// ListTools lists the user's own Tool definitions (ADR-0014).
 	ListTools() ([]domain.ToolDefinition, []domain.LoadProblem)
+	// SnapshotNotes reads the notes of a Machine's Snapshots, by Snapshot
+	// name; they may include notes of Snapshots gone since.
+	SnapshotNotes(name domain.MachineName) (map[domain.SnapshotName]string, error)
+	// SetSnapshotNote sets the note of a Snapshot of an existing Machine;
+	// an empty one removes it. They go with the Machine when it is deleted.
+	SetSnapshotNote(name domain.MachineName, snap domain.SnapshotName, note string) error
 }
 
 // SecretStore keeps Secret values in the host credential store. owner is the

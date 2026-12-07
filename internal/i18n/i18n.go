@@ -202,6 +202,10 @@ var catalog = map[string]message{
 		"cagod 版本过旧，不支持这条命令。要重启 cagod，请结束进程号记录在 %s 中的进程，下一条 cago 命令会重新启动它。",
 	},
 	"error.not-running": {"Machine %s is not running. Start it with: cago start %[1]s", "机器 %s 没有在运行。请用 cago start %[1]s 启动。"},
+	"error.snapshot-note": {
+		"Snapshot %s of machine %s was taken, but its note could not be saved.",
+		"已创建机器 %[2]s 的快照 %[1]s，但备注没有保存。",
+	},
 	"error.offline-tools": {
 		"Machine %s is offline, but its image lacks these tools, which it would have to download: %s. Use the golden image, remove them from tools, or allow its network.",
 		"机器 %s 处于离线模式，但镜像里没有以下工具，需要联网下载：%s。请改用黄金镜像、从 tools 中去掉它们，或者放开它的网络。",

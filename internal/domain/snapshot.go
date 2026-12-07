@@ -40,4 +40,7 @@ func (n SnapshotName) String() string { return n.value }
 type Snapshot struct {
 	Name    SnapshotName
 	Created time.Time
+	// Note is what the user wrote about it when taking it, one line; empty
+	// if nothing. Cago keeps it, not the runtime.
+	Note string
 }
