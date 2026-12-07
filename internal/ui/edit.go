@@ -143,18 +143,24 @@ func (s *MachineService) SaveConfig(ctx context.Context, name, text, version str
 	}
 	resp, err := c.ApplyMachineConfig(ctx, &cagov1.ApplyMachineConfigRequest{Yaml: text, Version: version})
 	if err != nil {
-		e := s.b.uiErrorAbout(err, name)
-		switch {
-		case e.Field != "":
-			e.Line = config.FieldLine([]byte(text), e.Field)
-		case e.Code == CodeConfigSyntax:
-			if se, ok := errors.AsType[*config.SyntaxError](localErr); ok {
-				e.Line = se.Line
-			}
-		}
-		return "", e
+		return "", withLine(s.b.uiErrorAbout(err, name), text, localErr)
 	}
 	return resp.GetVersion(), nil
+}
+
+// withLine adds to e, cagod's refusal of a configuration text, the line of
+// text it is about: where its field is written, or where the syntax breaks
+// (localErr, what config said of text).
+func withLine(e *Error, text string, localErr error) *Error {
+	switch {
+	case e.Field != "":
+		e.Line = config.FieldLine([]byte(text), e.Field)
+	case e.Code == CodeConfigSyntax:
+		if se, ok := errors.AsType[*config.SyntaxError](localErr); ok {
+			e.Line = se.Line
+		}
+	}
+	return e
 }
 
 // configError is the UI error of a configuration text that config refuses:

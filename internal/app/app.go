@@ -143,15 +143,16 @@ type ExecIO struct {
 // Store keeps configuration files. Each file of a Machine, an Identity and
 // the settings has a version: an opaque string that changes whenever the
 // file does, edits by hand included. The Load*Version methods return it with
-// what they read, and the Save methods the version of what they wrote.
+// what they read, and the Create and Save methods the version of what they
+// wrote.
 type Store interface {
-	CreateMachine(m domain.Machine) error
+	CreateMachine(m domain.Machine) (string, error)
 	SaveMachine(m domain.Machine) (string, error)
 	LoadMachine(name domain.MachineName) (domain.Machine, error)
 	LoadMachineVersion(name domain.MachineName) (domain.Machine, string, error)
 	DeleteMachine(name domain.MachineName) error
 	ListMachines() ([]domain.Machine, []domain.LoadProblem)
-	CreateIdentity(id domain.Identity) error
+	CreateIdentity(id domain.Identity) (string, error)
 	SaveIdentity(id domain.Identity) (string, error)
 	LoadIdentity(name domain.IdentityName) (domain.Identity, error)
 	LoadIdentityVersion(name domain.IdentityName) (domain.Identity, string, error)

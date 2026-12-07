@@ -224,6 +224,31 @@ export function toSave(
   return s;
 }
 
+/**
+ * A new Machine's configuration, checked as cagod checks one to create:
+ * the Machine it names, which must be new, and the form's part of it.
+ */
+export function toCreate(
+  text: string,
+  machines: string[],
+  identities: string[],
+): { name: string; settings: MachineSettings } {
+  const p = parse(text);
+  if (machines.includes(p.name)) {
+    throw new ApiError("already-exists", `${p.name} already exists.`);
+  }
+  const s = p.settings;
+  if (s.identity !== "" && !identities.includes(s.identity)) {
+    throw new ApiError(
+      "not-found",
+      `${s.identity} does not exist.`,
+      "identity",
+      lineOf(text, "identity"),
+    );
+  }
+  return { name: p.name, settings: s };
+}
+
 function bytes(size: string): number {
   const m = /^(\d+)(MiB|GiB|TiB)$/.exec(size);
   if (!m) return 0;

@@ -15,6 +15,7 @@ import {
   StartStage,
   useMachineDetail,
   useRunningSince,
+  useWritesBlocked,
   type MachineRow,
 } from "../../lib/api";
 import { useTranslation } from "../../lib/i18n";
@@ -49,6 +50,7 @@ function Page({
 }) {
   const { t } = useTranslation();
   const detail = useMachineDetail(m.name);
+  const writesBlocked = useWritesBlocked();
   const state = stateView(m.state);
   // Set while the settings are being edited, in the same column.
   const [editing, setEditing] = useState<EditStart | null>(null);
@@ -97,7 +99,7 @@ function Page({
         <Meta
           machine={m}
           onEditScripts={
-            editing === null && detail.isSuccess
+            editing === null && detail.isSuccess && !writesBlocked
               ? () => {
                   setEditing({ view: "yaml", focus: "provisionScripts" });
                 }
@@ -110,7 +112,7 @@ function Page({
           {editing === null && (
             <Button
               icon={<EditIcon size="sm" />}
-              disabled={!detail.isSuccess}
+              disabled={!detail.isSuccess || writesBlocked}
               onClick={() => {
                 setEditing({ view: "form" });
               }}

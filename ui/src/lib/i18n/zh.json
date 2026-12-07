@@ -12,6 +12,7 @@
     "log": "日志：",
     "mismatch": "界面和 cagod 的版本不一致",
     "mismatchHint": "界面的版本是 {{ui}}，正在运行的 cagod 是 {{cagod}}。要重启 cagod，请结束进程号记录在 {{pidFile}} 中的进程，然后重新打开界面。",
+    "mismatchWrites": "版本一致之前不能新建和编辑：这个 cagod 可能会悄悄丢掉界面发送的内容。",
     "connected": "cagod 已连接",
     "reconnecting": "正在重新连接 cagod……"
   },

@@ -80,15 +80,40 @@ func (s *Server) ListMachines(ctx context.Context, _ *cagov1.ListMachinesRequest
 	return resp, nil
 }
 
-// CreateMachine stores a new Machine configuration.
+// CreateMachine stores a new Machine configuration: the whole one given as
+// YAML, or one made from a name, a Template and an Identity.
 func (s *Server) CreateMachine(ctx context.Context, req *cagov1.CreateMachineRequest) (*cagov1.CreateMachineResponse, error) {
-	m, err := s.svc.CreateMachine(ctx, app.CreateMachineRequest{
-		Name: req.GetName(), DisplayName: req.GetDisplayName(), Template: req.GetTemplate(), Identity: req.GetIdentity(),
-	})
+	m, err := s.newMachine(ctx, req)
 	if err != nil {
 		return nil, toStatus(err)
 	}
-	return &cagov1.CreateMachineResponse{Machine: toMachineSummary(app.MachineSummary{Machine: m, Status: app.StatusNotCreated})}, nil
+	version, err := s.svc.CreateMachineFrom(ctx, m)
+	if err != nil {
+		return nil, toStatus(err)
+	}
+	return &cagov1.CreateMachineResponse{
+		Machine: toMachineSummary(app.MachineSummary{Machine: m, Status: app.StatusNotCreated}),
+		Version: version,
+	}, nil
+}
+
+func (s *Server) newMachine(ctx context.Context, req *cagov1.CreateMachineRequest) (domain.Machine, error) {
+	if req.GetYaml() == "" {
+		return s.svc.NewMachine(ctx, app.CreateMachineRequest{
+			Name: req.GetName(), DisplayName: req.GetDisplayName(), Template: req.GetTemplate(), Identity: req.GetIdentity(),
+		})
+	}
+	for _, f := range []struct{ field, value string }{
+		{"name", req.GetName()},
+		{"displayName", req.GetDisplayName()},
+		{"template", req.GetTemplate()},
+		{"identity", req.GetIdentity()},
+	} {
+		if f.value != "" {
+			return domain.Machine{}, &config.FieldError{Field: f.field, Err: errYAMLExclusive}
+		}
+	}
+	return config.ParseMachine([]byte(req.GetYaml()))
 }
 
 // StartMachine starts a Machine.
@@ -177,10 +202,29 @@ func (s *Server) ListIdentities(ctx context.Context, _ *cagov1.ListIdentitiesReq
 	return resp, nil
 }
 
-// CreateIdentity stores a new Identity.
+// CreateIdentity stores a new Identity: the whole one given as YAML, or an
+// empty one of a name.
 func (s *Server) CreateIdentity(ctx context.Context, req *cagov1.CreateIdentityRequest) (*cagov1.CreateIdentityResponse, error) {
-	_, err := s.svc.CreateIdentity(ctx, req.GetName())
-	return &cagov1.CreateIdentityResponse{}, toStatus(err)
+	id, err := newIdentity(req)
+	if err != nil {
+		return nil, toStatus(err)
+	}
+	version, err := s.svc.CreateIdentityFrom(ctx, id)
+	if err != nil {
+		return nil, toStatus(err)
+	}
+	return &cagov1.CreateIdentityResponse{Version: version}, nil
+}
+
+func newIdentity(req *cagov1.CreateIdentityRequest) (domain.Identity, error) {
+	if req.GetYaml() == "" {
+		name, err := domain.ParseIdentityName(req.GetName())
+		return domain.Identity{Name: name}, err
+	}
+	if req.GetName() != "" {
+		return domain.Identity{}, &config.FieldError{Field: "name", Err: errYAMLExclusive}
+	}
+	return config.ParseIdentity([]byte(req.GetYaml()))
 }
 
 // DeleteIdentity deletes an unused Identity.

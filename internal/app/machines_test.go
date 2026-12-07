@@ -26,6 +26,9 @@ func must[T any](v T, err error) T {
 	return v
 }
 
+// created is the error of a Store's Create method, without the version.
+func created(_ string, err error) error { return err }
+
 type harness struct {
 	svc     *app.Service
 	runtime *fake.Runtime
@@ -107,7 +110,7 @@ func createIdentity(t *testing.T, h harness) {
 			}},
 		},
 	}
-	assert.NilError(t, h.store.CreateIdentity(id))
+	assert.NilError(t, created(h.store.CreateIdentity(id)))
 }
 
 func TestStartMachine_AssemblesTheFullSpec(t *testing.T) {
@@ -178,7 +181,7 @@ func TestStartMachine_TurnsShortcutsIntoScriptsAndTools(t *testing.T) {
 		Name: must(domain.ParseIdentityName("work")),
 		Git:  domain.GitConfig{UserName: "Ann", Email: "ann@example.com"},
 	}
-	assert.NilError(t, h.store.CreateIdentity(id))
+	assert.NilError(t, created(h.store.CreateIdentity(id)))
 	spec, err := startWith(t, h, func(m *domain.Machine) {
 		m.Identity = &id.Name
 		m.DefaultTools = false
@@ -247,10 +250,10 @@ func TestStartMachine_PassesTheIdentitysSSHConfig(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
 	key := must(domain.ParseHostPath(`C:\Users\me\.ssh\id_ed25519`))
-	assert.NilError(t, h.store.CreateIdentity(domain.Identity{
+	assert.NilError(t, created(h.store.CreateIdentity(domain.Identity{
 		Name: must(domain.ParseIdentityName("git")),
 		SSH:  domain.SSHConfig{Keys: []domain.HostPath{key}},
-	}))
+	})))
 	m := must(h.svc.CreateMachine(t.Context(), app.CreateMachineRequest{Name: "work", Identity: "git"}))
 	plain := must(h.svc.CreateMachine(t.Context(), app.CreateMachineRequest{Name: "plain"}))
 

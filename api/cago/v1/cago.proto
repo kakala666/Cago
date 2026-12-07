@@ -157,15 +157,27 @@ message ListMachinesResponse {
   repeated LoadProblem problems = 2;
 }
 
+// CreateMachineRequest creates a Machine either from a name, an optional
+// Template and Identity, or from a whole machine.yaml document (yaml), as
+// the new-machine wizard sends it. With yaml the other fields must be empty
+// (reason "yaml-exclusive", field naming the one given): the document names
+// the Machine and nothing is taken from a Template. The document is checked
+// as ApplyMachineConfig checks one, but not against an earlier
+// configuration; an invalid one creates nothing. Secrets and the proxy
+// password are set afterwards (SetSecret). A cagod older than yaml ignores
+// it and creates the Machine from its name alone: clients check cagod's
+// version first.
 message CreateMachineRequest {
   string name = 1;
   string display_name = 2;
   string template = 3; // optional
   string identity = 4; // optional
+  string yaml = 5; // optional: the whole configuration, a machine.yaml document
 }
 
 message CreateMachineResponse {
   MachineSummary machine = 1;
+  string version = 2; // the version of the new configuration
 }
 
 message StartMachineRequest {
@@ -282,11 +294,19 @@ message ListIdentitiesResponse {
   repeated LoadProblem problems = 2;
 }
 
+// CreateIdentityRequest creates an empty Identity from its name, or one
+// from a whole identity.yaml document (yaml), with name empty (reason
+// "yaml-exclusive" otherwise). The document is checked as
+// ApplyIdentityConfig checks one; an invalid one creates nothing. Secrets
+// are set afterwards (SetSecret).
 message CreateIdentityRequest {
   string name = 1;
+  string yaml = 2; // optional: the whole configuration, an identity.yaml document
 }
 
-message CreateIdentityResponse {}
+message CreateIdentityResponse {
+  string version = 1; // the version of the new configuration
+}
 
 message DeleteIdentityRequest {
   string name = 1;

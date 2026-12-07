@@ -15,6 +15,16 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 import * as $models from "./models.js";
 
 /**
+ * Create creates an Identity from its whole configuration, an
+ * identity.yaml text, in one step: an invalid one creates nothing, and
+ * fails with the field and the line it is about. Its Secrets are set
+ * afterwards.
+ */
+export function Create(text: string): $CancellablePromise<$models.Created> {
+    return $Call.ByID(3398654958, text);
+}
+
+/**
  * List lists the Identities, in cagod's order.
  */
 export function List(): $CancellablePromise<$models.IdentityRow[] | null> {

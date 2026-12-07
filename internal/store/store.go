@@ -70,13 +70,14 @@ const (
 	settingsFile = "settings.yaml"
 )
 
-// CreateMachine stores a new Machine; it fails with ErrExists if the name is taken.
-func (s *Store) CreateMachine(m domain.Machine) error {
+// CreateMachine stores a new Machine and returns the version of its file;
+// it fails with ErrExists if the name is taken.
+func (s *Store) CreateMachine(m domain.Machine) (string, error) {
 	data, err := config.FormatMachine(m)
 	if err != nil {
-		return err
+		return "", err
 	}
-	return s.create(s.path("machines", m.Name.String()), machineFile, data)
+	return written(data, s.create(s.path("machines", m.Name.String()), machineFile, data))
 }
 
 // SaveMachine updates an existing Machine and returns the version of its
@@ -118,13 +119,14 @@ func (s *Store) ListMachines() (machines []domain.Machine, problems []Problem) {
 	}, func(m domain.Machine) string { return m.Name.String() })
 }
 
-// CreateIdentity stores a new Identity; it fails with ErrExists if the name is taken.
-func (s *Store) CreateIdentity(id domain.Identity) error {
+// CreateIdentity stores a new Identity and returns the version of its
+// file; it fails with ErrExists if the name is taken.
+func (s *Store) CreateIdentity(id domain.Identity) (string, error) {
 	data, err := config.FormatIdentity(id)
 	if err != nil {
-		return err
+		return "", err
 	}
-	return s.create(s.path("identities", id.Name.String()), identityFile, data)
+	return written(data, s.create(s.path("identities", id.Name.String()), identityFile, data))
 }
 
 // SaveIdentity updates an existing Identity and returns the version of its

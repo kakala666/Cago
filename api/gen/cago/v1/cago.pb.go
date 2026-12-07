@@ -871,12 +871,23 @@ func (x *ListMachinesResponse) GetProblems() []*LoadProblem {
 	return nil
 }
 
+// CreateMachineRequest creates a Machine either from a name, an optional
+// Template and Identity, or from a whole machine.yaml document (yaml), as
+// the new-machine wizard sends it. With yaml the other fields must be empty
+// (reason "yaml-exclusive", field naming the one given): the document names
+// the Machine and nothing is taken from a Template. The document is checked
+// as ApplyMachineConfig checks one, but not against an earlier
+// configuration; an invalid one creates nothing. Secrets and the proxy
+// password are set afterwards (SetSecret). A cagod older than yaml ignores
+// it and creates the Machine from its name alone: clients check cagod's
+// version first.
 type CreateMachineRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	DisplayName   string                 `protobuf:"bytes,2,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
 	Template      string                 `protobuf:"bytes,3,opt,name=template,proto3" json:"template,omitempty"` // optional
 	Identity      string                 `protobuf:"bytes,4,opt,name=identity,proto3" json:"identity,omitempty"` // optional
+	Yaml          string                 `protobuf:"bytes,5,opt,name=yaml,proto3" json:"yaml,omitempty"`         // optional: the whole configuration, a machine.yaml document
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -939,9 +950,17 @@ func (x *CreateMachineRequest) GetIdentity() string {
 	return ""
 }
 
+func (x *CreateMachineRequest) GetYaml() string {
+	if x != nil {
+		return x.Yaml
+	}
+	return ""
+}
+
 type CreateMachineResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Machine       *MachineSummary        `protobuf:"bytes,1,opt,name=machine,proto3" json:"machine,omitempty"`
+	Version       string                 `protobuf:"bytes,2,opt,name=version,proto3" json:"version,omitempty"` // the version of the new configuration
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -981,6 +1000,13 @@ func (x *CreateMachineResponse) GetMachine() *MachineSummary {
 		return x.Machine
 	}
 	return nil
+}
+
+func (x *CreateMachineResponse) GetVersion() string {
+	if x != nil {
+		return x.Version
+	}
+	return ""
 }
 
 type StartMachineRequest struct {
@@ -2315,9 +2341,15 @@ func (x *ListIdentitiesResponse) GetProblems() []*LoadProblem {
 	return nil
 }
 
+// CreateIdentityRequest creates an empty Identity from its name, or one
+// from a whole identity.yaml document (yaml), with name empty (reason
+// "yaml-exclusive" otherwise). The document is checked as
+// ApplyIdentityConfig checks one; an invalid one creates nothing. Secrets
+// are set afterwards (SetSecret).
 type CreateIdentityRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Yaml          string                 `protobuf:"bytes,2,opt,name=yaml,proto3" json:"yaml,omitempty"` // optional: the whole configuration, an identity.yaml document
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2359,8 +2391,16 @@ func (x *CreateIdentityRequest) GetName() string {
 	return ""
 }
 
+func (x *CreateIdentityRequest) GetYaml() string {
+	if x != nil {
+		return x.Yaml
+	}
+	return ""
+}
+
 type CreateIdentityResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
+	Version       string                 `protobuf:"bytes,1,opt,name=version,proto3" json:"version,omitempty"` // the version of the new configuration
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2393,6 +2433,13 @@ func (x *CreateIdentityResponse) ProtoReflect() protoreflect.Message {
 // Deprecated: Use CreateIdentityResponse.ProtoReflect.Descriptor instead.
 func (*CreateIdentityResponse) Descriptor() ([]byte, []int) {
 	return file_cago_v1_cago_proto_rawDescGZIP(), []int{39}
+}
+
+func (x *CreateIdentityResponse) GetVersion() string {
+	if x != nil {
+		return x.Version
+	}
+	return ""
 }
 
 type DeleteIdentityRequest struct {
@@ -4541,14 +4588,16 @@ const file_cago_v1_cago_proto_rawDesc = "" +
 	"\x13ListMachinesRequest\"}\n" +
 	"\x14ListMachinesResponse\x123\n" +
 	"\bmachines\x18\x01 \x03(\v2\x17.cago.v1.MachineSummaryR\bmachines\x120\n" +
-	"\bproblems\x18\x02 \x03(\v2\x14.cago.v1.LoadProblemR\bproblems\"\x85\x01\n" +
+	"\bproblems\x18\x02 \x03(\v2\x14.cago.v1.LoadProblemR\bproblems\"\x99\x01\n" +
 	"\x14CreateMachineRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12!\n" +
 	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\x12\x1a\n" +
 	"\btemplate\x18\x03 \x01(\tR\btemplate\x12\x1a\n" +
-	"\bidentity\x18\x04 \x01(\tR\bidentity\"J\n" +
+	"\bidentity\x18\x04 \x01(\tR\bidentity\x12\x12\n" +
+	"\x04yaml\x18\x05 \x01(\tR\x04yaml\"d\n" +
 	"\x15CreateMachineResponse\x121\n" +
-	"\amachine\x18\x01 \x01(\v2\x17.cago.v1.MachineSummaryR\amachine\")\n" +
+	"\amachine\x18\x01 \x01(\v2\x17.cago.v1.MachineSummaryR\amachine\x12\x18\n" +
+	"\aversion\x18\x02 \x01(\tR\aversion\")\n" +
 	"\x13StartMachineRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\"\x16\n" +
 	"\x14StartMachineResponse\"(\n" +
@@ -4618,10 +4667,12 @@ const file_cago_v1_cago_proto_rawDesc = "" +
 	"\n" +
 	"identities\x18\x01 \x03(\v2\x18.cago.v1.IdentitySummaryR\n" +
 	"identities\x120\n" +
-	"\bproblems\x18\x02 \x03(\v2\x14.cago.v1.LoadProblemR\bproblems\"+\n" +
+	"\bproblems\x18\x02 \x03(\v2\x14.cago.v1.LoadProblemR\bproblems\"?\n" +
 	"\x15CreateIdentityRequest\x12\x12\n" +
-	"\x04name\x18\x01 \x01(\tR\x04name\"\x18\n" +
-	"\x16CreateIdentityResponse\"+\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
+	"\x04yaml\x18\x02 \x01(\tR\x04yaml\"2\n" +
+	"\x16CreateIdentityResponse\x12\x18\n" +
+	"\aversion\x18\x01 \x01(\tR\aversion\"+\n" +
 	"\x15DeleteIdentityRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\"\x18\n" +
 	"\x16DeleteIdentityResponse\".\n" +

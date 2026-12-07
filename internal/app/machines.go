@@ -127,7 +127,21 @@ type MachineSummary struct {
 }
 
 // CreateMachine stores a new Machine configuration. The VM is created on first start.
-func (s *Service) CreateMachine(_ context.Context, req CreateMachineRequest) (domain.Machine, error) {
+func (s *Service) CreateMachine(ctx context.Context, req CreateMachineRequest) (domain.Machine, error) {
+	m, err := s.NewMachine(ctx, req)
+	if err != nil {
+		return domain.Machine{}, err
+	}
+	if _, err := s.CreateMachineFrom(ctx, m); err != nil {
+		return domain.Machine{}, err
+	}
+	return m, nil
+}
+
+// NewMachine is the configuration CreateMachine would store for req,
+// without storing it: the Template's, with the name, display name and
+// Identity of req.
+func (s *Service) NewMachine(_ context.Context, req CreateMachineRequest) (domain.Machine, error) {
 	name, err := domain.ParseMachineName(req.Name)
 	if err != nil {
 		return domain.Machine{}, err
@@ -148,14 +162,25 @@ func (s *Service) CreateMachine(_ context.Context, req CreateMachineRequest) (do
 		}
 		m.Identity = &id
 	}
+	return m, nil
+}
+
+// CreateMachineFrom stores a new Machine with the whole configuration m,
+// if it is valid with its Identity and the Tool catalog, and returns the
+// version stored; an invalid one stores nothing. Unlike a change to an
+// existing Machine, its resources are not compared with anything. The VM is
+// created on first start.
+func (s *Service) CreateMachineFrom(_ context.Context, m domain.Machine) (string, error) {
 	if err := s.check(m); err != nil {
-		return domain.Machine{}, err
+		return "", err
 	}
-	if err := s.d.Store.CreateMachine(m); err != nil {
-		return domain.Machine{}, err
+	defer s.lockMachine(m.Name.String())()
+	version, err := s.d.Store.CreateMachine(m)
+	if err != nil {
+		return "", err
 	}
 	s.publish(m.Name, MachineCreated, nil)
-	return m, nil
+	return version, nil
 }
 
 // checkMemory refuses to start a stopped Machine the host has too little free
@@ -337,6 +362,9 @@ func (s *Service) identityLayer(m domain.Machine) (*domain.Layer, error) {
 		return nil, nil
 	}
 	id, err := s.d.Store.LoadIdentity(*m.Identity)
+	if errors.Is(err, domain.ErrNotFound) {
+		return nil, &domain.UnknownIdentityError{Identity: *m.Identity}
+	}
 	if err != nil {
 		return nil, err
 	}

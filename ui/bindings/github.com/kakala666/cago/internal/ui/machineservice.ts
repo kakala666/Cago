@@ -22,6 +22,16 @@ export function Config(name: string): $CancellablePromise<$models.MachineConfig>
 }
 
 /**
+ * Create creates a Machine from its whole configuration, the machine.yaml
+ * text the new-machine wizard filled in, in one step: an invalid one
+ * creates nothing, and fails with the field and the line it is about, as
+ * SaveConfig does. Its Secrets and proxy password are set afterwards.
+ */
+export function Create(text: string): $CancellablePromise<$models.Created> {
+    return $Call.ByID(4181260611, text);
+}
+
+/**
  * Detail returns the named Machine's details.
  */
 export function Detail(name: string): $CancellablePromise<$models.MachineDetail> {

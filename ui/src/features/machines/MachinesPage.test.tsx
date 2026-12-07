@@ -185,5 +185,16 @@ describe("cagod", () => {
     expect(warning).toHaveTextContent("0.2.0");
     expect(warning).toHaveTextContent("0.1.0");
     expect(warning).toHaveTextContent("C:\\cago\\cagod.pid");
+    expect(warning).toHaveTextContent("Creating and editing are off until the versions match");
+  });
+
+  it("does not let a machine be edited while it is of another version", async () => {
+    await renderApp("/machines/work", {
+      machines,
+      cagod: { ready: true, mismatch: { ui: "0.2.0", cagod: "0.1.0" } },
+    });
+    const page = await screen.findByRole("article");
+    const edit = await within(page).findByRole("button", { name: "Edit" });
+    expect(edit).toBeDisabled();
   });
 });

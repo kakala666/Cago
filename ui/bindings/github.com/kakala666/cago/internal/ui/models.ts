@@ -81,6 +81,15 @@ export enum Change {
 };
 
 /**
+ * Created is a new Machine or Identity: its name, and the version of its
+ * configuration, to edit it from ("" from an older cagod).
+ */
+export interface Created {
+    "name": string;
+    "version": string;
+}
+
+/**
  * Egress is a Machine's Egress.
  */
 export interface Egress {
