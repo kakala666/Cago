@@ -29,6 +29,8 @@ func (s *Service) MoveStorage(ctx context.Context, dir string) error {
 	if err != nil {
 		return err
 	}
+	s.settingsMu.Lock()
+	defer s.settingsMu.Unlock()
 	settings, err := s.d.Store.LoadSettings()
 	if err != nil {
 		return err

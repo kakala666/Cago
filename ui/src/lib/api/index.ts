@@ -4,7 +4,15 @@ import type { Api } from "./types";
 
 export * from "./types";
 export { createFakeApi, sampleMachines, type FakeOptions } from "./fake";
-export { ApiProvider, queryKeys, useApi, useAppInfo, useCagodStatus, useMachines } from "./context";
+export {
+  ApiProvider,
+  queryKeys,
+  useApi,
+  useAppInfo,
+  useCagodStatus,
+  useMachines,
+  useSettings,
+} from "./context";
 
 /**
  * The Api for this run: in fake mode (`vite --mode fake`) the fake one with
@@ -17,6 +25,7 @@ export async function loadApi(): Promise<Api> {
       new URLSearchParams(window.location.search).get("lang") ?? window.navigator.language;
     return createFakeApi({
       machines: sampleMachines(),
+      moveStorageMs: 1500,
       lang: lang.startsWith("zh") ? "zh" : "en",
     });
   }

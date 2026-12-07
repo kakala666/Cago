@@ -23,6 +23,7 @@ export const queryKeys = {
   appInfo: ["appInfo"] as const,
   cagod: ["cagod"] as const,
   machines: ["machines"] as const,
+  settings: ["settings"] as const,
 };
 
 /** The UI's language and version. */
@@ -40,4 +41,10 @@ export function useCagodStatus() {
 export function useMachines() {
   const api = useApi();
   return useQuery({ queryKey: queryKeys.machines, queryFn: () => api.machines.list() });
+}
+
+/** Cago's own settings. */
+export function useSettings() {
+  const api = useApi();
+  return useQuery({ queryKey: queryKeys.settings, queryFn: () => api.settings.get() });
 }

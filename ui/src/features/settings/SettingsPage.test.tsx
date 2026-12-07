@@ -1,0 +1,117 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { MachineState, type MachineRow } from "../../lib/api";
+import { renderApp } from "../../test/renderApp";
+
+const stopped: MachineRow[] = [
+  { name: "oss", state: MachineState.MachineStopped, ports: 0 },
+  { name: "scratch", state: MachineState.MachineNotCreated, ports: 0 },
+];
+
+const running: MachineRow[] = [
+  ...stopped,
+  { name: "work", state: MachineState.MachineRunning, ports: 1 },
+  { name: "spike", state: MachineState.MachineRunning, ports: 0 },
+];
+
+async function mirrorsField() {
+  return screen.findByRole("textbox", { name: "Image mirrors" });
+}
+
+function storageSection() {
+  return screen.getByRole("region", { name: "Storage" });
+}
+
+describe("the settings page", () => {
+  it("is in the navigation", async () => {
+    await renderApp("/settings", { machines: stopped });
+    expect(await screen.findByRole("heading", { name: "Settings" })).toBeInTheDocument();
+    const link = screen.getByRole("link", { name: "Settings" });
+    // Addresses live in the hash, which the memory history of tests does not follow.
+    expect(link).toHaveAttribute("href", "#/settings");
+    expect(link).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: "Machines" })).not.toHaveAttribute("aria-current");
+  });
+
+  it("changes the image mirrors and saves them", async () => {
+    const { user } = await renderApp("/settings", {
+      machines: stopped,
+      settings: { imageMirrors: ["https://old.example/cago/"], storageDir: "C:\\Users\\me\\.cago" },
+    });
+    const field = await mirrorsField();
+    expect(field).toHaveValue("https://old.example/cago/");
+    const save = screen.getByRole("button", { name: "Save" });
+    expect(save).toBeDisabled();
+
+    await user.clear(field);
+    await user.type(field, "https://a.example/cago/{Enter}https://b.example/");
+    await user.click(save);
+
+    expect(await screen.findByText("Saved.")).toBeInTheDocument();
+    expect(save).toBeDisabled();
+    // What cagod now has, read back.
+    expect(field).toHaveValue("https://a.example/cago/\nhttps://b.example/");
+  });
+
+  it("shows cagod's objection to a mirror under the field", async () => {
+    const { user } = await renderApp("/settings", { machines: stopped });
+    const field = await mirrorsField();
+    await user.type(field, "https://ok.example/{Enter}ftp://bad.example/");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => {
+      expect(field).toHaveAttribute("aria-invalid", "true");
+    });
+    expect(field).toHaveAccessibleDescription(/ftp:\/\/bad\.example\//);
+    expect(screen.queryByText("Saved.")).not.toBeInTheDocument();
+  });
+
+  it("shows where the storage is and moves it to a chosen folder", async () => {
+    const { user } = await renderApp("/settings", {
+      machines: stopped,
+      settings: { imageMirrors: [], storageDir: "C:\\Users\\me\\.cago" },
+      chosenFolder: "D:\\CagoData",
+      moveStorageMs: 100,
+    });
+    await mirrorsField();
+    const section = storageSection();
+    expect(section).toHaveTextContent("C:\\Users\\me\\.cago");
+
+    await user.click(within(section).getByRole("button", { name: "Move…" }));
+
+    expect(await within(section).findByText("Moving to D:\\CagoData…")).toBeInTheDocument();
+    expect(within(section).getByRole("button", { name: "Move…" })).toBeDisabled();
+    expect(await within(section).findByText("Moved to D:\\CagoData.")).toBeInTheDocument();
+    expect(within(section).getByText("D:\\CagoData", { selector: "code" })).toBeInTheDocument();
+  });
+
+  it("does nothing when no folder is chosen", async () => {
+    const { user } = await renderApp("/settings", {
+      machines: stopped,
+      settings: { imageMirrors: [], storageDir: "C:\\Users\\me\\.cago" },
+      chosenFolder: "",
+    });
+    await mirrorsField();
+    await user.click(within(storageSection()).getByRole("button", { name: "Move…" }));
+    expect(within(storageSection()).queryByText(/Moving/)).not.toBeInTheDocument();
+    expect(storageSection()).toHaveTextContent("C:\\Users\\me\\.cago");
+  });
+
+  it("says which machines to stop before moving the storage", async () => {
+    await renderApp("/settings", { machines: running });
+    await mirrorsField();
+    const section = storageSection();
+    expect(
+      await within(section).findByText("Stop these machines before moving: work, spike"),
+    ).toBeInTheDocument();
+    expect(within(section).getByRole("button", { name: "Move…" })).toBeDisabled();
+  });
+
+  it("is in Chinese when the Go side says so", async () => {
+    await renderApp("/settings", { machines: running, lang: "zh" });
+    expect(await screen.findByRole("textbox", { name: "镜像站" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "存放位置" })).toHaveTextContent(
+      "请先停止这些机器再搬迁：work, spike",
+    );
+  });
+});

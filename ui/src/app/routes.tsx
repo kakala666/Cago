@@ -13,6 +13,7 @@ import {
   type RouterHistory,
 } from "@tanstack/react-router";
 import { MachinesPage } from "../features/machines";
+import { SettingsPage } from "../features/settings";
 import { Catalog } from "../kit/catalog/Catalog";
 import { Shell } from "./Shell";
 
@@ -50,6 +51,12 @@ function MachinesRoute() {
   );
 }
 
+const settingsRoute = createRoute({
+  getParentRoute: () => shellRoute,
+  path: "settings",
+  component: SettingsPage,
+});
+
 /** The component catalog, in development only (`pnpm dev`, `pnpm dev:fake`). */
 const catalogRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -58,7 +65,7 @@ const catalogRoute = createRoute({
 });
 
 const routeTree = rootRoute.addChildren([
-  shellRoute.addChildren([indexRoute, machinesRoute.addChildren([machineRoute])]),
+  shellRoute.addChildren([indexRoute, machinesRoute.addChildren([machineRoute]), settingsRoute]),
   ...(import.meta.env.DEV ? [catalogRoute] : []),
 ]);
 

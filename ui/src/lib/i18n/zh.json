@@ -1,7 +1,8 @@
 {
   "nav": {
     "label": "导航",
-    "machines": "机器"
+    "machines": "机器",
+    "settings": "全局设置"
   },
   "cagod": {
     "connecting": "正在连接 cagod……",
@@ -44,5 +45,29 @@
     "selectHint": "选择一台机器查看详情。",
     "notFound": "没有名为 {{name}} 的机器。",
     "detailLater": "机器的详细信息会显示在这里。"
+  },
+  "settings": {
+    "title": "全局设置",
+    "loadFailed": "无法读取全局设置",
+    "mirrors": {
+      "title": "镜像站",
+      "label": "镜像站",
+      "description": "提供 Cago 镜像发布文件的基础地址，每行一个。下载镜像时先依次尝试它们，再尝试 GitHub；不管从哪里下载，镜像都必须符合内置的校验值。",
+      "placeholder": "https://mirror.example/cago/",
+      "save": "保存",
+      "saved": "已保存。",
+      "saveFailed": "无法保存镜像站"
+    },
+    "storage": {
+      "title": "存放位置",
+      "description": "镜像和机器磁盘存放的位置。它们很占空间；搬到另一个盘时要复制过去，可能需要一些时间。",
+      "current": "当前位置：",
+      "move": "搬迁…",
+      "stopFirst": "请先停止这些机器再搬迁：{{machines}}",
+      "moving": "正在搬迁到 {{dir}}……",
+      "movingHint": "搬迁完成前请不要关闭 Cago。",
+      "moved": "已搬迁到 {{dir}}。",
+      "moveFailed": "无法搬迁存放位置"
+    }
   }
 }

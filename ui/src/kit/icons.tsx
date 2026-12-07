@@ -3,9 +3,11 @@
 import {
   Circle,
   CircleAlert,
+  FolderOpen,
   LoaderCircle,
   Monitor,
   Search,
+  Settings,
   TriangleAlert,
   type LucideIcon,
 } from "lucide-react";
@@ -43,3 +45,5 @@ export const DotIcon = preset(Circle);
 export const BusyIcon = preset(LoaderCircle);
 export const ErrorIcon = preset(TriangleAlert);
 export const WarningIcon = preset(CircleAlert);
+export const SettingsIcon = preset(Settings);
+export const FolderIcon = preset(FolderOpen);

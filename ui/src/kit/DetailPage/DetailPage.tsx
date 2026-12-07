@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import s from "./DetailPage.module.css";
 
 export interface DetailPageProps {
@@ -22,5 +22,28 @@ export function DetailPage({ title, subtitle, aside, children }: DetailPageProps
       </header>
       {children && <div className={s.body}>{children}</div>}
     </article>
+  );
+}
+
+export interface DetailSectionProps {
+  title: string;
+  /** Next to the title, e.g. an action. */
+  aside?: ReactNode;
+  children?: ReactNode;
+}
+
+/** One section of a detail page, a landmark named by its title. */
+export function DetailSection({ title, aside, children }: DetailSectionProps) {
+  const id = useId();
+  return (
+    <section className={s.section} aria-labelledby={id}>
+      <div className={s.sectionHeading}>
+        <h3 id={id} className={s.sectionTitle}>
+          {title}
+        </h3>
+        {aside}
+      </div>
+      <div className={s.sectionBody}>{children}</div>
+    </section>
   );
 }

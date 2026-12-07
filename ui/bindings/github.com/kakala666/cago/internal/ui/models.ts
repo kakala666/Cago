@@ -85,6 +85,21 @@ export enum MachineState {
 };
 
 /**
+ * Settings are Cago's own settings as the settings page shows them.
+ */
+export interface Settings {
+    /**
+     * ImageMirrors are base URLs tried before GitHub to download images.
+     */
+    "imageMirrors": string[] | null;
+
+    /**
+     * StorageDir is where the images and the Machines' disks are kept.
+     */
+    "storageDir": string;
+}
+
+/**
  * VersionMismatch is a running cagod of another version than the UI, as
  * after an upgrade while the old cagod keeps running. Stopping the process
  * recorded in PIDFile restarts it.

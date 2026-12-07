@@ -52,3 +52,8 @@ export function StatusBar({ start, end }: StatusBarProps) {
     </footer>
   );
 }
+
+/** A page without a list, as the settings: one column that scrolls. */
+export function SinglePane({ children }: { children: ReactNode }) {
+  return <div className={s.single}>{children}</div>;
+}
