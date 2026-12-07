@@ -24,8 +24,9 @@ func TestMachineConfig_SaveChecksTheVersion(t *testing.T) {
 	assert.Assert(t, read.Version != "")
 	text := strings.Replace(read.YAML, "cpus: 4", "cpus: 2", 1)
 
-	saved, err := r.s.SaveConfig(ctx, "work", text, read.Version)
+	result, err := r.s.SaveConfig(ctx, "work", text, read.Version)
 	assert.NilError(t, err)
+	saved := result.Version
 	assert.Assert(t, saved != read.Version)
 	again, err := r.s.Config(ctx, "work")
 	assert.NilError(t, err)
