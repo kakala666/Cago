@@ -8,15 +8,22 @@ package lima
 import (
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 
 	"gotest.tools/v3/assert"
 )
 
-// fakeVirtiofsd writes a shell script standing in for virtiofsd.
+// fakeVirtiofsd writes a shell script standing in for virtiofsd. It holds
+// syscall.ForkLock while the file is open for writing: a child that another
+// parallel test forks in that time inherits the descriptor until it execs,
+// and running the script meanwhile fails with ETXTBSY
+// (golang.org/issue/22315).
 func fakeVirtiofsd(t *testing.T, script string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "virtiofsd")
+	syscall.ForkLock.RLock()
+	defer syscall.ForkLock.RUnlock()
 	assert.NilError(t, os.WriteFile(path, []byte("#!/bin/sh\n"+script), 0o755))
 	return path
 }
