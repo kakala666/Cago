@@ -167,7 +167,7 @@ func TestWatch_StartFails(t *testing.T) {
 		ui.StartProgressEvent{Machine: "work", Progress: ui.StartProgress{Stage: ui.StageBooting}},
 		ui.StartProgressEvent{Machine: "work", Progress: ui.StartProgress{Stage: ui.StageProvisioning}},
 		ui.MachineStateEvent{Machine: "work", State: ui.MachineNotCreated, Failure: &ui.Failure{
-			Stage: ui.StageProvisioning, Message: "错误：init script exited with 1",
+			Operation: ui.OperationStart, Stage: ui.StageProvisioning, Message: "错误：init script exited with 1",
 		}},
 	})
 
@@ -290,6 +290,33 @@ func TestWatch_Dropped(t *testing.T) {
 		assert.DeepEqual(t, rec.drained(), []ui.Event{
 			ui.ReloadEvent{},
 			ui.MachineStateEvent{Machine: "play", State: ui.MachineRunning},
+		})
+	})
+}
+
+func TestWatch_StopFails(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		c := newEventsClient()
+		rec := watch(t, connectTo(t, c))
+		s := <-c.streams
+		state := func(st cagov1.MachineState, err string) *cagov1.WatchEventsResponse {
+			return &cagov1.WatchEventsResponse{Machine: "work", Event: &cagov1.WatchEventsResponse_MachineState{
+				MachineState: &cagov1.MachineStateChanged{State: st, Error: err},
+			}}
+		}
+		s.events <- state(cagov1.MachineState_MACHINE_STATE_STOPPING, "")
+		s.events <- state(cagov1.MachineState_MACHINE_STATE_RUNNING, "qemu did not exit")
+		// Without the transition seen, which operation failed is not known.
+		s.events <- state(cagov1.MachineState_MACHINE_STATE_BROKEN, "lost")
+		assert.DeepEqual(t, rec.drained(), []ui.Event{
+			ui.MachineStateEvent{Machine: "work", State: ui.MachineStopping},
+			ui.MachineStateEvent{Machine: "work", State: ui.MachineRunning, Failure: &ui.Failure{
+				Operation: ui.OperationStop, Message: "Error: qemu did not exit",
+			}},
+			ui.MachineStateEvent{Machine: "work", State: ui.MachineBroken, Failure: &ui.Failure{
+				Message: "Error: lost",
+			}},
 		})
 	})
 }

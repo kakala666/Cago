@@ -88,10 +88,22 @@ type StartProgress struct {
 	Total int64      `json:"total"`
 }
 
+// Operation is what is done to a Machine that can fail on its way.
+type Operation string
+
+// The operations.
+const (
+	OperationStart Operation = "start"
+	OperationStop  Operation = "stop"
+)
+
 // Failure is why an operation on a Machine failed, and in which step of a
 // start, if it failed in one.
 type Failure struct {
-	Stage StartStage `json:"stage,omitempty"`
+	// Operation is the one that failed; empty if not known, as when its
+	// beginning was not seen.
+	Operation Operation  `json:"operation,omitempty"`
+	Stage     StartStage `json:"stage,omitempty"`
 	// Message is localized, ready to show.
 	Message string `json:"message"`
 }
@@ -155,6 +167,8 @@ func (b *Backend) relay(stream interface {
 ) {
 	// The step each Machine's start is in, to name the one a start failed in.
 	stages := map[string]StartStage{}
+	// The operation each Machine is going through, to name the one that failed.
+	ops := map[string]Operation{}
 	for {
 		ev, err := stream.Recv()
 		if err != nil {
@@ -162,6 +176,7 @@ func (b *Backend) relay(stream interface {
 		}
 		if ev.GetDropped() > 0 {
 			clear(stages)
+			clear(ops)
 			e.Emit(ReloadEvent{})
 		}
 		machine := ev.GetMachine()
@@ -182,9 +197,17 @@ func (b *Backend) relay(stream interface {
 		}
 		out := MachineStateEvent{Machine: machine, State: eventState(st.GetState())}
 		if msg := st.GetError(); msg != "" {
-			out.Failure = &Failure{Stage: stages[machine], Message: b.p.T("error.generic", msg)}
+			out.Failure = &Failure{Operation: ops[machine], Stage: stages[machine], Message: b.p.T("error.generic", msg)}
 		}
 		delete(stages, machine)
+		switch out.State {
+		case MachineStarting:
+			ops[machine] = OperationStart
+		case MachineStopping:
+			ops[machine] = OperationStop
+		default:
+			delete(ops, machine)
+		}
 		e.Emit(out)
 	}
 }

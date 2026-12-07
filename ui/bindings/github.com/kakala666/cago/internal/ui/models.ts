@@ -63,6 +63,11 @@ export interface CagodStatus {
  * start, if it failed in one.
  */
 export interface Failure {
+    /**
+     * Operation is the one that failed; empty if not known, as when its
+     * beginning was not seen.
+     */
+    "operation"?: Operation;
     "stage"?: StartStage;
 
     /**
@@ -142,6 +147,22 @@ export interface MachineStateEvent {
      */
     "failure"?: Failure | null;
 }
+
+/**
+ * Operation is what is done to a Machine that can fail on its way.
+ */
+export enum Operation {
+    /**
+     * The Go zero value for the underlying type of the enum.
+     */
+    $zero = "",
+
+    /**
+     * The operations.
+     */
+    OperationStart = "start",
+    OperationStop = "stop",
+};
 
 /**
  * ReloadEvent says what the frontend has read of cagod may be out of date:

@@ -10,6 +10,7 @@ export {
 
 export {
     MachineState,
+    Operation,
     StartStage
 } from "./models.js";
 
