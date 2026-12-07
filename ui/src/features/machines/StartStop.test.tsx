@@ -79,6 +79,23 @@ describe("starting and stopping machines", () => {
     expect(within(await row("oss")).getByRole("alert")).toHaveTextContent("Error: QEMU exited");
   });
 
+  it("keeps a start's progress when the list is read again in the same state", async () => {
+    const { fake } = await renderApp("/machines", { machines, manual: true });
+    await row("oss");
+    act(() => {
+      fake.state("oss", MachineState.MachineStarting);
+      fake.progress("oss", { stage: StartStage.StageBooting, done: 0, total: 0 });
+    });
+    expect(await row("oss")).toHaveTextContent("Booting");
+
+    act(() => {
+      fake.reload();
+    });
+    // The list is read again; cagod keeps no progress, and still says starting.
+    await new Promise((r) => setTimeout(r, 50));
+    expect(await row("oss")).toHaveTextContent("Booting");
+  });
+
   it("names the step a start failed in and why, and retries", async () => {
     const { user, fake } = await renderApp("/machines", { machines, manual: true });
     await user.click(within(await row("oss")).getByRole("button", { name: "Start" }));
