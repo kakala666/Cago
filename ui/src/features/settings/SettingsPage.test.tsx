@@ -66,11 +66,12 @@ describe("the settings page", () => {
     expect(screen.queryByText("Saved.")).not.toBeInTheDocument();
   });
 
-  it("shows where the storage is and moves it to a chosen folder", async () => {
-    const { user } = await renderApp("/settings", {
+  it("shows where the storage is and moves it to a chosen folder, once confirmed", async () => {
+    const { user, fake } = await renderApp("/settings", {
       machines: stopped,
       settings: { imageMirrors: [], storageDir: "C:\\Users\\me\\.cago" },
       chosenFolder: "D:\\CagoData",
+      storageSize: 25 * 1024 ** 3,
       moveStorageMs: 100,
     });
     await mirrorsField();
@@ -79,10 +80,126 @@ describe("the settings page", () => {
 
     await user.click(within(section).getByRole("button", { name: "Move…" }));
 
+    const dialog = await screen.findByRole("alertdialog", { name: "Move the storage?" });
+    expect(within(dialog).getByText("C:\\Users\\me\\.cago")).toBeInTheDocument();
+    expect(within(dialog).getByText("D:\\CagoData")).toBeInTheDocument();
+    expect(
+      await within(dialog).findByText(
+        "They are on different disks: about 25.0 GiB is copied, which can take a while.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText("No machine can start until the move is done."),
+    ).toBeInTheDocument();
+    expect(fake.settings().storageDir).toBe("C:\\Users\\me\\.cago");
+
+    await user.click(within(dialog).getByRole("button", { name: "Move" }));
+
+    // The dialog goes at once; the page shows the move.
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     expect(await within(section).findByText("Moving to D:\\CagoData…")).toBeInTheDocument();
     expect(within(section).getByRole("button", { name: "Move…" })).toBeDisabled();
     expect(await within(section).findByText("Moved to D:\\CagoData.")).toBeInTheDocument();
     expect(within(section).getByText("D:\\CagoData", { selector: "code" })).toBeInTheDocument();
+  });
+
+  it("says a move on the same disk is only a rename", async () => {
+    const { user } = await renderApp("/settings", {
+      machines: stopped,
+      settings: { imageMirrors: [], storageDir: "C:\\Users\\me\\.cago" },
+      chosenFolder: "C:\\CagoData",
+    });
+    await mirrorsField();
+    await user.click(within(storageSection()).getByRole("button", { name: "Move…" }));
+
+    const dialog = await screen.findByRole("alertdialog", { name: "Move the storage?" });
+    expect(
+      await within(dialog).findByText(
+        "Both are on the same disk: the files are renamed, which takes a moment.",
+      ),
+    ).toBeInTheDocument();
+    expect(dialog).not.toHaveTextContent(/copied/);
+  });
+
+  it("says only from where to where when the size is not known", async () => {
+    const { user } = await renderApp("/settings", {
+      machines: stopped,
+      settings: { imageMirrors: [], storageDir: "C:\\Users\\me\\.cago" },
+      chosenFolder: "D:\\CagoData",
+      storageSize: null,
+    });
+    await mirrorsField();
+    await user.click(within(storageSection()).getByRole("button", { name: "Move…" }));
+
+    const dialog = await screen.findByRole("alertdialog", { name: "Move the storage?" });
+    expect(
+      await within(dialog).findByText(
+        "They are on different disks: everything is copied, which can take a while.",
+      ),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Move" })).toBeEnabled();
+  });
+
+  it("moves nothing when the move is canceled, even while measuring", async () => {
+    const { user, fake } = await renderApp("/settings", {
+      machines: stopped,
+      settings: { imageMirrors: [], storageDir: "C:\\Users\\me\\.cago" },
+      chosenFolder: "D:\\CagoData",
+      planStorageMs: 60_000,
+    });
+    await mirrorsField();
+    await user.click(within(storageSection()).getByRole("button", { name: "Move…" }));
+
+    const dialog = await screen.findByRole("alertdialog", { name: "Move the storage?" });
+    expect(within(dialog).getByText("Measuring how much there is to move…")).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Move" })).toBeDisabled();
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    });
+    expect(fake.storagePlansCanceled()).toBe(1);
+    expect(within(storageSection()).queryByText(/Moving/)).not.toBeInTheDocument();
+    expect(fake.settings().storageDir).toBe("C:\\Users\\me\\.cago");
+  });
+
+  it("refuses a folder that cannot take the storage", async () => {
+    const { user } = await renderApp("/settings", {
+      machines: stopped,
+      settings: { imageMirrors: [], storageDir: "C:\\Users\\me\\.cago" },
+      chosenFolder: "C:\\Users\\me\\.cago\\lima",
+    });
+    await mirrorsField();
+    await user.click(within(storageSection()).getByRole("button", { name: "Move…" }));
+
+    const dialog = await screen.findByRole("alertdialog", { name: "Move the storage?" });
+    expect(
+      await within(dialog).findByText(
+        "C:\\Users\\me\\.cago\\lima is inside the storage's folder C:\\Users\\me\\.cago: choose a folder outside it.",
+      ),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Move" })).toBeDisabled();
+  });
+
+  it("shows cagod's refusal when a machine started meanwhile", async () => {
+    const { user, fake } = await renderApp("/settings", {
+      machines: stopped,
+      settings: { imageMirrors: [], storageDir: "C:\\Users\\me\\.cago" },
+      chosenFolder: "D:\\CagoData",
+    });
+    await mirrorsField();
+    await user.click(within(storageSection()).getByRole("button", { name: "Move…" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Move the storage?" });
+    await within(dialog).findByText(/different disks/);
+
+    // The CLI starts one.
+    fake.state("oss", MachineState.MachineRunning);
+    await user.click(within(dialog).getByRole("button", { name: "Move" }));
+
+    const notice = await within(storageSection()).findByRole("alert");
+    expect(notice).toHaveTextContent("Could not move the storage");
+    expect(notice).toHaveTextContent("Stop these machines first: oss");
+    expect(fake.settings().storageDir).toBe("C:\\Users\\me\\.cago");
   });
 
   it("does nothing when no folder is chosen", async () => {
@@ -93,6 +210,7 @@ describe("the settings page", () => {
     });
     await mirrorsField();
     await user.click(within(storageSection()).getByRole("button", { name: "Move…" }));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     expect(within(storageSection()).queryByText(/Moving/)).not.toBeInTheDocument();
     expect(storageSection()).toHaveTextContent("C:\\Users\\me\\.cago");
   });

@@ -80,6 +80,13 @@ export interface FakeOptions {
   chosenFolder?: string;
   /** How long moving the storage takes, in milliseconds. */
   moveStorageMs?: number;
+  /**
+   * How many bytes moving the storage to another disk copies; null when
+   * it could not be measured. 23.4 GiB by default.
+   */
+  storageSize?: number | null;
+  /** How long measuring the storage takes, in milliseconds. */
+  planStorageMs?: number;
   /** The Host Checks' results; by default, every check passes. */
   hostChecks?: HostCheck[];
   /** The Machines' Snapshots; none by default. */
@@ -194,6 +201,8 @@ export interface FakeControl {
   editSettings(mirrors: string[]): void;
   /** Cago's settings as the fake has them. */
   settings(): Settings;
+  /** How many measurings of a storage move were canceled. */
+  storagePlansCanceled(): number;
   /** The proxy passwords stored, by Machine. */
   readonly proxyPasswords: Readonly<Record<string, string>>;
   /** The folders the folder dialog was opened at, in order. */
@@ -299,6 +308,7 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
     imageMirrors: [...settings.imageMirrors],
     version: `s${String(settingsSaves)}`,
   });
+  let storagePlansCanceled = 0;
   /** Refuses, as cagod does, a save at another version than the current one. */
   function checkVersion(current: string, version: string, message: string) {
     if (version !== "" && version !== current) throw new ApiError("config-changed", message);
@@ -607,6 +617,7 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
       settingsSaves++;
     },
     settings: copy,
+    storagePlansCanceled: () => storagePlansCanceled,
     uiPrefs: () => ({ language: langChoice, terminalHeight }),
   };
 
@@ -1055,6 +1066,42 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
         return Promise.resolve(copy().version);
       },
       chooseStorageDir: () => Promise.resolve(opts.chosenFolder ?? "D:\\CagoData"),
+      planStorageMove: async (dir, signal) => {
+        await new Promise<void>((resolve, reject) => {
+          const timer = setTimeout(resolve, opts.planStorageMs ?? 0);
+          signal?.addEventListener(
+            "abort",
+            () => {
+              clearTimeout(timer);
+              storagePlansCanceled++;
+              reject(new ApiError("canceled", "Canceled."));
+            },
+            { once: true },
+          );
+        });
+        const from = settings.storageDir;
+        const lower = (p: string) => p.toLowerCase();
+        if (lower(dir) === lower(from)) {
+          throw new ApiError("storage-same", `The storage is already in ${from}.`);
+        }
+        if (lower(dir).startsWith(`${lower(from)}\\`)) {
+          throw new ApiError(
+            "storage-inside",
+            `${dir} is inside the storage's folder ${from}: choose a folder outside it.`,
+          );
+        }
+        // Windows paths: a drive is a disk.
+        const sameDisk = lower(dir.slice(0, 2)) === lower(from.slice(0, 2));
+        const size =
+          opts.storageSize === undefined ? Math.round(23.4 * 1024 ** 3) : opts.storageSize;
+        return {
+          from,
+          to: dir,
+          sameDisk,
+          size: sameDisk || size === null ? 0 : size,
+          measured: !sameDisk && size !== null,
+        };
+      },
       moveStorage: async (dir) => {
         const running = machines
           .filter((m) => m.state === MachineState.MachineRunning)

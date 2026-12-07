@@ -267,6 +267,18 @@ func TestStorageMove(t *testing.T) {
 	res = r.run(t, "", i18n.English, "storage", "move", big)
 	assert.Equal(t, res.code, 0, res.stderr)
 	assert.Assert(t, strings.Contains(res.stdout, "Moved the images and machine disks to "+big), res.stdout)
+
+	// Where it is now, or inside it: refused.
+	res = r.run(t, "", i18n.English, "storage", "move", big)
+	assert.Equal(t, res.code, 1)
+	assert.Assert(t, strings.Contains(res.stderr, "The storage is already in "+big+"."), res.stderr)
+	inside := filepath.Join(big, "lima", "x")
+	res = r.run(t, "", i18n.English, "storage", "move", inside)
+	assert.Equal(t, res.code, 1)
+	assert.Assert(t, strings.Contains(res.stderr,
+		inside+" is inside the storage's folder "+big+": choose a folder outside it."), res.stderr)
+	res = r.run(t, "", i18n.Chinese, "storage", "move", inside)
+	assert.Assert(t, strings.Contains(res.stderr, inside+" 在存放位置的文件夹 "+big+" 里面：请选择它外面的文件夹。"), res.stderr)
 }
 
 func TestMountSync(t *testing.T) {

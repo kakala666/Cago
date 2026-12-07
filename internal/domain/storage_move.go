@@ -1,0 +1,101 @@
+// SPDX-FileCopyrightText: Copyright The Cago Authors
+// SPDX-License-Identifier: Apache-2.0
+
+package domain
+
+import (
+	"fmt"
+	"path"
+	"slices"
+	"strings"
+)
+
+// StorageMoveReason is why the storage cannot move to a folder.
+type StorageMoveReason string
+
+// Reasons the storage cannot move to a folder; they are reason codes too.
+const (
+	// StorageMoveSame: the storage is already there.
+	StorageMoveSame StorageMoveReason = "storage-same"
+	// StorageMoveInside: the folder is inside the storage's, where a copy
+	// would go into what it copies.
+	StorageMoveInside StorageMoveReason = "storage-inside"
+)
+
+// StorageMoveError reports a folder the storage cannot move to.
+type StorageMoveError struct {
+	Reason StorageMoveReason
+	// Storage is where the storage is; Target, the folder asked for, both
+	// as given (not as links resolve them).
+	Storage, Target HostPath
+}
+
+func (e *StorageMoveError) Error() string {
+	if e.Reason == StorageMoveSame {
+		return fmt.Sprintf("the storage is already in %s", e.Storage)
+	}
+	return fmt.Sprintf("%s is inside the storage's folder %s", e.Target, e.Storage)
+}
+
+// CheckStorageMove refuses to move the storage to target where it already
+// is or inside it: as the paths are written (case-insensitively on Windows)
+// and, with resolve (filepath.EvalSymlinks; nil not to), as the links and
+// junctions on the way to each lead, as far as each exists.
+func CheckStorageMove(storage, target HostPath, resolve func(string) (string, error)) error {
+	check := func(s, t HostPath) error {
+		if t.Equal(s) {
+			return &StorageMoveError{Reason: StorageMoveSame, Storage: storage, Target: target}
+		}
+		if _, ok := t.RelativeTo(s); ok {
+			return &StorageMoveError{Reason: StorageMoveInside, Storage: storage, Target: target}
+		}
+		return nil
+	}
+	if err := check(storage, target); err != nil || resolve == nil {
+		return err
+	}
+	return check(resolveHostPath(storage, resolve), resolveHostPath(target, resolve))
+}
+
+// resolveHostPath is p with resolve applied to the longest part of it that
+// resolves (that exists), and the rest appended; p if none does.
+func resolveHostPath(p HostPath, resolve func(string) (string, error)) HostPath {
+	var rest []string
+	for at := p; ; {
+		if target, err := resolve(at.String()); err == nil {
+			r, err := ParseHostPath(target)
+			if err != nil {
+				return p
+			}
+			for _, name := range slices.Backward(rest) {
+				r = r.Join(name)
+			}
+			return r
+		}
+		parent, base, ok := at.split()
+		if !ok {
+			return p
+		}
+		rest = append(rest, base)
+		at = parent
+	}
+}
+
+// split returns p's parent and last element; false for a root.
+func (p HostPath) split() (parent HostPath, base string, ok bool) {
+	if !p.windows {
+		if p.value == "/" {
+			return p, "", false
+		}
+		return HostPath{value: path.Dir(p.value)}, path.Base(p.value), true
+	}
+	i := strings.LastIndex(p.value, `\`)
+	if i < 0 || i+1 == len(p.value) {
+		return p, "", false // C:\
+	}
+	dir := p.value[:i]
+	if i == 2 {
+		dir = p.value[:3] // C:\
+	}
+	return HostPath{value: dir, windows: true}, p.value[i+1:], true
+}

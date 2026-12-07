@@ -520,8 +520,13 @@ func TestMoveStorage(t *testing.T) {
 	assert.DeepEqual(t, h.runtime.Moves(), [][2]string{{h.dataDir, big}, {big, h.dataDir}})
 	assert.Equal(t, must(h.store.LoadSettings()).Storage, domain.HostPath{})
 
-	// Where it already is: nothing to do.
-	assert.NilError(t, h.svc.MoveStorage(t.Context(), h.dataDir))
+	// Where it already is, or inside it: refused.
+	var moveErr *domain.StorageMoveError
+	assert.Assert(t, errors.As(h.svc.MoveStorage(t.Context(), h.dataDir), &moveErr))
+	assert.Equal(t, moveErr.Reason, domain.StorageMoveSame)
+	assert.Assert(t, errors.As(h.svc.MoveStorage(t.Context(), filepath.Join(h.dataDir, "lima", "x")), &moveErr))
+	assert.Equal(t, moveErr.Reason, domain.StorageMoveInside)
+	assert.Equal(t, moveErr.Storage.String(), h.dataDir)
 	assert.Equal(t, len(h.runtime.Moves()), 2)
 
 	var pathErr *domain.HostPathError

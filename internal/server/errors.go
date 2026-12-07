@@ -95,6 +95,7 @@ func classify(err error) classified {
 		readOnlyMount   *app.ReadOnlyMountError
 		offlineTools    *app.OfflineToolsError
 		storageChange   *app.StorageChangeError
+		storageMove     *domain.StorageMoveError
 		configChanged   *app.ConfigChangedError
 		unreachable     *app.MachineUnreachableError
 		hostKey         *app.HostKeyMismatchError
@@ -169,6 +170,10 @@ func classify(err error) classified {
 		return classified{code: codes.FailedPrecondition, reason: "identity-in-use", metadata: map[string]string{
 			"identity": identityInUse.Identity, "machines": strings.Join(identityInUse.Machines, ","),
 		}}
+	case errors.As(err, &storageMove):
+		return invalid(string(storageMove.Reason), map[string]string{
+			"storage": storageMove.Storage.String(), "target": storageMove.Target.String(),
+		})
 	case errors.As(err, &storageChange):
 		return invalid("storage-change", map[string]string{
 			"field": "storage", "storage": storageChange.Storage.String(), "asked": storageChange.Asked.String(),
