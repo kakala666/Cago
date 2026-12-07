@@ -86,7 +86,7 @@ func (s *MachineService) List(ctx context.Context) ([]MachineRow, error) {
 		row := MachineRow{
 			Name:     m.GetName(),
 			Display:  m.GetDisplayName(),
-			State:    machineState(m.GetStatus()),
+			State:    stateOf(m.GetStatus()),
 			Identity: m.GetIdentity(),
 			DiskUsed: m.DiskUsed,
 		}
@@ -166,21 +166,32 @@ func (s *MachineService) Delete(ctx context.Context, name string) error {
 	return uiErr
 }
 
-func machineState(s cagov1.MachineStatus) MachineState {
-	switch s {
-	case cagov1.MachineStatus_MACHINE_STATUS_NOT_CREATED:
-		return MachineNotCreated
-	case cagov1.MachineStatus_MACHINE_STATUS_STOPPED:
-		return MachineStopped
-	case cagov1.MachineStatus_MACHINE_STATUS_RUNNING:
-		return MachineRunning
-	case cagov1.MachineStatus_MACHINE_STATUS_BROKEN:
-		return MachineBroken
-	case cagov1.MachineStatus_MACHINE_STATUS_STARTING:
-		return MachineStarting
-	case cagov1.MachineStatus_MACHINE_STATUS_STOPPING:
-		return MachineStopping
-	default:
-		return MachineUnknown
+// noStatus stands for a state the list never has.
+const noStatus cagov1.MachineStatus = -1
+
+// machineStates is each state the UI shows, with how the list
+// (MachineStatus) and the events (MachineState) of cagod tell it.
+var machineStates = []struct {
+	status cagov1.MachineStatus
+	event  cagov1.MachineState
+	state  MachineState
+}{
+	{cagov1.MachineStatus_MACHINE_STATUS_NOT_CREATED, cagov1.MachineState_MACHINE_STATE_CREATED, MachineNotCreated},
+	{cagov1.MachineStatus_MACHINE_STATUS_STOPPED, cagov1.MachineState_MACHINE_STATE_STOPPED, MachineStopped},
+	{cagov1.MachineStatus_MACHINE_STATUS_RUNNING, cagov1.MachineState_MACHINE_STATE_RUNNING, MachineRunning},
+	{cagov1.MachineStatus_MACHINE_STATUS_BROKEN, cagov1.MachineState_MACHINE_STATE_BROKEN, MachineBroken},
+	{cagov1.MachineStatus_MACHINE_STATUS_STARTING, cagov1.MachineState_MACHINE_STATE_STARTING, MachineStarting},
+	{cagov1.MachineStatus_MACHINE_STATUS_STOPPING, cagov1.MachineState_MACHINE_STATE_STOPPING, MachineStopping},
+	{noStatus, cagov1.MachineState_MACHINE_STATE_DELETED, MachineDeleted},
+}
+
+// stateOf is the state the UI shows for a Machine's state as the list or
+// an event tells it; one cagod sends but this UI does not know is unknown.
+func stateOf[S cagov1.MachineStatus | cagov1.MachineState](s S) MachineState {
+	for _, r := range machineStates {
+		if any(r.status) == any(s) || any(r.event) == any(s) {
+			return r.state
+		}
 	}
+	return MachineUnknown
 }

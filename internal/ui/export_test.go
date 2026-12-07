@@ -3,7 +3,18 @@
 
 package ui
 
-import "time"
+import (
+	"time"
+
+	cagov1 "github.com/kakala666/cago/api/gen/cago/v1"
+)
+
+// StateOfStatus and StateOfEvent are how the list and the events tell a
+// Machine's state.
+var (
+	StateOfStatus = stateOf[cagov1.MachineStatus]
+	StateOfEvent  = stateOf[cagov1.MachineState]
+)
 
 // SetStorageDisks replaces how PlanStorageMove tries a rename and reads the
 // free space (nil keeps the system's), and how long it measures, for tests

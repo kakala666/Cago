@@ -27,6 +27,32 @@ func connect(t *testing.T, d *cagodtest.Cagod, lang i18n.Lang) *ui.Backend {
 	return b
 }
 
+// The list and the events tell every state cagod has the same way.
+func TestMachineStates_ListAndEventsAgree(t *testing.T) {
+	t.Parallel()
+	pairs := []struct {
+		status cagov1.MachineStatus
+		event  cagov1.MachineState
+		want   ui.MachineState
+	}{
+		{cagov1.MachineStatus_MACHINE_STATUS_NOT_CREATED, cagov1.MachineState_MACHINE_STATE_CREATED, ui.MachineNotCreated},
+		{cagov1.MachineStatus_MACHINE_STATUS_STOPPED, cagov1.MachineState_MACHINE_STATE_STOPPED, ui.MachineStopped},
+		{cagov1.MachineStatus_MACHINE_STATUS_RUNNING, cagov1.MachineState_MACHINE_STATE_RUNNING, ui.MachineRunning},
+		{cagov1.MachineStatus_MACHINE_STATUS_BROKEN, cagov1.MachineState_MACHINE_STATE_BROKEN, ui.MachineBroken},
+		{cagov1.MachineStatus_MACHINE_STATUS_STARTING, cagov1.MachineState_MACHINE_STATE_STARTING, ui.MachineStarting},
+		{cagov1.MachineStatus_MACHINE_STATUS_STOPPING, cagov1.MachineState_MACHINE_STATE_STOPPING, ui.MachineStopping},
+		{cagov1.MachineStatus_MACHINE_STATUS_UNSPECIFIED, cagov1.MachineState_MACHINE_STATE_UNSPECIFIED, ui.MachineUnknown},
+	}
+	for _, p := range pairs {
+		assert.Equal(t, ui.StateOfStatus(p.status), p.want, "%v", p.status)
+		assert.Equal(t, ui.StateOfEvent(p.event), p.want, "%v", p.event)
+	}
+	assert.Equal(t, ui.StateOfEvent(cagov1.MachineState_MACHINE_STATE_DELETED), ui.MachineDeleted)
+	// Every value cagod may send has a state.
+	assert.Equal(t, len(cagov1.MachineStatus_name), len(pairs))
+	assert.Equal(t, len(cagov1.MachineState_name), len(pairs)+1)
+}
+
 func TestMachineList(t *testing.T) {
 	t.Parallel()
 	d := cagodtest.New(t, cagodtest.Options{})
