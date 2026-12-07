@@ -49,6 +49,12 @@ function Egress({
   } else if (stored !== undefined) {
     passwordNote = t("machines.edit.proxyPasswordStored", { state: t(`secretStatus.${stored}`) });
   }
+  // Whether saving deletes the password stored, unless there is known to be
+  // none, or the note asking for another account's password says so.
+  const shownNeeded =
+    mode.field.value === EgressMode.EgressProxy && hasUser && account?.passwordNeeded === true;
+  const dropped =
+    account?.passwordDropped === true && stored !== undefined && stored !== "unset" && !shownNeeded;
   return (
     <div className={s.body}>
       <SelectField
@@ -92,6 +98,7 @@ function Egress({
       {mode.field.value === EgressMode.EgressProxy && hasUser && passwordNote !== undefined && (
         <p>{passwordNote}</p>
       )}
+      {dropped && <p>{t("machines.edit.proxyPasswordDropped")}</p>}
     </div>
   );
 }

@@ -301,6 +301,7 @@
       "secretsHint": "用 cago secret set <机器> <名称> 设置值；值不会显示出来。",
       "proxyPasswordStored": "已存的密码：{{state}}。",
       "proxyPasswordNeeded": "这是另一个代理账号：请输入它的密码。原来存的代理密码（如有）在保存时删除。",
+      "proxyPasswordDropped": "保存后会删除这台机器已存的代理密码。",
       "mountsHint": "机器里用到的宿主目录。身份的挂载会加在这些之外。",
       "mountN": "挂载 {{n}}",
       "mountHost": "宿主目录",

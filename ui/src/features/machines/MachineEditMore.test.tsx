@@ -274,14 +274,61 @@ describe("the proxy password stored", () => {
       yaml: proxiedYaml,
       proxyPasswords: { work: "hunter2" },
       // The Go side's answer: bob is another account than alice saved.
-      proxyAccount: (before, after) => ({
-        hasUser: after.proxy.includes("@"),
-        passwordNeeded:
-          before.proxy === "http://alice@proxy.example:3128" &&
-          after.proxy.startsWith("http://bob@"),
-      }),
+      // The Go side's answer: bob is another account than alice saved, and
+      // any address but alice's drops her password.
+      proxyAccount: (before, after) => {
+        const alice = before.proxy === "http://alice@proxy.example:3128";
+        return {
+          hasUser: after.proxy.includes("@"),
+          passwordNeeded: alice && after.proxy.startsWith("http://bob@"),
+          passwordDropped: alice && after.proxy !== before.proxy,
+        };
+      },
       ...opts,
     });
+  const dropped = "Saving deletes the proxy password stored for this machine.";
+
+  it("says a save deletes it, for an egress it is no longer for", async () => {
+    const { user } = await openProxied();
+    const egress = section("Egress");
+    await within(egress).findByText("Stored password: Set.");
+    expect(within(egress).queryByText(dropped)).toBeNull();
+
+    await user.selectOptions(within(egress).getByLabelText("Egress"), "offline");
+    expect(await within(egress).findByText(dropped)).toBeVisible();
+
+    await user.selectOptions(within(egress).getByLabelText("Egress"), "proxy");
+    await user.type(
+      within(egress).getByLabelText("Proxy address"),
+      "http://alice@proxy.example:3128",
+    );
+    await waitFor(() => {
+      expect(within(egress).queryByText(dropped)).toBeNull();
+    });
+  });
+
+  it("does not say so when there is none", async () => {
+    const { user } = await openProxied({ proxyPasswords: {} });
+    const egress = section("Egress");
+    await within(egress).findByText("Stored password: Not set.");
+
+    const address = within(egress).getByLabelText("Proxy address");
+    await user.clear(address);
+    await user.type(address, "http://proxy.example:3128");
+
+    // The answer has come: no user, so no password field.
+    await waitFor(() => {
+      expect(within(egress).queryByLabelText("Proxy password")).toBeNull();
+    });
+    expect(within(egress).queryByText(dropped)).toBeNull();
+  });
+
+  it("says so in Chinese", async () => {
+    const { user } = await openProxied({ lang: "zh" });
+    const egress = section("出口");
+    await user.selectOptions(within(egress).getByLabelText("出口"), "direct");
+    expect(await within(egress).findByText("保存后会删除这台机器已存的代理密码。")).toBeVisible();
+  });
 
   it("says whether there is one for the proxy saved, and that another account needs its own", async () => {
     const { user } = await openProxied();
@@ -294,6 +341,8 @@ describe("the proxy password stored", () => {
 
     expect(within(egress).getByText(/^Another proxy account: enter its password\./)).toBeVisible();
     expect(within(egress).queryByText("Stored password: Set.")).toBeNull();
+    // Which says the password stored goes: not twice.
+    expect(within(egress).queryByText(dropped)).toBeNull();
   });
 
   it("says when there is none", async () => {
