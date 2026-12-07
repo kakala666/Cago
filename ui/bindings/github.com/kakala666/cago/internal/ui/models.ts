@@ -251,6 +251,45 @@ export interface InstalledTool {
 }
 
 /**
+ * Language is the UI's language and how it is decided.
+ */
+export interface Language {
+    /**
+     * Lang is the language the UI is in, "zh" or "en".
+     */
+    "lang": string;
+
+    /**
+     * Choice is the user's choice, which CAGO_LANG overrides.
+     */
+    "choice": LanguageChoice;
+
+    /**
+     * FromEnv is set when CAGO_LANG decides the language, so that it
+     * cannot be chosen in the UI.
+     */
+    "fromEnv": boolean;
+}
+
+/**
+ * LanguageChoice is the UI's language as the user chose it on the settings
+ * page.
+ */
+export enum LanguageChoice {
+    /**
+     * The Go zero value for the underlying type of the enum.
+     */
+    $zero = "",
+
+    /**
+     * The choices of language; LanguageSystem follows the system's.
+     */
+    LanguageSystem = "system",
+    LanguageChinese = "zh",
+    LanguageEnglish = "en",
+};
+
+/**
  * MachineConfig is a Machine's configuration, to edit: the whole
  * machine.yaml, the form's part of it, and the version it is at, to save
  * with. Version is "" from a cagod that has none: saves are not checked.
@@ -570,8 +609,9 @@ export interface PortForward {
 
 /**
  * ReloadEvent says what the frontend has read of cagod may be out of date:
- * events were lost, or may have been while there was no subscription. It
- * reads everything again.
+ * events were lost, or may have been while there was no subscription, or
+ * the language switched, which the messages it got were translated into.
+ * It reads everything again.
  */
 export interface ReloadEvent {
 }
@@ -853,6 +893,19 @@ export enum ToolSource {
      */
     ToolLocale = "locale",
 };
+
+/**
+ * UIPrefs are the UI's preferences the frontend reads.
+ */
+export interface UIPrefs {
+    "language": Language;
+
+    /**
+     * TerminalHeight is the terminals' panel's height in pixels, 0 if never
+     * changed.
+     */
+    "terminalHeight": number;
+}
 
 /**
  * VersionMismatch is a running cagod of another version than the UI, as

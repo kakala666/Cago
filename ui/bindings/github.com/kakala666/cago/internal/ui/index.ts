@@ -8,6 +8,7 @@ import * as MachineService from "./machineservice.js";
 import * as SettingsService from "./settingsservice.js";
 import * as SnapshotService from "./snapshotservice.js";
 import * as TemplateService from "./templateservice.js";
+import * as UIPrefsService from "./uiprefsservice.js";
 export {
     AppService,
     HostCheckService,
@@ -15,7 +16,8 @@ export {
     MachineService,
     SettingsService,
     SnapshotService,
-    TemplateService
+    TemplateService,
+    UIPrefsService
 };
 
 export {
@@ -23,6 +25,7 @@ export {
     EgressMode,
     HostCheckStatus,
     ImageKind,
+    LanguageChoice,
     MachineState,
     Operation,
     StartStage,
@@ -42,6 +45,7 @@ export type {
     IdentityEvent,
     IdentityRow,
     InstalledTool,
+    Language,
     MachineConfig,
     MachineConfigEvent,
     MachineDetail,
@@ -66,5 +70,6 @@ export type {
     TemplateConfig,
     TemplateMachine,
     ToolChoice,
+    UIPrefs,
     VersionMismatch
 } from "./models.js";

@@ -220,6 +220,13 @@ func TestSetTerminalHeight(t *testing.T) {
 	assert.Equal(t, ui.NewUIPrefsFile(path).TerminalHeight(), 360)
 }
 
+func TestUIPrefsFileNowhere(t *testing.T) {
+	t.Parallel()
+	f := ui.NewUIPrefsFile("")
+	assert.Equal(t, f.Language(), ui.LanguageSystem)
+	assert.ErrorContains(t, f.SetTerminalHeight(300), "no configuration directory")
+}
+
 func TestUIPrefsFileUnreadable(t *testing.T) {
 	t.Parallel()
 	for name, text := range map[string]string{

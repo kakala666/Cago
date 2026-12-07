@@ -19,9 +19,9 @@ import (
 // page.
 type LanguageChoice string
 
-// The choices of language.
+// The choices of language; LanguageSystem follows the system's.
 const (
-	LanguageSystem  LanguageChoice = "system" // the system's language
+	LanguageSystem  LanguageChoice = "system"
 	LanguageChinese LanguageChoice = "zh"
 	LanguageEnglish LanguageChoice = "en"
 )
@@ -90,7 +90,8 @@ type UIPrefsFile struct {
 	mu   sync.Mutex
 }
 
-// NewUIPrefsFile returns the preferences kept in the file at path.
+// NewUIPrefsFile returns the preferences kept in the file at path; with path
+// "", as when there is no configuration directory, they are never kept.
 func NewUIPrefsFile(path string) *UIPrefsFile {
 	return &UIPrefsFile{path: path}
 }
@@ -162,6 +163,9 @@ func (f *UIPrefsFile) read() uiYAML {
 // update reads the file, changes it and writes it back whole, by renaming a
 // new file over it, so that it is never left half written.
 func (f *UIPrefsFile) update(change func(*uiYAML)) error {
+	if f.path == "" {
+		return errors.New("no configuration directory to keep the UI's preferences in")
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	u := f.read()
