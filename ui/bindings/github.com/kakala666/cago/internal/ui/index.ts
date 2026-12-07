@@ -31,6 +31,7 @@ export type {
     AppInfo,
     CagodConnectionEvent,
     CagodStatus,
+    Created,
     Egress,
     Failure,
     HostCheck,
