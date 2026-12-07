@@ -2,7 +2,8 @@
 # release: a zip for Windows x64 (with Cago's QEMU), tar.gz for Linux x64 and
 # arm64 (with virtiofsd), and SHA256SUMS over all of them. Each package is
 # built by hack/build natively on its platform's runner (arm64 on an arm64
-# runner), then unpacked again and `cagod -version` run from it.
+# runner), then unpacked again and `cagod -version` and `cago-ui -version`
+# (the desktop UI) run from it.
 #
 # A pushed tag v<version> releases that tag (a pre-release when the version
 # has a suffix, e.g. v0.1.0-preview.1). Run on demand, it creates the tag at
@@ -101,11 +102,24 @@ jobs:
       with:
         go-version-file: go.mod
         cache: false  # a release is built from scratch, not from a shared cache
+    # The desktop UI: pnpm (the version in ui/package.json) builds its
+    # frontend; on Linux Wails compiles against GTK 4 and WebKitGTK 6.0.
+    - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115  # v6.1.1
+      with:
+        package_json_file: ui/package.json
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+      with:
+        node-version: "24"
+        package-manager-cache: false  # a release is built from scratch
+    - name: Install the desktop UI's build dependencies
+      if: matrix.os == 'linux'
+      run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev
     - name: Build
       env:
+        # hack/build passes the environment on to `go build`; it builds
+        # cago-ui with cgo on Linux regardless.
         CGO_ENABLED: "0"
-        # hack/build passes the environment on to `go build`.
-        GOFLAGS: -ldflags=-X=github.com/kakala666/cago/internal/version.Version=${{ needs.version.outputs.version }}
+        CAGO_VERSION: ${{ needs.version.outputs.version }}
       run: go run ./hack/build
     - name: Package
       env:
@@ -115,7 +129,7 @@ jobs:
         cp LICENSE NOTICE "$NAME/"
         exe=
         if [ "$OS" = windows ]; then exe=.exe; fi
-        required="cago$exe cagod$exe cago-supervisor$exe LICENSE NOTICE
+        required="cago$exe cagod$exe cago-supervisor$exe cago-ui$exe LICENSE NOTICE
           lima-guestagent.Linux-x86_64.gz lima-guestagent.Linux-aarch64.gz
           mutagen-agent.Linux-x86_64.gz mutagen-agent.Linux-aarch64.gz"
         if [ "$OS" = windows ]; then
@@ -124,7 +138,8 @@ jobs:
             required="$required qemu/$f"
           done
         else
-          required="$required virtiofsd"
+          # cago-ui is the launcher that checks for GTK 4 and WebKitGTK 6.0.
+          required="$required virtiofsd cago-ui-bin"
         fi
         for f in $required; do
           if [ ! -f "$NAME/$f" ]; then
@@ -149,6 +164,12 @@ jobs:
         if ($LASTEXITCODE -ne 0) { exit 1 }
         $out
         if (-not $out.StartsWith("cagod $env:VERSION ")) { Write-Output "::error title=Wrong version::$out"; exit 1 }
+        # cago-ui is a GUI program: PowerShell waits for it and reads its
+        # output only through a pipeline.
+        $ui = (& (Join-Path $dir "$env:NAME\cago-ui.exe") -version | Out-String).Trim()
+        if ($LASTEXITCODE -ne 0) { exit 1 }
+        $ui
+        if ($ui -ne "cago-ui $env:VERSION") { Write-Output "::error title=Wrong version::$ui"; exit 1 }
     - name: Verify (Linux)
       if: matrix.os == 'linux'
       run: |
@@ -159,6 +180,11 @@ jobs:
         echo "$out"
         case $out in "cagod $VERSION "*) ;; *) echo "::error title=Wrong version::$out"; exit 1 ;; esac
         "$dir/$NAME/virtiofsd" --version
+        # Through the launcher; the runner has GTK 4 and WebKitGTK 6.0 from
+        # the build.
+        ui=$("$dir/$NAME/cago-ui" -version)
+        echo "$ui"
+        if [ "$ui" != "cago-ui $VERSION" ]; then echo "::error title=Wrong version::$ui"; exit 1; fi
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
       with:
         name: release-${{ matrix.os }}-${{ matrix.arch }}
@@ -190,7 +216,7 @@ jobs:
         cat SHA256SUMS
         # VERSION is checked by the version job: safe in sed.
         sed "s/@VERSION@/$VERSION/g" > ../notes.md <<'EOF'
-        Cago @VERSION@ 命令行预览版。
+        Cago @VERSION@ 预览版：命令行和桌面界面（`cago-ui`）。
 
         | 平台 | 发布包 |
         |---|---|
@@ -198,10 +224,11 @@ jobs:
         | Linux x64 | `cago-@VERSION@-linux-amd64.tar.gz` |
         | Linux arm64 | `cago-@VERSION@-linux-arm64.tar.gz` |
 
-        解压后直接使用，目录里的文件（`cago`、`cagod`、`cago-supervisor`、guest agent 等）要放在一起。
+        解压后直接使用，目录里的文件（`cago`、`cagod`、`cago-supervisor`、`cago-ui`、guest agent 等）要放在一起。桌面界面运行 `cago-ui`，它会在需要时在后台启动 `cagod`。
 
         - **Windows x64**：自带打过补丁的 QEMU（`qemu/` 目录），不用另装。
-        - **Linux**：需要宿主自己安装 QEMU（`qemu-system-x86_64` 或 `qemu-system-aarch64`），当前用户要能访问 `/dev/kvm`。可以运行 `cago doctor` 检查，缺什么它会给出安装或修复命令。virtiofsd 随发布包附带；Ubuntu 23.10 及以上要先运行一次 `sudo cago setup`。
+        - **Linux**：需要宿主自己安装 QEMU（`qemu-system-x86_64` 或 `qemu-system-aarch64`），当前用户要能访问 `/dev/kvm`。可以运行 `cago doctor` 检查，缺什么它会给出安装或修复命令。virtiofsd 随发布包附带；Ubuntu 23.10 及以上要先运行一次 `sudo cago setup`。桌面界面需要 GTK 4 和 WebKitGTK 6.0（Debian 12、Ubuntu 24.04 及以上），缺少时 `cago-ui` 会说明缺什么、怎么安装。
+        - **Windows 的桌面界面**需要 WebView2 运行时，Windows 11 自带。
         - **Linux arm64**：能构建，未完整验证。
         - **macOS**：还不支持。
 
