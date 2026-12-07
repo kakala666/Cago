@@ -104,8 +104,10 @@ func (s *Server) newMachine(ctx context.Context, req *cagov1.CreateMachineReques
 		})
 	}
 	for _, f := range []struct{ field, value string }{
-		{"name", req.GetName()}, {"displayName", req.GetDisplayName()},
-		{"template", req.GetTemplate()}, {"identity", req.GetIdentity()},
+		{"name", req.GetName()},
+		{"displayName", req.GetDisplayName()},
+		{"template", req.GetTemplate()},
+		{"identity", req.GetIdentity()},
 	} {
 		if f.value != "" {
 			return domain.Machine{}, &config.FieldError{Field: f.field, Err: errYAMLExclusive}
