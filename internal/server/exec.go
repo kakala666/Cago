@@ -69,7 +69,7 @@ func pumpStdin(stream cagov1.CagoService_ExecServer, w *io.PipeWriter, resize ch
 	go func() {
 		for chunk := range input {
 			if _, err := w.Write(chunk); err != nil {
-				for range input { //nolint:revive // the command stopped reading: drop the rest
+				for range input { // the command stopped reading: drop the rest
 				}
 				return
 			}

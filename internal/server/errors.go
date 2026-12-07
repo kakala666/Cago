@@ -88,6 +88,9 @@ func classify(err error) classified {
 		offlineTools    *app.OfflineToolsError
 		storageChange   *app.StorageChangeError
 		configChanged   *app.ConfigChangedError
+		unreachable     *app.MachineUnreachableError
+		hostKey         *app.HostKeyMismatchError
+		sessionLost     *app.SessionLostError
 	)
 	switch {
 	case errors.Is(err, errYAMLExclusive):
@@ -126,6 +129,16 @@ func classify(err error) classified {
 		return classified{code: codes.FailedPrecondition, reason: "read-only-mount", metadata: map[string]string{
 			"machine": readOnlyMount.Machine, "target": readOnlyMount.Target,
 		}}
+	case errors.As(err, &hostKey):
+		return classified{code: codes.FailedPrecondition, reason: "host-key-mismatch", metadata: map[string]string{
+			"machine": hostKey.Machine, "presented": hostKey.Got, "pinned": hostKey.Pinned,
+		}}
+	case errors.As(err, &unreachable):
+		return classified{code: codes.FailedPrecondition, reason: "machine-unreachable", metadata: map[string]string{
+			"machine": unreachable.Machine, "error": unreachable.Err.Error(),
+		}}
+	case errors.As(err, &sessionLost):
+		return classified{code: codes.Aborted, reason: "session-lost", metadata: map[string]string{"machine": sessionLost.Machine}}
 	case errors.As(err, &notRunning):
 		return classified{code: codes.FailedPrecondition, reason: "not-running", metadata: map[string]string{"machine": notRunning.Machine}}
 	case errors.As(err, &offlineTools):

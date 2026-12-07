@@ -21,6 +21,7 @@ type Runtime struct {
 	machines map[domain.MachineName]*instance
 	exitCode int
 	handler  ExecHandler
+	execErr  error
 	ports    map[domain.MachineName][]app.PortStatus
 	syncs    map[domain.MachineName][]app.MountSyncStatus
 	kept     []string
@@ -192,8 +193,8 @@ func (r *Runtime) LastSpec(name domain.MachineName) app.MachineSpec {
 	return app.MachineSpec{}
 }
 
-// Exec records the call, then runs the handler set with SetExecHandler, or
-// returns the exit code set with SetExitCode.
+// Exec records the call, then fails as FailExec set, or runs the handler
+// set with SetExecHandler, or returns the exit code set with SetExitCode.
 func (r *Runtime) Exec(_ context.Context, name domain.MachineName, workdir domain.GuestPath, command []string, stdio app.ExecIO) (int, error) {
 	r.mu.Lock()
 	inst, ok := r.machines[name]
@@ -202,8 +203,11 @@ func (r *Runtime) Exec(_ context.Context, name domain.MachineName, workdir domai
 		return 0, fmt.Errorf("machine %s is not running", name)
 	}
 	inst.lastExec = ExecCall{Workdir: workdir, Command: slices.Clone(command)}
-	handler, code := r.handler, r.exitCode
+	handler, code, execErr := r.handler, r.exitCode, r.execErr
 	r.mu.Unlock()
+	if execErr != nil {
+		return 0, execErr
+	}
 	if handler != nil {
 		return handler(command, stdio), nil
 	}
@@ -215,6 +219,14 @@ func (r *Runtime) SetExecHandler(h ExecHandler) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.handler = h
+}
+
+// FailExec makes Exec fail with err, as a command that could not run or
+// whose session broke.
+func (r *Runtime) FailExec(err error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.execErr = err
 }
 
 // SetExitCode sets the exit code Exec returns.

@@ -405,6 +405,39 @@ func TestExec_OnlyTheLatestResizeWaits(t *testing.T) {
 	assert.Equal(t, stdout.String(), "85x25")
 }
 
+func TestExec_ErrorsOfTheSession(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		err      error
+		reason   string
+		metadata map[string]string
+	}{
+		{
+			&app.MachineUnreachableError{Machine: "work", Err: errors.New("connection refused")},
+			"machine-unreachable",
+			map[string]string{"machine": "work", "error": "connection refused"},
+		},
+		{
+			&app.HostKeyMismatchError{Machine: "work", Got: "SHA256:abc", Pinned: "SHA256:def"},
+			"host-key-mismatch",
+			map[string]string{"machine": "work", "presented": "SHA256:abc", "pinned": "SHA256:def"},
+		},
+		{&app.SessionLostError{Machine: "work"}, "session-lost", map[string]string{"machine": "work"}},
+	} {
+		e := newEnv(t)
+		_, err := e.client.CreateMachine(t.Context(), &cagov1.CreateMachineRequest{Name: "work"})
+		assert.NilError(t, err)
+		e.runtime.FailExec(fmt.Errorf("exec: %w", tc.err))
+		stream, err := e.client.Exec(t.Context())
+		assert.NilError(t, err)
+		assert.NilError(t, stream.Send(&cagov1.ExecRequest{Msg: &cagov1.ExecRequest_Start{Start: &cagov1.ExecStart{Machine: "work"}}}))
+		_, err = stream.Recv()
+		_, info := errorInfo(t, err)
+		assert.Equal(t, info.GetReason(), tc.reason)
+		assert.DeepEqual(t, info.GetMetadata(), tc.metadata)
+	}
+}
+
 func TestExec_FirstMessageMustBeStart(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
