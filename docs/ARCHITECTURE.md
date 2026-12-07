@@ -340,6 +340,17 @@ Cago 在所有宿主上都改为：监管进程经自己的网络栈，在进程
 - **旧版 cagod**：响应里没有版本（空字符串），视为不支持检查；客户端照常保存（不带版本）。
 - **谁带版本**：`cago edit` 和 `cago edit --identity` 带上读到的版本，冲突时保留编辑过的文件、说明原因，不保存；界面的机器设置编辑和全局设置的镜像站带上读到的版本（以后的身份编辑也要带）。
 
+### 错误的原因代码
+
+API 的每个错误都带 `google.rpc.ErrorInfo`：稳定的原因代码，加上 metadata（文案需要的值、字段路径 `field`）。客户端只按原因代码和 metadata 生成文案（§9），不解析英文原文。
+
+- **谁来归类**：应用层的错误（机器状态、机密、宿主检查等）由服务层 `internal/server` 归类；配置和领域值的错误由 `config.Reason` 归类、`config.FieldOf` 给出字段路径。界面在发送前自己校验配置时（表单转 YAML、工具选择）也用这两个函数，所以本地的错误和 cagod 的原因代码、文案一致；没有原因代码的才是界面自己的 `invalid-config`。
+- **配置和值的原因代码**（`InvalidArgument`）：名称是 `machine-name/…`、`identity-name/…`、`snapshot-name/…`（`empty`、`invalid-char`、`must-start-with-letter`、`ends-with-hyphen`、`too-long`，机器还有 `reserved`），以及 `tool-name`、`template-name`、`env-name`，metadata 的 `input`（环境变量是 `name`）是写的值；`proxy/…`（地址的各种问题和 `password-in-file`，不带输入，因为可能有密码）、`egress/unknown-mode`、`egress/proxy-not-allowed`、`egress/proxy-required`；`guest-path/…`、`host-path/…`；`mount/duplicate`、`mount/overlapping`、`sync-mount`、`env-conflict`；`locale/language`、`locale/timezone`、`size`、`port`、`port-forward-conflict`（`port`、`other-field`）；`resources/cpus`、`resources/memory`、`resources/disk`（`minimum`）、`resources/disk-shrink`（`from`、`to`）；`tool-entry`（工具条目的写法）、`tool-duplicate`、`unknown-tool`、`tool-version`（`available`）、`tool-update`、`tool-definition`；`image`、`idle-stop`、`image-mirror`、`storage-change`；`description`（双语说明的写法）、`control-char`（见下）、`ssh-exclusive`；`yaml-exclusive`、`config-header`、`config-syntax`。
+- **字段路径**：解析阶段的错误按出错的字段；组合校验的错误按机器配置里的位置：挂载冲突是 `mounts[i]`（metadata 的 `target`、`other` 是两个挂载的目标，`other-layer` 说明另一方在 `machine` 还是 `identity`，在同一份配置里时有 `other-field`；涉及身份时 `identity` 是身份的名称，两方只有一方是机器的时，`target` 是机器的那个），同步覆盖主目录是 `mounts[i]`（`layer`），环境变量与机密同名是 `secrets[i]`（`layer`），端口转发冲突是 `portForwards[i]`（`port` 是冲突的宿主端口，`other-field` 是另一条），工具的问题是 `tools[i]`。错误只涉及身份的挂载时（启动时才发现），没有字段路径，由 `identity` 说明。单独保存身份时，路径是 identity.yaml 里的。
+- **绑定的身份不存在**：仍是 `not-found`，字段 `identity`（旧客户端据此识别），metadata 的 `identity` 是身份名，文案说"身份 X 不存在"。
+- **兼容**：新增或细分原因代码不改 gRPC 状态码。客户端不认识的代码（来自更新的 cagod），以及旧 cagod 的笼统代码（如 `resources`），退回"配置无效"加英文原文；旧 cagod 不带 `input` 时，名称的文案用用户给的名称。
+- **说明和显示名里的控制字符**：身份的 `description`、机器的 `displayName` 不能含换行、制表符、其他 C0/C1 控制字符、DEL、U+2028/2029、零宽字符和双向控制字符，否则表格和列表会被打乱。**保存时拒绝**（`control-char`，字段路径是这个字段；修改配置时只查改过的值），**读取时容忍**：已有文件照常读，API 返回列表和摘要时把这些字符换成空格（`domain.DisplayText`），模板和用户工具的说明（两种语言）也这样显示，它们没有保存入口。完整的 YAML（`Get*Config`）原样返回。
+
 ### 快捷设置（ADR-0015）
 
 快捷设置是为了让用户配置得快，在代码里只负责翻译成通用机制，没有自己的执行路径：
@@ -362,7 +373,7 @@ Cago 在所有宿主上都改为：监管进程经自己的网络栈，在进程
 
 ### 事件流
 
-- 应用层发布机器的状态变化（创建、启动中、运行中、停止中、已停止、删除；操作失败时报告机器所处的状态和原因）、启动进度、端口变化和同步状态，订阅时可以只看一台机器（`Service.Subscribe`）。
+- 应用层发布机器的状态变化（创建、启动中、运行中、停止中、已停止、删除；操作失败时报告机器所处的状态和原因：`machine_state` 的 `error` 是英文原文，`reason` 和 `metadata` 与这次操作的 RPC 错误的原因代码、metadata 相同，所以从命令行发起的启动失败，界面也能按自己的语言说明；旧版 cagod 只有 `error`）、启动进度、端口变化和同步状态，订阅时可以只看一台机器（`Service.Subscribe`）。
 - 配置和快照的变化也是事件：机器的配置被保存（`config_changed`，带新版本，见"配置的版本"；包括 `SetSecret`、`DeleteSecret` 改了机密名称；新建和删除仍是状态事件）；快照被创建、恢复、删除（`snapshot_changed`，带所属机器）；身份被新建、修改、删除（`identity_changed`，带新版本，删除时为空）。身份事件的 `machine` 为空，只订阅一台机器时收不到。客户端忽略不认识的事件种类；服务层把应用层的事件转成 API 时，不认识的种类不发送（不会被当成机器状态），由测试检查每种事件都有对应的转换。API 是服务端流式 RPC `WatchEvents`：订阅就绪后先发出响应头，调用方等到响应头再操作，就不会漏掉这次操作引起的事件。
 - 发布从不等待订阅者：每个订阅者最多积压 64 个事件，再多就丢弃最旧的，下一个读到的事件带上丢弃的个数（`dropped`）。订阅者断开即退订，不留协程。
 - 启动进度（`StartProgress`）：启动机器时依次经过下载镜像（字节进度）、开机、执行初始化脚本、首次同步（文件进度），不需要的步骤跳过（镜像只下载一次，只有同步挂载的机器才同步）。运行时在 `Start` 里通过回调上报，应用层作为事件发布。Lima 适配层的映射（`lima` 包里的 `startTracker`）：Lima 下载镜像的字节数是下载镜像，下载完成即进入开机；hostagent 的任何事件都表示开机中；hostagent 最后一项启动条件等的是启动脚本（其中执行初始化脚本），它开始等待即进入执行初始化脚本；同步挂载等待首次同步时，各挂载的文件数相加。下载每增加 1% 才上报一次。
@@ -410,7 +421,7 @@ Cago 在所有宿主上都改为：监管进程经自己的网络栈，在进程
 ### 新建
 
 - **两种用法**：`CreateMachine` 可以只给名称、显示名、模板和身份（命令行的用法），按模板生成配置；也可以给完整的 machine.yaml（`yaml`，界面的新建向导用模板预填好再让用户改），一步建好，不会留下一台只按模板建好、后面的配置没写进去的机器。`CreateIdentity` 同样可以只给名称（空身份），或给完整的 identity.yaml。
-- **带 YAML 时**：名称以 YAML 为准，请求里的其他字段必须为空，否则报 `InvalidArgument`，原因代码 `yaml-exclusive`，字段路径是给了的那个字段（`name`、`displayName`、`template`、`identity`）；不从模板合并。校验和 `Apply*` 相同（格式、单份配置、与身份合并、工具目录），但没有"磁盘只能扩大"这类与旧配置比较的检查；不合法时什么都不建，错误带原因代码和字段路径。绑定的身份不存在时是 `not-found`，字段路径 `identity`（两种用法都是）。
+- **带 YAML 时**：名称以 YAML 为准，请求里的其他字段必须为空，否则报 `InvalidArgument`，原因代码 `yaml-exclusive`，字段路径是给了的那个字段（`name`、`displayName`、`template`、`identity`）；不从模板合并。校验和 `Apply*` 相同（格式、单份配置、与身份合并、工具目录），但没有"磁盘只能扩大"这类与旧配置比较的检查；不合法时什么都不建，错误带原因代码和字段路径。绑定的身份不存在时是 `not-found`，字段路径 `identity`，metadata 的 `identity` 是身份名（两种用法都是）。
 - **只保证配置是原子的**：机密和代理密码不在新建里，创建成功后另外写入（`SetSecret`）；界面的向导不提供它们的输入，创建后在设置里填。
 - **旧版 cagod** 不认识 `yaml`，proto3 会静默丢弃它，只按其他字段处理。界面在与 cagod 版本不一致时禁用新建和编辑（见 §10），命令行仍用旧用法，不受影响。
 
@@ -476,7 +487,7 @@ cagod              业务全在这里
 - **不保存业务状态**，只有连接状态：
   - **事件**：只订阅一次 WatchEvents，翻译成带类型的界面事件（机器状态、启动进度、端口变化、同步状态、机器配置已保存、快照变化、身份变化、与 cagod 的连接；端口变化按机器的配置标出固定规则、对局域网开放和因宿主端口被占用而换了号，固定规则停止监听时仍列出，显示"未监听"），经 `internal/ui` 的 `Emitter` 接口发出，由 `cmd/cago-ui` 用 Wails 实现并逐个登记（`RegisterEvent`），生成的绑定因此带有每种事件的 TS 类型。失败的状态事件带上失败的操作（启动、停止）和启动失败在哪一步。订阅断开后带退避地重新订阅（gRPC 连接自己重连），期间状态栏显示"正在重新连接"。每次订阅建立（包括第一次：前端最初的读取可能早于订阅）和 cagod 报告丢弃了事件（`dropped`）后，发出"需要重新加载"，前端作废全部缓存后重新读取，所以最后总与 cagod 一致。
   - **终端**：每个终端会话是一条 Wails 的 Stream（`app.HandleStream`），前端拿到的是和 WebSocket 同样接口的对象：机器的输出作为二进制帧推给前端，键盘输入和窗口大小发回 Go，再经一次交互式的 `Exec` 转给机器。终端数据**不走事件**：事件经 webview 的 `evaluateJavaScript` 送达，大块、高频时会大量占用内存，从主线程发出时还会乱序；Stream 走资源服务器（Go → 前端是挂起的长轮询，前端 → Go 是 POST），二进制、有上限的缓冲和背压、保证顺序，页面重载或窗口关闭时自动结束。**也不开本地端口跑 WebSocket**：资源服务器经自定义 URL scheme 提供内容，无法升级成 WebSocket；另开一个本机端口，本机的其他进程和浏览器里的网页都能连上它，而它背后是"在机器里执行命令"，和 cagod 不开 localhost TCP 是同一个理由。同类桌面应用也都用进程内的通道传终端数据（Electron 的 IPC、Tauri 的 Channel）。Stream 是 Wails v3 新加的，万一不可用，退路是把输出切成不超过 8 KB 的小块经事件发送，仍不开端口。
-- **错误**统一转成 `{原因代码, 已翻译的文案, 字段路径, 行号}`：字段路径按 machine.yaml 的写法（`resources.disk`、`mounts[1].host`），前端在 `lib/fieldPath` 一处转成表单的写法（`mounts.1.host`）；有字段路径的在对应表单项下提示，关于 YAML 文本的（字段路径或语法错误）带上行号，在 YAML 编辑器里标出；编辑设置时其余的显示在表单顶部，别处弹出提示。
+- **错误**统一转成 `{原因代码, 已翻译的文案, 字段路径, 行号}`：字段路径按 machine.yaml 的写法（`resources.disk`、`mounts[1].host`），前端在 `lib/fieldPath` 一处转成表单的写法（`mounts.1.host`）；有字段路径的在对应表单项下提示，关于 YAML 文本的（字段路径或语法错误）带上行号，在 YAML 编辑器里标出；编辑设置时其余的显示在表单顶部，别处弹出提示。文案不带字段路径（显示在字段旁），命令行的文案则以字段路径开头（`reason.Describe` 与 `reason.Message`）。界面自己校验出的错误用 cagod 的原因代码（见 §6"错误的原因代码"）。机器状态事件里的失败（`Failure`）也带原因代码和字段路径，文案按原因代码生成。
 - **机器详情**（`MachineDetail`）带上实际安装的工具（`InstalledTools`，每个有全部来源和主来源）；`GetMachineTools` 失败时把错误放进 `ToolsError`，详情的其余部分照常返回。
 - **编辑配置**：机器的设置表单是 `MachineSettings`，字段按 machine.yaml 命名和嵌套，所以错误的字段路径也是表单的字段；`internal/ui` 用 `config` 在 YAML 和它之间转换（`YAMLToSettings`、`SettingsToYAML`），表单没覆盖的字段原样保留，结果按 cagod 的格式输出。保存（`SaveConfig`）前先确认文本里的名称没变，因为 API 按文本里的名称替换机器。身份同样有 `IdentitySettings`（说明、git、SSH、机密的名称）和同名的转换、保存方法；机密不随表单保存，添加、替换、删除立即生效，返回声明后的机密名称和新版本（`SecretChange`），值只能写入，读不回来。
   - 表单要即时给出的规则判断不在前端重写：`ToolPlan` 用 `domain.ResolveMachineTools`（和 cagod 同一份代码，跟随宿主的语言换成 `GetVersion` 报告的宿主语言）算出哪些工具只是随别的工具一起安装（依赖不写进配置，显示为"会随 X 一起安装"）、哪些只因语言带上（中文字体的提示，默认工具开着时不出现，因为默认工具里已有）；保存时仍以 cagod 的校验为准。默认工具在表单里是一组，只有一个总开关（`defaultTools`），组里的工具仍可以单独选版本或打开开机更新，这时写进 `tools`。
