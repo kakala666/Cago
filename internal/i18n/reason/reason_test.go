@@ -94,6 +94,7 @@ var reasons = map[string]map[string]string{
 	"ssh-exclusive":                       nil,
 	"config-syntax":                       nil,
 	"config-header":                       {"apiVersion": "cago/v2", "kind": "Machine", "want-kind": "Machine"},
+	"snapshot-note":                       {"snapshot": "clean", "machine": "work"},
 }
 
 func TestText_EveryReasonHasAMessageInBothLanguagesWithAllItsValues(t *testing.T) {

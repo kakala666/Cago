@@ -10,6 +10,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	cagov1 "github.com/kakala666/cago/api/gen/cago/v1"
+	"github.com/kakala666/cago/internal/domain"
 )
 
 // MachineState is a Machine's status as the UI shows it.
@@ -41,6 +42,15 @@ type MachineRow struct {
 	// Ports is how many Port Forwards a running Machine has; 0 when it is
 	// not running.
 	Ports int `json:"ports"`
+	// Started is when the running Machine started, in milliseconds since
+	// the epoch; unset when it does not run, or cagod does not say.
+	Started *int64 `json:"started,omitempty"`
+	// DiskUsed is the space, in bytes, the Machine takes on the host's
+	// disk, its Snapshots included; it may exceed DiskSize. Unset when
+	// cagod cannot tell: unknown, not 0.
+	DiskUsed *int64 `json:"diskUsed,omitempty"`
+	// DiskSize is the size of its disk, in bytes, as configured.
+	DiskSize int64 `json:"diskSize,omitempty"`
 	// Progress is how far a start has got, while starting.
 	Progress *StartProgress `json:"progress,omitempty"`
 	// Failure is why the last start or stop failed.
@@ -78,6 +88,14 @@ func (s *MachineService) List(ctx context.Context) ([]MachineRow, error) {
 			Display:  m.GetDisplayName(),
 			State:    machineState(m.GetStatus()),
 			Identity: m.GetIdentity(),
+			DiskUsed: m.DiskUsed,
+		}
+		if m.StartedUnix != nil {
+			started := m.GetStartedUnix() * 1000
+			row.Started = &started
+		}
+		if size, err := domain.ParseSize(m.GetDisk()); err == nil {
+			row.DiskSize = int64(size.Bytes()) //nolint:gosec // a disk's size fits
 		}
 		if row.State == MachineRunning {
 			// A Machine that stopped meanwhile has none: not worth failing

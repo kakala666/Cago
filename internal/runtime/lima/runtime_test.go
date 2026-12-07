@@ -38,10 +38,6 @@ func TestWithoutCagosQEMU_NothingRunsQEMU(t *testing.T) {
 		"create snapshot": func(ctx context.Context) error { return rt.CreateSnapshot(ctx, name, snap) },
 		"apply snapshot":  func(ctx context.Context) error { return rt.ApplySnapshot(ctx, name, snap) },
 		"delete snapshot": func(ctx context.Context) error { return rt.DeleteSnapshot(ctx, name, snap) },
-		"list snapshots": func(ctx context.Context) error {
-			_, err := rt.ListSnapshots(ctx, name)
-			return err
-		},
 	}
 	for op, run := range ops {
 		t.Run(op, func(t *testing.T) {
@@ -51,6 +47,27 @@ func TestWithoutCagosQEMU_NothingRunsQEMU(t *testing.T) {
 			assert.DeepEqual(t, hostCheck.Check, missing)
 		})
 	}
+}
+
+// A Machine never started has no disk, so no Snapshots: it lists none, even
+// without Cago's QEMU to list them with. One that has a VM needs it.
+func TestListSnapshots_ofAMachineNeverStartedIsEmpty(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("LIMA_HOME", home)
+	missing := domain.HostCheck{Name: "cagos-qemu", Status: domain.HostCheckFailed, Reason: "cagos-qemu/missing"}
+	rt := &Runtime{VMType: "qemu", MountType: "reverse-sshfs", CagosQEMU: func() domain.HostCheck { return missing }}
+	fresh, err := domain.ParseMachineName("fresh")
+	assert.NilError(t, err)
+
+	snaps, err := rt.ListSnapshots(t.Context(), fresh)
+	assert.NilError(t, err)
+	assert.Equal(t, len(snaps), 0)
+
+	work := stoppedMachine(t, home, "work", goldenLimaYAML(t))
+	_, err = rt.ListSnapshots(t.Context(), work)
+	hostCheck, ok := errors.AsType[*app.HostCheckError](err)
+	assert.Assert(t, ok, "got %v", err)
+	assert.DeepEqual(t, hostCheck.Check, missing)
 }
 
 // A forced stop that leaves the host agent or the driver running must not

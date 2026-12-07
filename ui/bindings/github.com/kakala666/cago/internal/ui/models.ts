@@ -535,6 +535,24 @@ export interface MachineRow {
     "ports": number;
 
     /**
+     * Started is when the running Machine started, in milliseconds since
+     * the epoch; unset when it does not run, or cagod does not say.
+     */
+    "started"?: number | null;
+
+    /**
+     * DiskUsed is the space, in bytes, the Machine takes on the host's
+     * disk, its Snapshots included; it may exceed DiskSize. Unset when
+     * cagod cannot tell: unknown, not 0.
+     */
+    "diskUsed"?: number | null;
+
+    /**
+     * DiskSize is the size of its disk, in bytes, as configured.
+     */
+    "diskSize"?: number;
+
+    /**
      * Progress is how far a start has got, while starting.
      */
     "progress"?: StartProgress | null;
@@ -1041,6 +1059,11 @@ export interface Snapshot {
      * the runtime does not say.
      */
     "created": number;
+
+    /**
+     * Note is what the user wrote about it, one line; unset if nothing.
+     */
+    "note"?: string;
 }
 
 /**

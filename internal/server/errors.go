@@ -99,8 +99,14 @@ func classify(err error) classified {
 		unreachable     *app.MachineUnreachableError
 		hostKey         *app.HostKeyMismatchError
 		sessionLost     *app.SessionLostError
+		noteLost        *app.SnapshotNoteError
 	)
 	switch {
+	case errors.As(err, &noteLost):
+		// First: what it wraps is the store's error, not the request's.
+		return classified{code: codes.Internal, reason: "snapshot-note", metadata: map[string]string{
+			"machine": noteLost.Machine, "snapshot": noteLost.Snapshot,
+		}}
 	case errors.Is(err, errYAMLExclusive):
 		return invalid("yaml-exclusive", nil)
 	case errors.As(err, &unknownIdentity):

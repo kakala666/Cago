@@ -152,6 +152,7 @@ var reasonArgs = map[string][]string{
 	"storage-change":               {"storage"},
 	"missing-secret":               {"name", "origin", "owner"},
 	"insufficient-memory":          {"machine", "needed", "available"},
+	"snapshot-note":                {"snapshot", "machine"},
 }
 
 // special are the reason codes with a message of their own that Text

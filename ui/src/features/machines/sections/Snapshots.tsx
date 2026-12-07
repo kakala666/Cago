@@ -1,9 +1,19 @@
 import { useState } from "react";
-import { Button, Callout, CellGroup, ConfirmDialog, Dialog, Table, TextField } from "../../../kit";
+import {
+  Button,
+  Callout,
+  CellGroup,
+  ConfirmDialog,
+  Dialog,
+  Table,
+  TextField,
+  useToast,
+} from "../../../kit";
 import {
   MachineState,
   useSnapshotOperation,
   useSnapshots,
+  useTakeSnapshot,
   type MachineRow,
 } from "../../../lib/api";
 import { formatDateTime } from "../../../lib/format";
@@ -66,11 +76,16 @@ function Snapshots({ machine: m, detail }: SectionProps) {
           {
             key: "created",
             header: t("machines.snapshots.created"),
-            grow: true,
             cell: (x) =>
               x.created > 0
                 ? formatDateTime(x.created, i18n.language)
                 : t("machines.snapshots.createdUnknown"),
+          },
+          {
+            key: "note",
+            header: t("machines.snapshots.note"),
+            grow: true,
+            cell: (x) => x.note ?? "",
           },
           {
             key: "actions",
@@ -163,13 +178,24 @@ function Snapshots({ machine: m, detail }: SectionProps) {
   );
 }
 
-/** Beside the title: taking a Snapshot, named in a dialog. */
+/** The codes of a Snapshot taken whose note was not kept. */
+const noteLostCodes = ["snapshot-note", "note-not-saved"];
+
+/** Beside the title: taking a Snapshot, named and noted in a dialog. */
 function TakeSnapshot({ machine: m }: SectionProps) {
   const { t } = useTranslation();
-  const create = useSnapshotOperation(m.name, "create");
+  const create = useTakeSnapshot(m.name);
+  const toast = useToast();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
-  const fieldError = create.error?.field === "name" ? create.error.message : undefined;
+  const [note, setNote] = useState("");
+  const err = create.error;
+  const noteLost = err !== null && noteLostCodes.includes(err.code);
+  const nameError = err?.field === "name" ? err.message : undefined;
+  const noteError = err?.field === "note" ? err.message : undefined;
+  const edited = () => {
+    if (create.isError) create.reset();
+  };
   return (
     <>
       <Button
@@ -177,6 +203,7 @@ function TakeSnapshot({ machine: m }: SectionProps) {
         onClick={() => {
           create.reset();
           setName("");
+          setNote("");
           setOpen(true);
         }}
       >
@@ -190,13 +217,30 @@ function TakeSnapshot({ machine: m }: SectionProps) {
         submitLabel={t("machines.snapshots.take")}
         cancelLabel={t("machines.snapshots.cancel")}
         busy={create.isPending}
-        error={create.isError && fieldError === undefined ? create.error.message : undefined}
+        error={
+          create.isError && !noteLost && nameError === undefined && noteError === undefined
+            ? create.error.message
+            : undefined
+        }
         onSubmit={() => {
-          create.mutate(name.trim(), {
-            onSuccess: () => {
-              setOpen(false);
+          create.mutate(
+            { name: name.trim(), note },
+            {
+              onSuccess: () => {
+                setOpen(false);
+              },
+              // Taken all the same: the dialog has done its part.
+              onError: (e) => {
+                if (!noteLostCodes.includes(e.code)) return;
+                setOpen(false);
+                toast({
+                  title: t("machines.snapshots.noteLost"),
+                  description: e.message,
+                  tone: "error",
+                });
+              },
             },
-          });
+          );
         }}
       >
         <TextField
@@ -206,9 +250,20 @@ function TakeSnapshot({ machine: m }: SectionProps) {
           mono
           onChange={(v) => {
             setName(v);
-            if (create.isError) create.reset();
+            edited();
           }}
-          error={fieldError}
+          error={nameError}
+          disabled={create.isPending}
+        />
+        <TextField
+          label={t("machines.snapshots.note")}
+          description={t("machines.snapshots.noteHint")}
+          value={note}
+          onChange={(v) => {
+            setNote(v);
+            edited();
+          }}
+          error={noteError}
           disabled={create.isPending}
         />
       </Dialog>

@@ -358,7 +358,7 @@ func TestEvents_SnapshotChangesArePublished(t *testing.T) {
 	sub := must(h.svc.Subscribe("work"))
 	defer sub.Close()
 
-	assert.NilError(t, h.svc.CreateSnapshot(ctx, "work", "clean"))
+	assert.NilError(t, takeSnapshot(t, h, "work", "clean"))
 	assert.NilError(t, h.svc.RestoreSnapshot(ctx, "work", "clean"))
 	assert.NilError(t, h.svc.DeleteSnapshot(ctx, "work", "clean"))
 	assert.Assert(t, h.svc.DeleteSnapshot(ctx, "work", "clean") != nil)

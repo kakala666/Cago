@@ -17,11 +17,14 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 import * as $models from "./models.js";
 
 /**
- * Create takes a Snapshot of the named Machine's disk. An invalid or taken
- * name fails with field "name".
+ * Create takes a Snapshot of the named Machine's disk, with a note about it
+ * (empty for none). An invalid or taken name fails with field "name", a
+ * note on more than one line with field "note". When the Snapshot is taken
+ * but its note is not kept, it fails with code snapshot-note (cagod could
+ * not save it) or CodeNoteNotSaved (an older cagod).
  */
-export function Create(machine: string, name: string): $CancellablePromise<void> {
-    return $Call.ByID(3252622952, machine, name);
+export function Create(machine: string, name: string, note: string): $CancellablePromise<void> {
+    return $Call.ByID(3252622952, machine, name, note);
 }
 
 /**

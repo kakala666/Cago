@@ -15,6 +15,7 @@ import {
   type Created,
   type Language,
   type LanguageChoice,
+  type MachineRow,
   type MachineSettings,
   type Saved,
   type SecretChange,
@@ -82,7 +83,25 @@ export function useWritesBlocked(): boolean {
 
 export function useMachines() {
   const api = useApi();
-  return useQuery({ queryKey: queryKeys.machines, queryFn: () => api.machines.list() });
+  const qc = useQueryClient();
+  return useQuery({
+    queryKey: queryKeys.machines,
+    queryFn: async () => {
+      const rows = await api.machines.list();
+      // cagod keeps no progress or failure: events brought them, and a row
+      // read again in the same state keeps them.
+      const before = qc.getQueryData<MachineRow[]>(queryKeys.machines) ?? [];
+      return rows.map((r) => {
+        const b = before.find((x) => x.name === r.name);
+        if (b?.state !== r.state) return r;
+        return {
+          ...r,
+          ...(b.progress ? { progress: b.progress } : {}),
+          ...(b.failure ? { failure: b.failure } : {}),
+        };
+      });
+    },
+  });
 }
 
 /** A Machine's details; events keep its ports and syncs up to date. */
@@ -151,14 +170,24 @@ export function useSnapshots(machine: string) {
 }
 
 /**
- * Taking, restoring or deleting a Snapshot of machine, by name; the list is
- * read again once it is done, whether it worked or not.
+ * Restoring or deleting a Snapshot of machine, by name; the list is read
+ * again once it is done, whether it worked or not.
  */
-export function useSnapshotOperation(machine: string, op: "create" | "restore" | "delete") {
+export function useSnapshotOperation(machine: string, op: "restore" | "delete") {
   const api = useApi();
   const qc = useQueryClient();
   return useMutation<unknown, ApiError, string>({
     mutationFn: (name) => api.snapshots[op](machine, name),
+    onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.snapshots(machine) }),
+  });
+}
+
+/** Taking a Snapshot of machine, with a note; the list is read again after. */
+export function useTakeSnapshot(machine: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation<unknown, ApiError, { name: string; note: string }>({
+    mutationFn: ({ name, note }) => api.snapshots.create(machine, name, note),
     onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.snapshots(machine) }),
   });
 }

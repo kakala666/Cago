@@ -189,6 +189,85 @@ describe("snapshots", () => {
     expect(within(section).getByText("imported")).toBeInTheDocument();
   });
 
+  it("shows each snapshot's note", async () => {
+    const r = await renderApp("/machines/oss", {
+      machines,
+      details: { oss },
+      snapshots: { oss: [{ ...clean, note: "Fresh install" }, unknownTime] },
+      manual: true,
+    });
+    const section = await screen.findByRole("region", { name: "Snapshots" });
+    await within(section).findByRole("table");
+    expect(within(section).getByRole("columnheader", { name: "Note" })).toBeInTheDocument();
+    expect(rowOf(section, "clean")).toHaveTextContent("Fresh install");
+    r.unmount();
+  });
+
+  it("takes a snapshot with a note", async () => {
+    const { section, user } = await open("/machines/oss");
+    await user.click(within(section).getByRole("button", { name: "Take snapshot" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.type(within(dialog).getByRole("textbox", { name: "Name" }), "before-upgrade");
+    await user.type(within(dialog).getByRole("textbox", { name: "Note" }), "  Before node 24  ");
+    await user.click(within(dialog).getByRole("button", { name: "Take snapshot" }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    await waitFor(() => {
+      expect(rowOf(section, "before-upgrade")).toHaveTextContent("Before node 24");
+    });
+  });
+
+  it("shows cagod's objection to a note under its field", async () => {
+    const { section, user } = await open("/machines/oss");
+    await user.click(within(section).getByRole("button", { name: "Take snapshot" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.type(within(dialog).getByRole("textbox", { name: "Name" }), "tabbed");
+    const note = within(dialog).getByRole("textbox", { name: "Note" });
+    await user.type(note, "a");
+    // A tab cannot be typed into the field; pasted, it can.
+    await user.paste("\tb");
+    await user.click(within(dialog).getByRole("button", { name: "Take snapshot" }));
+
+    expect(
+      await within(dialog).findByText(
+        "Write it on one line, without tabs or invisible characters.",
+      ),
+    ).toBeInTheDocument();
+    expect(note).toHaveAttribute("aria-invalid", "true");
+    expect(within(section).queryByText("tabbed")).toBeNull();
+  });
+
+  it("says when a snapshot was taken but not its note", async () => {
+    const r = await renderApp("/machines/oss", {
+      machines,
+      details: { oss },
+      snapshots: { oss: [clean] },
+      dropNotes: true,
+      manual: true,
+    });
+    const section = await screen.findByRole("region", { name: "Snapshots" });
+    await r.user.click(within(section).getByRole("button", { name: "Take snapshot" }));
+    const dialog = await screen.findByRole("dialog");
+    await r.user.type(within(dialog).getByRole("textbox", { name: "Name" }), "second");
+    await r.user.type(within(dialog).getByRole("textbox", { name: "Note" }), "kept?");
+    await r.user.click(within(dialog).getByRole("button", { name: "Take snapshot" }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    // In a toast, which screen readers are told of too.
+    expect(await screen.findAllByText("Snapshot taken, without its note")).not.toHaveLength(0);
+    expect(
+      screen.getAllByText(
+        "The snapshot second was taken, but cagod is from an older Cago and did not keep its note.",
+      ),
+    ).not.toHaveLength(0);
+    expect(await within(section).findByText("second")).toBeInTheDocument();
+    r.unmount();
+  });
+
   it("is in Chinese too", async () => {
     const { section, user } = await open("/machines/oss", { lang: "zh" });
     expect(within(section).getByRole("button", { name: "创建快照" })).toBeEnabled();

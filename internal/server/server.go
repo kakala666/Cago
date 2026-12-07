@@ -202,18 +202,26 @@ func (s *Server) ListSnapshots(ctx context.Context, req *cagov1.ListSnapshotsReq
 	}
 	resp := &cagov1.ListSnapshotsResponse{}
 	for _, sn := range snaps {
-		var created int64
-		if !sn.Created.IsZero() {
-			created = sn.Created.Unix()
-		}
-		resp.Snapshots = append(resp.Snapshots, &cagov1.Snapshot{Name: sn.Name.String(), CreatedUnix: created})
+		resp.Snapshots = append(resp.Snapshots, toSnapshot(sn))
 	}
 	return resp, nil
 }
 
-// CreateSnapshot saves a stopped Machine's disk.
+func toSnapshot(sn domain.Snapshot) *cagov1.Snapshot {
+	var created int64
+	if !sn.Created.IsZero() {
+		created = sn.Created.Unix()
+	}
+	return &cagov1.Snapshot{Name: sn.Name.String(), CreatedUnix: created, Note: controlchar.ToSpaces(sn.Note)}
+}
+
+// CreateSnapshot saves a stopped Machine's disk, with a note.
 func (s *Server) CreateSnapshot(ctx context.Context, req *cagov1.CreateSnapshotRequest) (*cagov1.CreateSnapshotResponse, error) {
-	return &cagov1.CreateSnapshotResponse{}, toStatus(s.svc.CreateSnapshot(ctx, req.GetMachine(), req.GetSnapshot()))
+	taken, err := s.svc.CreateSnapshot(ctx, req.GetMachine(), req.GetSnapshot(), req.GetNote())
+	if err != nil {
+		return nil, toStatus(err)
+	}
+	return &cagov1.CreateSnapshotResponse{Snapshot: toSnapshot(taken)}, nil
 }
 
 // RestoreSnapshot rolls a stopped Machine back to a Snapshot.
@@ -495,6 +503,13 @@ func toMachineSummary(s app.MachineSummary) *cagov1.MachineSummary {
 	}
 	if m.Identity != nil {
 		summary.Identity = m.Identity.String()
+	}
+	if u := s.Usage; u != nil {
+		summary.DiskUsed = &u.Disk
+		if !u.Started.IsZero() {
+			started := u.Started.Unix()
+			summary.StartedUnix = &started
+		}
 	}
 	return summary
 }

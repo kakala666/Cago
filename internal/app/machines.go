@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/kakala666/cago/internal/domain"
 )
@@ -124,6 +125,9 @@ func (s *Service) MachineSync(ctx context.Context, name string) ([]MountSyncStat
 type MachineSummary struct {
 	Machine domain.Machine
 	Status  Status
+	// Usage is what it uses of the host, Started set only while it runs;
+	// nil if the Runtime could not tell.
+	Usage *MachineUsage
 }
 
 // CreateMachine stores a new Machine configuration. The VM is created on first start.
@@ -334,22 +338,35 @@ func (s *Service) saveMachine(m domain.Machine, text []byte) (string, error) {
 
 // ListMachines lists Machines with their status: starting or stopping while
 // a start or stop is in progress, otherwise the Runtime's. Configuration
-// files that cannot be loaded are reported as problems.
+// files that cannot be loaded are reported as problems. Each comes with its
+// usage of the host, unknown where the Runtime cannot tell.
 func (s *Service) ListMachines(ctx context.Context) ([]MachineSummary, []domain.LoadProblem, error) {
 	machines, problems := s.d.Store.ListMachines()
 	list := make([]MachineSummary, 0, len(machines))
 	for _, m := range machines {
-		if doing, ok := s.busy.doing(m.Name); ok {
-			list = append(list, MachineSummary{Machine: m, Status: doing})
-			continue
+		status, ok := s.busy.doing(m.Name)
+		if !ok {
+			var err error
+			if status, err = s.d.Runtime.Status(ctx, m.Name); err != nil {
+				return nil, nil, err
+			}
 		}
-		status, err := s.d.Runtime.Status(ctx, m.Name)
-		if err != nil {
-			return nil, nil, err
-		}
-		list = append(list, MachineSummary{Machine: m, Status: status})
+		list = append(list, MachineSummary{Machine: m, Status: status, Usage: s.usage(ctx, m.Name, status)})
 	}
 	return list, problems, nil
+}
+
+// usage is the Machine's usage of the host, nil if the Runtime cannot tell:
+// not worth failing a list for. It has started only if it runs.
+func (s *Service) usage(ctx context.Context, name domain.MachineName, status Status) *MachineUsage {
+	u, err := s.d.Runtime.Usage(ctx, name)
+	if err != nil {
+		return nil
+	}
+	if status != StatusRunning {
+		u.Started = time.Time{}
+	}
+	return &u
 }
 
 func (s *Service) load(name string) (domain.Machine, error) {
