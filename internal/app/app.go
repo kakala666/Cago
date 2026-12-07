@@ -9,6 +9,7 @@ package app
 import (
 	"context"
 	"io"
+	"sync"
 
 	"github.com/kakala666/cago/internal/domain"
 )
@@ -209,6 +210,9 @@ type Deps struct {
 type Service struct {
 	d      Deps
 	events events
+	// settingsMu serializes the changes of settings.yaml: a storage move
+	// must not lose settings saved while it runs.
+	settingsMu sync.Mutex
 }
 
 // New returns a Service.

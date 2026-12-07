@@ -227,6 +227,28 @@ func (s *Server) MoveStorage(ctx context.Context, req *cagov1.MoveStorageRequest
 	return &cagov1.MoveStorageResponse{}, toStatus(s.svc.MoveStorage(ctx, req.GetDir()))
 }
 
+// GetSettings returns settings.yaml and the storage directory.
+func (s *Server) GetSettings(ctx context.Context, _ *cagov1.GetSettingsRequest) (*cagov1.GetSettingsResponse, error) {
+	settings, storage, err := s.svc.Settings(ctx)
+	if err != nil {
+		return nil, toStatus(err)
+	}
+	data, err := config.FormatSettings(settings)
+	if err != nil {
+		return nil, toStatus(err)
+	}
+	return &cagov1.GetSettingsResponse{Yaml: string(data), StorageDir: storage.String()}, nil
+}
+
+// ApplySettings replaces settings.yaml, but for the storage.
+func (s *Server) ApplySettings(ctx context.Context, req *cagov1.ApplySettingsRequest) (*cagov1.ApplySettingsResponse, error) {
+	settings, err := config.ParseSettings([]byte(req.GetYaml()))
+	if err != nil {
+		return nil, toStatus(err)
+	}
+	return &cagov1.ApplySettingsResponse{}, toStatus(s.svc.ReplaceSettings(ctx, settings))
+}
+
 // GetMountSync reports the sync of a running Machine's synced Mounts.
 func (s *Server) GetMountSync(ctx context.Context, req *cagov1.GetMountSyncRequest) (*cagov1.GetMountSyncResponse, error) {
 	mounts, err := s.svc.MachineSync(ctx, req.GetMachine())

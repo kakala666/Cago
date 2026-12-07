@@ -102,6 +102,8 @@ func classify(err error) classified {
 		unknownTool     *domain.UnknownToolError
 		toolVersion     *domain.ToolVersionError
 		toolDef         *domain.ToolDefinitionError
+		imageMirror     *domain.ImageMirrorError
+		storageChange   *app.StorageChangeError
 	)
 	switch {
 	case errors.Is(err, domain.ErrNotFound):
@@ -193,6 +195,12 @@ func classify(err error) classified {
 		return invalid("tool-definition", map[string]string{"tool": toolDef.Tool})
 	case errors.As(err, &toolUpdate):
 		return invalid("tool-update", map[string]string{"tool": toolUpdate.Tool})
+	case errors.As(err, &imageMirror):
+		return invalid("image-mirror", map[string]string{"mirror": imageMirror.Input})
+	case errors.As(err, &storageChange):
+		return invalid("storage-change", map[string]string{
+			"field": "storage", "storage": storageChange.Storage.String(), "asked": storageChange.Asked.String(),
+		})
 	case errors.As(err, &headerErr):
 		return invalid("config-header", nil)
 	case errors.Is(err, config.ErrSyntax):

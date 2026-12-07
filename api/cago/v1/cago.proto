@@ -61,6 +61,11 @@ service CagoService {
   // directory, while no Machine runs.
   rpc MoveStorage(MoveStorageRequest) returns (MoveStorageResponse);
 
+  // Settings: Cago's own settings.yaml. ApplySettings replaces them all
+  // but the storage, which only MoveStorage changes.
+  rpc GetSettings(GetSettingsRequest) returns (GetSettingsResponse);
+  rpc ApplySettings(ApplySettingsRequest) returns (ApplySettingsResponse);
+
   // Catalogs.
   rpc ListTemplates(ListTemplatesRequest) returns (ListTemplatesResponse);
   rpc ListTools(ListToolsRequest) returns (ListToolsResponse);
@@ -311,6 +316,23 @@ message MoveStorageRequest {
 }
 
 message MoveStorageResponse {}
+
+message GetSettingsRequest {}
+
+message GetSettingsResponse {
+  string yaml = 1; // a settings.yaml document
+  // Where the images and the Machines' disks are kept: the settings'
+  // storage, or the configuration directory when it is unset.
+  string storage_dir = 2;
+}
+
+message ApplySettingsRequest {
+  // A settings.yaml document. Its storage must be the current one (unset
+  // for the default): moving the storage is MoveStorage's job.
+  string yaml = 1;
+}
+
+message ApplySettingsResponse {}
 
 message GetMountSyncRequest {
   string machine = 1;
