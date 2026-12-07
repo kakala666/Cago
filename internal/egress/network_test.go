@@ -294,7 +294,7 @@ func TestUDPOnlyInTheDirectMode(t *testing.T) {
 // one came back, and how it ended. It sends more than one: UDP may drop a
 // datagram, as the first one can be while a slow runner sets the forwarding
 // up.
-func udpEchoes(t *testing.T, g *stack.Stack, port uint16) (bool, string) {
+func udpEchoes(t *testing.T, g *stack.Stack, port uint16) (echoed bool, how string) {
 	t.Helper()
 	c, err := gonet.DialUDP(g, nil, &tcpip.FullAddress{NIC: 1, Addr: tcpip.AddrFrom4Slice(net.ParseIP(egress.GatewayIP).To4()), Port: port}, ipv4.ProtocolNumber)
 	assert.NilError(t, err)
