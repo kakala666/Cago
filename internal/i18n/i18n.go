@@ -310,6 +310,6 @@ var catalog = map[string]message{
 		"This is the configuration of %s: its name cannot change here",
 		"这是 %s 的配置：不能在这里改名称",
 	},
-	"error.invalid-config":    {"Invalid configuration: %s", "配置无效：%s"},
-	"error.generic":           {"Error: %s", "错误：%s"},
+	"error.invalid-config": {"Invalid configuration: %s", "配置无效：%s"},
+	"error.generic":        {"Error: %s", "错误：%s"},
 }
