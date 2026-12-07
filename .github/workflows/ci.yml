@@ -70,7 +70,7 @@ jobs:
     - name: Test Cago's changes to Lima
       working-directory: third_party/lima
       shell: bash
-      run: go test -shuffle=on -race ./pkg/portfwd/ ./pkg/osutil/ ./pkg/downloader/ ./pkg/driver/qemu/ ./pkg/instance/ ./pkg/iso9660util/ ./pkg/hostagent/events/
+      run: go test -shuffle=on -race ./pkg/portfwd/ ./pkg/osutil/ ./pkg/downloader/ ./pkg/driver/qemu/ ./pkg/instance/ ./pkg/iso9660util/ ./pkg/hostagent/events/ ./pkg/yqutil/
 
     - name: Test Cago's changes to Mutagen
       working-directory: third_party/mutagen
