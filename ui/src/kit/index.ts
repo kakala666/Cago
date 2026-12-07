@@ -35,4 +35,6 @@ export {
   type TextFieldProps,
 } from "./Field/Field";
 export { ConfirmDialog, Dialog, type ConfirmDialogProps, type DialogProps } from "./Dialog/Dialog";
+export { Dock, DockPanel, type DockPanelProps, type DockProps, type DockTab } from "./Dock/Dock";
+export { Terminal, type TerminalProps, type TerminalScreen } from "./Terminal/Terminal";
 export * from "./icons";

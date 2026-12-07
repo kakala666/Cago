@@ -43,6 +43,10 @@
   /* Terminal */
   --term-bg: #1f1e1b;
   --term-ink: #e8e6dc;
+  --term-muted: #87867f;
+  --term-selection: #5e5d59;
+  --term-font-size: 13px;
+  --term-padding: 6px;
 
   /* Type */
   --font-sans:
@@ -100,6 +104,9 @@
   --content-max-width: 760px;
   --command-label-width: 120px;
   --catalog-frame-height: 320px;
+  --dock-header-height: 32px;
+  --dock-handle-size: 5px;
+  --dock-tab-max-width: 200px;
   --dialog-width: 440px;
   --dialog-margin: 24px;
 

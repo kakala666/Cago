@@ -12,6 +12,7 @@ import {
   SnapshotService,
   type Settings as GoSettings,
 } from "../../../bindings/github.com/kakala666/cago/internal/ui";
+import { openTerminal } from "./terminal";
 import { ApiError, type Api, type Settings } from "./types";
 
 interface GoError {
@@ -89,6 +90,7 @@ export function createWailsApi(): Api {
           handler(ev.data);
         }),
     },
+    terminals: { open: openTerminal },
     settings: {
       get: async () => withMirrors(await call(SettingsService.Get())),
       setImageMirrors: (mirrors) => call(SettingsService.SetImageMirrors(mirrors)),

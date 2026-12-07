@@ -51,6 +51,7 @@
     "start": "启动",
     "stop": "停止",
     "retry": "重试",
+    "terminal": "终端",
     "progress": {
       "downloading": "下载镜像",
       "downloadingOf": "下载镜像：{{done}} / {{total}}（{{percent}}%）",
@@ -165,6 +166,23 @@
       "deleteTitle": "删除快照 {{snapshot}}？",
       "deleteWhat": "快照会被永久删除，机器保持现状。"
     }
+  },
+  "terminal": {
+    "label": "终端",
+    "empty": "没有打开的终端。在机器列表里点“终端”打开。",
+    "expand": "展开终端面板（Ctrl+`）",
+    "collapse": "收起终端面板（Ctrl+`）",
+    "resize": "终端面板的高度",
+    "close": "关闭 {{name}} 的终端",
+    "numbered": "{{machine}}（{{n}}）",
+    "screen": "{{machine}} 的终端",
+    "starting": "正在启动",
+    "startingMachine": "正在启动 {{machine}}，运行后自动进入终端。",
+    "failed": "失败",
+    "startFailed": "{{machine}} 没能启动，终端没有打开。",
+    "ended": "已结束",
+    "exited": "Shell 已退出，退出码 {{code}}。",
+    "lost": "与会话的连接断开了。"
   },
   "settings": {
     "title": "全局设置",
