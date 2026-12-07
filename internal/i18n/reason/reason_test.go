@@ -161,6 +161,27 @@ func TestDescribe_AnUnknownIdentityIsNamed(t *testing.T) {
 	assert.Equal(t, reason.Message(zh, gone, "work"), "work 不存在。")
 }
 
+// What does not exist is said by its kind, not taken for what the user
+// named first: a Snapshot is no Machine.
+func TestDescribe_NotFoundSaysWhatIsMissing(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ kind, en, zh string }{
+		{"machine", "Machine nope does not exist.", "机器 nope 不存在。"},
+		{"identity", "Identity nope does not exist.", "身份 nope 不存在。"},
+		{"snapshot", "Snapshot nope does not exist.", "快照 nope 不存在。"},
+		{"template", "Template nope does not exist.", "模板 nope 不存在。"},
+		{"tool", "Tool nope does not exist.", "工具 nope 不存在。"},
+		{"secret", "Secret nope does not exist.", "机密 nope 不存在。"},
+	} {
+		err := apiError(t, codes.NotFound, tc.kind+" nope: not found", "not-found", map[string]string{"kind": tc.kind, "name": "nope"})
+		assert.Equal(t, reason.Describe(en, err, "work"), tc.en)
+		assert.Equal(t, reason.Describe(zh, err, "work"), tc.zh)
+	}
+	// A kind from a newer cagod: what the user named, as before.
+	newer := apiError(t, codes.NotFound, "volume nope: not found", "not-found", map[string]string{"kind": "volume", "name": "nope"})
+	assert.Equal(t, reason.Describe(en, newer, "work"), "work does not exist.")
+}
+
 func TestDescribe_StartsWithTheFieldForTheCLI(t *testing.T) {
 	t.Parallel()
 	err := apiError(t, codes.InvalidArgument, "mounts[1]: mount conflict", "mount/duplicate",

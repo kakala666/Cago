@@ -180,5 +180,5 @@ func TestMachineDetail_NotFound(t *testing.T) {
 	_, err := ui.NewMachineService(connect(t, d, i18n.English), &picker{}).Detail(t.Context(), "nope")
 	uiErr, ok := errors.AsType[*ui.ServiceError](err)
 	assert.Assert(t, ok, "%v", err)
-	assert.DeepEqual(t, *uiErr, ui.ServiceError{Code: "not-found", Message: "nope does not exist."})
+	assert.DeepEqual(t, *uiErr, ui.ServiceError{Code: "not-found", Message: "Machine nope does not exist."})
 }

@@ -59,7 +59,7 @@ func (s *Service) DeleteSecret(ctx context.Context, scope SecretScope, name stri
 	list, err := s.editLayer(scope, func(o string, l *domain.Layer) error {
 		i := slices.Index(l.Secrets, name)
 		if i < 0 {
-			return fmt.Errorf("secret %s: %w", name, domain.ErrNotFound)
+			return domain.NotFound(domain.SecretEntry, name)
 		}
 		l.Secrets = slices.Delete(l.Secrets, i, i+1)
 		owner = o

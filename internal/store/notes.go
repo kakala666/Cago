@@ -46,7 +46,7 @@ func (s *Store) SnapshotNotes(name domain.MachineName) (map[domain.SnapshotName]
 func (s *Store) SetSnapshotNote(name domain.MachineName, snap domain.SnapshotName, note string) error {
 	dir := s.path("machines", name.String())
 	if _, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("%s: %w", name, ErrNotFound)
+		return domain.NotFound(domain.MachineEntry, name.String())
 	}
 	raw, err := s.readNotes(name)
 	if err != nil {

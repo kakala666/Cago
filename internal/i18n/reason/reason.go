@@ -214,6 +214,8 @@ func Text(p i18n.Printer, code string, meta map[string]string, message, subject 
 		switch {
 		case meta["identity"] != "":
 			return p.T("error.unknown-identity", meta["identity"])
+		case meta["name"] != "" && p.Raw("error.not-found."+meta["kind"]) != "":
+			return p.T("error.not-found."+meta["kind"], meta["name"])
 		case meta["field"] == "identity", subject == "":
 			// From a cagod that did not name the Identity, or of nothing named.
 			return p.T("error.generic", message)

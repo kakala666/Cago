@@ -352,6 +352,42 @@ func TestErrors_Names(t *testing.T) {
 	checkError(t, errorCase{reason: "env-name", metadata: map[string]string{"name": "A-B"}}, err)
 }
 
+// What does not exist is named with its kind, so that clients say what it
+// is: a Snapshot's name is no Machine's.
+func TestErrors_NotFoundNamesWhatIsMissing(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	ctx := t.Context()
+	_, err := e.client.CreateMachine(ctx, &cagov1.CreateMachineRequest{Name: "work"})
+	assert.NilError(t, err)
+	_, err = e.client.StartMachine(ctx, &cagov1.StartMachineRequest{Name: "work"})
+	assert.NilError(t, err)
+	_, err = e.client.StopMachine(ctx, &cagov1.StopMachineRequest{Name: "work"})
+	assert.NilError(t, err)
+
+	notFound := func(kind, name string) errorCase {
+		return errorCase{code: codes.NotFound, reason: "not-found", metadata: map[string]string{"kind": kind, "name": name}}
+	}
+	_, err = e.client.StartMachine(ctx, &cagov1.StartMachineRequest{Name: "nope"})
+	checkError(t, notFound("machine", "nope"), err)
+	assert.Equal(t, reason.Describe(i18n.New(i18n.Chinese), err, "nope"), "机器 nope 不存在。")
+	assert.Equal(t, reason.Describe(i18n.New(i18n.English), err, "nope"), "Machine nope does not exist.")
+
+	_, err = e.client.RestoreSnapshot(ctx, &cagov1.RestoreSnapshotRequest{Machine: "work", Snapshot: "base"})
+	checkError(t, notFound("snapshot", "base"), err)
+	assert.Equal(t, reason.Describe(i18n.New(i18n.Chinese), err, "work"), "快照 base 不存在。")
+
+	_, err = e.client.DeleteIdentity(ctx, &cagov1.DeleteIdentityRequest{Name: "ghost"})
+	checkError(t, notFound("identity", "ghost"), err)
+	_, err = e.client.GetTemplateConfig(ctx, &cagov1.GetTemplateConfigRequest{Name: "ghost"})
+	checkError(t, notFound("template", "ghost"), err)
+	_, err = e.client.DeleteSecret(ctx, &cagov1.DeleteSecretRequest{
+		Scope: &cagov1.SecretScope{Owner: &cagov1.SecretScope_Machine{Machine: "work"}}, Name: "TOKEN",
+	})
+	checkError(t, notFound("secret", "TOKEN"), err)
+	assert.Equal(t, reason.Describe(i18n.New(i18n.English), err, "work"), "Secret TOKEN does not exist.")
+}
+
 func TestErrors_ResourcesChange(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)

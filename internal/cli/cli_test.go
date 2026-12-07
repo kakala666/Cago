@@ -183,10 +183,10 @@ func TestUnknownMachineIsALocalizedError(t *testing.T) {
 	r := newRig(t)
 	res := r.run(t, "", i18n.English, "ghost", "true")
 	assert.Equal(t, res.code, 1)
-	assert.Assert(t, strings.Contains(res.stderr, "does not exist"), res.stderr)
+	assert.Equal(t, res.stderr, "Machine ghost does not exist.\n")
 
 	res = r.run(t, "", i18n.Chinese, "ghost", "true")
-	assert.Assert(t, strings.Contains(res.stderr, "不存在"), res.stderr)
+	assert.Equal(t, res.stderr, "机器 ghost 不存在。\n")
 
 	res = r.run(t, "", i18n.Chinese, "create", "ls")
 	assert.Equal(t, res.code, 1)

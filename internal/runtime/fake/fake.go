@@ -357,7 +357,7 @@ func (r *Runtime) CreateSnapshot(_ context.Context, name domain.MachineName, sna
 	defer r.mu.Unlock()
 	inst, ok := r.machines[name]
 	if !ok {
-		return fmt.Errorf("machine %s: %w", name, domain.ErrNotFound)
+		return domain.NotFound(domain.MachineEntry, name.String())
 	}
 	if slices.ContainsFunc(inst.snapshots, func(s domain.Snapshot) bool { return s.Name == snap }) {
 		return fmt.Errorf("snapshot %s: %w", snap, domain.ErrExists)
@@ -402,11 +402,11 @@ func (r *Runtime) ListSnapshots(_ context.Context, name domain.MachineName) ([]d
 func (r *Runtime) snapshotIndex(name domain.MachineName, snap domain.SnapshotName) (int, error) {
 	inst, ok := r.machines[name]
 	if !ok {
-		return 0, fmt.Errorf("machine %s: %w", name, domain.ErrNotFound)
+		return 0, domain.NotFound(domain.MachineEntry, name.String())
 	}
 	i := slices.IndexFunc(inst.snapshots, func(s domain.Snapshot) bool { return s.Name == snap })
 	if i < 0 {
-		return 0, fmt.Errorf("snapshot %s: %w", snap, domain.ErrNotFound)
+		return 0, domain.NotFound(domain.SnapshotEntry, snap.String())
 	}
 	return i, nil
 }

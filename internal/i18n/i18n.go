@@ -165,6 +165,15 @@ var catalog = map[string]message{
 	"error.not-found":         {"%s does not exist.", "%s 不存在。"},
 	"error.already-exists":    {"%s already exists.", "%s 已存在。"},
 	"error.reserved":          {"\"%s\" is a reserved word and cannot be used as a name.", "“%s”是保留字，不能用作名称。"},
+
+	// What does not exist, by its kind (domain.EntryKind).
+	"error.not-found.machine":  {"Machine %s does not exist.", "机器 %s 不存在。"},
+	"error.not-found.identity": {"Identity %s does not exist.", "身份 %s 不存在。"},
+	"error.not-found.snapshot": {"Snapshot %s does not exist.", "快照 %s 不存在。"},
+	"error.not-found.template": {"Template %s does not exist.", "模板 %s 不存在。"},
+	"error.not-found.tool":     {"Tool %s does not exist.", "工具 %s 不存在。"},
+	"error.not-found.secret":   {"Secret %s does not exist.", "机密 %s 不存在。"},
+
 	"error.invalid-name": {
 		"Invalid name \"%s\": use 1-32 letters, digits and '-', starting with a letter and not ending with '-'.",
 		"名称“%s”无效：只能使用 1～32 个字母、数字和“-”，以字母开头，且不能以“-”结尾。",

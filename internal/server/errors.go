@@ -83,6 +83,7 @@ func checkMetadata(check domain.HostCheck) map[string]string {
 func classify(err error) classified {
 	var (
 		unknownIdentity *domain.UnknownIdentityError
+		notFound        *domain.NotFoundError
 		stateErr        *app.MachineStateError
 		missingSecret   *app.MissingSecretError
 		identityInUse   *app.IdentityInUseError
@@ -114,6 +115,10 @@ func classify(err error) classified {
 		// not-found, as before: older clients know it by its field.
 		return classified{code: codes.NotFound, reason: "not-found", metadata: map[string]string{
 			"identity": unknownIdentity.Identity.String(),
+		}}
+	case errors.As(err, &notFound):
+		return classified{code: codes.NotFound, reason: "not-found", metadata: map[string]string{
+			"kind": string(notFound.Kind), "name": notFound.Name,
 		}}
 	case errors.Is(err, domain.ErrNotFound):
 		return classified{code: codes.NotFound, reason: "not-found"}

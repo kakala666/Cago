@@ -100,7 +100,7 @@ func (s *ToolService) Detail(ctx context.Context, name string) (ToolDetail, erro
 	}
 	i := slices.IndexFunc(resp.GetTools(), func(t *cagov1.ToolSummary) bool { return t.GetName() == name })
 	if i < 0 {
-		return ToolDetail{}, &ServiceError{Code: "not-found", Message: s.b.printer().T("error.not-found", name)}
+		return ToolDetail{}, &ServiceError{Code: "not-found", Message: s.b.printer().T("error.not-found.tool", name)}
 	}
 	machines, err := c.ListMachines(ctx, &cagov1.ListMachinesRequest{})
 	if err != nil {

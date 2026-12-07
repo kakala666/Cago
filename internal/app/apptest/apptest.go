@@ -150,7 +150,7 @@ func (c Catalog) TemplateFile(name domain.TemplateName) (domain.Template, []byte
 			return t, []byte(TemplateYAML), nil
 		}
 	}
-	return domain.Template{}, nil, fmt.Errorf("template %s: %w", name, domain.ErrNotFound)
+	return domain.Template{}, nil, domain.NotFound(domain.TemplateEntry, name.String())
 }
 
 // Tools returns three default Tools, cjk-fonts, git and node (versions 24 and

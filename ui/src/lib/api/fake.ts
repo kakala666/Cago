@@ -330,7 +330,7 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
   ) {
     const m = machines.find((x) => x.name === machine);
     if (m === undefined) {
-      return Promise.reject(new ApiError("not-found", `${machine} does not exist.`));
+      return Promise.reject(new ApiError("not-found", `Machine ${machine} does not exist.`));
     }
     if (m.state !== MachineState.MachineStopped) {
       const status = m.state === MachineState.MachineNotCreated ? "never started" : m.state;
@@ -363,7 +363,7 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
 
   function snapshotIndex(list: Snapshot[], name: string): number {
     const i = list.findIndex((x) => x.name === name);
-    if (i < 0) throw new ApiError("not-found", `${name} does not exist.`);
+    if (i < 0) throw new ApiError("not-found", `Snapshot ${name} does not exist.`);
     return i;
   }
 
@@ -379,7 +379,7 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
   const secretValues = new Map<string, string>(Object.entries(opts.secretValues ?? {}));
   function identityOf(name: string): FakeIdentityState {
     const id = identities.get(name);
-    if (id === undefined) throw new ApiError("not-found", `${name} does not exist.`);
+    if (id === undefined) throw new ApiError("not-found", `Identity ${name} does not exist.`);
     return id;
   }
   /** Stores an Identity's configuration and reports it; returns its new version. */
@@ -431,7 +431,7 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
     const before = configText(name);
     const d = detailOf(name);
     if (before === undefined || d === undefined) {
-      throw new ApiError("not-found", `${name} does not exist.`);
+      throw new ApiError("not-found", `Machine ${name} does not exist.`);
     }
     const s = toSave(name, yaml, yamlToSettings(before), identityNames());
     configs.set(name, yaml);
@@ -624,7 +624,7 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
   function operation(op: "start" | "stop", name: string): Promise<void> {
     calls.push([op, name]);
     if (!machines.some((m) => m.name === name)) {
-      return Promise.reject(new ApiError("not-found", `${name} does not exist.`));
+      return Promise.reject(new ApiError("not-found", `Machine ${name} does not exist.`));
     }
     const done = new Promise<void>((resolve, reject) => {
       pending.set(name, { resolve, reject });
@@ -666,7 +666,8 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
           let m = defaultTemplateMachine();
           if (template !== "") {
             const t = templates.find((x) => x.name === template);
-            if (t === undefined) throw new ApiError("not-found", `${template} does not exist.`);
+            if (t === undefined)
+              throw new ApiError("not-found", `Template ${template} does not exist.`);
             m = t.machine;
           }
           const identity = m.identity ?? "";
@@ -689,7 +690,7 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
       detail: (name) => {
         const d = detailOf(name);
         if (d === undefined) {
-          return Promise.reject(new ApiError("not-found", `${name} does not exist.`));
+          return Promise.reject(new ApiError("not-found", `Machine ${name} does not exist.`));
         }
         return Promise.resolve(copyDetail(d));
       },
@@ -698,7 +699,8 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
       config: (name) =>
         attempt(() => {
           const yaml = configText(name);
-          if (yaml === undefined) throw new ApiError("not-found", `${name} does not exist.`);
+          if (yaml === undefined)
+            throw new ApiError("not-found", `Machine ${name} does not exist.`);
           return { yaml, settings: yamlToSettings(yaml), version: configVersion(name) };
         }),
       yamlToSettings: (yaml) => attempt(() => yamlToSettings(yaml)),
@@ -733,7 +735,7 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
       secretStatus: (name) =>
         attempt(() => {
           if (configText(name) === undefined) {
-            throw new ApiError("not-found", `${name} does not exist.`);
+            throw new ApiError("not-found", `Machine ${name} does not exist.`);
           }
           const declared = Object.entries(opts.machineSecrets?.[name] ?? {});
           return secretStatus(
@@ -744,7 +746,8 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
       setProxyPassword: (name, password) =>
         attempt(() => {
           const text = configText(name);
-          if (text === undefined) throw new ApiError("not-found", `${name} does not exist.`);
+          if (text === undefined)
+            throw new ApiError("not-found", `Machine ${name} does not exist.`);
           const { egress } = yamlToSettings(text);
           if (egress.mode !== EgressMode.EgressProxy || !/\/\/[^/@]+@/.test(egress.proxy)) {
             throw new ApiError("no-proxy-user", `Machine ${name} has no proxy with a username.`);
@@ -800,7 +803,7 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
       delete: (name) =>
         attempt(() => {
           if (!machines.some((m) => m.name === name)) {
-            throw new ApiError("not-found", `${name} does not exist.`);
+            throw new ApiError("not-found", `Machine ${name} does not exist.`);
           }
           machines = machines.filter((m) => m.name !== name);
           details.delete(name);
@@ -914,7 +917,8 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
       deleteSecret: (identity, name) =>
         attempt(() => {
           const change = changeSecrets(identity, (names) => {
-            if (!names.includes(name)) throw new ApiError("not-found", `${name} does not exist.`);
+            if (!names.includes(name))
+              throw new ApiError("not-found", `Secret ${name} does not exist.`);
             return names.filter((n) => n !== name);
           });
           secretValues.delete(`identity/${identity}/${name}`);
@@ -932,7 +936,7 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
     snapshots: {
       list: (machine) => {
         if (!machines.some((m) => m.name === machine)) {
-          return Promise.reject(new ApiError("not-found", `${machine} does not exist.`));
+          return Promise.reject(new ApiError("not-found", `Machine ${machine} does not exist.`));
         }
         return Promise.resolve((snapshots.get(machine) ?? []).map((x) => ({ ...x })));
       },
@@ -1013,7 +1017,7 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
         queueMicrotask(() => {
           const m = machines.find((x) => x.name === machine);
           if (!m) {
-            endTerminal(t, { error: `${machine} does not exist.` });
+            endTerminal(t, { error: `Machine ${machine} does not exist.` });
           } else if (m.state !== MachineState.MachineRunning) {
             endTerminal(t, { error: `${machine} is not running.` });
           } else if (!t.closed) {
