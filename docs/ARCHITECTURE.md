@@ -102,6 +102,7 @@ Cago/
 │  ├─ store/               配置文件的持久化
 │  ├─ server/              gRPC 服务（薄层：API ↔ app）
 │  ├─ client/              gRPC 客户端，确保 cagod 在运行（autostart/ 在后台启动它）
+│  ├─ cagodtest/           测试用的进程内 cagod（只给测试用）
 │  ├─ cli/                 命令行的命令定义（薄层：只调用 client）
 │  ├─ ui/                  桌面界面的 Go 服务，供前端调用（薄层：只调用 client）
 │  ├─ i18n/                中英文文案
@@ -521,7 +522,7 @@ ui/
 
 ### 测试（ADR-0012）
 
-- `internal/ui` 连假的 gRPC 服务测试转换规则和错误映射，同命令行。
+- `internal/ui` 连 `internal/cagodtest` 的进程内 cagod（真的服务层和应用层，假运行时）测试转换规则和错误映射，同命令行。
 - 前端的组件和页面跑在 `lib/api` 的假实现上（内存里的机器等数据，能模拟启动进度和失败）。`pnpm dev:fake` 不需要 cagod，在浏览器里打开整个界面和组件目录页。
 - 带真 cagod 和 Wails 窗口的端到端测试，等界面稳定后再定。
 
