@@ -477,7 +477,7 @@ export function toCreate(
   if (s.identity !== "" && !identities.includes(s.identity)) {
     throw new ApiError(
       "not-found",
-      `${s.identity} does not exist.`,
+      `Identity ${s.identity} does not exist.`,
       "identity",
       lineOf(text, "identity"),
     );

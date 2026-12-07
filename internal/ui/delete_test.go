@@ -52,7 +52,7 @@ func TestDeleteMachine_NotFound(t *testing.T) {
 
 	uiErr, ok := errors.AsType[*ui.ServiceError](err)
 	assert.Assert(t, ok, "got %v", err)
-	assert.DeepEqual(t, *uiErr, ui.ServiceError{Code: "not-found", Message: "ghost does not exist."})
+	assert.DeepEqual(t, *uiErr, ui.ServiceError{Code: "not-found", Message: "Machine ghost does not exist."})
 }
 
 // The configuration is deleted, but not the Secrets: the Machine is gone,

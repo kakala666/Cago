@@ -165,6 +165,27 @@ var catalog = map[string]message{
 	"error.not-found":         {"%s does not exist.", "%s 不存在。"},
 	"error.already-exists":    {"%s already exists.", "%s 已存在。"},
 	"error.reserved":          {"\"%s\" is a reserved word and cannot be used as a name.", "“%s”是保留字，不能用作名称。"},
+
+	// An operation that needs a stopped Machine, by the Machine's status:
+	// each a sentence of its own, as a status's label does not read well
+	// within one. Only the Snapshot operations need it.
+	"error.machine-state.not-created": {
+		"Machine %s has never been started, so it has no disk to snapshot yet; start it once first.",
+		"机器 %s 从未启动过，还没有可以拍快照的磁盘，请先启动一次。",
+	},
+	"error.machine-state.running":  {"Machine %s is running; stop it first.", "机器 %s 正在运行，请先停止它。"},
+	"error.machine-state.starting": {"Machine %s is starting; stop it once it has started.", "机器 %s 正在启动，请等它启动后再停止。"},
+	"error.machine-state.stopping": {"Machine %s is stopping; try again once it has stopped.", "机器 %s 正在停止，请等它停止后再试。"},
+	"error.machine-state.broken":   {"Machine %s is broken; this needs it stopped.", "机器 %s 已损坏，此操作需要机器处于停止状态。"},
+
+	// What does not exist, by its kind (domain.EntryKind).
+	"error.not-found.machine":  {"Machine %s does not exist.", "机器 %s 不存在。"},
+	"error.not-found.identity": {"Identity %s does not exist.", "身份 %s 不存在。"},
+	"error.not-found.snapshot": {"Snapshot %s does not exist.", "快照 %s 不存在。"},
+	"error.not-found.template": {"Template %s does not exist.", "模板 %s 不存在。"},
+	"error.not-found.tool":     {"Tool %s does not exist.", "工具 %s 不存在。"},
+	"error.not-found.secret":   {"Secret %s does not exist.", "机密 %s 不存在。"},
+
 	"error.invalid-name": {
 		"Invalid name \"%s\": use 1-32 letters, digits and '-', starting with a letter and not ending with '-'.",
 		"名称“%s”无效：只能使用 1～32 个字母、数字和“-”，以字母开头，且不能以“-”结尾。",
@@ -188,7 +209,7 @@ var catalog = map[string]message{
 	"name.must-start-with-letter": {"The name must start with a letter.", "名称必须以字母开头。"},
 	"name.ends-with-hyphen":       {"The name cannot end with '-'.", "名称不能以“-”结尾。"},
 	"name.too-long":               {"Use at most 32 characters.", "最多 32 个字符。"},
-	"error.machine-state":         {"Machine %s is %s; this needs a stopped machine.", "机器 %s 当前%s，此操作需要先停止机器。"},
+	"error.machine-state":         {"This needs machine %s to be stopped.", "此操作需要机器 %s 处于停止状态。"},
 	"error.missing-secret":        {"Secret %s of %s %s has no value. Set it with: cago secret set", "%[2]s %[3]s 的机密 %[1]s 还没有值，请用 cago secret set 设置"},
 	"error.identity-in-use":       {"Identity %s is still used by: %s", "身份 %s 仍被这些机器使用：%s"},
 	"error.machines-running":      {"Stop these machines first: %s", "请先停止这些机器：%s"},

@@ -56,7 +56,9 @@ func moveStorage(from, to string) error {
 	}
 	for _, name := range storageDirs {
 		if _, err := os.Stat(filepath.Join(to, name)); err == nil {
-			return fmt.Errorf("%s already exists; choose an empty directory", filepath.Join(to, name))
+			return &domain.StorageMoveError{
+				Reason: domain.StorageMoveOccupied, Storage: fromPath, Target: toPath, Occupied: toPath.Join(name),
+			}
 		}
 	}
 	if err := os.MkdirAll(to, 0o700); err != nil {

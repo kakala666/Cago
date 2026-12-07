@@ -125,7 +125,7 @@ func TestTemplateConfig_NotFound(t *testing.T) {
 
 	uiErr, ok := errors.AsType[*ui.ServiceError](err)
 	assert.Assert(t, ok, "got %v", err)
-	assert.DeepEqual(t, *uiErr, ui.ServiceError{Code: "not-found", Message: "ghost does not exist."})
+	assert.DeepEqual(t, *uiErr, ui.ServiceError{Code: "not-found", Message: "Template ghost does not exist."})
 }
 
 func TestNewMachineFromTemplate(t *testing.T) {

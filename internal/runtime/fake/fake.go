@@ -26,6 +26,7 @@ type Runtime struct {
 	syncs     map[domain.MachineName][]app.MountSyncStatus
 	kept      []string
 	moves     [][2]string
+	moveErr   error
 	startErr  error
 	progress  []app.StartProgress
 	meanwhile func()
@@ -78,12 +79,22 @@ func (r *Runtime) PruneImages(_ context.Context, keep []string) error {
 	return nil
 }
 
-// MoveStorage records the move.
+// MoveStorage records the move, or fails as FailMoveStorage says.
 func (r *Runtime) MoveStorage(_ context.Context, from, to string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.moveErr != nil {
+		return r.moveErr
+	}
 	r.moves = append(r.moves, [2]string{from, to})
 	return nil
+}
+
+// FailMoveStorage makes MoveStorage fail with err; nil undoes it.
+func (r *Runtime) FailMoveStorage(err error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.moveErr = err
 }
 
 // SetUsage makes Usage report u for the named Machine, as it is: Started
@@ -357,7 +368,7 @@ func (r *Runtime) CreateSnapshot(_ context.Context, name domain.MachineName, sna
 	defer r.mu.Unlock()
 	inst, ok := r.machines[name]
 	if !ok {
-		return fmt.Errorf("machine %s: %w", name, domain.ErrNotFound)
+		return domain.NotFound(domain.MachineEntry, name.String())
 	}
 	if slices.ContainsFunc(inst.snapshots, func(s domain.Snapshot) bool { return s.Name == snap }) {
 		return fmt.Errorf("snapshot %s: %w", snap, domain.ErrExists)
@@ -402,11 +413,11 @@ func (r *Runtime) ListSnapshots(_ context.Context, name domain.MachineName) ([]d
 func (r *Runtime) snapshotIndex(name domain.MachineName, snap domain.SnapshotName) (int, error) {
 	inst, ok := r.machines[name]
 	if !ok {
-		return 0, fmt.Errorf("machine %s: %w", name, domain.ErrNotFound)
+		return 0, domain.NotFound(domain.MachineEntry, name.String())
 	}
 	i := slices.IndexFunc(inst.snapshots, func(s domain.Snapshot) bool { return s.Name == snap })
 	if i < 0 {
-		return 0, fmt.Errorf("snapshot %s: %w", snap, domain.ErrNotFound)
+		return 0, domain.NotFound(domain.SnapshotEntry, snap.String())
 	}
 	return i, nil
 }

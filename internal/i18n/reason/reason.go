@@ -152,6 +152,7 @@ var reasonArgs = map[string][]string{
 	"storage-change":               {"storage"},
 	"storage-same":                 {"storage"},
 	"storage-inside":               {"target", "storage"},
+	"storage-occupied":             {"occupied"},
 	"missing-secret":               {"name", "origin", "owner"},
 	"insufficient-memory":          {"machine", "needed", "available"},
 	"snapshot-note":                {"snapshot", "machine"},
@@ -214,6 +215,8 @@ func Text(p i18n.Printer, code string, meta map[string]string, message, subject 
 		switch {
 		case meta["identity"] != "":
 			return p.T("error.unknown-identity", meta["identity"])
+		case meta["name"] != "" && p.Raw("error.not-found."+meta["kind"]) != "":
+			return p.T("error.not-found."+meta["kind"], meta["name"])
 		case meta["field"] == "identity", subject == "":
 			// From a cagod that did not name the Identity, or of nothing named.
 			return p.T("error.generic", message)
@@ -225,7 +228,10 @@ func Text(p i18n.Printer, code string, meta map[string]string, message, subject 
 		}
 		return p.T("error.already-exists", subject)
 	case "machine-state":
-		return p.T("error.machine-state", meta["machine"], p.T("status."+meta["status"]))
+		if key := "error.machine-state." + meta["status"]; p.Raw(key) != "" {
+			return p.T(key, meta["machine"])
+		}
+		return p.T("error.machine-state", meta["machine"])
 	case "host-check", "secret-store":
 		details := maps.Clone(meta)
 		delete(details, "check")

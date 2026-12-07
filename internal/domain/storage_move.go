@@ -20,6 +20,9 @@ const (
 	// StorageMoveInside: the folder is inside the storage's, where a copy
 	// would go into what it copies.
 	StorageMoveInside StorageMoveReason = "storage-inside"
+	// StorageMoveOccupied: the folder already holds a storage's lima or
+	// images, which a move does not overwrite.
+	StorageMoveOccupied StorageMoveReason = "storage-occupied"
 )
 
 // StorageMoveError reports a folder the storage cannot move to.
@@ -28,11 +31,16 @@ type StorageMoveError struct {
 	// Storage is where the storage is; Target, the folder asked for, both
 	// as given (not as links resolve them).
 	Storage, Target HostPath
+	// Occupied is what the folder already holds, for StorageMoveOccupied.
+	Occupied HostPath
 }
 
 func (e *StorageMoveError) Error() string {
-	if e.Reason == StorageMoveSame {
+	switch e.Reason {
+	case StorageMoveSame:
 		return fmt.Sprintf("the storage is already in %s", e.Storage)
+	case StorageMoveOccupied:
+		return fmt.Sprintf("%s already exists; choose a folder without lima or images in it", e.Occupied)
 	}
 	return fmt.Sprintf("%s is inside the storage's folder %s", e.Target, e.Storage)
 }

@@ -5,11 +5,38 @@ package domain
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 )
 
 // ErrNotFound reports a missing Machine, Identity, Template or other entry.
 var ErrNotFound = errors.New("not found")
+
+// EntryKind is the kind of a named entry, as NotFoundError reports it.
+type EntryKind string
+
+// The kinds of entries that can be missing.
+const (
+	MachineEntry  EntryKind = "machine"
+	IdentityEntry EntryKind = "identity"
+	SnapshotEntry EntryKind = "snapshot"
+	TemplateEntry EntryKind = "template"
+	ToolEntry     EntryKind = "tool"
+	SecretEntry   EntryKind = "secret"
+)
+
+// NotFoundError is ErrNotFound about the named entry of a kind.
+type NotFoundError struct {
+	Kind EntryKind
+	Name string
+}
+
+func (e *NotFoundError) Error() string { return fmt.Sprintf("%s %s: not found", e.Kind, e.Name) }
+
+func (e *NotFoundError) Unwrap() error { return ErrNotFound }
+
+// NotFound returns a NotFoundError about the named entry of kind.
+func NotFound(kind EntryKind, name string) error { return &NotFoundError{Kind: kind, Name: name} }
 
 // ErrExists reports an attempt to create something that already exists.
 var ErrExists = errors.New("already exists")

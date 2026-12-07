@@ -86,7 +86,7 @@ func (Catalog) TemplateFile(name domain.TemplateName) (domain.Template, []byte, 
 			return t, data, nil
 		}
 	}
-	return domain.Template{}, nil, fmt.Errorf("template %s: %w", name, domain.ErrNotFound)
+	return domain.Template{}, nil, domain.NotFound(domain.TemplateEntry, name.String())
 }
 
 // Tools returns the built-in Tool definitions.
