@@ -9,7 +9,7 @@ const maxLength = 32;
 const reserved = new Set(
   (
     "cp completion config create daemon delete doctor edit egress exec help identity image " +
-    "info init list login logs ls mount port ports restart rm run secret setup shell snapshot " +
+    "info init list login logs ls mount port ports restart rm run secret settings setup shell snapshot " +
     "ssh start status stop storage sync template tool update version"
   ).split(" "),
 );

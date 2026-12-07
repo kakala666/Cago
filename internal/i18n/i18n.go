@@ -187,6 +187,20 @@ var catalog = map[string]message{
 		"Moved the images and machine disks to %s.",
 		"已把镜像和机器磁盘搬到 %s。",
 	},
+	"settings.storage-dir": {"# The storage in effect: %s", "# 生效的存放位置：%s"},
+	"settings.saved":       {"Saved the settings.", "已保存设置。"},
+	"settings.changed": {
+		"Not saved: the settings were changed elsewhere while you edited them, and saving would overwrite that. Run cago settings edit again and copy your edits over.",
+		"没有保存：在你编辑期间，设置在别处被修改过，保存会覆盖那次修改。请重新运行 cago settings edit，再把你的修改复制过去。",
+	},
+	"settings.move-storage": {
+		"To move the images and machine disks elsewhere, run: cago storage move DIR",
+		"要把镜像和机器磁盘搬到别处，请运行：cago storage move 目录",
+	},
+	"error.cagod-too-old": {
+		"This cagod is too old for this command: it is from an older Cago. To restart cagod, stop the process whose ID is in %s; the next cago command starts it again.",
+		"cagod 版本过旧，不支持这条命令。要重启 cagod，请结束进程号记录在 %s 中的进程，下一条 cago 命令会重新启动它。",
+	},
 	"error.not-running": {"Machine %s is not running. Start it with: cago start %[1]s", "机器 %s 没有在运行。请用 cago start %[1]s 启动。"},
 	"error.offline-tools": {
 		"Machine %s is offline, but its image lacks these tools, which it would have to download: %s. Use the golden image, remove them from tools, or allow its network.",

@@ -34,6 +34,9 @@ type rig struct {
 	errTTY  bool // stderr is a terminal
 	// whileEditing, if set, runs while the editor has the file open.
 	whileEditing func(path string)
+	// edit, if set, is the user's edit of the file; otherwise they change
+	// "cpus: 4" to "cpus: 2".
+	edit func(doc string) string
 }
 
 func newRig(t *testing.T) rig {
@@ -75,6 +78,9 @@ func (r rig) run(t *testing.T, stdin string, lang i18n.Lang, args ...string) res
 			data, err := os.ReadFile(path)
 			if err != nil {
 				return err
+			}
+			if r.edit != nil {
+				return os.WriteFile(path, []byte(r.edit(string(data))), 0o600)
 			}
 			return os.WriteFile(path, bytes.Replace(data, []byte("cpus: 4"), []byte("cpus: 2"), 1), 0o600)
 		},

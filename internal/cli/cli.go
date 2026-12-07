@@ -14,6 +14,8 @@ import (
 	"slices"
 
 	"github.com/spf13/cobra"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	cagov1 "github.com/kakala666/cago/api/gen/cago/v1"
 	"github.com/kakala666/cago/internal/client"
@@ -133,7 +135,7 @@ func (c *cmdCtx) root() *cobra.Command {
 	root.SetErr(c.env.Stderr)
 	root.SetFlagErrorFunc(func(_ *cobra.Command, err error) error { return &usageError{msg: err.Error()} })
 	root.AddCommand(
-		c.createCmd(), c.listCmd(), c.startCmd(), c.stopCmd(), c.portsCmd(), c.syncCmd(), c.storageCmd(), c.setupCmd(), c.deleteCmd(), c.editCmd(),
+		c.createCmd(), c.listCmd(), c.startCmd(), c.stopCmd(), c.portsCmd(), c.syncCmd(), c.storageCmd(), c.settingsCmd(), c.setupCmd(), c.deleteCmd(), c.editCmd(),
 		c.runCmd(), c.shellCmd(), c.snapshotCmd(), c.identityCmd(), c.secretCmd(),
 		c.templateCmd(), c.toolCmd(), c.doctorCmd(), c.versionCmd(),
 	)
@@ -166,6 +168,12 @@ func (c *cmdCtx) call(subject string, f func(cagov1.CagoServiceClient) error) er
 }
 
 func (c *cmdCtx) fail(err error, subject string) {
+	if status.Code(err) == codes.Unimplemented {
+		// The RPC is newer than the cagod.
+		c.printf(c.env.Stderr, "%s\n", c.p.T("error.cagod-too-old", c.env.CagodPIDFile))
+		c.code = exitError
+		return
+	}
 	c.printf(c.env.Stderr, "%s\n", reason.Describe(c.p, err, subject))
 	c.code = exitError
 }
