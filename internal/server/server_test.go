@@ -101,6 +101,27 @@ func TestCheckHost(t *testing.T) {
 	assert.Equal(t, checks[2].GetStatus(), cagov1.HostCheckStatus_HOST_CHECK_STATUS_PASS)
 }
 
+func TestListMachines_StartingAndStopping(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	ctx := t.Context()
+	_, err := e.client.CreateMachine(ctx, &cagov1.CreateMachineRequest{Name: "work"})
+	assert.NilError(t, err)
+	var during cagov1.MachineStatus
+	e.runtime.Meanwhile(func() {
+		list, err := e.client.ListMachines(ctx, &cagov1.ListMachinesRequest{})
+		assert.NilError(t, err)
+		during = list.GetMachines()[0].GetStatus()
+	})
+
+	_, err = e.client.StartMachine(ctx, &cagov1.StartMachineRequest{Name: "work"})
+	assert.NilError(t, err)
+	assert.Equal(t, during, cagov1.MachineStatus_MACHINE_STATUS_STARTING)
+	_, err = e.client.StopMachine(ctx, &cagov1.StopMachineRequest{Name: "work"})
+	assert.NilError(t, err)
+	assert.Equal(t, during, cagov1.MachineStatus_MACHINE_STATUS_STOPPING)
+}
+
 func TestMachineLifecycle(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)

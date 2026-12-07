@@ -151,6 +151,10 @@ enum MachineStatus {
   MACHINE_STATUS_STOPPED = 2;
   MACHINE_STATUS_RUNNING = 3;
   MACHINE_STATUS_BROKEN = 4; // the runtime reports a VM it cannot run as is
+  // A start or stop is in progress. Clients older than these values show
+  // them as unknown.
+  MACHINE_STATUS_STARTING = 5;
+  MACHINE_STATUS_STOPPING = 6;
 }
 
 message MachineSummary {
