@@ -104,6 +104,10 @@ const (
 	MachineStatus_MACHINE_STATUS_STOPPED     MachineStatus = 2
 	MachineStatus_MACHINE_STATUS_RUNNING     MachineStatus = 3
 	MachineStatus_MACHINE_STATUS_BROKEN      MachineStatus = 4 // the runtime reports a VM it cannot run as is
+	// A start or stop is in progress. Clients older than these values show
+	// them as unknown.
+	MachineStatus_MACHINE_STATUS_STARTING MachineStatus = 5
+	MachineStatus_MACHINE_STATUS_STOPPING MachineStatus = 6
 )
 
 // Enum value maps for MachineStatus.
@@ -114,6 +118,8 @@ var (
 		2: "MACHINE_STATUS_STOPPED",
 		3: "MACHINE_STATUS_RUNNING",
 		4: "MACHINE_STATUS_BROKEN",
+		5: "MACHINE_STATUS_STARTING",
+		6: "MACHINE_STATUS_STOPPING",
 	}
 	MachineStatus_value = map[string]int32{
 		"MACHINE_STATUS_UNSPECIFIED": 0,
@@ -121,6 +127,8 @@ var (
 		"MACHINE_STATUS_STOPPED":     2,
 		"MACHINE_STATUS_RUNNING":     3,
 		"MACHINE_STATUS_BROKEN":      4,
+		"MACHINE_STATUS_STARTING":    5,
+		"MACHINE_STATUS_STOPPING":    6,
 	}
 )
 
@@ -5207,13 +5215,15 @@ const file_cago_v1_cago_proto_rawDesc = "" +
 	"\x1dHOST_CHECK_STATUS_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x16HOST_CHECK_STATUS_PASS\x10\x01\x12\x1a\n" +
 	"\x16HOST_CHECK_STATUS_WARN\x10\x02\x12\x1a\n" +
-	"\x16HOST_CHECK_STATUS_FAIL\x10\x03*\xa2\x01\n" +
+	"\x16HOST_CHECK_STATUS_FAIL\x10\x03*\xdc\x01\n" +
 	"\rMachineStatus\x12\x1e\n" +
 	"\x1aMACHINE_STATUS_UNSPECIFIED\x10\x00\x12\x1e\n" +
 	"\x1aMACHINE_STATUS_NOT_CREATED\x10\x01\x12\x1a\n" +
 	"\x16MACHINE_STATUS_STOPPED\x10\x02\x12\x1a\n" +
 	"\x16MACHINE_STATUS_RUNNING\x10\x03\x12\x19\n" +
-	"\x15MACHINE_STATUS_BROKEN\x10\x04*\x90\x01\n" +
+	"\x15MACHINE_STATUS_BROKEN\x10\x04\x12\x1b\n" +
+	"\x17MACHINE_STATUS_STARTING\x10\x05\x12\x1b\n" +
+	"\x17MACHINE_STATUS_STOPPING\x10\x06*\x90\x01\n" +
 	"\n" +
 	"ToolSource\x12\x1b\n" +
 	"\x17TOOL_SOURCE_UNSPECIFIED\x10\x00\x12\x18\n" +

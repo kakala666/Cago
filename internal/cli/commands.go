@@ -12,12 +12,12 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
-	"text/tabwriter"
 	"time"
 
 	"github.com/spf13/cobra"
 
 	cagov1 "github.com/kakala666/cago/api/gen/cago/v1"
+	"github.com/kakala666/cago/internal/cli/table"
 	"github.com/kakala666/cago/internal/hostsetup"
 	"github.com/kakala666/cago/internal/i18n"
 	"github.com/kakala666/cago/internal/i18n/reason"
@@ -62,8 +62,8 @@ func (c *cmdCtx) listCmd() *cobra.Command {
 				}
 				w := c.table("machines.header")
 				for _, m := range resp.GetMachines() {
-					c.printf(w, "%s\t%s\t%s\t%d\t%s\t%s\t%s\n", m.GetName(), c.status(m.GetStatus()),
-						dash(m.GetIdentity()), m.GetCpus(), m.GetMemory(), m.GetDisk(), m.GetEgressMode())
+					w.Row(m.GetName(), c.status(m.GetStatus()),
+						dash(m.GetIdentity()), fmt.Sprint(m.GetCpus()), m.GetMemory(), m.GetDisk(), m.GetEgressMode())
 				}
 				_ = w.Flush()
 				c.problems(resp.GetProblems())
@@ -113,7 +113,7 @@ func (c *cmdCtx) portsCmd() *cobra.Command {
 			if e := p.GetError(); e != "" {
 				host += "  " + c.p.T("ports.failed", e)
 			}
-			c.printf(w, "%s\t%s\t%s\n", p.GetProtocol(), p.GetGuestAddress(), host)
+			w.Row(p.GetProtocol(), p.GetGuestAddress(), host)
 		}
 		return w.Flush()
 	})
@@ -177,8 +177,9 @@ func (c *cmdCtx) editCmd() *cobra.Command {
 		Args:  args(cobra.ExactArgs(1)),
 		RunE: func(_ *cobra.Command, a []string) error {
 			return c.call(a[0], func(client cagov1.CagoServiceClient) error {
+				doc := c.editedConfig(a[0])
 				if identity {
-					return c.editYAML(a[0], func() (string, string, error) {
+					return c.editYAML(doc, func() (string, string, error) {
 						r, err := client.GetIdentityConfig(c.ctx, &cagov1.GetIdentityConfigRequest{Name: a[0]})
 						return r.GetYaml(), r.GetVersion(), err
 					}, func(doc, version string) error {
@@ -186,7 +187,7 @@ func (c *cmdCtx) editCmd() *cobra.Command {
 						return err
 					})
 				}
-				return c.editYAML(a[0], func() (string, string, error) {
+				return c.editYAML(doc, func() (string, string, error) {
 					r, err := client.GetMachineConfig(c.ctx, &cagov1.GetMachineConfigRequest{Name: a[0]})
 					return r.GetYaml(), r.GetVersion(), err
 				}, func(doc, version string) error {
@@ -200,16 +201,35 @@ func (c *cmdCtx) editCmd() *cobra.Command {
 	return cmd
 }
 
+// editedDoc describes a document the user edits with editYAML.
+type editedDoc struct {
+	file    string // the name of the temporary file, as for os.CreateTemp
+	subject string // what the user named, for the error messages
+	saved   string // the message once it is saved
+	changed string // the message when it was changed meanwhile
+	// hint, if set, adds advice to the message of an error applying it;
+	// "" for none.
+	hint func(err error) string
+}
+
+// editedConfig is a Machine's or an Identity's configuration.
+func (c *cmdCtx) editedConfig(name string) editedDoc {
+	return editedDoc{
+		file: "cago-" + name + "-*.yaml", subject: name,
+		saved: c.p.T("config.saved", name), changed: c.p.T("config.changed", name),
+	}
+}
+
 // editYAML fetches a document and its version, lets the user edit it and
 // applies the result at that version: cagod refuses it if the document
 // changed meanwhile. If applying fails, the edited file is kept and its path
 // printed.
-func (c *cmdCtx) editYAML(name string, get func() (doc, version string, err error), apply func(doc, version string) error) error {
+func (c *cmdCtx) editYAML(e editedDoc, get func() (doc, version string, err error), apply func(doc, version string) error) error {
 	doc, version, err := get()
 	if err != nil {
 		return err
 	}
-	f, err := os.CreateTemp("", "cago-"+name+"-*.yaml")
+	f, err := os.CreateTemp("", e.file)
 	if err != nil {
 		return err
 	}
@@ -232,16 +252,21 @@ func (c *cmdCtx) editYAML(name string, get func() (doc, version string, err erro
 	}
 	if err := apply(string(edited), version); err != nil {
 		if code, _ := reason.Code(err); code == "config-changed" {
-			c.printf(c.env.Stderr, "%s\n", c.p.T("config.changed", name))
+			c.printf(c.env.Stderr, "%s\n", e.changed)
 			c.code = exitError
 		} else {
-			c.fail(err, name)
+			c.fail(err, e.subject)
+		}
+		if e.hint != nil {
+			if hint := e.hint(err); hint != "" {
+				c.printf(c.env.Stderr, "%s\n", hint)
+			}
 		}
 		c.say("config.kept", path)
 		return nil
 	}
 	os.Remove(path)
-	c.say("config.saved", name)
+	c.printf(c.env.Stdout, "%s\n", e.saved)
 	return nil
 }
 
@@ -286,7 +311,7 @@ func (c *cmdCtx) snapshotCmd() *cobra.Command {
 						if s.GetCreatedUnix() != 0 {
 							created = time.Unix(s.GetCreatedUnix(), 0).Format(time.DateTime)
 						}
-						c.printf(w, "%s\t%s\n", s.GetName(), created)
+						w.Row(s.GetName(), created)
 					}
 					return w.Flush()
 				})
@@ -336,7 +361,7 @@ func (c *cmdCtx) identityCmd() *cobra.Command {
 					}
 					w := c.table("identities.header")
 					for _, id := range resp.GetIdentities() {
-						c.printf(w, "%s\t%s\t%s\t%d\n", id.GetName(), dash(id.GetDescription()), dash(strings.Join(id.GetSecrets(), ",")), id.GetMounts())
+						w.Row(id.GetName(), dash(id.GetDescription()), dash(strings.Join(id.GetSecrets(), ",")), fmt.Sprint(id.GetMounts()))
 					}
 					_ = w.Flush()
 					c.problems(resp.GetProblems())
@@ -527,7 +552,7 @@ func (c *cmdCtx) templateCmd() *cobra.Command {
 				}
 				w := c.table("templates.header")
 				for _, t := range resp.GetTemplates() {
-					c.printf(w, "%s\t%s\t%s\t%s\n", t.GetName(), c.source(t.GetBuiltIn()), dash(strings.Join(t.GetTools(), ",")),
+					w.Row(t.GetName(), c.source(t.GetBuiltIn()), dash(strings.Join(t.GetTools(), ",")),
 						c.description(t.GetDescription(), t.GetDescriptionZh()))
 				}
 				_ = w.Flush()
@@ -555,7 +580,7 @@ func (c *cmdCtx) toolCmd() *cobra.Command {
 					if t.GetDefault() {
 						def = "*"
 					}
-					c.printf(w, "%s%s\t%s\t%s\t%s\t%s\n", t.GetName(), def, c.source(t.GetBuiltIn()),
+					w.Row(t.GetName()+def, c.source(t.GetBuiltIn()),
 						dash(strings.Join(t.GetVersions(), ",")), dash(strings.Join(t.GetRequires(), ",")),
 						c.description(t.GetDescription(), t.GetDescriptionZh()))
 				}
@@ -594,10 +619,12 @@ func (c *cmdCtx) simple(use, short string, f func(cagov1.CagoServiceClient, stri
 	}
 }
 
-func (c *cmdCtx) table(headerKey string) *tabwriter.Writer {
-	w := tabwriter.NewWriter(c.env.Stdout, 0, 0, 2, ' ', 0)
-	c.printf(w, "%s\n", c.p.T(headerKey))
-	return w
+// table starts a table on stdout under the header at headerKey, its column
+// titles separated by tabs.
+func (c *cmdCtx) table(headerKey string) *table.Table {
+	t := table.New(c.env.Stdout)
+	t.Row(strings.Split(c.p.T(headerKey), "\t")...)
+	return t
 }
 
 // description picks a Tool's or Template's description in the CLI's
@@ -625,6 +652,10 @@ func (c *cmdCtx) status(s cagov1.MachineStatus) string {
 		return c.p.T("status.running")
 	case cagov1.MachineStatus_MACHINE_STATUS_BROKEN:
 		return c.p.T("status.broken")
+	case cagov1.MachineStatus_MACHINE_STATUS_STARTING:
+		return c.p.T("state.starting")
+	case cagov1.MachineStatus_MACHINE_STATUS_STOPPING:
+		return c.p.T("state.stopping")
 	default:
 		return c.p.T("status.unknown")
 	}

@@ -23,6 +23,11 @@ const (
 	StatusStopped    Status = "stopped"
 	StatusRunning    Status = "running"
 	StatusBroken     Status = "broken" // the runtime reports a VM it cannot run as is
+	// Starting and stopping are the Service's own: a Runtime never reports
+	// them. While a start or stop runs, the Runtime may see the VM half up
+	// or half down and call it broken; the Service reports these instead.
+	StatusStarting Status = "starting"
+	StatusStopping Status = "stopping"
 )
 
 // MachineSpec is everything a Runtime needs to start a Machine.
@@ -269,6 +274,8 @@ type Service struct {
 	// configs serializes the changes of each Machine's and Identity's
 	// configuration, for the same reason.
 	configs keyedMutex
+	// busy is what each Machine is doing: its starts and stops in progress.
+	busy busy
 }
 
 // New returns a Service.

@@ -52,6 +52,26 @@ func TestMachineList(t *testing.T) {
 	})
 }
 
+func TestMachineList_StartingAndStopping(t *testing.T) {
+	t.Parallel()
+	d := cagodtest.New(t, cagodtest.Options{})
+	ctx := t.Context()
+	_, err := d.Client.CreateMachine(ctx, &cagov1.CreateMachineRequest{Name: "work"})
+	assert.NilError(t, err)
+	svc := ui.NewMachineService(connect(t, d, i18n.English), &picker{})
+	var during ui.MachineState
+	d.Runtime.Meanwhile(func() {
+		rows, err := svc.List(ctx)
+		assert.NilError(t, err)
+		during = rows[0].State
+	})
+
+	assert.NilError(t, svc.Start(ctx, "work"))
+	assert.Equal(t, during, ui.MachineStarting)
+	assert.NilError(t, svc.Stop(ctx, "work"))
+	assert.Equal(t, during, ui.MachineStopping)
+}
+
 func TestMachineList_None(t *testing.T) {
 	t.Parallel()
 	d := cagodtest.New(t, cagodtest.Options{})

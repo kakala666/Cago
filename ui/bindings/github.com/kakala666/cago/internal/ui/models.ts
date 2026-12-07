@@ -621,10 +621,14 @@ export enum MachineState {
     MachineUnknown = "unknown",
 
     /**
-     * Only events report these: a Machine on its way, and one gone.
+     * A Machine on its way, in the list and in events.
      */
     MachineStarting = "starting",
     MachineStopping = "stopping",
+
+    /**
+     * Only events report this: a Machine gone.
+     */
     MachineDeleted = "deleted",
 };
 

@@ -37,6 +37,9 @@ type rig struct {
 	term     string
 	// whileEditing, if set, runs while the editor has the file open.
 	whileEditing func(path string)
+	// edit, if set, is the user's edit of the file; otherwise they change
+	// "cpus: 4" to "cpus: 2".
+	edit func(doc string) string
 }
 
 func newRig(t *testing.T) rig {
@@ -81,6 +84,9 @@ func (r rig) run(t *testing.T, stdin string, lang i18n.Lang, args ...string) res
 			if err != nil {
 				return err
 			}
+			if r.edit != nil {
+				return os.WriteFile(path, []byte(r.edit(string(data))), 0o600)
+			}
 			return os.WriteFile(path, bytes.Replace(data, []byte("cpus: 4"), []byte("cpus: 2"), 1), 0o600)
 		},
 	})
@@ -104,6 +110,25 @@ func TestCreateAndList(t *testing.T) {
 	res = r.run(t, "", i18n.Chinese, "ls")
 	assert.Assert(t, strings.Contains(res.stdout, "名称"), res.stdout)
 	assert.Assert(t, strings.Contains(res.stdout, "未创建"), res.stdout)
+}
+
+func TestListWhileStartingAndStopping(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	assert.Equal(t, r.run(t, "", i18n.English, "create", "work").code, 0)
+	var english, chinese string
+	r.runtime.Meanwhile(func() {
+		english = r.run(t, "", i18n.English, "ls").stdout
+		chinese = r.run(t, "", i18n.Chinese, "ls").stdout
+	})
+
+	assert.Equal(t, r.run(t, "", i18n.English, "start", "work").code, 0)
+	assert.Assert(t, strings.Contains(english, "starting"), english)
+	assert.Assert(t, strings.Contains(chinese, "启动中"), chinese)
+
+	assert.Equal(t, r.run(t, "", i18n.English, "stop", "work").code, 0)
+	assert.Assert(t, strings.Contains(english, "stopping"), english)
+	assert.Assert(t, strings.Contains(chinese, "停止中"), chinese)
 }
 
 func TestCatalogDescriptionsInTheLanguage(t *testing.T) {
@@ -143,6 +168,13 @@ func TestMachineFirstExec(t *testing.T) {
 	res = r.run(t, "", i18n.English, "run", "work", "--", "ls", "-la")
 	assert.Equal(t, res.code, 5)
 	assert.Equal(t, res.stdout, "ls -la:")
+
+	res = r.run(t, "", i18n.English, "work", "--", "ls", "-la")
+	assert.Equal(t, res.code, 5)
+	assert.Equal(t, res.stdout, "ls -la:", "a leading -- only separates, as in cago run")
+
+	res = r.run(t, "", i18n.English, "work", "echo", "--", "x")
+	assert.Equal(t, res.stdout, "echo -- x:", "a later -- is the command's")
 }
 
 func TestUnknownMachineIsALocalizedError(t *testing.T) {
@@ -325,6 +357,42 @@ func TestIdentityList_ShowsTheDescription(t *testing.T) {
 	res = r.run(t, "", i18n.Chinese, "identity", "ls")
 	header, _, _ := strings.Cut(res.stdout, "\n")
 	assert.DeepEqual(t, strings.Fields(header), []string{"名称", "说明", "机密", "挂载"})
+}
+
+func TestTables_AlignChineseByDisplayWidth(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	assert.Equal(t, r.run(t, "", i18n.English, "identity", "create", "work").code, 0)
+	assert.Equal(t, r.run(t, "", i18n.English, "identity", "create", "home").code, 0)
+	_, err := r.client.ApplyIdentityConfig(t.Context(), &cagov1.ApplyIdentityConfigRequest{
+		Yaml: "apiVersion: cago/v1\nkind: Identity\nname: work\ndescription: 公司账号\nsecrets: [GH_TOKEN]\n",
+	})
+	assert.NilError(t, err)
+
+	res := r.run(t, "", i18n.Chinese, "identity", "ls")
+	assert.Equal(t, res.code, 0, res.stderr)
+	assert.Equal(t, res.stdout, ""+
+		"名称  说明      机密      挂载\n"+
+		"home  -         -         0\n"+
+		"work  公司账号  GH_TOKEN  0\n")
+
+	res = r.run(t, "", i18n.English, "identity", "ls")
+	assert.Equal(t, res.code, 0, res.stderr)
+	assert.Equal(t, res.stdout, ""+
+		"NAME  DESCRIPTION  SECRETS   MOUNTS\n"+
+		"home  -            -         0\n"+
+		"work  公司账号     GH_TOKEN  0\n")
+
+	_, err = r.client.ApplyIdentityConfig(t.Context(), &cagov1.ApplyIdentityConfigRequest{
+		Yaml: "apiVersion: cago/v1\nkind: Identity\nname: work\ndescription: 公司 Company 账号\nsecrets: [GH_TOKEN]\n",
+	})
+	assert.NilError(t, err)
+	res = r.run(t, "", i18n.Chinese, "identity", "ls")
+	assert.Equal(t, res.code, 0, res.stderr)
+	assert.Equal(t, res.stdout, ""+
+		"名称  说明               机密      挂载\n"+
+		"home  -                  -         0\n"+
+		"work  公司 Company 账号  GH_TOKEN  0\n")
 }
 
 func TestSecretValueComesFromStdinOnly(t *testing.T) {

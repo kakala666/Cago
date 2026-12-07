@@ -4,9 +4,11 @@
 package lima
 
 import (
+	"bytes"
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"sync"
 	"testing"
 
@@ -29,11 +31,16 @@ func stoppedMachine(t *testing.T, home, name string, doc []byte) domain.MachineN
 	return n
 }
 
+// goldenLimaYAML is the translated lima.yaml of the golden test, with its
+// Mount's Windows path made an absolute path on this host: Lima rejects a
+// lima.yaml whose Mount location is not absolute.
 func goldenLimaYAML(t *testing.T) []byte {
 	t.Helper()
 	doc, err := os.ReadFile(filepath.Join("testdata", "lima-work.golden.yaml"))
 	assert.NilError(t, err)
-	return doc
+	const windowsMount = `"D:\\code\\app"`
+	assert.Assert(t, bytes.Contains(doc, []byte(windowsMount)), "the golden lima.yaml no longer mounts %s", windowsMount)
+	return bytes.ReplaceAll(doc, []byte(windowsMount), []byte(strconv.Quote(t.TempDir())))
 }
 
 // While Lima creates a Machine's VM, its lima.yaml may be half written (Lima
