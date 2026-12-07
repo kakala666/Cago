@@ -129,5 +129,124 @@ func TestDeletingAMachineOrIdentityRemovesItsSecrets(t *testing.T) {
 	assert.Equal(t, len(h.secrets.All()), 0, "no orphaned credentials are left behind")
 }
 
+func TestSecretStatus_SaysWhichSecretsHaveAValue(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	must(h.svc.CreateMachine(t.Context(), app.CreateMachineRequest{Name: "work"}))
+	must(h.svc.CreateIdentity(t.Context(), "team"))
+	assert.NilError(t, errOf(h.svc.SetSecret(t.Context(), app.MachineScope("work"), "GH_TOKEN", "v")))
+	assert.NilError(t, h.svc.UpdateMachine(t.Context(), "work", func(m *domain.Machine) error {
+		m.Layer.Secrets = append(m.Layer.Secrets, "FORGOTTEN") // declared in the file, never set
+		return nil
+	}))
+	assert.NilError(t, errOf(h.svc.SetSecret(t.Context(), app.IdentityScope("team"), "API_KEY", "v")))
+
+	assert.DeepEqual(t, must(h.svc.SecretStatus(t.Context(), app.MachineScope("work"), nil)), []app.SecretState{
+		{Name: "GH_TOKEN", Set: true}, {Name: "FORGOTTEN", Set: false},
+	})
+	assert.DeepEqual(t, must(h.svc.SecretStatus(t.Context(), app.IdentityScope("team"), nil)), []app.SecretState{
+		{Name: "API_KEY", Set: true},
+	})
+	// Names asked for: one the configuration does not declare has no value,
+	// even if the credential store still has one.
+	assert.NilError(t, h.secrets.SetSecret(t.Context(), domain.FromIdentity, "team", "LEFTOVER", "v"))
+	assert.DeepEqual(t, must(h.svc.SecretStatus(t.Context(), app.IdentityScope("team"), []string{"LEFTOVER", "API_KEY"})),
+		[]app.SecretState{{Name: "LEFTOVER", Set: false}, {Name: "API_KEY", Set: true}})
+}
+
+func TestSecretStatus_Errors(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	must(h.svc.CreateMachine(t.Context(), app.CreateMachineRequest{Name: "work"}))
+	assert.NilError(t, errOf(h.svc.SetSecret(t.Context(), app.MachineScope("work"), "GH_TOKEN", "v")))
+
+	assert.Assert(t, errors.Is(errOf(h.svc.SecretStatus(t.Context(), app.MachineScope("ghost"), nil)), domain.ErrNotFound))
+	assert.Assert(t, errors.Is(errOf(h.svc.SecretStatus(t.Context(), app.IdentityScope("ghost"), nil)), domain.ErrNotFound))
+	unreachable := errors.New("credential store unreachable")
+	h.secrets.Fail(unreachable)
+	assert.Assert(t, errors.Is(errOf(h.svc.SecretStatus(t.Context(), app.MachineScope("work"), nil)), unreachable),
+		"a store that cannot tell is not \"not set\"")
+	assert.Assert(t, errors.Is(errOf(h.svc.ProxyPasswordSet(t.Context(), "work")), unreachable))
+}
+
+func TestProxyPasswordSet(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	must(h.svc.CreateMachine(t.Context(), app.CreateMachineRequest{Name: "work"}))
+	withProxy(t, h, "work", "http://alice@proxy.example:3128")
+
+	assert.Equal(t, must(h.svc.ProxyPasswordSet(t.Context(), "work")), false)
+	assert.NilError(t, h.svc.SetProxyPassword(t.Context(), "work", "hunter2"))
+	assert.Equal(t, must(h.svc.ProxyPasswordSet(t.Context(), "work")), true)
+	assert.Assert(t, errors.Is(errOf(h.svc.ProxyPasswordSet(t.Context(), "ghost")), domain.ErrNotFound))
+}
+
+// A saved proxy that no longer takes the password kept for it loses it:
+// the password of another account or proxy must not linger.
+func TestSavingAMachine_DeletesAStaleProxyPassword(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name  string
+		after func(t *testing.T) domain.Egress
+		kept  bool
+	}{
+		{"saved as it was", proxyEgress("http://alice@proxy.example:3128"), true},
+		{"the same proxy written another way", proxyEgress("http://alice@Proxy.Example:3128/"), true},
+		{"direct", func(*testing.T) domain.Egress { return domain.DirectEgress() }, false},
+		{"offline", func(*testing.T) domain.Egress { return domain.OfflineEgress() }, false},
+		{"another host", proxyEgress("http://alice@other.example:3128"), false},
+		{"another port", proxyEgress("http://alice@proxy.example:8080"), false},
+		{"no username", proxyEgress("http://proxy.example:3128"), false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			h := newHarness(t)
+			m := must(h.svc.CreateMachine(t.Context(), app.CreateMachineRequest{Name: "work"}))
+			withProxy(t, h, "work", "http://alice@proxy.example:3128")
+			assert.NilError(t, h.svc.SetProxyPassword(t.Context(), "work", "hunter2"))
+			changed := must(h.store.LoadMachine(m.Name))
+			changed.Egress = tt.after(t)
+
+			must(h.svc.ReplaceMachine(t.Context(), changed, ""))
+
+			_, kept := h.secrets.All()["proxy/work/password"]
+			assert.Equal(t, kept, tt.kept)
+		})
+	}
+}
+
+// Deleting the stale password comes after the save, which stands if it
+// fails: the error says the password is left, with the saved version.
+func TestSavingAMachine_ReportsAProxyPasswordItCouldNotDelete(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	m := must(h.svc.CreateMachine(t.Context(), app.CreateMachineRequest{Name: "work"}))
+	withProxy(t, h, "work", "http://alice@proxy.example:3128")
+	assert.NilError(t, h.svc.SetProxyPassword(t.Context(), "work", "hunter2"))
+	unreachable := errors.New("credential store unreachable")
+	h.secrets.Fail(unreachable)
+	changed := must(h.store.LoadMachine(m.Name))
+	changed.Egress = domain.DirectEgress()
+
+	version, err := h.svc.ReplaceMachine(t.Context(), changed, "")
+
+	var left *app.ProxyPasswordLeftError
+	assert.Assert(t, errors.As(err, &left))
+	assert.Equal(t, left.Machine, "work")
+	assert.Assert(t, errors.Is(err, unreachable))
+	saved, current, err := h.store.LoadMachineVersion(m.Name)
+	assert.NilError(t, err)
+	assert.Equal(t, saved.Egress.Mode(), domain.EgressDirect, "saved all the same")
+	assert.Equal(t, version, current)
+}
+
+func proxyEgress(s string) func(t *testing.T) domain.Egress {
+	return func(t *testing.T) domain.Egress {
+		t.Helper()
+		return domain.ProxyEgress(must(domain.ParseProxy(s)))
+	}
+}
+
 // errOf is the error of a call that also returns a value.
 func errOf[T any](_ T, err error) error { return err }
