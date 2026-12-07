@@ -124,7 +124,7 @@ func (s *Service) editLayer(scope SecretScope, edit func(owner string, l *domain
 		if err := id.Validate(); err != nil {
 			return SecretList{}, err
 		}
-		saved, err := s.saveIdentity(id)
+		saved, err := s.saveIdentity(id, nil)
 		return secretList(id.Layer, saved), err
 	}
 	n, err := domain.ParseMachineName(scope.owner)
@@ -142,7 +142,7 @@ func (s *Service) editLayer(scope SecretScope, edit func(owner string, l *domain
 	if err := m.Validate(); err != nil {
 		return SecretList{}, err
 	}
-	saved, err := s.saveMachine(m)
+	saved, err := s.saveMachine(m, nil)
 	return secretList(m.Layer, saved), err
 }
 

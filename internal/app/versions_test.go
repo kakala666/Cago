@@ -24,14 +24,14 @@ func TestReplaceMachine_ChecksTheVersionItWasReadAt(t *testing.T) {
 	assert.NilError(t, err)
 	assert.Assert(t, v1 != "")
 	m.DisplayName = "first"
-	v2, err := h.svc.ReplaceMachine(ctx, m, v1)
+	v2, err := h.svc.ReplaceMachine(ctx, m, nil, v1)
 	assert.NilError(t, err, "the version it was read at")
 	assert.Assert(t, v2 != v1)
 	_, current, _ := h.svc.GetMachine(ctx, "work")
 	assert.Equal(t, current, v2, "the version returned is the one saved")
 
 	m.DisplayName = "second"
-	_, err = h.svc.ReplaceMachine(ctx, m, v1)
+	_, err = h.svc.ReplaceMachine(ctx, m, nil, v1)
 	var changed *app.ConfigChangedError
 	assert.Assert(t, errors.As(err, &changed), "got %v", err)
 	assert.DeepEqual(t, *changed, app.ConfigChangedError{Kind: app.MachineConfig, Name: "work"})
@@ -39,7 +39,7 @@ func TestReplaceMachine_ChecksTheVersionItWasReadAt(t *testing.T) {
 	assert.Equal(t, got.DisplayName, "first", "nothing saved")
 
 	m.DisplayName = "unchecked"
-	_, err = h.svc.ReplaceMachine(ctx, m, "")
+	_, err = h.svc.ReplaceMachine(ctx, m, nil, "")
 	assert.NilError(t, err, "no version: saved without checking, as before")
 }
 
@@ -52,17 +52,17 @@ func TestReplaceIdentity_ChecksTheVersionItWasReadAt(t *testing.T) {
 	id, v1, err := h.svc.GetIdentity(ctx, "team")
 	assert.NilError(t, err)
 	id.Git.UserName = "first"
-	v2, err := h.svc.ReplaceIdentity(ctx, id, v1)
+	v2, err := h.svc.ReplaceIdentity(ctx, id, nil, v1)
 	assert.NilError(t, err)
 	assert.Assert(t, v2 != v1)
 
 	id.Git.UserName = "second"
-	_, err = h.svc.ReplaceIdentity(ctx, id, v1)
+	_, err = h.svc.ReplaceIdentity(ctx, id, nil, v1)
 	var changed *app.ConfigChangedError
 	assert.Assert(t, errors.As(err, &changed), "got %v", err)
 	assert.DeepEqual(t, *changed, app.ConfigChangedError{Kind: app.IdentityConfig, Name: "team"})
 
-	_, err = h.svc.ReplaceIdentity(ctx, id, v2)
+	_, err = h.svc.ReplaceIdentity(ctx, id, nil, v2)
 	assert.NilError(t, err)
 }
 
@@ -73,11 +73,11 @@ func TestReplaceSettings_ChecksTheVersionItWasReadAt(t *testing.T) {
 
 	_, _, v1, err := h.svc.Settings(ctx)
 	assert.NilError(t, err)
-	v2, err := h.svc.ReplaceSettings(ctx, domain.Settings{ImageMirrors: []string{"https://a.example/"}}, v1)
+	v2, err := h.svc.ReplaceSettings(ctx, domain.Settings{ImageMirrors: []string{"https://a.example/"}}, nil, v1)
 	assert.NilError(t, err)
 	assert.Assert(t, v2 != v1)
 
-	_, err = h.svc.ReplaceSettings(ctx, domain.Settings{ImageMirrors: []string{"https://b.example/"}}, v1)
+	_, err = h.svc.ReplaceSettings(ctx, domain.Settings{ImageMirrors: []string{"https://b.example/"}}, nil, v1)
 	var changed *app.ConfigChangedError
 	assert.Assert(t, errors.As(err, &changed), "got %v", err)
 	assert.DeepEqual(t, *changed, app.ConfigChangedError{Kind: app.SettingsConfig})
@@ -102,14 +102,14 @@ func TestSetSecret_ChangesTheVersion(t *testing.T) {
 
 	// A save from before the Secret would drop its name: refused.
 	m.DisplayName = "edited"
-	_, err = h.svc.ReplaceMachine(ctx, m, before)
+	_, err = h.svc.ReplaceMachine(ctx, m, nil, before)
 	var changed *app.ConfigChangedError
 	assert.Assert(t, errors.As(err, &changed), "got %v", err)
 	assert.DeepEqual(t, must(h.store.LoadMachine(m.Name)).Layer.Secrets, []string{"GH_TOKEN"})
 
 	// With the version SetSecret returned, it goes through.
 	m.Layer.Secrets = set.Names
-	_, err = h.svc.ReplaceMachine(ctx, m, set.Version)
+	_, err = h.svc.ReplaceMachine(ctx, m, nil, set.Version)
 	assert.NilError(t, err)
 
 	deleted, err := h.svc.DeleteSecret(ctx, app.MachineScope("work"), "GH_TOKEN")
@@ -148,17 +148,17 @@ func TestConcurrentSaves_OnlyOneWins(t *testing.T) {
 		wg.Go(func() {
 			mm := m
 			mm.DisplayName = string(rune('a' + i))
-			_, err := h.svc.ReplaceMachine(ctx, mm, mv)
+			_, err := h.svc.ReplaceMachine(ctx, mm, nil, mv)
 			record("machine", err)
 		})
 		wg.Go(func() {
 			ii := id
 			ii.Git.UserName = string(rune('a' + i))
-			_, err := h.svc.ReplaceIdentity(ctx, ii, iv)
+			_, err := h.svc.ReplaceIdentity(ctx, ii, nil, iv)
 			record("identity", err)
 		})
 		wg.Go(func() {
-			_, err := h.svc.ReplaceSettings(ctx, domain.Settings{ImageMirrors: []string{"https://" + string(rune('a'+i)) + ".example/"}}, sv)
+			_, err := h.svc.ReplaceSettings(ctx, domain.Settings{ImageMirrors: []string{"https://" + string(rune('a'+i)) + ".example/"}}, nil, sv)
 			record("settings", err)
 		})
 		wg.Go(func() {

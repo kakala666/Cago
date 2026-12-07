@@ -44,7 +44,11 @@ func addMirror(mirror string) func(string) string {
 func TestSettingsEdit(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
-	r.edit = addMirror("https://mirror.example/cago/")
+	var edited string
+	r.edit = func(doc string) string {
+		edited = doc + "# the office's first\nimageMirrors:\n  - 'https://mirror.example/cago/' # fast\n"
+		return edited
+	}
 
 	res := r.run(t, "", i18n.English, "settings", "edit")
 	assert.Equal(t, res.code, 0, res.stderr)
@@ -52,7 +56,7 @@ func TestSettingsEdit(t *testing.T) {
 
 	got, err := r.client.GetSettings(t.Context(), &cagov1.GetSettingsRequest{})
 	assert.NilError(t, err)
-	assert.Assert(t, strings.Contains(got.GetYaml(), "https://mirror.example/cago/"), got.GetYaml())
+	assert.Equal(t, got.GetYaml(), edited, "saved as written")
 }
 
 func TestSettingsEdit_Unchanged(t *testing.T) {

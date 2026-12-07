@@ -68,8 +68,8 @@ func view(data []byte) (any, error) {
 	return v, nil
 }
 
-// normalize ends every line of text with "\n", the last one included.
-func normalize(text []byte) []byte {
+// Normalize ends every line of text with "\n", the last one included.
+func Normalize(text []byte) []byte {
 	s := strings.ReplaceAll(string(text), "\r\n", "\n")
 	if s != "" && !strings.HasSuffix(s, "\n") {
 		s += "\n"
@@ -96,7 +96,7 @@ type textEdit struct {
 }
 
 func newEditor(text []byte) (*editor, error) {
-	s := string(normalize(text))
+	s := string(Normalize(text))
 	file, err := parser.ParseBytes([]byte(s), parser.ParseComments)
 	if err != nil {
 		return nil, syntaxErr(err)

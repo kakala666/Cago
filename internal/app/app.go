@@ -190,17 +190,27 @@ func (s TerminalSize) Normalized() TerminalSize {
 // file does, edits by hand included. The Load*Version methods return it with
 // what they read, and the Create and Save methods the version of what they
 // wrote.
+//
+// The files are the user's: the defaults are filled in when one is read,
+// not written into it. The Create and Save methods take text, the
+// configuration as the user wrote it, which they store as written; with
+// no text (nil), Create writes only what is set and Save writes the
+// change into the file, leaving the rest of it as it was. CreateMachine's
+// text may also be the Template file the Machine was made from.
 type Store interface {
-	CreateMachine(m domain.Machine) (string, error)
-	SaveMachine(m domain.Machine) (string, error)
+	CreateMachine(m domain.Machine, text []byte) (string, error)
+	SaveMachine(m domain.Machine, text []byte) (string, error)
 	LoadMachine(name domain.MachineName) (domain.Machine, error)
 	LoadMachineVersion(name domain.MachineName) (domain.Machine, string, error)
+	// LoadMachineFile also returns the file as written.
+	LoadMachineFile(name domain.MachineName) (domain.Machine, []byte, string, error)
 	DeleteMachine(name domain.MachineName) error
 	ListMachines() ([]domain.Machine, []domain.LoadProblem)
-	CreateIdentity(id domain.Identity) (string, error)
-	SaveIdentity(id domain.Identity) (string, error)
+	CreateIdentity(id domain.Identity, text []byte) (string, error)
+	SaveIdentity(id domain.Identity, text []byte) (string, error)
 	LoadIdentity(name domain.IdentityName) (domain.Identity, error)
 	LoadIdentityVersion(name domain.IdentityName) (domain.Identity, string, error)
+	LoadIdentityFile(name domain.IdentityName) (domain.Identity, []byte, string, error)
 	DeleteIdentity(name domain.IdentityName) error
 	ListIdentities() ([]domain.Identity, []domain.LoadProblem)
 	LoadTemplate(name domain.TemplateName) (domain.Template, error)
@@ -210,7 +220,10 @@ type Store interface {
 	// LoadSettings reads Cago's own settings, the defaults if there are none.
 	LoadSettings() (domain.Settings, error)
 	LoadSettingsVersion() (domain.Settings, string, error)
-	SaveSettings(s domain.Settings) (string, error)
+	// LoadSettingsFile also returns the file as written; without one, its
+	// header.
+	LoadSettingsFile() (domain.Settings, []byte, string, error)
+	SaveSettings(s domain.Settings, text []byte) (string, error)
 	// ConfigDir is the configuration directory the store keeps its files in.
 	ConfigDir() domain.HostPath
 	// ListTools lists the user's own Tool definitions (ADR-0014).

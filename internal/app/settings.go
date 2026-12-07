@@ -36,13 +36,27 @@ func (s *Service) Settings(context.Context) (domain.Settings, domain.HostPath, s
 	return settings, settings.StorageDir(s.d.Store.ConfigDir()), version, nil
 }
 
+// SettingsFile returns settings.yaml as written (only its header if there
+// is none), the storage directory and the settings' version.
+func (s *Service) SettingsFile(context.Context) ([]byte, domain.HostPath, string, error) {
+	s.settingsMu.Lock()
+	defer s.settingsMu.Unlock()
+	settings, data, version, err := s.d.Store.LoadSettingsFile()
+	if err != nil {
+		return nil, domain.HostPath{}, "", err
+	}
+	return data, settings.StorageDir(s.d.Store.ConfigDir()), version, nil
+}
+
 // ReplaceSettings replaces Cago's own settings and returns their new
 // version. Their storage must stay where it is (StorageChangeError):
 // MoveStorage moves it. Naming the configuration directory is the same as
 // leaving the storage unset. A caller that read the settings at version
 // fails with ConfigChangedError if they changed since; an empty version is
-// not checked.
-func (s *Service) ReplaceSettings(_ context.Context, settings domain.Settings, version string) (string, error) {
+// not checked. text is settings as written, which replaces settings.yaml
+// as written; nil writes settings into it, changing it only where they
+// do.
+func (s *Service) ReplaceSettings(_ context.Context, settings domain.Settings, text []byte, version string) (string, error) {
 	s.settingsMu.Lock()
 	defer s.settingsMu.Unlock()
 	current, now, err := s.d.Store.LoadSettingsVersion()
@@ -57,6 +71,8 @@ func (s *Service) ReplaceSettings(_ context.Context, settings domain.Settings, v
 	if !asked.Equal(storage) {
 		return "", &StorageChangeError{Storage: storage, Asked: asked}
 	}
-	settings.Storage = current.Storage
-	return s.d.Store.SaveSettings(settings)
+	if text == nil {
+		settings.Storage = current.Storage
+	}
+	return s.d.Store.SaveSettings(settings, text)
 }

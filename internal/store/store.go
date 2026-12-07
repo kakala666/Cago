@@ -71,24 +71,34 @@ const (
 	settingsFile = "settings.yaml"
 )
 
-// CreateMachine stores a new Machine and returns the version of its file;
-// it fails with ErrExists if the name is taken.
-func (s *Store) CreateMachine(m domain.Machine) (string, error) {
-	data, err := config.FormatMachine(m)
+// The files keep what the user wrote (docs/ARCHITECTURE.md §5): a file
+// given as text is stored as written, its lines only made to end in "\n";
+// a change made by Cago is written into the file in place
+// (config.EditMachine), and a new file Cago makes writes only what is set.
+// The defaults are filled in when a file is read, not written into it.
+
+// CreateMachine stores a new Machine m and returns the version of its file;
+// it fails with ErrExists if the name is taken. text is m as written: the
+// machine.yaml it was read from, stored as written, or the Template file
+// it was made from, kept but for what m changes in it. With no text, the
+// file writes only what m sets beyond the defaults.
+func (s *Store) CreateMachine(m domain.Machine, text []byte) (string, error) {
+	data, err := config.EditMachine(text, m)
 	if err != nil {
 		return "", err
 	}
+	data = config.Normalize(data)
 	return written(data, s.create(s.path("machines", m.Name.String()), machineFile, data))
 }
 
-// SaveMachine updates an existing Machine and returns the version of its
-// file; it fails with ErrNotFound if there is none.
-func (s *Store) SaveMachine(m domain.Machine) (string, error) {
-	data, err := config.FormatMachine(m)
-	if err != nil {
-		return "", err
-	}
-	return written(data, s.update(s.path("machines", m.Name.String()), machineFile, data))
+// SaveMachine saves m, an existing Machine, and returns the version of its
+// file; it fails with ErrNotFound if there is none. text is m as written,
+// the machine.yaml it was read from, which replaces the file as written.
+// With no text, m is written into the file, which changes only where m
+// does.
+func (s *Store) SaveMachine(m domain.Machine, text []byte) (string, error) {
+	path := s.path("machines", m.Name.String(), machineFile)
+	return s.save(path, text, func(text []byte) ([]byte, error) { return config.EditMachine(text, m) })
 }
 
 // LoadMachine reads a Machine.
@@ -99,8 +109,40 @@ func (s *Store) LoadMachine(name domain.MachineName) (domain.Machine, error) {
 
 // LoadMachineVersion reads a Machine and the version of its file.
 func (s *Store) LoadMachineVersion(name domain.MachineName) (domain.Machine, string, error) {
+	m, _, version, err := s.LoadMachineFile(name)
+	return m, version, err
+}
+
+// LoadMachineFile reads a Machine, its file as written and its version.
+func (s *Store) LoadMachineFile(name domain.MachineName) (domain.Machine, []byte, string, error) {
 	return loadNamed(s.path("machines", name.String(), machineFile), name.String(), config.ParseMachine,
 		func(m domain.Machine) string { return m.Name.String() })
+}
+
+// save writes the file at path, which must exist, and returns its version:
+// text as written, if any, else what edit makes of the file. A file edit
+// leaves as it was is not written again.
+func (s *Store) save(path string, text []byte, edit func([]byte) ([]byte, error)) (string, error) {
+	current, err := atomicfile.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", fmt.Errorf("%s: %w", filepath.Base(filepath.Dir(path)), ErrNotFound)
+	}
+	if err != nil {
+		return "", err
+	}
+	base := text
+	if base == nil {
+		base = current
+	}
+	data, err := edit(base)
+	if err != nil {
+		return "", err
+	}
+	if text == nil && string(data) == string(current) {
+		return versionOf(current), nil
+	}
+	data = config.Normalize(data)
+	return written(data, writeAtomic(path, data))
 }
 
 // DeleteMachine removes a Machine's directory.
@@ -120,24 +162,24 @@ func (s *Store) ListMachines() (machines []domain.Machine, problems []Problem) {
 	}, func(m domain.Machine) string { return m.Name.String() })
 }
 
-// CreateIdentity stores a new Identity and returns the version of its
-// file; it fails with ErrExists if the name is taken.
-func (s *Store) CreateIdentity(id domain.Identity) (string, error) {
-	data, err := config.FormatIdentity(id)
+// CreateIdentity stores a new Identity id and returns the version of its
+// file; it fails with ErrExists if the name is taken. text, if any, is id
+// as written, stored as written; with none, the file writes only what id
+// sets.
+func (s *Store) CreateIdentity(id domain.Identity, text []byte) (string, error) {
+	data, err := config.EditIdentity(text, id)
 	if err != nil {
 		return "", err
 	}
+	data = config.Normalize(data)
 	return written(data, s.create(s.path("identities", id.Name.String()), identityFile, data))
 }
 
-// SaveIdentity updates an existing Identity and returns the version of its
-// file.
-func (s *Store) SaveIdentity(id domain.Identity) (string, error) {
-	data, err := config.FormatIdentity(id)
-	if err != nil {
-		return "", err
-	}
-	return written(data, s.update(s.path("identities", id.Name.String()), identityFile, data))
+// SaveIdentity saves an existing Identity and returns the version of its
+// file, as SaveMachine does.
+func (s *Store) SaveIdentity(id domain.Identity, text []byte) (string, error) {
+	path := s.path("identities", id.Name.String(), identityFile)
+	return s.save(path, text, func(text []byte) ([]byte, error) { return config.EditIdentity(text, id) })
 }
 
 // LoadIdentity reads an Identity.
@@ -148,6 +190,12 @@ func (s *Store) LoadIdentity(name domain.IdentityName) (domain.Identity, error) 
 
 // LoadIdentityVersion reads an Identity and the version of its file.
 func (s *Store) LoadIdentityVersion(name domain.IdentityName) (domain.Identity, string, error) {
+	id, _, version, err := s.LoadIdentityFile(name)
+	return id, version, err
+}
+
+// LoadIdentityFile reads an Identity, its file as written and its version.
+func (s *Store) LoadIdentityFile(name domain.IdentityName) (domain.Identity, []byte, string, error) {
 	return loadNamed(s.path("identities", name.String(), identityFile), name.String(), config.ParseIdentity,
 		func(id domain.Identity) string { return id.Name.String() })
 }
@@ -190,12 +238,7 @@ func (s *Store) LoadTemplate(name domain.TemplateName) (domain.Template, error) 
 
 // LoadTemplateFile reads a user Template and its file as written.
 func (s *Store) LoadTemplateFile(name domain.TemplateName) (domain.Template, []byte, error) {
-	var data []byte
-	t, _, err := loadNamed(s.path("templates", name.String()+".yaml"), name.String(),
-		func(b []byte) (domain.Template, error) {
-			data = b
-			return config.ParseTemplate(b)
-		},
+	t, data, _, err := loadNamed(s.path("templates", name.String()+".yaml"), name.String(), config.ParseTemplate,
 		func(t domain.Template) string { return t.Name.String() })
 	if err != nil {
 		return domain.Template{}, nil, err
@@ -226,13 +269,19 @@ func (s *Store) ConfigDir() domain.HostPath {
 	return p
 }
 
-// SaveSettings writes settings.yaml and returns its version.
-func (s *Store) SaveSettings(settings domain.Settings) (string, error) {
-	data, err := config.FormatSettings(settings)
-	if err != nil {
-		return "", err
+// SaveSettings saves settings and returns the version of settings.yaml, as
+// SaveMachine does; without a settings.yaml, one is made.
+func (s *Store) SaveSettings(settings domain.Settings, text []byte) (string, error) {
+	path := s.path(settingsFile)
+	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
+		data, err := config.EditSettings(text, settings)
+		if err != nil {
+			return "", err
+		}
+		data = config.Normalize(data)
+		return written(data, writeAtomic(path, data))
 	}
-	return written(data, writeAtomic(s.path(settingsFile), data))
+	return s.save(path, text, func(text []byte) ([]byte, error) { return config.EditSettings(text, settings) })
 }
 
 // LoadSettings reads settings.yaml; without one, the settings are the
@@ -245,19 +294,28 @@ func (s *Store) LoadSettings() (domain.Settings, error) {
 // LoadSettingsVersion reads settings.yaml and its version; without one, the
 // settings are the defaults, and the version that of an empty file.
 func (s *Store) LoadSettingsVersion() (domain.Settings, string, error) {
+	settings, _, version, err := s.LoadSettingsFile()
+	return settings, version, err
+}
+
+// LoadSettingsFile reads settings.yaml, as written, and its version;
+// without one, the settings are the defaults, the file only its header and
+// the version that of an empty file.
+func (s *Store) LoadSettingsFile() (domain.Settings, []byte, string, error) {
 	path := s.path(settingsFile)
 	data, err := atomicfile.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return domain.Settings{}, versionOf(nil), nil
+		header, err := config.EditSettings(nil, domain.Settings{})
+		return domain.Settings{}, header, versionOf(nil), err
 	}
 	if err != nil {
-		return domain.Settings{}, "", err
+		return domain.Settings{}, nil, "", err
 	}
 	settings, err := config.ParseSettings(data)
 	if err != nil {
-		return domain.Settings{}, "", fmt.Errorf("%s: %w", path, err)
+		return domain.Settings{}, nil, "", fmt.Errorf("%s: %w", path, err)
 	}
-	return settings, versionOf(data), nil
+	return settings, data, versionOf(data), nil
 }
 
 // versionOf is the version of a configuration file with content data: a hash
@@ -300,14 +358,6 @@ func (s *Store) create(dir, file string, data []byte) error {
 	return writeAtomic(filepath.Join(dir, file), data)
 }
 
-// update rewrites file in an existing dir.
-func (s *Store) update(dir, file string, data []byte) error {
-	if _, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("%s: %w", filepath.Base(dir), ErrNotFound)
-	}
-	return writeAtomic(filepath.Join(dir, file), data)
-}
-
 // writeAtomic replaces the file at path, so readers never see it partially
 // written.
 func writeAtomic(path string, data []byte) error {
@@ -315,24 +365,24 @@ func writeAtomic(path string, data []byte) error {
 }
 
 // loadNamed reads and parses the file at path, which must be named want, and
-// returns it with its version.
-func loadNamed[T any](path, want string, parse func([]byte) (T, error), nameOf func(T) string) (_ T, version string, _ error) {
+// returns it with the file as written and its version.
+func loadNamed[T any](path, want string, parse func([]byte) (T, error), nameOf func(T) string) (_ T, data []byte, version string, _ error) {
 	var zero T
 	data, err := atomicfile.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return zero, "", fmt.Errorf("%s: %w", want, ErrNotFound)
+		return zero, nil, "", fmt.Errorf("%s: %w", want, ErrNotFound)
 	}
 	if err != nil {
-		return zero, "", err
+		return zero, nil, "", err
 	}
 	v, err := parse(data)
 	if err != nil {
-		return zero, "", fmt.Errorf("%s: %w", path, err)
+		return zero, nil, "", fmt.Errorf("%s: %w", path, err)
 	}
 	if got := nameOf(v); got != want {
-		return zero, "", &NameMismatchError{Dir: want, InFile: got}
+		return zero, nil, "", &NameMismatchError{Dir: want, InFile: got}
 	}
-	return v, versionOf(data), nil
+	return v, data, versionOf(data), nil
 }
 
 func removeDir(dir string) error {
@@ -378,7 +428,7 @@ func listFiles[T any](dir string, parse func([]byte) (T, error), nameOf func(T) 
 		if e.IsDir() || !isYAML {
 			continue
 		}
-		v, _, err := loadNamed(filepath.Join(dir, e.Name()), base, parse, nameOf)
+		v, _, _, err := loadNamed(filepath.Join(dir, e.Name()), base, parse, nameOf)
 		if err != nil {
 			problems = append(problems, Problem{Name: base, Err: err})
 			continue

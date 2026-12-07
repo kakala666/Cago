@@ -306,7 +306,7 @@ func TestEvents_ConfigurationChangesArePublished(t *testing.T) {
 
 	m, v, _ := h.svc.GetMachine(ctx, "work")
 	m.DisplayName = "edited"
-	replaced := must(h.svc.ReplaceMachine(ctx, m, v))
+	replaced := must(h.svc.ReplaceMachine(ctx, m, nil, v))
 	assert.DeepEqual(t, next(t, sub), app.Event{Machine: "work", Config: &app.ConfigChange{Version: replaced}})
 
 	set := must(h.svc.SetSecret(ctx, app.MachineScope("work"), "TOKEN", "v"))
@@ -314,7 +314,7 @@ func TestEvents_ConfigurationChangesArePublished(t *testing.T) {
 
 	id, iv, _ := h.svc.GetIdentity(ctx, "team")
 	id.Git.UserName = "me"
-	idReplaced := must(h.svc.ReplaceIdentity(ctx, id, iv))
+	idReplaced := must(h.svc.ReplaceIdentity(ctx, id, nil, iv))
 	assert.DeepEqual(t, next(t, sub), app.Event{Identity: &app.IdentityChange{
 		Name: "team", Change: app.ChangeModified, Version: idReplaced,
 	}})
