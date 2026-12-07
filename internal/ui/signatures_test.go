@@ -24,6 +24,7 @@ import (
 // the package whose name ends in Service.
 var services = []any{
 	&ui.AppService{},
+	&ui.HostCheckService{},
 	&ui.MachineService{},
 	&ui.SettingsService{},
 }

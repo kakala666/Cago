@@ -10,6 +10,7 @@ import { List, ListRow } from "../List/List";
 import { ListPane } from "../ListPane/ListPane";
 import { NavRail } from "../NavRail/NavRail";
 import { Callout, Code, EmptyState, Note } from "../Notice/Notice";
+import { CommandList } from "../CommandList/CommandList";
 import { SearchField } from "../SearchField/SearchField";
 import { Segmented } from "../Segmented/Segmented";
 import { StatusBadge, type StatusTone } from "../StatusBadge/StatusBadge";
@@ -24,6 +25,7 @@ import {
   StopIcon,
   FolderIcon,
   SettingsIcon,
+  HostCheckIcon,
   WarningIcon,
   TerminalIcon,
   CloseIcon,
@@ -43,7 +45,7 @@ function Entry({ name, children }: { name: string; children: ReactNode }) {
   );
 }
 
-const tones: StatusTone[] = ["running", "busy", "error", "stopped"];
+const tones: StatusTone[] = ["running", "busy", "warning", "error", "stopped"];
 const rows = [
   {
     name: "work",
@@ -130,6 +132,30 @@ export function Catalog() {
             items={[
               { key: "a", label: "Active", icon: MachinesIcon, href: "#/catalog", active: true },
               { key: "b", label: "Other", icon: SearchIcon, href: "#/catalog", active: false },
+              {
+                key: "c",
+                label: "Quiet mark",
+                icon: HostCheckIcon,
+                href: "#/catalog",
+                active: false,
+                mark: { tone: "quiet", label: "All is well" },
+              },
+              {
+                key: "d",
+                label: "Warning",
+                icon: HostCheckIcon,
+                href: "#/catalog",
+                active: false,
+                mark: { tone: "warning", label: "2 warnings", count: 2 },
+              },
+              {
+                key: "e",
+                label: "Error",
+                icon: HostCheckIcon,
+                href: "#/catalog",
+                active: false,
+                mark: { tone: "error", label: "12 problems", count: 12 },
+              },
             ]}
           />
         </div>
@@ -256,6 +282,31 @@ export function Catalog() {
             What went wrong and where to look.
           </Callout>
         </div>
+        <div className={s.wide}>
+          <Callout tone="warning" title="With an action" action={<Button>Go there</Button>}>
+            Something to look at elsewhere.
+          </Callout>
+        </div>
+      </Entry>
+
+      <Entry name="CommandList (click Copy)">
+        <div className={s.wide}>
+          <CommandList
+            label="Commands"
+            commands={[
+              { label: "Debian, Ubuntu", command: "sudo apt install qemu-system-x86" },
+              { label: "Fedora", command: "sudo dnf install qemu-kvm" },
+              {
+                label: "",
+                command:
+                  "a command without a label, long enough to wrap onto another line when the pane is narrow",
+              },
+            ]}
+            copyLabel="Copy"
+            copiedLabel="Copied"
+            onCopy={() => Promise.resolve()}
+          />
+        </div>
       </Entry>
 
       <Entry name="Note">
@@ -283,6 +334,12 @@ export function Catalog() {
                 <StatusBadge tone="running" label="cagod connected" />
                 <StatusBadge tone="busy" label="Reconnecting to cagod…" />
                 <span>Machines: 3, running: 1</span>
+                <StatusBadge tone="running" label="Host checks passed" href="#/catalog" />
+                <StatusBadge
+                  tone="warning"
+                  label="Host checks: 1 need attention"
+                  href="#/catalog"
+                />
               </>
             }
             end={<span>Version 0.1.0</span>}

@@ -94,10 +94,13 @@
   --row-height: 52px;
   --nav-width: 56px;
   --nav-item-size: 40px;
+  --nav-mark-dot: 6px;
+  --nav-mark-size: 14px;
   --list-width: 340px;
   --list-min-width: 280px;
   --statusbar-height: 26px;
   --content-max-width: 760px;
+  --command-label-width: 120px;
   --catalog-frame-height: 320px;
   --dock-header-height: 32px;
   --dock-handle-size: 5px;

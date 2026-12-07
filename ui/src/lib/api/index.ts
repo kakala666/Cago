@@ -1,5 +1,5 @@
 // lib/api: the only way to the UI's Go services (docs/ARCHITECTURE.md §10).
-import { createFakeApi, sampleFailures, sampleMachines } from "./fake";
+import { createFakeApi, sampleFailures, sampleHostChecks, sampleMachines } from "./fake";
 import type { Api } from "./types";
 
 export * from "./types";
@@ -7,6 +7,7 @@ export { updateCagod, updateMachine } from "./cache";
 export {
   createFake,
   createFakeApi,
+  passingHostChecks,
   sampleMachines,
   type FakeControl,
   type FakeOptions,
@@ -22,6 +23,8 @@ export {
   useStartMachine,
   useStopMachine,
   useSettings,
+  useHostChecks,
+  useCopyToClipboard,
 } from "./context";
 
 /**
@@ -36,6 +39,7 @@ export async function loadApi(): Promise<Api> {
     return createFakeApi({
       machines: sampleMachines(),
       failStarts: sampleFailures(),
+      hostChecks: sampleHostChecks(),
       moveStorageMs: 1500,
       lang: lang.startsWith("zh") ? "zh" : "en",
     });

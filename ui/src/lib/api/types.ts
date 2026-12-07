@@ -7,6 +7,8 @@ import type {
   CagodConnectionEvent,
   CagodStatus,
   Failure,
+  HostCheck as GoHostCheck,
+  HostFix,
   MachineRow,
   MachineStateEvent,
   ReloadEvent,
@@ -16,9 +18,10 @@ import type {
   VersionMismatch,
 } from "../../../bindings/github.com/kakala666/cago/internal/ui/models";
 
-// MachineState, StartStage and Operation are values (enums); their module imports
-// nothing, so the fake does not load the Wails runtime.
+// MachineState, StartStage, Operation and HostCheckStatus are values (enums);
+// their module imports nothing, so the fake does not load the Wails runtime.
 export {
+  HostCheckStatus,
   Operation,
   MachineState,
   StartStage,
@@ -28,6 +31,7 @@ export type {
   CagodConnectionEvent,
   CagodStatus,
   Failure,
+  HostFix,
   MachineRow,
   MachineStateEvent,
   ReloadEvent,
@@ -46,6 +50,9 @@ export type UIEventName = keyof UIEvents;
 /** Cago's own settings; the Go side never sends null mirrors. */
 export type Settings = Omit<GoSettings, "imageMirrors"> & { imageMirrors: string[] };
 
+/** One Host Check, as `cago doctor` shows it; the Go side never sends null fixes. */
+export type HostCheck = Omit<GoHostCheck, "fixes"> & { fixes: HostFix[] };
+
 export interface Api {
   app: {
     /** The UI's language and version. */
@@ -59,6 +66,14 @@ export interface Api {
     start(name: string): Promise<void>;
     /** Stops a Machine; resolves once it has stopped. */
     stop(name: string): Promise<void>;
+  };
+  hostChecks: {
+    /** Runs the Host Checks, in cagod's order, with their texts translated. */
+    check(): Promise<HostCheck[]>;
+  };
+  clipboard: {
+    /** Puts text on the system's clipboard. */
+    write(text: string): Promise<void>;
   };
   events: {
     /** Calls handler with each event of that name; returns what stops it. */

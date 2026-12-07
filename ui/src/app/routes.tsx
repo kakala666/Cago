@@ -12,6 +12,7 @@ import {
   useParams,
   type RouterHistory,
 } from "@tanstack/react-router";
+import { HostCheckPage } from "../features/host-check";
 import { MachinesPage } from "../features/machines";
 import { SettingsPage } from "../features/settings";
 import { useOpenTerminal } from "../features/terminal";
@@ -60,6 +61,12 @@ const settingsRoute = createRoute({
   component: SettingsPage,
 });
 
+const hostCheckRoute = createRoute({
+  getParentRoute: () => shellRoute,
+  path: "host-check",
+  component: HostCheckPage,
+});
+
 /** The component catalog, in development only (`pnpm dev`, `pnpm dev:fake`). */
 const catalogRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -68,7 +75,12 @@ const catalogRoute = createRoute({
 });
 
 const routeTree = rootRoute.addChildren([
-  shellRoute.addChildren([indexRoute, machinesRoute.addChildren([machineRoute]), settingsRoute]),
+  shellRoute.addChildren([
+    indexRoute,
+    machinesRoute.addChildren([machineRoute]),
+    hostCheckRoute,
+    settingsRoute,
+  ]),
   ...(import.meta.env.DEV ? [catalogRoute] : []),
 ]);
 

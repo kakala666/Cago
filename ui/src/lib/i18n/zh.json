@@ -2,6 +2,7 @@
   "nav": {
     "label": "导航",
     "machines": "机器",
+    "hostCheck": "宿主检查",
     "settings": "全局设置"
   },
   "cagod": {
@@ -113,5 +114,32 @@
       "moved": "已搬迁到 {{dir}}。",
       "moveFailed": "无法搬迁存放位置"
     }
+  },
+  "hostCheck": {
+    "title": "宿主检查",
+    "recheck": "重新检查",
+    "loadFailed": "无法运行宿主检查",
+    "nothing": "这台宿主机暂时没有需要检查的项。",
+    "passed": "全部检查通过。",
+    "problems": "失败 {{failed}} 项，警告 {{warned}} 项",
+    "status": {
+      "pass": "通过",
+      "warn": "警告",
+      "fail": "失败",
+      "unknown": "未知"
+    },
+    "fix": "修复方法，运行与你的系统对应的命令：",
+    "fixesLabel": "修复命令",
+    "copy": "复制",
+    "copied": "已复制",
+    "markPassed": "宿主检查全部通过",
+    "markProblems": "需要处理的宿主检查：{{count}} 项",
+    "statusPassed": "宿主检查通过",
+    "statusProblems": "宿主检查：{{count}} 项需要处理",
+    "noticeFailed": "这台宿主机无法运行机器",
+    "noticeWarned": "部分宿主检查有警告",
+    "noticeFailedHint": "失败 {{failed}} 项，警告 {{warned}} 项。请查看修复方法。",
+    "noticeWarnedHint": "机器可以运行，但有些功能可能无法达到最佳效果。警告 {{warned}} 项。",
+    "open": "查看宿主检查"
   }
 }

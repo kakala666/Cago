@@ -6,10 +6,12 @@ export interface CalloutProps {
   tone: "warning" | "error";
   title: string;
   children?: ReactNode;
+  /** A control to do something about it, at the end. */
+  action?: ReactNode;
 }
 
 /** A notice that needs the user's attention, with what to do about it. */
-export function Callout({ tone, title, children }: CalloutProps) {
+export function Callout({ tone, title, children, action }: CalloutProps) {
   const Icon = tone === "error" ? ErrorIcon : WarningIcon;
   return (
     <div className={s.callout} data-tone={tone} role={tone === "error" ? "alert" : "status"}>
@@ -20,6 +22,7 @@ export function Callout({ tone, title, children }: CalloutProps) {
         <p className={s.title}>{title}</p>
         {children && <div className={s.text}>{children}</div>}
       </div>
+      {action && <div className={s.action}>{action}</div>}
     </div>
   );
 }

@@ -3,7 +3,9 @@
 import {
   ChevronDown,
   ChevronUp,
+  Check,
   Circle,
+  Copy,
   Play,
   RotateCw,
   Square,
@@ -15,6 +17,7 @@ import {
   Monitor,
   Search,
   Settings,
+  ShieldCheck,
   TriangleAlert,
   type LucideIcon,
 } from "lucide-react";
@@ -61,3 +64,6 @@ export const TerminalIcon = preset(SquareTerminal);
 export const CloseIcon = preset(X);
 export const CollapseIcon = preset(ChevronDown);
 export const ExpandIcon = preset(ChevronUp);
+export const HostCheckIcon = preset(ShieldCheck);
+export const CopyIcon = preset(Copy);
+export const DoneIcon = preset(Check);
