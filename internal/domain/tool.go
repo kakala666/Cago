@@ -41,7 +41,7 @@ func (n ToolName) String() string { return n.value }
 // already has the Tool at that version.
 type ToolDefinition struct {
 	Name        ToolName
-	Description string
+	Description Description
 	// Versions to choose from, the default first; none for a Tool without
 	// versions.
 	Versions []string

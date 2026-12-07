@@ -1,6 +1,8 @@
 apiVersion: cago/v1
 kind: Template
 name: offline-analysis
-description: "离线分析示例：不能访问外部网络 (example: offline analysis, no external network)"
+description:
+  en: "Example: offline analysis, with no access to external networks"
+  zh: "示例：离线分析，不能访问外部网络"
 egress:
   mode: offline

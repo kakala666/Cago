@@ -63,7 +63,7 @@ func TestListTemplates_UserTemplatesOverrideBuiltIns(t *testing.T) {
 	h := newHarness(t)
 	own := domain.Template{
 		Name:        must(domain.ParseTemplateName("claude-code-dev")),
-		Description: "mine",
+		Description: domain.Description{English: "mine"},
 		Machine:     domain.NewMachine(domain.MachineName{}),
 	}
 	assert.NilError(t, h.store.SaveTemplate(own))
@@ -81,7 +81,7 @@ func TestListTemplates_UserTemplatesOverrideBuiltIns(t *testing.T) {
 		if s.BuiltIn {
 			origin = "built-in"
 		}
-		got = append(got, s.Template.Name.String()+"/"+origin+"/"+s.Template.Description)
+		got = append(got, s.Template.Name.String()+"/"+origin+"/"+s.Template.Description.English)
 	}
 	assert.DeepEqual(t, got, []string{"claude-code-dev/user/mine", "team/user/mine"})
 }

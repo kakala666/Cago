@@ -1,7 +1,9 @@
 apiVersion: cago/v1
 kind: Tool
 name: build-tools
-description: C/C++ compiler and make, for native modules
+description:
+  en: "C/C++ compiler and make, for native modules"
+  zh: "C/C++ 编译器和 make，用于编译原生模块"
 default: true
 asRoot: true
 needsNetwork: true

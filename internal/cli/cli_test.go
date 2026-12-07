@@ -95,6 +95,23 @@ func TestCreateAndList(t *testing.T) {
 	assert.Assert(t, strings.Contains(res.stdout, "未创建"), res.stdout)
 }
 
+func TestCatalogDescriptionsInTheLanguage(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+
+	res := r.run(t, "", i18n.English, "tool", "ls")
+	assert.Equal(t, res.code, 0, res.stderr)
+	assert.Assert(t, strings.Contains(res.stdout, "CJK fonts"), res.stdout)
+	res = r.run(t, "", i18n.Chinese, "tool", "ls")
+	assert.Assert(t, strings.Contains(res.stdout, "中日韩字体"), res.stdout)
+
+	res = r.run(t, "", i18n.English, "template", "ls")
+	assert.Equal(t, res.code, 0, res.stderr)
+	assert.Assert(t, strings.Contains(res.stdout, "Claude Code development"), res.stdout)
+	res = r.run(t, "", i18n.Chinese, "template", "ls")
+	assert.Assert(t, strings.Contains(res.stdout, "Claude Code 开发环境"), res.stdout)
+}
+
 func TestMachineFirstExec(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)

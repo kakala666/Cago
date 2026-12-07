@@ -1,7 +1,9 @@
 apiVersion: cago/v1
 kind: Tool
 name: bun
-description: Bun, the JavaScript runtime and package manager, installed into ~
+description:
+  en: "Bun, the JavaScript runtime and package manager, installed into ~"
+  zh: "Bun，JavaScript 运行时和包管理器，装在 ~ 下"
 needsNetwork: true
 requires: [curl, unzip]
 script: |

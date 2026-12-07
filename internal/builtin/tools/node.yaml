@@ -1,7 +1,9 @@
 apiVersion: cago/v1
 kind: Tool
 name: node
-description: Node.js (official release of the chosen major version) with npm; global packages go into ~
+description:
+  en: "Node.js (official release of the chosen major version) with npm; global packages go into ~"
+  zh: "Node.js（所选主版本的官方发布）和 npm；全局包装在 ~ 下"
 versions: ["24", "22"]
 default: true
 asRoot: true

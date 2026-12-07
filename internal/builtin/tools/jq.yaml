@@ -1,7 +1,9 @@
 apiVersion: cago/v1
 kind: Tool
 name: jq
-description: jq, the JSON processor
+description:
+  en: "jq, the JSON processor"
+  zh: "jq，JSON 处理工具"
 default: true
 asRoot: true
 needsNetwork: true

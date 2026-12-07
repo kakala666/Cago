@@ -1,7 +1,9 @@
 apiVersion: cago/v1
 kind: Tool
 name: gemini-cli
-description: Google Gemini CLI, installed with npm into ~
+description:
+  en: "Google Gemini CLI, installed with npm into ~"
+  zh: "Google 的 Gemini 命令行工具，用 npm 装在 ~ 下"
 needsNetwork: true
 requires: [node]
 script: |

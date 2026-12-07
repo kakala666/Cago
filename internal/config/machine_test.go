@@ -213,6 +213,11 @@ update: update node
 	assert.Equal(t, d.Update, "update node")
 	assert.Equal(t, len(d.Requires), 1)
 	assert.Equal(t, d.Requires[0].String(), "curl")
+	assert.Equal(t, d.Description, domain.Description{English: "Node.js"})
+
+	d, err = config.ParseTool([]byte("apiVersion: cago/v1\nkind: Tool\nname: x\nscript: x\ndescription: {en: Fonts, zh: 字体}\n"))
+	assert.NilError(t, err)
+	assert.Equal(t, d.Description, domain.Description{English: "Fonts", Chinese: "字体"})
 
 	_, err = config.ParseTool([]byte("apiVersion: cago/v1\nkind: Tool\nname: x\nscript: x\nrequires: [Bad]\n"))
 	var fieldErr *config.FieldError

@@ -19,6 +19,7 @@ import (
 
 	cagov1 "github.com/kakala666/cago/api/gen/cago/v1"
 	"github.com/kakala666/cago/internal/hostsetup"
+	"github.com/kakala666/cago/internal/i18n"
 )
 
 func (c *cmdCtx) createCmd() *cobra.Command {
@@ -518,7 +519,8 @@ func (c *cmdCtx) templateCmd() *cobra.Command {
 				}
 				w := c.table("templates.header")
 				for _, t := range resp.GetTemplates() {
-					c.printf(w, "%s\t%s\t%s\t%s\n", t.GetName(), c.source(t.GetBuiltIn()), dash(strings.Join(t.GetTools(), ",")), t.GetDescription())
+					c.printf(w, "%s\t%s\t%s\t%s\n", t.GetName(), c.source(t.GetBuiltIn()), dash(strings.Join(t.GetTools(), ",")),
+						c.description(t.GetDescription(), t.GetDescriptionZh()))
 				}
 				_ = w.Flush()
 				c.problems(resp.GetProblems())
@@ -546,7 +548,8 @@ func (c *cmdCtx) toolCmd() *cobra.Command {
 						def = "*"
 					}
 					c.printf(w, "%s%s\t%s\t%s\t%s\t%s\n", t.GetName(), def, c.source(t.GetBuiltIn()),
-						dash(strings.Join(t.GetVersions(), ",")), dash(strings.Join(t.GetRequires(), ",")), t.GetDescription())
+						dash(strings.Join(t.GetVersions(), ",")), dash(strings.Join(t.GetRequires(), ",")),
+						c.description(t.GetDescription(), t.GetDescriptionZh()))
 				}
 				_ = w.Flush()
 				c.problems(resp.GetProblems())
@@ -587,6 +590,15 @@ func (c *cmdCtx) table(headerKey string) *tabwriter.Writer {
 	w := tabwriter.NewWriter(c.env.Stdout, 0, 0, 2, ' ', 0)
 	c.printf(w, "%s\n", c.p.T(headerKey))
 	return w
+}
+
+// description picks a Tool's or Template's description in the CLI's
+// language: the Chinese one, when there is one, for Chinese.
+func (c *cmdCtx) description(english, chinese string) string {
+	if c.p.Lang() == i18n.Chinese && chinese != "" {
+		return chinese
+	}
+	return english
 }
 
 func (c *cmdCtx) problems(problems []*cagov1.LoadProblem) {

@@ -1,7 +1,9 @@
 apiVersion: cago/v1
 kind: Tool
 name: codex
-description: OpenAI Codex CLI, installed with npm into ~
+description:
+  en: "OpenAI Codex CLI, installed with npm into ~"
+  zh: "OpenAI 的 Codex 命令行工具，用 npm 装在 ~ 下"
 needsNetwork: true
 requires: [node]
 script: |

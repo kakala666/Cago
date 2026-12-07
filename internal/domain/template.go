@@ -39,7 +39,7 @@ func (n TemplateName) String() string { return n.value }
 // has no name; it may name a suggested Identity but never holds its contents.
 type Template struct {
 	Name        TemplateName
-	Description string
+	Description Description
 	Machine     Machine
 }
 
@@ -51,12 +51,13 @@ func (t Template) Instantiate(name MachineName) Machine {
 	return m
 }
 
-// TemplateFromMachine exports a Machine's configuration as a Template.
+// TemplateFromMachine exports a Machine's configuration as a Template, with
+// one description, kept as English.
 func TemplateFromMachine(m Machine, name TemplateName, description string) Template {
 	c := cloneMachine(m)
 	c.Name = MachineName{}
 	c.DisplayName = ""
-	return Template{Name: name, Description: description, Machine: c}
+	return Template{Name: name, Description: Description{English: description}, Machine: c}
 }
 
 // cloneMachine deep-copies every slice, map and pointer of m.
