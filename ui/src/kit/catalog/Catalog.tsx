@@ -9,7 +9,7 @@ import { StatusBar } from "../Frame/Frame";
 import { List, ListRow } from "../List/List";
 import { ListPane } from "../ListPane/ListPane";
 import { NavRail } from "../NavRail/NavRail";
-import { Callout, Code, EmptyState } from "../Notice/Notice";
+import { Callout, Code, EmptyState, Note } from "../Notice/Notice";
 import { SearchField } from "../SearchField/SearchField";
 import { Segmented } from "../Segmented/Segmented";
 import { StatusBadge, type StatusTone } from "../StatusBadge/StatusBadge";
@@ -17,9 +17,12 @@ import {
   BusyIcon,
   DotIcon,
   ErrorIcon,
-  FolderIcon,
   MachinesIcon,
+  RetryIcon,
   SearchIcon,
+  StartIcon,
+  StopIcon,
+  FolderIcon,
   SettingsIcon,
   WarningIcon,
 } from "../icons";
@@ -42,7 +45,13 @@ const rows = [
     details: ["Client project", "Identity: work", "Ports: 3"],
   },
   { name: "oss", tone: "stopped" as const, details: ["Open source"] },
-  { name: "a-machine-with-a-rather-long-name", tone: "error" as const, details: [] },
+  { name: "starting", tone: "busy" as const, details: [], note: "busy" as const },
+  {
+    name: "a-machine-with-a-rather-long-name",
+    tone: "error" as const,
+    details: [],
+    note: "error" as const,
+  },
 ];
 
 export function Catalog() {
@@ -79,6 +88,9 @@ export function Catalog() {
         <BusyIcon label="busy" />
         <ErrorIcon label="error" />
         <WarningIcon label="warning" />
+        <StartIcon label="start" />
+        <StopIcon label="stop" />
+        <RetryIcon label="retry" />
         <SettingsIcon label="settings" />
         <FolderIcon label="folder" />
         <SearchIcon size="sm" label="small" />
@@ -131,6 +143,38 @@ export function Catalog() {
                   title={r.name}
                   aside={<StatusBadge tone={r.tone} label={r.tone} />}
                   details={r.details}
+                  footer={
+                    r.note === "busy" ? (
+                      <Note tone="busy">Downloading the image: 512.0 MiB / 1.0 GiB (50%)</Note>
+                    ) : r.note === "error" ? (
+                      <Note
+                        tone="error"
+                        title="Start failed while booting"
+                        action={
+                          <Button variant="quiet" icon={<RetryIcon size="sm" />}>
+                            Retry
+                          </Button>
+                        }
+                      >
+                        Error: QEMU exited with status 1
+                      </Note>
+                    ) : undefined
+                  }
+                  actions={
+                    r.tone === "running" ? (
+                      <Button variant="quiet" icon={<StopIcon size="sm" />}>
+                        Stop
+                      </Button>
+                    ) : (
+                      <Button
+                        variant="quiet"
+                        icon={<StartIcon size="sm" />}
+                        disabled={r.tone === "busy"}
+                      >
+                        Start
+                      </Button>
+                    )
+                  }
                 />
               )}
             />
@@ -204,12 +248,24 @@ export function Catalog() {
         </div>
       </Entry>
 
+      <Entry name="Note">
+        <div className={s.wide}>
+          <Note tone="busy">Booting</Note>
+        </div>
+        <div className={s.wide}>
+          <Note tone="error" title="Stop failed">
+            Error: the machine did not stop in time
+          </Note>
+        </div>
+      </Entry>
+
       <Entry name="StatusBar">
         <div className={s.wide}>
           <StatusBar
             start={
               <>
-                <StatusBadge tone="running" label="cagod running" />
+                <StatusBadge tone="running" label="cagod connected" />
+                <StatusBadge tone="busy" label="Reconnecting to cagod…" />
                 <span>Machines: 3, running: 1</span>
               </>
             }

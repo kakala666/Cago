@@ -8,8 +8,8 @@ export { List, ListRow, type ListProps, type ListRowProps } from "./List/List";
 export { ListPane, type ListPaneProps } from "./ListPane/ListPane";
 export { SearchField, type SearchFieldProps } from "./SearchField/SearchField";
 export { Segmented, type SegmentedOption, type SegmentedProps } from "./Segmented/Segmented";
+export { Callout, Code, EmptyState, Note, type NoteProps } from "./Notice/Notice";
 export { AppFrame, MasterDetail, SinglePane, StatusBar } from "./Frame/Frame";
-export { Callout, Code, EmptyState } from "./Notice/Notice";
 export {
   DetailPage,
   DetailSection,

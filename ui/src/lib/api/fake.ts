@@ -3,10 +3,16 @@
 import {
   ApiError,
   MachineState,
+  Operation,
+  StartStage,
   type Api,
   type CagodStatus,
+  type Failure,
   type MachineRow,
+  type StartProgress,
+  type UIEventName,
   type Settings,
+  type UIEvents,
 } from "./types";
 
 export interface FakeOptions {
@@ -15,6 +21,13 @@ export interface FakeOptions {
   version?: string;
   /** How connecting to cagod ends; ready by default. */
   cagod?: CagodStatus;
+  /**
+   * Starts and stops wait for the test, which plays cagod through
+   * FakeControl; otherwise they go through their steps on their own.
+   */
+  manual?: boolean;
+  /** Machines whose start fails, on their own, and how. */
+  failStarts?: Record<string, Failure>;
   settings?: Settings;
   /** What the folder dialog answers; "" is a cancel. */
   chosenFolder?: string;
@@ -22,29 +35,87 @@ export interface FakeOptions {
   moveStorageMs?: number;
 }
 
-const defaultSettings: Settings = { imageMirrors: [], storageDir: "C:\\Users\\me\\.cago" };
-
-/** As cagod checks an image mirror: an http(s) URL with a host, no query, fragment or user. */
-function validMirror(m: string): boolean {
-  try {
-    const u = new URL(m);
-    return (
-      (u.protocol === "http:" || u.protocol === "https:") &&
-      u.host !== "" &&
-      u.search === "" &&
-      u.hash === "" &&
-      u.username === ""
-    );
-  } catch {
-    return false;
-  }
+/** What a test does as cagod would, on the fake Api. */
+export interface FakeControl {
+  /** The calls to start and stop so far, as [operation, machine]. */
+  readonly calls: [string, string][];
+  /** A Machine reaches a state, as cagod reports it. */
+  state(name: string, state: MachineState, failure?: Failure): void;
+  /** A Machine's start gets further. */
+  progress(name: string, progress: StartProgress): void;
+  /** The pending start or stop of a Machine ends, failing with error if given. */
+  finish(name: string, error?: ApiError): void;
+  /** Changes the Machines without a word, as when events are lost. */
+  setMachines(machines: MachineRow[]): void;
+  /** Tells the UI to read everything again. */
+  reload(): void;
+  /** The connection to cagod breaks, or is back. */
+  connection(connected: boolean): void;
 }
 
-export function createFakeApi(opts: FakeOptions = {}): Api {
-  const machines = (opts.machines ?? []).map((m) => ({ ...m }));
+type Handler = (data: never) => void;
+
+export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeControl } {
+  let machines = (opts.machines ?? []).map((m) => ({ ...m }));
+  const listeners = new Map<string, Set<Handler>>();
+  const pending = new Map<string, { resolve: () => void; reject: (e: ApiError) => void }>();
+  const calls: [string, string][] = [];
   let settings: Settings = { ...(opts.settings ?? defaultSettings) };
   const copy = (): Settings => ({ ...settings, imageMirrors: [...settings.imageMirrors] });
-  return {
+
+  function emit<K extends UIEventName>(name: K, data: UIEvents[K]) {
+    for (const h of listeners.get(name) ?? []) (h as (d: UIEvents[K]) => void)(data);
+  }
+
+  const control: FakeControl = {
+    calls,
+    state(name, state, failure) {
+      machines =
+        state === MachineState.MachineDeleted
+          ? machines.filter((m) => m.name !== name)
+          : machines.map((m) => (m.name === name ? { ...m, state } : m));
+      emit("machine:state", { machine: name, state, failure: failure ?? null });
+    },
+    progress(name, progress) {
+      emit("machine:start-progress", { machine: name, progress });
+    },
+    finish(name, error) {
+      const p = pending.get(name);
+      pending.delete(name);
+      if (error) p?.reject(error);
+      else p?.resolve();
+    },
+    setMachines(next) {
+      machines = next.map((m) => ({ ...m }));
+    },
+    reload() {
+      emit("ui:reload", {});
+    },
+    connection(connected) {
+      emit("cagod:connection", { connected });
+    },
+  };
+
+  function operation(op: "start" | "stop", name: string): Promise<void> {
+    calls.push([op, name]);
+    if (!machines.some((m) => m.name === name)) {
+      return Promise.reject(new ApiError("not-found", `${name} does not exist.`));
+    }
+    const done = new Promise<void>((resolve, reject) => {
+      pending.set(name, { resolve, reject });
+    });
+    control.state(
+      name,
+      op === "start" ? MachineState.MachineStarting : MachineState.MachineStopping,
+    );
+    if (!opts.manual) {
+      if (op === "start") simulateStart(control, name, opts.failStarts?.[name]);
+      else simulateStop(control, name);
+    }
+    return done;
+  }
+
+  const api: Api = {
     app: {
       info: () =>
         Promise.resolve({ lang: opts.lang ?? "en", version: opts.version ?? "0.0.0-fake" }),
@@ -52,6 +123,21 @@ export function createFakeApi(opts: FakeOptions = {}): Api {
     },
     machines: {
       list: () => Promise.resolve(machines.map((m) => ({ ...m }))),
+      start: (name) => operation("start", name),
+      stop: (name) => operation("stop", name),
+    },
+    events: {
+      on(name, handler) {
+        let set = listeners.get(name);
+        if (!set) {
+          set = new Set();
+          listeners.set(name, set);
+        }
+        set.add(handler);
+        return () => {
+          set.delete(handler);
+        };
+      },
     },
     settings: {
       get: () => Promise.resolve(copy()),
@@ -88,6 +174,82 @@ export function createFakeApi(opts: FakeOptions = {}): Api {
       },
     },
   };
+  return { api, control };
+}
+
+const defaultSettings: Settings = { imageMirrors: [], storageDir: "C:\\Users\\me\\.cago" };
+
+/** As cagod checks an image mirror: an http(s) URL with a host, no query, fragment or user. */
+function validMirror(m: string): boolean {
+  try {
+    const u = new URL(m);
+    return (
+      (u.protocol === "http:" || u.protocol === "https:") &&
+      u.host !== "" &&
+      u.search === "" &&
+      u.hash === "" &&
+      u.username === ""
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function createFakeApi(opts: FakeOptions = {}): Api {
+  return createFake(opts).api;
+}
+
+const stepDelay = 600;
+const imageSize = 1024 ** 3;
+
+/** A start that goes through every step, or fails in one. */
+function simulateStart(control: FakeControl, name: string, failure: Failure | undefined) {
+  const steps: StartProgress[] = [
+    ...[0, 1, 2, 3, 4].map((i) => ({
+      stage: StartStage.StageDownloadingImage,
+      done: (imageSize * i) / 4,
+      total: imageSize,
+    })),
+    { stage: StartStage.StageBooting, done: 0, total: 0 },
+    { stage: StartStage.StageProvisioning, done: 0, total: 0 },
+  ];
+  steps.forEach((p, i) => {
+    setTimeout(
+      () => {
+        if (failure?.stage !== undefined && stageIndex(p.stage) > stageIndex(failure.stage)) return;
+        control.progress(name, p);
+      },
+      (i + 1) * stepDelay,
+    );
+  });
+  setTimeout(
+    () => {
+      if (failure) {
+        control.state(name, MachineState.MachineStopped, failure);
+        control.finish(name, new ApiError("internal", failure.message));
+        return;
+      }
+      control.state(name, MachineState.MachineRunning);
+      control.finish(name);
+    },
+    (steps.length + 1) * stepDelay,
+  );
+}
+
+function stageIndex(stage: StartStage): number {
+  return [
+    StartStage.StageDownloadingImage,
+    StartStage.StageBooting,
+    StartStage.StageProvisioning,
+    StartStage.StageSyncing,
+  ].indexOf(stage);
+}
+
+function simulateStop(control: FakeControl, name: string) {
+  setTimeout(() => {
+    control.state(name, MachineState.MachineStopped);
+    control.finish(name);
+  }, stepDelay * 2);
 }
 
 /** Machines to look at in `pnpm dev:fake`: one in each state. */
@@ -111,4 +273,15 @@ export function sampleMachines(): MachineRow[] {
     { name: "legacy", display: "Old VM", state: MachineState.MachineBroken, ports: 0 },
     { name: "spike", state: MachineState.MachineRunning, identity: "personal", ports: 0 },
   ];
+}
+
+/** In `pnpm dev:fake`, a start that fails, to look at. */
+export function sampleFailures(): Record<string, Failure> {
+  return {
+    scratch: {
+      operation: Operation.OperationStart,
+      stage: StartStage.StageProvisioning,
+      message: "Error: init script exited with status 1",
+    },
+  };
 }

@@ -1,13 +1,15 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
 import type { i18n as I18n } from "i18next";
+import { useEffect } from "react";
 import { ApiProvider, type Api } from "../lib/api";
+import { subscribeEvents } from "../lib/events";
 import { I18nextProvider } from "../lib/i18n";
 import type { createAppRouter } from "./routes";
 
 /**
- * cagod's state is cached until an event changes it (later), so queries
- * never go stale on their own; failures show at once instead of retrying.
+ * cagod's state is cached until an event changes it, so queries never go
+ * stale on their own; failures show at once instead of retrying.
  */
 export function createQueryClient(): QueryClient {
   return new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
@@ -22,6 +24,7 @@ export interface AppProps {
 
 /** The whole UI, on the given Api, texts, cache and router. */
 export function App({ api, i18n, queryClient, router }: AppProps) {
+  useEffect(() => subscribeEvents(api, queryClient), [api, queryClient]);
   return (
     <ApiProvider api={api}>
       <QueryClientProvider client={queryClient}>

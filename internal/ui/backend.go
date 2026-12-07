@@ -14,6 +14,7 @@ package ui
 import (
 	"context"
 	"sync"
+	"sync/atomic"
 
 	cagov1 "github.com/kakala666/cago/api/gen/cago/v1"
 	"github.com/kakala666/cago/internal/client"
@@ -32,6 +33,9 @@ type Backend struct {
 	err  error
 
 	closeOnce sync.Once
+
+	// reconnecting is set while Watch has lost its subscription.
+	reconnecting atomic.Bool
 }
 
 // Connect connects to the Installation's cagod in the background with

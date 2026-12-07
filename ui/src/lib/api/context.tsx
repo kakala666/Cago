@@ -1,6 +1,7 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useContext, type ReactNode } from "react";
-import type { Api } from "./types";
+import { queryKeys, updateMachine } from "./cache";
+import { Operation, type ApiError, type Api } from "./types";
 
 const ApiContext = createContext<Api | null>(null);
 
@@ -15,16 +16,7 @@ export function useApi(): Api {
   return api;
 }
 
-/**
- * The query keys of cagod's state in the TanStack Query cache. Events (later)
- * change these entries directly; "reload" invalidates them all.
- */
-export const queryKeys = {
-  appInfo: ["appInfo"] as const,
-  cagod: ["cagod"] as const,
-  machines: ["machines"] as const,
-  settings: ["settings"] as const,
-};
+export { queryKeys };
 
 /** The UI's language and version. */
 export function useAppInfo() {
@@ -41,6 +33,41 @@ export function useCagodStatus() {
 export function useMachines() {
   const api = useApi();
   return useQuery({ queryKey: queryKeys.machines, queryFn: () => api.machines.list() });
+}
+
+/**
+ * Starting or stopping a Machine. Events show how it goes; a failure stays
+ * on the Machine's row, with the step a start failed in, until it is started
+ * or stopped again.
+ */
+function useMachineOperation(op: "start" | "stop") {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (name: string) => api.machines[op](name),
+    onMutate: (name) => {
+      updateMachine(qc, name, (m) => ({ ...m, failure: null }));
+    },
+    onError: (err: ApiError, name) => {
+      updateMachine(qc, name, (m) => ({
+        ...m,
+        progress: null,
+        failure: {
+          operation: op === "start" ? Operation.OperationStart : Operation.OperationStop,
+          stage: m.failure?.stage ?? m.progress?.stage,
+          message: err.message,
+        },
+      }));
+    },
+  });
+}
+
+export function useStartMachine() {
+  return useMachineOperation("start");
+}
+
+export function useStopMachine() {
+  return useMachineOperation("stop");
 }
 
 /** Cago's own settings. */

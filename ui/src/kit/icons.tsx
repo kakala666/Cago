@@ -2,6 +2,9 @@
 // app use these, never lucide-react itself.
 import {
   Circle,
+  Play,
+  RotateCw,
+  Square,
   CircleAlert,
   FolderOpen,
   LoaderCircle,
@@ -45,5 +48,8 @@ export const DotIcon = preset(Circle);
 export const BusyIcon = preset(LoaderCircle);
 export const ErrorIcon = preset(TriangleAlert);
 export const WarningIcon = preset(CircleAlert);
+export const StartIcon = preset(Play);
+export const StopIcon = preset(Square);
+export const RetryIcon = preset(RotateCw);
 export const SettingsIcon = preset(Settings);
 export const FolderIcon = preset(FolderOpen);

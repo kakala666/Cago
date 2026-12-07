@@ -1,14 +1,15 @@
 // Renders the whole UI on the fake Api at an address, as tests of pages need.
+// fake plays cagod.
 import { createMemoryHistory } from "@tanstack/react-router";
 import { render } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { App, createQueryClient } from "../app/App";
 import { createAppRouter } from "../app/routes";
-import { createFakeApi, type FakeOptions } from "../lib/api";
+import { createFake, type FakeOptions } from "../lib/api";
 import { createI18n } from "../lib/i18n";
 
 export async function renderApp(path: string, opts: FakeOptions = {}) {
-  const api = createFakeApi(opts);
+  const { api, control } = createFake(opts);
   const i18n = await createI18n(opts.lang ?? "en");
   const history = createMemoryHistory({ initialEntries: [path] });
   const router = createAppRouter(history);
@@ -16,5 +17,5 @@ export async function renderApp(path: string, opts: FakeOptions = {}) {
   const result = render(
     <App api={api} i18n={i18n} queryClient={createQueryClient()} router={router} />,
   );
-  return { ...result, user, history };
+  return { ...result, user, history, fake: control };
 }
