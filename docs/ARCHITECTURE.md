@@ -319,6 +319,7 @@ Cago 在所有宿主上都改为：监管进程经自己的网络栈，在进程
 | Linux | KVM：当前用户能否以读写方式打开 `/dev/kvm`（和 QEMU 一样）。没有权限时失败，修复命令是把自己加进 kvm 组，并说明要重新登录才生效；设备不存在时失败，说明要在固件里开启硬件虚拟化、加载 KVM 模块 |
 | Linux | virtiofsd：Cago 自带的 virtiofsd 能否启动沙箱，复用后端选择时的同一个探测（`runtime/lima` 的 `ProbeVirtiofsd`，由 cagod 经 `Host.WithVirtiofsdProbe` 注入，平台层不依赖适配层）。不能时只是警告：挂载改用较慢的 SSHFS。AppArmor 禁止普通程序创建用户命名空间时（`/proc/sys/kernel/apparmor_restrict_unprivileged_userns` 为 1），修复命令是 `sudo cago setup`，并提示运行后重启 cagod，因为后端只在 cagod 启动时选择 |
 | Linux | Secret Service：D-Bus 会话总线上是否有 `org.freedesktop.secrets`（正在运行或可按需启动）。只询问总线，不碰任何密钥环，所以不会弹出解锁提示。没有时失败（不退回明文存储，ADR-0007）：连不上会话总线时说明没有桌面的服务器怎么启用，没有服务时给出安装 GNOME Keyring 的命令 |
+| Linux | ping：`net.ipv4.ping_group_range` 是否包含当前用户的某个组（有效组和附加组），机器里的 ping 由宿主以 ICMP 数据报套接字发出，需要这一项（第 8 节）。不包含时只是警告（其他功能不受影响），修复命令写入 `/etc/sysctl.d/90-cago-ping.conf`，像 systemd 的默认设置那样允许所有组；读不出时也是警告 |
 | Windows | Windows 虚拟机监控程序平台（WHPX）：像 QEMU 一样经它的 API（`WinHvPlatform.dll`）探测，不需要管理员权限。没有这个 API 说明功能没启用，给出启用命令并说明要重启；API 在但虚拟机监控程序没运行，说明还没重启、启动时关闭了虚拟机监控程序（`hypervisorlaunchtype`），或固件里关闭了虚拟化<br>Cago 自带的 QEMU：`qemu/` 里有 `qemu-system-x86_64.exe`、`qemu-img.exe` 和固件 `share/edk2-x86_64-code.fd`；缺少时说明重新下载发布包或运行 `go run ./hack/build`。只在后端使用自带的 QEMU 时检查（`Host.WithCagosQEMU`），失败时机器也不会启动（见第 4 节） |
 | macOS | 暂无 |
 
@@ -464,7 +465,20 @@ API 的每个错误都带 `google.rpc.ErrorInfo`：稳定的原因代码，加�
 
 ### 网络栈（ADR-0003，`internal/egress`）
 
-QEMU 不再使用自带的 slirp。Lima 启动 QEMU 之前，监管进程在实例目录的 `net.sock` 上提供 Cago 的用户态网络栈（gVisor netstack；交换机、DHCP、DNS 复用 gvisor-tap-vsock 的公开包），并通过环境变量 `CAGO_NETSTACK_SOCKET` 让 QEMU 驱动以 `-netdev stream` 接入。地址和 slirp 相同（网段 `192.168.5.0/24`，网关即宿主 `.2`，DNS `.2`/`.3`，机器 `.15`），Lima 的开机脚本不用改。机器发起的每个 TCP 连接都由同一个拨号器建立，出口就在这里强制执行；SSH 端口也由这个网络栈从宿主转进来。
+QEMU 不再使用自带的 slirp。Lima 启动 QEMU 之前，监管进程在实例目录的 `net.sock` 上提供 Cago 的用户态网络栈，并通过环境变量 `CAGO_NETSTACK_SOCKET` 让 QEMU 驱动以 `-netdev stream` 接入。地址和 slirp 相同（网段 `192.168.5.0/24`，网关即宿主 `.2`，DNS `.2`/`.3`，机器 `.15`），Lima 的开机脚本不用改。机器发起的每个 TCP 连接都由同一个拨号器建立，出口就在这里强制执行；SSH 端口也由这个网络栈从宿主转进来。
+
+各部件的来源：
+
+| 部件 | 来源 |
+|---|---|
+| 协议栈（IP、ARP、TCP、UDP、ICMP） | gVisor netstack |
+| 交换机（QEMU 的连接）、DHCP、DNS | gvisor-tap-vsock 的公开包 |
+| 发往机器的队列、TCP 转发、UDP 转发器、ping 转发器 | Cago（`internal/egress`） |
+
+- **发往机器的队列**：协议栈发往机器的帧先进一个队列（1000 帧），由一个协程写给 QEMU 的连接。QEMU 不读时队列满了就丢帧并计数，写帧的一方（转发器、TCP）从不因此阻塞，TCP 靠重传恢复。
+- **UDP 转发器**（只在直连模式）：用 gVisor 的 `udp.Forwarder` 拿到每一路会话（机器的地址和端口 → 目标的地址和端口），每路会话一个宿主 UDP 套接字，两个方向各一个循环。目标是网关时连宿主的 `127.0.0.1`，只放行宿主访问给的端口；链路本地地址（`169.254.0.0/16`）和广播地址丢弃。写回机器用网络栈端点的非阻塞写，写不进就丢包并计数。两个方向都 60 秒没有数据报就关闭会话；每台机器最多 1024 路会话，再多时关闭空闲最久的一路。宿主侧收到端口不可达（Windows 上 Go 默认关掉了这个报告，转发器用 `SIO_UDP_CONNRESET` 重新打开）时关闭会话并记下，机器在这一路的下一个数据报由 gVisor 回 ICMP 端口不可达，于是机器里的程序看到"连接被拒绝"。
+- **ping 转发器**（只在直连模式）：只转发 echo 请求。宿主用不需要特权的方式发出（Windows 用 iphlpapi 的 `IcmpSendEcho2`；Linux、macOS 用 ICMP 数据报套接字，Linux 要求 `net.ipv4.ping_group_range` 包含当前用户的某个组，见"宿主检查"），等回复最多 5 秒，回复按原请求的标识和序号构造后送回机器，超时就不回。同时等回复的请求最多 64 个，再多就丢弃。网络栈自己的地址（网关 `.2`、DNS `.3`）由 gVisor 直接应答，不转发（转发会让机器收到两份回复）。
+- 两个转发器出错时打日志（同一类每 10 秒最多一条，附带期间省略的条数），并计数；计数在测试里可以读到。
 
 ### 出口的强制执行
 
