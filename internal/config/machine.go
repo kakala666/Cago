@@ -4,7 +4,6 @@
 package config
 
 import (
-	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -90,7 +89,9 @@ type scriptFile struct {
 
 // errProxyPasswordInFile is returned when a proxy URL in a file carries a
 // password: passwords belong in the credential store as a Secret.
-var errProxyPasswordInFile = errors.New("the proxy password must not be written in the file; store it as a secret")
+var errProxyPasswordInFile = &ProblemError{
+	Reason: "proxy/password-in-file", msg: "the proxy password must not be written in the file; store it as a secret",
+}
 
 // ParseMachine parses and validates a machine.yaml document.
 func ParseMachine(data []byte) (domain.Machine, error) {
@@ -179,9 +180,14 @@ func applyEgress(m *domain.Machine, f MachineBody) error {
 	}
 	switch {
 	case mode != domain.EgressProxy && f.Egress.Proxy != "":
-		return fieldErr("egress.proxy", fmt.Errorf("a proxy is only allowed with mode %q", domain.EgressProxy))
+		return fieldErr("egress.proxy", &ProblemError{
+			Reason: "egress/proxy-not-allowed", Metadata: map[string]string{"mode": string(mode)},
+			msg: fmt.Sprintf("a proxy is only allowed with mode %q", domain.EgressProxy),
+		})
 	case mode == domain.EgressProxy && f.Egress.Proxy == "":
-		return fieldErr("egress.proxy", fmt.Errorf("mode %q requires a proxy", domain.EgressProxy))
+		return fieldErr("egress.proxy", &ProblemError{
+			Reason: "egress/proxy-required", msg: fmt.Sprintf("mode %q requires a proxy", domain.EgressProxy),
+		})
 	case mode == domain.EgressOffline:
 		m.Egress = domain.OfflineEgress()
 	case mode == domain.EgressProxy:
@@ -198,6 +204,11 @@ func applyEgress(m *domain.Machine, f MachineBody) error {
 }
 
 func applyNetwork(m *domain.Machine, f MachineBody) error {
+	for i, n := range f.HostAccess {
+		if _, err := domain.ParsePort(n); err != nil {
+			return fieldErr(fmt.Sprintf("hostAccess[%d]", i), err)
+		}
+	}
 	access, err := domain.NewHostAccess(f.HostAccess)
 	if err != nil {
 		return fieldErr("hostAccess", err)
@@ -257,7 +268,9 @@ func applyTools(m *domain.Machine, f MachineBody) error {
 	return nil
 }
 
-var errToolEntry = errors.New(`write a tool as "name", "name: version" or "name: {version: x, update: true}"`)
+var errToolEntry = &ProblemError{
+	Reason: "tool-entry", msg: `write a tool as "name", "name: version" or "name: {version: x, update: true}"`,
+}
 
 // parseToolEntry reads "bun", "node: 22" or "codex: {version: x, update: true}".
 func parseToolEntry(entry any) (domain.ToolSelection, error) {
@@ -284,7 +297,7 @@ func parseToolEntry(entry any) (domain.ToolSelection, error) {
 				case "update":
 					update, ok := value.(bool)
 					if !ok {
-						return sel, errors.New("update is true or false")
+						return sel, fmt.Errorf("update is true or false: %w", errToolEntry)
 					}
 					sel.Update = update
 				default:
@@ -330,7 +343,7 @@ func applyIdleStop(m *domain.Machine, f MachineBody) error {
 	}
 	d, err := time.ParseDuration(f.IdleStop)
 	if err != nil || d < 0 {
-		return fieldErr("idleStop", fmt.Errorf("invalid duration %q, e.g. 30m or 2h", f.IdleStop))
+		return fieldErr("idleStop", &domain.IdleStopError{Input: f.IdleStop})
 	}
 	m.IdleStop = d
 	return nil

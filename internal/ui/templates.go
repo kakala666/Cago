@@ -161,9 +161,7 @@ func (s *TemplateService) Config(ctx context.Context, name string) (TemplateConf
 func (s *TemplateService) NewMachine(ctx context.Context, template, machine string) (NewMachineConfig, error) {
 	name, err := domain.ParseMachineName(machine)
 	if err != nil {
-		return NewMachineConfig{}, &ServiceError{
-			Code: CodeInvalidConfig, Message: s.b.printer().T("error.invalid-config", err.Error()), Field: "name",
-		}
+		return NewMachineConfig{}, s.b.localError(err, "name")
 	}
 	m := domain.NewMachine(name)
 	if template != "" {

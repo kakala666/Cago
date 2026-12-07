@@ -203,7 +203,7 @@ func TestMachineConfig_GetEditApply(t *testing.T) {
 	shrunk := strings.Replace(got.GetYaml(), "disk: 100GiB", "disk: 50GiB", 1)
 	_, err = e.client.ApplyMachineConfig(ctx, &cagov1.ApplyMachineConfigRequest{Yaml: shrunk})
 	_, info = errorInfo(t, err)
-	assert.Equal(t, info.GetReason(), "resources")
+	assert.Equal(t, info.GetReason(), "resources/disk-shrink")
 	assert.Equal(t, info.GetMetadata()["field"], "resources.disk")
 }
 

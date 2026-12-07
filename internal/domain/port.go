@@ -60,6 +60,9 @@ func NewPortForward(guestPort, hostPort int, lan bool) (PortForward, error) {
 // PortForwardConflictError reports two Port Forwards claiming the same host port.
 type PortForwardConflictError struct {
 	HostPort Port
+	// Index is the Port Forward's, from 0, and Other the earlier one's
+	// with the same host port.
+	Index, Other int
 }
 
 func (e *PortForwardConflictError) Error() string {
@@ -69,12 +72,12 @@ func (e *PortForwardConflictError) Error() string {
 // ValidatePortForwards checks that no two Port Forwards use the same host port.
 // A LAN forward also occupies the port on 127.0.0.1, so local and LAN conflict too.
 func ValidatePortForwards(forwards []PortForward) error {
-	used := map[uint16]bool{}
-	for _, pf := range forwards {
-		if used[pf.Host.n] {
-			return &PortForwardConflictError{HostPort: pf.Host}
+	used := map[uint16]int{}
+	for i, pf := range forwards {
+		if first, ok := used[pf.Host.n]; ok {
+			return &PortForwardConflictError{HostPort: pf.Host, Index: i, Other: first}
 		}
-		used[pf.Host.n] = true
+		used[pf.Host.n] = i
 	}
 	return nil
 }

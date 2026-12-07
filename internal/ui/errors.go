@@ -11,6 +11,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	"github.com/kakala666/cago/internal/client"
+	"github.com/kakala666/cago/internal/config"
 	"github.com/kakala666/cago/internal/i18n/reason"
 )
 
@@ -43,7 +44,8 @@ const (
 	// CodeInternal: anything else.
 	CodeInternal = "internal"
 	// CodeInvalidConfig: a configuration the UI checked before sending it,
-	// as cagod would; Field says where, if known.
+	// invalid in a way that has no reason code of cagod's (one that has
+	// gets cagod's code); Field says where, if known.
 	CodeInvalidConfig = "invalid-config"
 	// CodeConfigSyntax: a configuration that is not valid YAML, or has an
 	// unknown field; cagod's code for it too.
@@ -96,5 +98,21 @@ func (b *Backend) uiErrorAbout(err error, subject string) *ServiceError {
 	if code == "" {
 		code = CodeInternal
 	}
-	return &ServiceError{Code: code, Message: reason.Describe(b.printer(), err, subject), Field: field}
+	return &ServiceError{Code: code, Message: reason.Message(b.printer(), err, subject), Field: field}
+}
+
+// localError is the UI error of err, an invalid configuration or value the
+// UI found itself before sending it, as cagod would report it: with cagod's
+// reason code and field, or field if err names none. An error of a kind
+// with no reason code is CodeInvalidConfig.
+func (b *Backend) localError(err error, field string) *ServiceError {
+	code, meta := config.Reason(err)
+	if f := config.FieldOf(err); f != "" {
+		field = f
+	}
+	msg := reason.Text(b.printer(), code, meta, err.Error(), "")
+	if msg == "" {
+		code, msg = CodeInvalidConfig, b.printer().T("error.invalid-config", err.Error())
+	}
+	return &ServiceError{Code: code, Message: msg, Field: field}
 }

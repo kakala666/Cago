@@ -8,7 +8,6 @@ import (
 
 	cagov1 "github.com/kakala666/cago/api/gen/cago/v1"
 	"github.com/kakala666/cago/internal/config"
-	"github.com/kakala666/cago/internal/i18n/reason"
 )
 
 // Created is a new Machine or Identity: its name, and the version of its
@@ -30,11 +29,8 @@ func (s *MachineService) Create(ctx context.Context, text string) (Created, erro
 	local, localErr := config.ParseMachine([]byte(text))
 	resp, err := c.CreateMachine(ctx, &cagov1.CreateMachineRequest{Yaml: text})
 	if err != nil {
-		subject := local.Name.String()
-		if code, field := reason.Code(err); code == "not-found" && field == "identity" && local.Identity != nil {
-			subject = local.Identity.String()
-		}
-		return Created{}, withLine(s.b.uiErrorAbout(err, subject), text, localErr)
+		// An Identity that does not exist is named by cagod's error.
+		return Created{}, withLine(s.b.uiErrorAbout(err, local.Name.String()), text, localErr)
 	}
 	return Created{Name: resp.GetMachine().GetName(), Version: resp.GetVersion()}, nil
 }

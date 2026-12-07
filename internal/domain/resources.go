@@ -86,7 +86,15 @@ type ResourcesError struct {
 	// ResourceDisk.
 	Resource string
 	Problem  string
+	// Minimum is the least the Resource may be, as written in machine.yaml
+	// ("1", "1GiB"), when it is below it.
+	Minimum string
+	// From and To are the disk sizes of a disk that would shrink.
+	From, To Size
 }
+
+// Shrinks reports whether the error is a disk that would shrink.
+func (e *ResourcesError) Shrinks() bool { return e.To.bytes != 0 }
 
 // The resources, as a ResourcesError names them: as machine.yaml does.
 const (
@@ -101,11 +109,15 @@ func (e *ResourcesError) Error() string { return "invalid resources: " + e.Probl
 func (r Resources) Validate() error {
 	switch {
 	case r.CPUs < 1:
-		return &ResourcesError{Resource: ResourceCPUs, Problem: "at least 1 CPU is required"}
+		return &ResourcesError{Resource: ResourceCPUs, Problem: "at least 1 CPU is required", Minimum: "1"}
 	case r.Memory.bytes < minMemory:
-		return &ResourcesError{Resource: ResourceMemory, Problem: "at least 1GiB of memory is required"}
+		return &ResourcesError{
+			Resource: ResourceMemory, Problem: "at least 1GiB of memory is required", Minimum: Size{bytes: minMemory}.String(),
+		}
 	case r.Disk.bytes < minDisk:
-		return &ResourcesError{Resource: ResourceDisk, Problem: "at least 10GiB of disk is required"}
+		return &ResourcesError{
+			Resource: ResourceDisk, Problem: "at least 10GiB of disk is required", Minimum: Size{bytes: minDisk}.String(),
+		}
 	}
 	return nil
 }
@@ -117,7 +129,10 @@ func ValidateResourceChange(before, after Resources) error {
 		return err
 	}
 	if after.Disk.bytes < before.Disk.bytes {
-		return &ResourcesError{Resource: ResourceDisk, Problem: fmt.Sprintf("the disk can only grow (from %s, not down to %s)", before.Disk, after.Disk)}
+		return &ResourcesError{
+			Resource: ResourceDisk, Problem: fmt.Sprintf("the disk can only grow (from %s, not down to %s)", before.Disk, after.Disk),
+			From: before.Disk, To: after.Disk,
+		}
 	}
 	return nil
 }

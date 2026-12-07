@@ -548,10 +548,14 @@ enum MachineState {
 }
 
 // MachineStateChanged reports a Machine reaching a state. error is set when
-// the operation that led there failed.
+// the operation that led there failed, with the reason code and metadata
+// the operation's own error has (as its ErrorInfo), so that any client can
+// describe it. A cagod from before reason sends error alone.
 message MachineStateChanged {
   MachineState state = 1;
   string error = 2;
+  string reason = 3;
+  map<string, string> metadata = 4;
 }
 
 // A step in starting a Machine, in the order a start goes through them. A

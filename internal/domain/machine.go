@@ -45,13 +45,26 @@ func NewMachine(name MachineName) Machine {
 	}
 }
 
-// MachineError reports an invalid Machine configuration not covered by a more
-// specific error type.
-type MachineError struct {
-	Problem string
+// ToolDuplicateError reports a Tool selected twice: Index, from 0, is the
+// second selection.
+type ToolDuplicateError struct {
+	Tool  string
+	Index int
 }
 
-func (e *MachineError) Error() string { return "invalid machine: " + e.Problem }
+func (e *ToolDuplicateError) Error() string {
+	return fmt.Sprintf("tool %s is selected twice", e.Tool)
+}
+
+// IdleStopError reports an idle stop that is not a duration of zero or more,
+// as written (e.g. "30m").
+type IdleStopError struct {
+	Input string
+}
+
+func (e *IdleStopError) Error() string {
+	return fmt.Sprintf("invalid idle stop %q: use a duration such as 30m or 2h", e.Input)
+}
 
 // Validate checks the Machine on its own. Rules that depend on the bound
 // Identity (e.g. Mounts overlapping the Identity's) are checked again when the
@@ -67,14 +80,14 @@ func (m Machine) Validate() error {
 		return err
 	}
 	seen := map[ToolName]bool{}
-	for _, tool := range m.Tools {
+	for i, tool := range m.Tools {
 		if seen[tool.Name] {
-			return &MachineError{Problem: fmt.Sprintf("tool %s is selected twice", tool.Name)}
+			return &ToolDuplicateError{Tool: tool.Name.value, Index: i}
 		}
 		seen[tool.Name] = true
 	}
 	if m.IdleStop < 0 {
-		return &MachineError{Problem: "idle stop must not be negative"}
+		return &IdleStopError{Input: m.IdleStop.String()}
 	}
 	return nil
 }

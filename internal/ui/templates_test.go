@@ -211,7 +211,7 @@ func TestNewMachineFromTemplate_Errors(t *testing.T) {
 	_, err := s.NewMachine(t.Context(), "claude-code-dev", "-work")
 	uiErr, ok := errors.AsType[*ui.ServiceError](err)
 	assert.Assert(t, ok, "got %v", err)
-	assert.Equal(t, uiErr.Code, ui.CodeInvalidConfig)
+	assert.Equal(t, uiErr.Code, "machine-name/must-start-with-letter")
 	assert.Equal(t, uiErr.Field, "name")
 
 	_, err = s.NewMachine(t.Context(), "ghost", "work")

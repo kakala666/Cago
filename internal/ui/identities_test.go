@@ -190,7 +190,7 @@ func TestIdentityYAMLToSettings_Errors(t *testing.T) {
 	_, err := r.s.YAMLToSettings(strings.Replace(text, "ssh:", "ssh:\n  hostAgent: true", 1))
 	uiErr, ok := errors.AsType[*ui.ServiceError](err)
 	assert.Assert(t, ok, "got %v", err)
-	assert.Equal(t, uiErr.Code, ui.CodeInvalidConfig)
+	assert.Equal(t, uiErr.Code, "ssh-exclusive")
 	assert.Equal(t, uiErr.Field, "ssh")
 	assert.Equal(t, uiErr.Line, lineOf(t, text, "ssh:"))
 

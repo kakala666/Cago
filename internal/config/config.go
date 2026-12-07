@@ -96,9 +96,35 @@ func syntaxErr(err error) error {
 
 // FieldOf returns the path of the field err is about (e.g. "resources.disk"),
 // "" if it names none.
+//
+// An error from combining a Machine with its Identity names the field of
+// the Machine's configuration; one about the Identity's configuration alone
+// names the field there, but none when it is about a Machine (when the
+// error names the Identity).
 func FieldOf(err error) string {
 	if fe, ok := errors.AsType[*FieldError](err); ok {
 		return fe.Field
+	}
+	if e, ok := errors.AsType[*domain.SelectedToolError](err); ok {
+		return fmt.Sprintf("tools[%d]", e.Index)
+	}
+	if e, ok := errors.AsType[*domain.ToolDuplicateError](err); ok {
+		return fmt.Sprintf("tools[%d]", e.Index)
+	}
+	if e, ok := errors.AsType[*domain.PortForwardConflictError](err); ok {
+		return fmt.Sprintf("portForwards[%d]", e.Index)
+	}
+	if e, ok := errors.AsType[*domain.MountConflictError](err); ok {
+		return entryField("mounts", e.At, e.Identity)
+	}
+	if e, ok := errors.AsType[*domain.SyncMountError](err); ok {
+		return entryField("mounts", e.At, e.Identity)
+	}
+	if e, ok := errors.AsType[*domain.EnvConflictError](err); ok {
+		return entryField("secrets", e.At, "")
+	}
+	if e, ok := errors.AsType[*domain.ControlCharError](err); ok {
+		return e.Field
 	}
 	if re, ok := errors.AsType[*domain.ResourcesError](err); ok && re.Resource != "" {
 		return "resources." + re.Resource
@@ -107,6 +133,15 @@ func FieldOf(err error) string {
 		return "identity"
 	}
 	return ""
+}
+
+// entryField is the path of at in list ("mounts[1]"): if it is the
+// Machine's, or the Identity's checked on its own (identity is "" then).
+func entryField(list string, at domain.Entry, identity string) string {
+	if !at.Known() || at.Owner == domain.OwnedByIdentity && identity != "" {
+		return ""
+	}
+	return fmt.Sprintf("%s[%d]", list, at.Index)
 }
 
 // FieldLine returns the line, from 1, where the field at path (e.g.

@@ -255,9 +255,9 @@ func withLine(e *ServiceError, text string, localErr error) *ServiceError {
 // configError is the UI error of a configuration text that config refuses:
 // what cagod would say, with where in text.
 func (b *Backend) configError(err error, text ...string) *ServiceError {
-	e := &ServiceError{Code: CodeInvalidConfig, Message: b.printer().T("error.invalid-config", err.Error()), Field: config.FieldOf(err)}
+	e := b.localError(err, "")
 	if se, ok := errors.AsType[*config.SyntaxError](err); ok {
-		e.Code, e.Line = CodeConfigSyntax, se.Line
+		e.Line = se.Line
 	}
 	if e.Field != "" && len(text) > 0 {
 		e.Line = config.FieldLine([]byte(text[0]), e.Field)

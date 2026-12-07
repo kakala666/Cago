@@ -58,7 +58,7 @@ func TestCreateMachine_AnInvalidConfigurationCreatesNothing(t *testing.T) {
 	}{
 		{
 			"invalid value", strings.Replace(newMachineYAML, "disk: 20GiB", "disk: 1GiB", 1),
-			codes.InvalidArgument, "resources", "resources.disk",
+			codes.InvalidArgument, "resources/disk", "resources.disk",
 		},
 		{
 			"unknown identity", newMachineYAML + "identity: ghost\n",
@@ -66,7 +66,7 @@ func TestCreateMachine_AnInvalidConfigurationCreatesNothing(t *testing.T) {
 		},
 		{
 			"unknown tool", strings.Replace(newMachineYAML, "- bun", "- nope", 1),
-			codes.InvalidArgument, "unknown-tool", "",
+			codes.InvalidArgument, "unknown-tool", "tools[0]",
 		},
 		{
 			"syntax", newMachineYAML + "cpu: 4\n",

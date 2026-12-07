@@ -224,7 +224,7 @@ func (s *Server) ListIdentities(ctx context.Context, _ *cagov1.ListIdentitiesReq
 	resp := &cagov1.ListIdentitiesResponse{Problems: toProblems(problems)}
 	for _, id := range ids {
 		resp.Identities = append(resp.Identities, &cagov1.IdentitySummary{
-			Name: id.Name.String(), Description: id.Description, Secrets: id.Layer.Secrets, Mounts: int32(len(id.Layer.Mounts)), //nolint:gosec // small counts
+			Name: id.Name.String(), Description: domain.DisplayText(id.Description), Secrets: id.Layer.Secrets, Mounts: int32(len(id.Layer.Mounts)), //nolint:gosec // small counts
 		})
 	}
 	return resp, nil
@@ -398,7 +398,7 @@ func (s *Server) ListTemplates(ctx context.Context, _ *cagov1.ListTemplatesReque
 	for _, t := range list {
 		summary := &cagov1.TemplateSummary{
 			Name: t.Template.Name.String(), BuiltIn: t.BuiltIn,
-			Description: t.Template.Description.English, DescriptionZh: t.Template.Description.Chinese,
+			Description: domain.DisplayText(t.Template.Description.English), DescriptionZh: domain.DisplayText(t.Template.Description.Chinese),
 		}
 		for _, sel := range t.Template.Machine.Tools {
 			summary.Tools = append(summary.Tools, sel.Name.String())
@@ -428,7 +428,7 @@ func (s *Server) ListTools(ctx context.Context, _ *cagov1.ListToolsRequest) (*ca
 	for _, t := range list {
 		d := t.Definition
 		summary := &cagov1.ToolSummary{
-			Name: d.Name.String(), Description: d.Description.English, DescriptionZh: d.Description.Chinese,
+			Name: d.Name.String(), Description: domain.DisplayText(d.Description.English), DescriptionZh: domain.DisplayText(d.Description.Chinese),
 			BuiltIn: t.BuiltIn, Default: d.Default, Versions: d.Versions, Updatable: strings.TrimSpace(d.Update) != "",
 			Preinstalled: d.Preinstalled(d.DefaultVersion()),
 		}
@@ -455,7 +455,7 @@ func toMachineSummary(s app.MachineSummary) *cagov1.MachineSummary {
 	m := s.Machine
 	summary := &cagov1.MachineSummary{
 		Name:        m.Name.String(),
-		DisplayName: m.DisplayName,
+		DisplayName: domain.DisplayText(m.DisplayName),
 		Status:      toStatusEnum(s.Status),
 		Cpus:        int32(m.Resources.CPUs), //nolint:gosec // validated small value
 		Memory:      m.Resources.Memory.String(),

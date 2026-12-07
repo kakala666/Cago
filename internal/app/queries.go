@@ -62,12 +62,18 @@ func (s *Service) GetIdentity(_ context.Context, name string) (domain.Identity, 
 // not checked.
 func (s *Service) ReplaceIdentity(_ context.Context, id domain.Identity, version string) (string, error) {
 	defer s.lockIdentity(id.Name.String())()
-	_, current, err := s.d.Store.LoadIdentityVersion(id.Name)
+	before, current, err := s.d.Store.LoadIdentityVersion(id.Name)
 	if err != nil {
 		return "", err
 	}
 	if err := checkVersion(IdentityConfig, id.Name.String(), version, current); err != nil {
 		return "", err
+	}
+	// Refused when saved, not when read, as a Machine's display name.
+	if id.Description != before.Description {
+		if err := domain.CheckText("description", id.Description); err != nil {
+			return "", err
+		}
 	}
 	if err := id.Validate(); err != nil {
 		return "", err
