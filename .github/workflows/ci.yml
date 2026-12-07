@@ -20,6 +20,10 @@ jobs:
     - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
       with:
         go-version-file: go.mod
+    # cmd/cago-ui imports Wails, which on Linux compiles against GTK 4 and
+    # WebKitGTK 6.0.
+    - name: Install the desktop UI's build dependencies
+      run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev
     - name: Run golangci-lint
       uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a  # v9.3.0
       with:
@@ -54,6 +58,9 @@ jobs:
     - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
       with:
         go-version-file: go.mod
+    - name: Install the desktop UI's build dependencies
+      if: runner.os == 'Linux'
+      run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev
     - name: Build
       run: go build ./...
     - name: Test
@@ -106,6 +113,8 @@ jobs:
         sudo apt-get update
         sudo ./third_party/lima/hack/install-qemu.sh
         sudo apt-get install -y gnome-keyring
+        # go test ./... compiles cmd/cago-ui, whose Wails needs these.
+        sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev
     # Brings Cago's virtiofsd into _output/bin, next to cago.
     - name: Build
       run: go run ./hack/build

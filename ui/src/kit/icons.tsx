@@ -1,0 +1,45 @@
+// The UI's icons: Lucide, with a 1.5px stroke at every size. Features and the
+// app use these, never lucide-react itself.
+import {
+  Circle,
+  CircleAlert,
+  LoaderCircle,
+  Monitor,
+  Search,
+  TriangleAlert,
+  type LucideIcon,
+} from "lucide-react";
+import { cx } from "./cx";
+import s from "./icons.module.css";
+
+export interface IconProps {
+  size?: "sm" | "md";
+  /** A label makes the icon meaningful to screen readers; otherwise it is decoration. */
+  label?: string;
+  /** Fills the shape with the current colour, as for a solid status dot. */
+  filled?: boolean;
+}
+
+export type Icon = (props: IconProps) => React.JSX.Element;
+
+function preset(C: LucideIcon): Icon {
+  return function PresetIcon({ size = "md", label, filled = false }: IconProps) {
+    return (
+      <C
+        className={cx(s.icon, s[size], filled && s.filled)}
+        strokeWidth={1.5}
+        nonScalingStroke
+        aria-hidden={label === undefined}
+        aria-label={label}
+        role={label === undefined ? undefined : "img"}
+      />
+    );
+  };
+}
+
+export const MachinesIcon = preset(Monitor);
+export const SearchIcon = preset(Search);
+export const DotIcon = preset(Circle);
+export const BusyIcon = preset(LoaderCircle);
+export const ErrorIcon = preset(TriangleAlert);
+export const WarningIcon = preset(CircleAlert);

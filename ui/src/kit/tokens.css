@@ -1,0 +1,108 @@
+/*
+ * Cago's design tokens: every literal value of the UI lives here, and only
+ * here (Stylelint enforces it). Visual direction: warm paper surfaces, ink
+ * text, a ladder of warm greys, hairlines, a single terracotta accent; a
+ * serif for text meant to be read, a sans-serif for structure and actions.
+ * Spacing is a multiple of 4px; shadows only lift what floats (menus,
+ * dialogs); focus is a 2px ink outline.
+ */
+:root {
+  /* Surfaces */
+  --surface: #faf9f5;
+  --surface-alt: #f0eee6;
+  --surface-sunken: #e8e6dc;
+  --surface-raised: #fff;
+
+  /* Text */
+  --ink: #141413;
+  --text-muted: #5e5d59;
+  --text-subtle: #73726c;
+  --text-faint: #87867f;
+
+  /* Lines */
+  --hairline: #d1cfc5;
+  --hairline-soft: #e3e1d8;
+  --border-width: 1px;
+
+  /* Accent */
+  --accent: #c96442;
+  --accent-soft: #f3e3da;
+  --accent-strong: #b5583a;
+  --on-accent: #fff;
+
+  /* Machine and check states */
+  --state-running: #4f7a4a;
+  --state-busy: #b07a2a;
+  --state-error: #b3412e;
+  --state-stopped: #87867f;
+  --state-error-soft: #f6e1dc;
+  --state-busy-soft: #f5ead6;
+
+  /* Terminal */
+  --term-bg: #1f1e1b;
+  --term-ink: #e8e6dc;
+
+  /* Type */
+  --font-sans:
+    "Segoe UI Variable Text", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Noto Sans SC",
+    system-ui, sans-serif;
+  --font-serif: georgia, "Noto Serif SC", "Source Han Serif SC", "Songti SC", serif;
+  --font-mono:
+    "Cascadia Mono", consolas, "DejaVu Sans Mono", "Noto Sans Mono CJK SC", ui-monospace, monospace;
+  --text-xs: 11px;
+  --text-sm: 12px;
+  --text-md: 13px;
+  --text-lg: 15px;
+  --text-xl: 20px;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --leading-tight: 1.25;
+  --leading-normal: 1.5;
+
+  /* Spacing: multiples of 4px */
+  --space-0: 2px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  /* Radii */
+  --radius-sm: 3px;
+  --radius-md: 5px;
+  --radius-full: 999px;
+
+  /* Shadows: only for what floats */
+  --shadow-float: 0 4px 16px #1414131f, 0 1px 3px #14141314;
+
+  /* Focus */
+  --focus-width: 2px;
+  --focus-offset: 2px;
+  --focus-color: var(--ink);
+
+  /* Sizes */
+  --icon-sm: 14px;
+  --icon-md: 16px;
+  --control-height: 28px;
+  --row-height: 52px;
+  --nav-width: 56px;
+  --nav-item-size: 40px;
+  --list-width: 340px;
+  --list-min-width: 280px;
+  --statusbar-height: 26px;
+  --content-max-width: 760px;
+  --catalog-frame-height: 320px;
+
+  /* Layers */
+  --layer-base: 0;
+  --layer-float: 100;
+
+  /* Motion */
+  --duration-fast: 120ms;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --transition-colors:
+    background-color var(--duration-fast) var(--ease), color var(--duration-fast) var(--ease);
+}

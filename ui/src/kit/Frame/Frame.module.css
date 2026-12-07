@@ -1,0 +1,63 @@
+.app {
+  display: grid;
+  grid-template:
+    "nav content" minmax(0, 1fr)
+    "status status" auto / auto minmax(0, 1fr);
+  height: 100%;
+}
+
+.nav {
+  grid-area: nav;
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  grid-area: content;
+  min-height: 0;
+}
+
+.main {
+  flex: 1;
+  min-height: 0;
+}
+
+.statusBar {
+  grid-area: status;
+}
+
+.masterDetail {
+  display: grid;
+  grid-template-columns: minmax(var(--list-min-width), var(--list-width)) minmax(0, 1fr);
+  height: 100%;
+}
+
+.master,
+.detail {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.detail {
+  overflow-y: auto;
+  background: var(--surface);
+}
+
+.bar {
+  display: flex;
+  gap: var(--space-4);
+  align-items: center;
+  justify-content: space-between;
+  height: var(--statusbar-height);
+  padding: 0 var(--space-3);
+  border-top: var(--border-width) solid var(--hairline);
+  background: var(--surface-alt);
+  color: var(--text-subtle);
+  font-size: var(--text-xs);
+}
+
+.barGroup {
+  display: flex;
+  gap: var(--space-4);
+  align-items: center;
+}

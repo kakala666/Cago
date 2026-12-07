@@ -1,0 +1,54 @@
+import type { ReactNode } from "react";
+import s from "./Frame.module.css";
+
+export interface AppFrameProps {
+  nav: ReactNode;
+  /** Above the content, across it: notices about the whole UI. */
+  banner?: ReactNode;
+  statusBar: ReactNode;
+  children: ReactNode;
+}
+
+/** The window: navigation on the left, the content, the status bar below. */
+export function AppFrame({ nav, banner, statusBar, children }: AppFrameProps) {
+  return (
+    <div className={s.app}>
+      <div className={s.nav}>{nav}</div>
+      <div className={s.content}>
+        {banner}
+        <main className={s.main}>{children}</main>
+      </div>
+      <div className={s.statusBar}>{statusBar}</div>
+    </div>
+  );
+}
+
+export interface MasterDetailProps {
+  list: ReactNode;
+  detail: ReactNode;
+}
+
+/** A resource's page: its list beside the selected item's details. */
+export function MasterDetail({ list, detail }: MasterDetailProps) {
+  return (
+    <div className={s.masterDetail}>
+      <div className={s.master}>{list}</div>
+      <div className={s.detail}>{detail}</div>
+    </div>
+  );
+}
+
+export interface StatusBarProps {
+  start: ReactNode;
+  end?: ReactNode;
+}
+
+/** The thin bar along the bottom of the window. */
+export function StatusBar({ start, end }: StatusBarProps) {
+  return (
+    <footer className={s.bar}>
+      <div className={s.barGroup}>{start}</div>
+      <div className={s.barGroup}>{end}</div>
+    </footer>
+  );
+}

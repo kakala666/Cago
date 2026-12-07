@@ -1,0 +1,52 @@
+// The real Api, on the bindings Wails generates from internal/ui. This is the
+// only module that imports the bindings and the Wails runtime; it is loaded
+// only outside fake mode.
+import { Call } from "@wailsio/runtime";
+import {
+  AppService,
+  MachineService,
+} from "../../../bindings/github.com/kakala666/cago/internal/ui";
+import { ApiError, type Api } from "./types";
+
+interface GoError {
+  code: string;
+  message: string;
+  field?: string;
+}
+
+function isGoError(v: unknown): v is GoError {
+  return (
+    typeof v === "object" &&
+    v !== null &&
+    typeof (v as GoError).code === "string" &&
+    typeof (v as GoError).message === "string"
+  );
+}
+
+/** Turns a rejected call into an ApiError: internal/ui's Error arrives as the cause. */
+function toApiError(e: unknown): ApiError {
+  if (e instanceof Call.RuntimeError && isGoError(e.cause)) {
+    return new ApiError(e.cause.code, e.cause.message, e.cause.field);
+  }
+  return new ApiError("internal", e instanceof Error ? e.message : String(e));
+}
+
+async function call<T>(p: PromiseLike<T>): Promise<T> {
+  try {
+    return await p;
+  } catch (e) {
+    throw toApiError(e);
+  }
+}
+
+export function createWailsApi(): Api {
+  return {
+    app: {
+      info: () => call(AppService.Info()),
+      cagod: () => call(AppService.Cagod()),
+    },
+    machines: {
+      list: async () => (await call(MachineService.List())) ?? [],
+    },
+  };
+}
