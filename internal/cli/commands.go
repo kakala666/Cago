@@ -301,7 +301,7 @@ func (c *cmdCtx) snapshotCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "snapshot", Short: "Manage snapshots of a stopped machine"}
 	cmd.AddCommand(
 		&cobra.Command{
-			Use: "ls MACHINE", Aliases: []string{"list"}, Args: args(cobra.ExactArgs(1)),
+			Use: "ls MACHINE", Aliases: []string{"list"}, Short: "List a machine's snapshots, with their notes", Args: args(cobra.ExactArgs(1)),
 			RunE: func(_ *cobra.Command, a []string) error {
 				return c.call(a[0], func(client cagov1.CagoServiceClient) error {
 					resp, err := client.ListSnapshots(c.ctx, &cagov1.ListSnapshotsRequest{Machine: a[0]})
@@ -325,11 +325,11 @@ func (c *cmdCtx) snapshotCmd() *cobra.Command {
 			},
 		},
 		c.snapshotCreateCmd(),
-		c.snapshotOp("restore", "snapshot.restored", func(client cagov1.CagoServiceClient, m, s string) error {
+		c.snapshotOp("restore", "Roll a stopped machine's disk back to a snapshot (what changed since is lost; mounted host directories are not)", "snapshot.restored", func(client cagov1.CagoServiceClient, m, s string) error {
 			_, err := client.RestoreSnapshot(c.ctx, &cagov1.RestoreSnapshotRequest{Machine: m, Snapshot: s})
 			return err
 		}),
-		c.snapshotOp("rm", "snapshot.deleted", func(client cagov1.CagoServiceClient, m, s string) error {
+		c.snapshotOp("rm", "Delete a snapshot of a stopped machine", "snapshot.deleted", func(client cagov1.CagoServiceClient, m, s string) error {
 			_, err := client.DeleteSnapshot(c.ctx, &cagov1.DeleteSnapshotRequest{Machine: m, Snapshot: s})
 			return err
 		}),
@@ -339,7 +339,7 @@ func (c *cmdCtx) snapshotCmd() *cobra.Command {
 
 func (c *cmdCtx) snapshotCreateCmd() *cobra.Command {
 	var note string
-	cmd := c.snapshotOp("create", "snapshot.created", func(client cagov1.CagoServiceClient, m, s string) error {
+	cmd := c.snapshotOp("create", "Take a snapshot of a stopped machine's disk, optionally with a note", "snapshot.created", func(client cagov1.CagoServiceClient, m, s string) error {
 		resp, err := client.CreateSnapshot(c.ctx, &cagov1.CreateSnapshotRequest{Machine: m, Snapshot: s, Note: note})
 		if err == nil && strings.TrimSpace(note) != "" && resp.GetSnapshot() == nil {
 			// A cagod older than notes took the Snapshot without it.
@@ -351,9 +351,9 @@ func (c *cmdCtx) snapshotCreateCmd() *cobra.Command {
 	return cmd
 }
 
-func (c *cmdCtx) snapshotOp(use, done string, op func(cagov1.CagoServiceClient, string, string) error) *cobra.Command {
+func (c *cmdCtx) snapshotOp(use, short, done string, op func(cagov1.CagoServiceClient, string, string) error) *cobra.Command {
 	return &cobra.Command{
-		Use: use + " MACHINE SNAPSHOT", Args: args(cobra.ExactArgs(2)),
+		Use: use + " MACHINE SNAPSHOT", Short: short, Args: args(cobra.ExactArgs(2)),
 		RunE: func(_ *cobra.Command, a []string) error {
 			return c.call(a[0], func(client cagov1.CagoServiceClient) error {
 				if err := op(client, a[0], a[1]); err != nil {
@@ -370,7 +370,7 @@ func (c *cmdCtx) identityCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "identity", Short: "Manage identities (accounts, keys and configuration brought into machines)"}
 	cmd.AddCommand(
 		&cobra.Command{
-			Use: "ls", Aliases: []string{"list"}, Args: args(cobra.NoArgs),
+			Use: "ls", Aliases: []string{"list"}, Short: "List identities", Args: args(cobra.NoArgs),
 			RunE: func(*cobra.Command, []string) error {
 				return c.call("", func(client cagov1.CagoServiceClient) error {
 					resp, err := client.ListIdentities(c.ctx, &cagov1.ListIdentitiesRequest{})
@@ -460,8 +460,9 @@ func (c *cmdCtx) secretCmd() *cobra.Command {
 		},
 	}
 	rm := &cobra.Command{
-		Use:  "rm OWNER NAME | rm --proxy MACHINE",
-		Args: secretArgs,
+		Use:   "rm OWNER NAME | rm --proxy MACHINE",
+		Short: "Delete a secret of a machine (or, with --identity, an identity; with --proxy, a machine's proxy password)",
+		Args:  secretArgs,
 		RunE: func(_ *cobra.Command, a []string) error {
 			return c.call(a[0], func(client cagov1.CagoServiceClient) error {
 				req := &cagov1.DeleteSecretRequest{Scope: secretScope(a[0])}
@@ -561,7 +562,7 @@ func (c *cmdCtx) storageCmd() *cobra.Command {
 func (c *cmdCtx) templateCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "template", Short: "List templates"}
 	cmd.AddCommand(&cobra.Command{
-		Use: "ls", Aliases: []string{"list"}, Args: args(cobra.NoArgs),
+		Use: "ls", Aliases: []string{"list"}, Short: "List the built-in and your own templates", Args: args(cobra.NoArgs),
 		RunE: func(*cobra.Command, []string) error {
 			return c.call("", func(client cagov1.CagoServiceClient) error {
 				resp, err := client.ListTemplates(c.ctx, &cagov1.ListTemplatesRequest{})
@@ -585,7 +586,7 @@ func (c *cmdCtx) templateCmd() *cobra.Command {
 func (c *cmdCtx) toolCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "tool", Short: "List the tools machines can install"}
 	cmd.AddCommand(&cobra.Command{
-		Use: "ls", Aliases: []string{"list"}, Args: args(cobra.NoArgs),
+		Use: "ls", Aliases: []string{"list"}, Short: "List the tools machines can install", Args: args(cobra.NoArgs),
 		RunE: func(*cobra.Command, []string) error {
 			return c.call("", func(client cagov1.CagoServiceClient) error {
 				resp, err := client.ListTools(c.ctx, &cagov1.ListToolsRequest{})

@@ -676,6 +676,76 @@ func TestMounts(t *testing.T) {
 	}
 }
 
+// TestSnapshots takes, restores and deletes Snapshots of a real disk: Lima
+// restores and deletes by QEMU's snapshot ID, which Cago finds by name
+// (kakala666/Cago#57). A note goes with its Snapshot: it stays when the
+// Machine is restored to the Snapshot, and is removed with it.
+func TestSnapshots(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 40*time.Minute)
+	defer cancel()
+	h := start(t)
+	const machine = "e2e-snap"
+	notesFile := filepath.Join(h.dataDir, "machines", machine, "snapshot-notes.json")
+
+	h.mustCago(ctx, "", "create", machine, "--template", "e2e-small")
+	t.Cleanup(func() { h.cleanupRm(machine) })
+	h.mustCago(ctx, "", "start", machine)
+	h.mustCago(ctx, "", "stop", machine)
+	h.mustCago(ctx, "", "snapshot", "create", machine, "base", "--note", "before the file")
+
+	// The command starts the Machine again.
+	h.mustCago(ctx, "", machine, "sh", "-c", "echo written > ~/after-base.txt && sync")
+	h.mustCago(ctx, "", "stop", machine)
+	h.mustCago(ctx, "", "snapshot", "create", machine, "later", "--note", "with the file")
+
+	// base is QEMU's snapshot 1, later its 2: restoring base by its name
+	// must not restore later.
+	out := h.mustCago(ctx, "", "snapshot", "restore", machine, "base")
+	assert.Equal(t, out, "Restored snapshot base.\n")
+	_, _, code := h.cago(ctx, "", machine, "sh", "-c", "test -e ~/after-base.txt")
+	assert.Assert(t, code != 0, "the file written after the snapshot is still there")
+	h.mustCago(ctx, "", "stop", machine)
+	ls := h.mustCago(ctx, "", "snapshot", "ls", machine)
+	assert.Assert(t, snapshotListed(ls, "base", "before the file"), "the note stays after a restore:\n%s", ls)
+	assert.Assert(t, snapshotListed(ls, "later", "with the file"), ls)
+
+	out = h.mustCago(ctx, "", "snapshot", "rm", machine, "base")
+	assert.Equal(t, out, "Deleted snapshot base.\n")
+	ls = h.mustCago(ctx, "", "snapshot", "ls", machine)
+	assert.Assert(t, !strings.Contains(ls, "base") && !strings.Contains(ls, "before the file"), "base is gone with its note:\n%s", ls)
+	assert.Assert(t, snapshotListed(ls, "later", "with the file"), "only base is deleted:\n%s", ls)
+	notes, err := os.ReadFile(notesFile)
+	assert.NilError(t, err)
+	assert.Assert(t, !strings.Contains(string(notes), "base") && strings.Contains(string(notes), "later"), string(notes))
+
+	// later, now the only snapshot, is still restored by its name.
+	h.mustCago(ctx, "", "snapshot", "restore", machine, "later")
+	out = h.mustCago(ctx, "", machine, "sh", "-c", "cat ~/after-base.txt")
+	assert.Equal(t, out, "written\n")
+	h.mustCago(ctx, "", "stop", machine)
+
+	_, stderr, code := h.cago(ctx, "", "snapshot", "rm", machine, "base")
+	assert.Assert(t, code != 0, "a deleted snapshot is not found: %s", stderr)
+	h.mustCago(ctx, "", "snapshot", "rm", machine, "later")
+	ls = h.mustCago(ctx, "", "snapshot", "ls", machine)
+	assert.Equal(t, len(strings.Split(strings.TrimRight(ls, "\n"), "\n")), 1, "only the header is left:\n%s", ls)
+	_, err = os.Stat(notesFile)
+	assert.Assert(t, os.IsNotExist(err), "no notes are left: %v", err)
+
+	h.mustCago(ctx, "", "rm", machine)
+}
+
+// snapshotListed tells whether `cago snapshot ls` (its output ls) lists
+// snap with note.
+func snapshotListed(ls, snap, note string) bool {
+	for line := range strings.Lines(ls) {
+		if f := strings.Fields(line); len(f) > 0 && f[0] == snap {
+			return strings.HasSuffix(strings.TrimSpace(line), note)
+		}
+	}
+	return false
+}
+
 // eventually waits up to a minute for cond.
 func eventually(t *testing.T, cond func() bool, what string) {
 	t.Helper()
