@@ -60,6 +60,7 @@ import type {
   ToolMachine as GoToolMachine,
   ToolRow as GoToolRow,
   LoadProblem,
+  NameCheck,
   Language,
   LanguageChoice,
   UIPrefs,
@@ -115,6 +116,7 @@ export type {
   SnapshotEvent,
   StartProgressEvent,
   LoadProblem,
+  NameCheck,
   ToolChoice,
   Language,
   UIPrefs,
@@ -343,6 +345,19 @@ export interface Api {
      * from. Secrets and the proxy password are set afterwards.
      */
     create(yaml: string): Promise<Created>;
+    /**
+     * Checks a new Machine's name as it is typed, as cagod would, against
+     * taken, the names there are: the name it gets (in lowercase), or why
+     * it is not valid and a valid one to use instead.
+     */
+    checkName(name: string, taken: string[]): Promise<NameCheck>;
+    /**
+     * Deletes a Machine, stopping it first if it runs: its disk, Snapshots,
+     * Secrets and proxy password; mounted host folders stay. Fails with code
+     * secrets-left when the Machine is gone but its Secrets could not be
+     * removed.
+     */
+    delete(name: string): Promise<void>;
   };
   identities: {
     list(): Promise<IdentityRow[]>;
@@ -381,6 +396,13 @@ export interface Api {
     list(): Promise<TemplateList>;
     /** A Template's whole configuration: a user's, or else the built-in one. */
     config(name: string): Promise<TemplateConfig>;
+    /**
+     * The whole configuration of a new Machine named machine made from the
+     * Template ("" for a blank one), to fill the new-machine form with; an
+     * invalid name fails with field "name". droppedIdentity names the
+     * Identity the Template suggests that there is none of.
+     */
+    newMachine(template: string, machine: string): Promise<NewMachineConfig>;
   };
   tools: {
     /** The Tools Machines can install, in cagod's order. */

@@ -305,6 +305,7 @@ describe("the section index", () => {
       "Port forwards",
       "Mounts",
       "Snapshots",
+      "Delete",
     ]);
     expect(links[0]).toHaveAttribute("aria-current", "location");
 

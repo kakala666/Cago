@@ -37,6 +37,8 @@ export const queryKeys = {
   toolPlan: (defaultTools: boolean, tools: readonly ToolSettings[], language: string) =>
     ["toolPlan", defaultTools, tools, language] as const,
   localeChoices: ["localeChoices"] as const,
+  /** What the new-machine wizard says of a name, given the names taken. */
+  nameCheck: (name: string, taken: readonly string[]) => ["nameCheck", name, taken] as const,
   /** The UI's own preferences, from ui.yaml. */
   uiPrefs: ["uiPrefs"] as const,
   /** The Templates; no event tells of changes to their files. */

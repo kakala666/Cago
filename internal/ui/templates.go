@@ -154,10 +154,10 @@ func (s *TemplateService) Config(ctx context.Context, name string) (TemplateConf
 }
 
 // NewMachine returns the configuration of a new Machine named machine made
-// from the named Template, as creating it from the Template would make it.
-// An Identity the Template suggests that this host does not have is left
-// out, and DroppedIdentity names it. An invalid name fails with field
-// "name".
+// from the named Template, as creating it from the Template would make it;
+// template "" is a blank Machine, with the defaults. An Identity the
+// Template suggests that this host does not have is left out, and
+// DroppedIdentity names it. An invalid name fails with field "name".
 func (s *TemplateService) NewMachine(ctx context.Context, template, machine string) (NewMachineConfig, error) {
 	name, err := domain.ParseMachineName(machine)
 	if err != nil {
@@ -165,11 +165,14 @@ func (s *TemplateService) NewMachine(ctx context.Context, template, machine stri
 			Code: CodeInvalidConfig, Message: s.b.printer().T("error.invalid-config", err.Error()), Field: "name",
 		}
 	}
-	tpl, _, err := s.template(ctx, template)
-	if err != nil {
-		return NewMachineConfig{}, err
+	m := domain.NewMachine(name)
+	if template != "" {
+		tpl, _, err := s.template(ctx, template)
+		if err != nil {
+			return NewMachineConfig{}, err
+		}
+		m = tpl.Instantiate(name)
 	}
-	m := tpl.Instantiate(name)
 	var out NewMachineConfig
 	if m.Identity != nil {
 		missing, err := s.identityMissing(ctx, m.Identity.String())

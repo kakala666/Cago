@@ -44,6 +44,7 @@ export {
   type TextAreaFieldProps,
   type TextFieldProps,
 } from "./Field/Field";
+export { ChoiceList, type Choice, type ChoiceListProps } from "./ChoiceList/ChoiceList";
 export {
   ConfirmDialog,
   Dialog,

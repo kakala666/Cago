@@ -1,14 +1,12 @@
 import type { ParseKeys } from "i18next";
 import type { ComponentType } from "react";
 import type { Control } from "react-hook-form";
-import type { IdentityRow, MachineDetail, MachineRow, MachineSettings } from "../../../lib/api";
+import type { IdentityRow, MachineSettings } from "../../../lib/api";
 
 /** What every section of the settings form is given. */
 export interface EditSectionProps {
   /** The form's control: a section's fields bind to it with Controller. */
   control: Control<MachineSettings>;
-  machine: MachineRow;
-  detail: MachineDetail;
   /** The Identities to choose from. */
   identities: IdentityRow[];
   /**

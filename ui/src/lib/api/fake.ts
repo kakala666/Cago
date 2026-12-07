@@ -33,8 +33,11 @@ import {
   type UIEvents,
   type LoadProblem,
   type TemplateConfig,
+  type TemplateMachine,
+  type MachineSettings,
 } from "./types";
-import { catalogApi, sampleTemplates } from "./fakeCatalog";
+import { catalogApi, defaultTemplateMachine, sampleTemplates } from "./fakeCatalog";
+import { checkName } from "./fakeNames";
 import { configOf, lineOf, settingsToYaml, toCreate, toSave, yamlToSettings } from "./fakeConfig";
 import {
   identityConfigOf,
@@ -108,6 +111,8 @@ export interface FakeOptions {
   templateProblems?: LoadProblem[];
   /** The user's Tool files that could not be read. */
   toolProblems?: LoadProblem[];
+  /** Machines whose Secrets deleting them leaves, as when the credential store is locked. */
+  secretsLeft?: string[];
 }
 
 /** What a test does as cagod would, on the fake Api. */
@@ -162,6 +167,8 @@ export interface FakeControl {
   editIdentity(name: string, yaml: string): void;
   /** An Identity's configuration as the fake has it. */
   identityYaml(name: string): string | undefined;
+  /** A Machine's machine.yaml, if it was created or saved through the Api. */
+  machineYaml(name: string): string | undefined;
   /** The Secret values stored, by "identity/<identity>/<name>". */
   secrets(): Record<string, string>;
   /** A Snapshot of a Machine is created, restored or deleted, as cagod reports it. */
@@ -548,6 +555,7 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
       storeIdentity(name, yaml);
     },
     identityYaml: (name) => identities.get(name)?.yaml,
+    machineYaml: (name) => configs.get(name),
     secrets: () => Object.fromEntries(secretValues),
     snapshot(machine, name, change) {
       const list = snapshots.get(machine) ?? [];
@@ -586,13 +594,45 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
     return done;
   }
 
+  const templates = structuredClone(opts.templates ?? sampleTemplates());
+  const catalog = catalogApi({
+    templates,
+    tools,
+    templateProblems: opts.templateProblems ?? [],
+    toolProblems: opts.toolProblems ?? [],
+  });
+  const fakeLang = () => (language().lang === "zh" ? "zh" : "en");
+
   const api: Api = {
-    ...catalogApi({
-      templates: structuredClone(opts.templates ?? sampleTemplates()),
-      tools,
-      templateProblems: opts.templateProblems ?? [],
-      toolProblems: opts.toolProblems ?? [],
-    }),
+    ...catalog,
+    templates: {
+      ...catalog.templates,
+      newMachine: (template, machine) =>
+        attempt(() => {
+          const check = checkName(machine, [], fakeLang());
+          if (check.problem !== undefined && check.problem !== "") {
+            throw new ApiError(
+              "invalid-config",
+              `Invalid configuration: ${check.message ?? ""}`,
+              "name",
+            );
+          }
+          let m = defaultTemplateMachine();
+          if (template !== "") {
+            const t = templates.find((x) => x.name === template);
+            if (t === undefined) throw new ApiError("not-found", `${template} does not exist.`);
+            m = t.machine;
+          }
+          const identity = m.identity ?? "";
+          const dropped = identity !== "" && !identityNames().includes(identity);
+          const settings = newMachineSettings(m, dropped ? "" : identity);
+          const yaml = settingsToYaml(
+            `apiVersion: cago/v1\nkind: Machine\nname: ${check.name}\n`,
+            settings,
+          );
+          return { yaml, settings, ...(dropped ? { droppedIdentity: identity } : {}) };
+        }),
+    },
     app: {
       info: () => Promise.resolve({ lang: language().lang, version: opts.version ?? "0.0.0-fake" }),
       cagod: () => Promise.resolve(opts.cagod ?? { ready: true }),
@@ -682,6 +722,30 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
           configs.set(name, yaml);
           emit("machine:state", { machine: name, state: row.state, failure: null });
           return { name, version: configVersion(name) };
+        }),
+      checkName: (name, taken) => Promise.resolve(checkName(name, taken, fakeLang())),
+      delete: (name) =>
+        attempt(() => {
+          if (!machines.some((m) => m.name === name)) {
+            throw new ApiError("not-found", `${name} does not exist.`);
+          }
+          machines = machines.filter((m) => m.name !== name);
+          details.delete(name);
+          configs.delete(name);
+          snapshots.delete(name);
+          emit("machine:state", {
+            machine: name,
+            state: MachineState.MachineDeleted,
+            failure: null,
+          });
+          if (opts.secretsLeft?.includes(name) === true) {
+            throw new ApiError(
+              "secrets-left",
+              `Machine ${name} was deleted, but its secrets could not be removed: the keyring is locked. ` +
+                `Remove them by hand in the system's credential store: the entries whose names contain machine/${name}/ or proxy/${name}/.`,
+            );
+          }
+          Reflect.deleteProperty(proxyPasswords, name);
         }),
     },
     identities: {
@@ -1144,6 +1208,32 @@ export function sampleFailures(): Record<string, Failure> {
       stage: StartStage.StageProvisioning,
       message: "Error: init script exited with status 1",
     },
+  };
+}
+
+/** The form's settings of a new Machine made from a Template's Machine. */
+function newMachineSettings(m: TemplateMachine, identity: string): MachineSettings {
+  return {
+    displayName: "",
+    identity,
+    resources: { ...m.resources },
+    mounts: m.mounts.map((x) => ({
+      host: x.host,
+      target: x.target,
+      writable: x.writable,
+      sync: x.sync,
+    })),
+    portForwards: m.ports.map((p) => ({
+      guest: p.guestPort,
+      host: Number(/:(\d+)$/.exec(p.host ?? "")?.[1] ?? 0),
+      lan: p.lan,
+    })),
+    egress: { mode: m.egress.mode, proxy: m.egress.proxy ?? "" },
+    defaultTools: m.defaultTools,
+    tools: m.tools.map((t) => ({ name: t.name, version: t.version ?? "", update: false })),
+    locale: { language: "", timezone: "" },
+    autoStart: false,
+    idleStop: "",
   };
 }
 

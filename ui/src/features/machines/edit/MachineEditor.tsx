@@ -7,7 +7,6 @@ import {
   useIdentities,
   useMachineConfig,
   useSaveMachineConfig,
-  type MachineDetail,
   type MachineRow,
 } from "../../../lib/api";
 import { useTranslation } from "../../../lib/i18n";
@@ -18,7 +17,6 @@ export type { EditStart };
 
 export interface MachineEditorProps {
   machine: MachineRow;
-  detail: MachineDetail;
   start: EditStart;
   /** Editing ends: saved, or canceled. */
   onDone: () => void;
@@ -28,7 +26,7 @@ export interface MachineEditorProps {
  * A Machine's settings being edited, as a form or as YAML, both views of the
  * same configuration; save and cancel stay in reach at the bottom.
  */
-export function MachineEditor({ machine, detail, start, onDone }: MachineEditorProps) {
+export function MachineEditor({ machine, start, onDone }: MachineEditorProps) {
   const { t } = useTranslation();
   const api = useApi();
   const identities = useIdentities();
@@ -43,8 +41,6 @@ export function MachineEditor({ machine, detail, start, onDone }: MachineEditorP
       toYaml={(yaml, settings) => api.machines.settingsToYaml(yaml, settings)}
       sections={editSections}
       sectionProps={{
-        machine,
-        detail,
         identities: identities.data ?? [],
         proxyPassword,
         onProxyPasswordChange: setProxyPassword,

@@ -57,6 +57,9 @@ const (
 	// since it was read, at the version saved with; cagod's code. The user
 	// reloads it and makes the change again.
 	CodeConfigChanged = "config-changed"
+	// CodeSecretsLeft: a Machine deleted, but not its Secrets or proxy
+	// password; the message says how to remove them by hand.
+	CodeSecretsLeft = "secrets-left"
 	// CodeLanguageFromEnv: the language cannot be chosen in the UI, as
 	// CAGO_LANG decides it.
 	CodeLanguageFromEnv = "language-from-env"

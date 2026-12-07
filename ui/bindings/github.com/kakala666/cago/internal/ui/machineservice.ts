@@ -15,6 +15,14 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 import * as $models from "./models.js";
 
 /**
+ * CheckName checks name as a new Machine's, with cagod's rules
+ * (domain.ParseMachineName); taken are the names of the Machines there are.
+ */
+export function CheckName(name: string, taken: string[] | null): $CancellablePromise<$models.NameCheck> {
+    return $Call.ByID(3926194262, name, taken);
+}
+
+/**
  * ChooseMountFolder asks the user for a host folder to mount, with the
  * system's dialog opened at start ("" for the system's choice). It returns
  * "" when the user cancels.
@@ -38,6 +46,17 @@ export function Config(name: string): $CancellablePromise<$models.MachineConfig>
  */
 export function Create(text: string): $CancellablePromise<$models.Created> {
     return $Call.ByID(4181260611, text);
+}
+
+/**
+ * Delete deletes the named Machine: it stops it if it runs, and deletes its
+ * disk, its Snapshots, its configuration, and its Secrets and proxy
+ * password; the host directories it mounts stay. When the Machine is gone
+ * but its Secrets could not be removed, it fails with code secrets-left,
+ * saying how to remove them by hand.
+ */
+export function Delete(name: string): $CancellablePromise<void> {
+    return $Call.ByID(3364486192, name);
 }
 
 /**

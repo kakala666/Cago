@@ -165,12 +165,24 @@ var catalog = map[string]message{
 		"Invalid name \"%s\": use 1-32 letters, digits and '-', starting with a letter and not ending with '-'.",
 		"名称“%s”无效：只能使用 1～32 个字母、数字和“-”，以字母开头，且不能以“-”结尾。",
 	},
-	"error.machine-state":    {"Machine %s is %s; this needs a stopped machine.", "机器 %s 当前%s，此操作需要先停止机器。"},
-	"error.missing-secret":   {"Secret %s of %s %s has no value. Set it with: cago secret set", "%[2]s %[3]s 的机密 %[1]s 还没有值，请用 cago secret set 设置"},
-	"error.identity-in-use":  {"Identity %s is still used by: %s", "身份 %s 仍被这些机器使用：%s"},
-	"error.machines-running": {"Stop these machines first: %s", "请先停止这些机器：%s"},
-	"setup.none":             {"This host needs no setup.", "这台宿主机不需要额外设置。"},
-	"setup.done":             {"Set up: %s", "已设置：%s"},
+	"error.secrets-left": {
+		"Machine %[1]s was deleted, but its secrets could not be removed: %[2]s " +
+			"Remove them by hand in the system's credential store (Windows Credential Manager, macOS Keychain, or the Secret Service on Linux): " +
+			"the entries whose names contain machine/%[1]s/ or proxy/%[1]s/.",
+		"机器 %[1]s 已删除，但它的机密没能清理：%[2]s" +
+			"请在系统凭据存储（Windows 凭据管理器、macOS 钥匙串或 Linux 的 Secret Service）中手动删除名称含有 machine/%[1]s/ 或 proxy/%[1]s/ 的条目。",
+	},
+	"name.empty":                  {"Enter a name.", "请输入名称。"},
+	"name.invalid-char":           {"Use only letters, digits and '-'.", "只能使用字母、数字和“-”。"},
+	"name.must-start-with-letter": {"The name must start with a letter.", "名称必须以字母开头。"},
+	"name.ends-with-hyphen":       {"The name cannot end with '-'.", "名称不能以“-”结尾。"},
+	"name.too-long":               {"Use at most 32 characters.", "最多 32 个字符。"},
+	"error.machine-state":         {"Machine %s is %s; this needs a stopped machine.", "机器 %s 当前%s，此操作需要先停止机器。"},
+	"error.missing-secret":        {"Secret %s of %s %s has no value. Set it with: cago secret set", "%[2]s %[3]s 的机密 %[1]s 还没有值，请用 cago secret set 设置"},
+	"error.identity-in-use":       {"Identity %s is still used by: %s", "身份 %s 仍被这些机器使用：%s"},
+	"error.machines-running":      {"Stop these machines first: %s", "请先停止这些机器：%s"},
+	"setup.none":                  {"This host needs no setup.", "这台宿主机不需要额外设置。"},
+	"setup.done":                  {"Set up: %s", "已设置：%s"},
 	"storage.moved": {
 		"Moved the images and machine disks to %s.",
 		"已把镜像和机器磁盘搬到 %s。",

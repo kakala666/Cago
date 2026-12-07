@@ -58,8 +58,10 @@ describe("the keyboard shortcuts", () => {
     );
     await user.keyboard("{Escape}");
     await user.keyboard("{Alt>}n{/Alt}");
+    expect(await screen.findByRole("dialog", { name: "New machine" })).toBeInTheDocument();
+    // Opened: the address no longer asks for it.
     await waitFor(() => {
-      expect(history.location.search).toBe("?newMachine=");
+      expect(history.location.search).toBe("");
     });
   });
 
@@ -70,7 +72,7 @@ describe("the keyboard shortcuts", () => {
     await waitFor(() => {
       expect(history.location.pathname).toBe("/machines");
     });
-    expect(history.location.search).toBe("?newMachine=");
+    expect(await screen.findByRole("dialog", { name: "New machine" })).toBeInTheDocument();
   });
 
   it("show the common ones in the status bar, which open them too", async () => {

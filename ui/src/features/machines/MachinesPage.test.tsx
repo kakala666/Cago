@@ -143,7 +143,7 @@ describe("the machine list", () => {
   it("says how to create a machine when there is none", async () => {
     await renderApp("/machines", { machines: [] });
     expect(await screen.findByText("No machines yet")).toBeInTheDocument();
-    expect(screen.getByText("cago create <name>")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Create your first machine" })).toBeInTheDocument();
   });
 
   it("opens on the machine list", async () => {

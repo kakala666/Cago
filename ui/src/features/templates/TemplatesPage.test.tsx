@@ -140,6 +140,7 @@ describe("the template page", () => {
     await waitFor(() => {
       expect(history.location.pathname).toBe("/machines");
     });
-    expect(new URLSearchParams(history.location.search).get("newMachine")).toBe("team-dev");
+    const dialog = await screen.findByRole("dialog", { name: "New machine" });
+    expect(within(dialog).getByRole("radio", { name: /team-dev/ })).toBeChecked();
   });
 });

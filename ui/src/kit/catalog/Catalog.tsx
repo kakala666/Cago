@@ -28,6 +28,7 @@ import { NavRail } from "../NavRail/NavRail";
 import { Callout, Code, CodeBlock, EmptyState, Note } from "../Notice/Notice";
 import { CommandList } from "../CommandList/CommandList";
 import { SearchField } from "../SearchField/SearchField";
+import { ChoiceList } from "../ChoiceList/ChoiceList";
 import { Segmented } from "../Segmented/Segmented";
 import { StatusBadge, type StatusTone } from "../StatusBadge/StatusBadge";
 import {
@@ -94,6 +95,7 @@ export function Catalog() {
   const [selected, setSelected] = useState<string | undefined>("work");
   const [on, setOn] = useState(true);
   const [choice, setChoice] = useState("personal");
+  const [template, setTemplate] = useState("");
   const [tab, setTab] = useState<"form" | "yaml">("form");
   const [yamlText, setYamlText] = useState("apiVersion: cago/v1\nkind: Machine\nname: work\n");
   return (
@@ -156,6 +158,23 @@ export function Catalog() {
             { value: "all", label: "All" },
             { value: "running", label: "Running" },
             { value: "notRunning", label: "Not running" },
+          ]}
+        />
+      </Entry>
+
+      <Entry name="ChoiceList (with a tag)">
+        <ChoiceList
+          label="Template"
+          value={template}
+          onChange={setTemplate}
+          choices={[
+            { value: "", title: "Blank", description: "The defaults." },
+            {
+              value: "claude-code-dev",
+              title: "claude-code-dev",
+              description: "Claude Code development",
+              aside: <Tag>Built-in</Tag>,
+            },
           ]}
         />
       </Entry>

@@ -6,6 +6,9 @@ package ui
 import (
 	"context"
 
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
 	cagov1 "github.com/kakala666/cago/api/gen/cago/v1"
 )
 
@@ -113,6 +116,35 @@ func (s *MachineService) Stop(ctx context.Context, name string) error {
 		return s.b.uiErrorAbout(err, name)
 	}
 	return nil
+}
+
+// Delete deletes the named Machine: it stops it if it runs, and deletes its
+// disk, its Snapshots, its configuration, and its Secrets and proxy
+// password; the host directories it mounts stay. When the Machine is gone
+// but its Secrets could not be removed, it fails with code secrets-left,
+// saying how to remove them by hand.
+func (s *MachineService) Delete(ctx context.Context, name string) error {
+	c, err := s.b.client(ctx)
+	if err != nil {
+		return err
+	}
+	_, err = c.DeleteMachine(context.WithoutCancel(ctx), &cagov1.DeleteMachineRequest{Name: name})
+	if err == nil {
+		return nil
+	}
+	uiErr := s.b.uiErrorAbout(err, name)
+	switch uiErr.Code {
+	case CodeCagodUnavailable, CodeCanceled, "not-found":
+		return uiErr
+	}
+	// cagod deletes the Secrets last: a Machine already gone failed there.
+	if _, getErr := c.GetMachineConfig(ctx, &cagov1.GetMachineConfigRequest{Name: name}); status.Code(getErr) == codes.NotFound {
+		return &ServiceError{
+			Code:    CodeSecretsLeft,
+			Message: s.b.printer().T("error.secrets-left", name, uiErr.Message),
+		}
+	}
+	return uiErr
 }
 
 func machineState(s cagov1.MachineStatus) MachineState {

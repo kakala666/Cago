@@ -20,6 +20,7 @@ import {
 } from "../../lib/api";
 import { useTranslation } from "../../lib/i18n";
 import { StartStopButton, TerminalButton } from "./Actions";
+import { DeleteMachine } from "./DeleteMachine";
 import { MachineEditor, type EditStart } from "./edit";
 import { shownSections } from "./sections";
 import { failureTitle, progressText, stateView, uptimeText } from "./state";
@@ -29,24 +30,31 @@ export interface MachineDetailProps {
   machines: MachineRow[] | undefined;
   /** Opens a terminal on the named Machine, starting it first if needed. */
   onOpenTerminal: (name: string) => void;
+  /**
+   * The Machine was deleted; secretsLeft says how to remove the Secrets it
+   * left, if it could not.
+   */
+  onDeleted: (secretsLeft?: string) => void;
 }
 
 /** The selected Machine as one page: its header, then its sections. */
-export function MachineDetail({ name, machines, onOpenTerminal }: MachineDetailProps) {
+export function MachineDetail({ name, machines, onOpenTerminal, onDeleted }: MachineDetailProps) {
   const { t } = useTranslation();
   if (name === undefined) return <EmptyState title={t("machines.selectHint")} />;
   if (machines === undefined) return null;
   const m = machines.find((x) => x.name === name);
   if (!m) return <EmptyState title={t("machines.notFound", { name })} />;
-  return <Page key={m.name} machine={m} onOpenTerminal={onOpenTerminal} />;
+  return <Page key={m.name} machine={m} onOpenTerminal={onOpenTerminal} onDeleted={onDeleted} />;
 }
 
 function Page({
   machine: m,
   onOpenTerminal,
+  onDeleted,
 }: {
   machine: MachineRow;
   onOpenTerminal: (name: string) => void;
+  onDeleted: (secretsLeft?: string) => void;
 }) {
   const { t } = useTranslation();
   const detail = useMachineDetail(m.name);
@@ -61,7 +69,6 @@ function Page({
     body = (
       <MachineEditor
         machine={m}
-        detail={detail.data}
         start={editing}
         onDone={() => {
           setEditing(null);
@@ -77,17 +84,28 @@ function Page({
   } else if (detail.isSuccess) {
     const props = { machine: m, detail: detail.data };
     const shown = shownSections(props);
-    index = shown.map((s) => ({ id: s.id, label: t(s.title) }));
-    body = shown.map((s) => (
-      <DetailSection
-        key={s.id}
-        id={s.id}
-        title={t(s.title)}
-        aside={s.Aside && <s.Aside {...props} />}
-      >
-        <s.Component {...props} />
-      </DetailSection>
-    ));
+    index = [
+      ...shown.map((s) => ({ id: s.id, label: t(s.title) })),
+      { id: "delete", label: t("machines.delete.section") },
+    ];
+    body = (
+      <>
+        {shown.map((s) => (
+          <DetailSection
+            key={s.id}
+            id={s.id}
+            title={t(s.title)}
+            aside={s.Aside && <s.Aside {...props} />}
+          >
+            <s.Component {...props} />
+          </DetailSection>
+        ))}
+        {/* Last, away from the actions used every day. */}
+        <DetailSection id="delete" title={t("machines.delete.section")}>
+          <DeleteMachine name={m.name} disabled={writesBlocked} onDeleted={onDeleted} />
+        </DetailSection>
+      </>
+    );
   }
 
   return (

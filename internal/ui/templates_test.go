@@ -178,6 +178,31 @@ func TestNewMachineFromTemplate_WithoutTheIdentity(t *testing.T) {
 	assert.NilError(t, err)
 }
 
+// No Template is a blank Machine: the defaults, as cago create without one.
+func TestNewMachineBlank(t *testing.T) {
+	t.Parallel()
+	d := cagodtest.New(t, cagodtest.Options{})
+	s := ui.NewTemplateService(connect(t, d, i18n.English))
+
+	got, err := s.NewMachine(t.Context(), "", "Work")
+
+	assert.NilError(t, err)
+	assert.DeepEqual(t, got.Settings, ui.MachineSettings{
+		Resources:    ui.ResourceSettings{CPUs: 4, Memory: "4GiB", Disk: "100GiB"},
+		Mounts:       []ui.MountSettings{},
+		PortForwards: []ui.PortForwardSettings{},
+		Egress:       ui.EgressSettings{Mode: ui.EgressDirect},
+		DefaultTools: true,
+		Tools:        []ui.ToolSettings{},
+	})
+	machines := ui.NewMachineService(connect(t, d, i18n.English), &picker{})
+	created, err := machines.Create(t.Context(), got.YAML)
+	assert.NilError(t, err)
+	assert.Equal(t, created.Name, "work", "the name made lowercase")
+	_, err = machines.Detail(t.Context(), "work")
+	assert.NilError(t, err)
+}
+
 func TestNewMachineFromTemplate_Errors(t *testing.T) {
 	t.Parallel()
 	d := cagodtest.New(t, cagodtest.Options{})

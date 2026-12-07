@@ -69,6 +69,7 @@ export type {
     MountSettings,
     MountSync,
     MountSyncEvent,
+    NameCheck,
     NewMachineConfig,
     PortChangedEvent,
     PortForward,

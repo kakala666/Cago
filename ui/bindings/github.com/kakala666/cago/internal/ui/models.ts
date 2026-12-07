@@ -711,6 +711,35 @@ export interface MountSyncEvent {
 }
 
 /**
+ * NameCheck is what the new-machine wizard says of a name as it is typed.
+ * cagod checks it again when the Machine is created.
+ */
+export interface NameCheck {
+    /**
+     * Name is the name the Machine gets, the one typed in lowercase; "" when
+     * it is not valid.
+     */
+    "name": string;
+
+    /**
+     * Problem is why it is not valid, "" when it is: a reason of
+     * domain.MachineNameReason, or NameTaken.
+     */
+    "problem"?: string;
+
+    /**
+     * Message says the Problem, in the UI's language.
+     */
+    "message"?: string;
+
+    /**
+     * Suggestion is a valid name, not taken, made from the one typed, to use
+     * instead; "" when it is valid, or nothing of it can be used.
+     */
+    "suggestion"?: string;
+}
+
+/**
  * NewMachineConfig is a new Machine's configuration made from a Template,
  * for the new-machine wizard to fill its form with.
  */
