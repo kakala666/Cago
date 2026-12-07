@@ -5,6 +5,7 @@ import type {
   AppInfo,
   CagodStatus,
   MachineRow,
+  Settings as GoSettings,
   VersionMismatch,
 } from "../../../bindings/github.com/kakala666/cago/internal/ui/models";
 
@@ -12,6 +13,9 @@ import type {
 // does not load the Wails runtime.
 export { MachineState } from "../../../bindings/github.com/kakala666/cago/internal/ui/models";
 export type { AppInfo, CagodStatus, MachineRow, VersionMismatch };
+
+/** Cago's own settings; the Go side never sends null mirrors. */
+export type Settings = Omit<GoSettings, "imageMirrors"> & { imageMirrors: string[] };
 
 export interface Api {
   app: {
@@ -22,6 +26,15 @@ export interface Api {
   };
   machines: {
     list(): Promise<MachineRow[]>;
+  };
+  settings: {
+    get(): Promise<Settings>;
+    /** Replaces the image mirrors; an invalid one fails with field imageMirrors[i]. */
+    setImageMirrors(mirrors: string[]): Promise<void>;
+    /** Asks for a folder with the system's dialog; "" when canceled. */
+    chooseStorageDir(): Promise<string>;
+    /** Moves the storage to dir, while no machine runs (code machines-running). */
+    moveStorage(dir: string): Promise<Settings>;
   };
 }
 

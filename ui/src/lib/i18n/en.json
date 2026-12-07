@@ -1,7 +1,8 @@
 {
   "nav": {
     "label": "Navigation",
-    "machines": "Machines"
+    "machines": "Machines",
+    "settings": "Settings"
   },
   "cagod": {
     "connecting": "Connecting to cagod…",
@@ -44,5 +45,29 @@
     "selectHint": "Select a machine to see its details.",
     "notFound": "There is no machine named {{name}}.",
     "detailLater": "The machine's details will show here."
+  },
+  "settings": {
+    "title": "Settings",
+    "loadFailed": "Could not read the settings",
+    "mirrors": {
+      "title": "Image mirrors",
+      "label": "Image mirrors",
+      "description": "Base URLs serving Cago's image releases, one per line. They are tried in order before GitHub; whatever the source, an image must match its built-in checksum.",
+      "placeholder": "https://mirror.example/cago/",
+      "save": "Save",
+      "saved": "Saved.",
+      "saveFailed": "Could not save the image mirrors"
+    },
+    "storage": {
+      "title": "Storage",
+      "description": "Where the images and the machines' disks are kept. They take much room; moving them to another disk copies them there, which can take a while.",
+      "current": "Now in:",
+      "move": "Move…",
+      "stopFirst": "Stop these machines before moving: {{machines}}",
+      "moving": "Moving to {{dir}}…",
+      "movingHint": "Keep Cago open until the move is done.",
+      "moved": "Moved to {{dir}}.",
+      "moveFailed": "Could not move the storage"
+    }
   }
 }
