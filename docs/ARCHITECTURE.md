@@ -255,6 +255,7 @@ Cago 在所有宿主上都改为：监管进程经自己的网络栈，在进程
 <配置目录>/
 ├─ settings.yaml                    全局设置（没有这个文件就是默认值）
 ├─ machines/<名称>/machine.yaml     机器的配置
+├─ machines/<名称>/snapshot-notes.json  快照的备注（见 §7"快照、运行时长与磁盘占用"）
 ├─ identities/<名称>/identity.yaml  身份的配置
 ├─ templates/<名称>.yaml            用户的模板
 └─ tools/<名称>.yaml                用户自定义或覆盖的工具
@@ -434,6 +435,15 @@ API 的每个错误都带 `google.rpc.ErrorInfo`：稳定的原因代码，加�
 - 端口转发也不例外：Lima 的 hostagent 只在机器启动时读取端口转发规则，运行中不能更新，所以保存只写入配置，规则下次启动时生效。
 - 不能修改：镜像和 CPU 架构；磁盘只能扩容，不能缩小。
 
+### 快照、运行时长与磁盘占用
+
+- **快照**只能在机器停止时创建、恢复、删除（运行中返回 `machine-state`）。从未启动过的机器还没有磁盘：`ListSnapshots` 返回空列表（这个判断在检查 Cago 的 QEMU 之前，没有 QEMU 也能列出），创建快照返回 `machine-state`（状态 `not-created`）。
+- **备注**：创建快照时可以写一行备注（`CreateSnapshotRequest.note`；命令行 `cago snapshot create --note`，`cago snapshot ls` 多一列"备注"）。首尾空白去掉，空的视为没有；按控制字符的规则校验（`control-char`，字段 `note`，见 §6"错误的原因代码"）。备注是 Cago 自己的数据，不改 Lima 的快照格式：存在机器目录里的 `snapshot-notes.json`（按快照名称），不进 `machine.yaml`，所以写备注不改变配置的版本；删除机器时随目录删除，删除快照时删掉对应的一条，用同一个名称再建快照时覆盖旧的；读取时只给出还存在的快照的备注，读不出备注时快照照常列出。同一台机器的快照操作在应用层串行执行，备注跟得上。快照已建好、备注没写成时返回 `snapshot-note`（带 `machine`、`snapshot`），快照事件照常发出。`CreateSnapshot` 的响应回带建好的快照（名称规范化后的、保存下来的备注）：旧的 cagod 不认识备注字段、响应里没有快照，客户端据此判断备注没被保存（命令行告警；界面报 `note-not-saved`）。
+- **单个快照没有"大小"**：Lima 的快照是 qcow2 的内部快照，和当前磁盘共享数据，单个快照占多少空间没有明确定义，所以不显示；显示的是机器的总磁盘占用，注明"含快照"。
+- **磁盘占用**：`ListMachines` 的 `disk_used`（字节）是机器在存储目录里的实例目录在宿主磁盘上实际占用的空间（文件系统分配的大小，不是稀疏磁盘文件的表观大小），包括快照、后备盘和日志；跟随指向文件的符号链接（迁移过来的实例 `disk` 指向 `diffdisk`，后备盘可能在别处），同一个文件只算一次。Linux、macOS 用 `Stat_t.Blocks*512`；Windows 用 `GetFileInformationByHandleEx(FileStandardInfo)` 的 `AllocationSize`，打开时只申请 `FILE_READ_ATTRIBUTES` 并共享读写删除，不影响运行中的 QEMU。机器没运行时也能给出；用量可以超过配置的磁盘大小。读取时持有存储目录的读锁（不等机器的启动或停止），搬迁期间等搬完；文件在读取中消失按 0 计。读不出时这个字段不设，列表照常返回。
+- **运行时长**：`ListMachines` 的 `started_unix` 是本次启动的时间，取 `ha.pid` 的修改时间（hostagent 起来后写入，跨平台，cagod 重启后仍然正确），只对运行中的机器给出（正在启动、停止的没有）。
+- 两个字段都是 `optional`：未设置表示"不知道"（读不出，或旧的 cagod），客户端显示"未知"，不显示 0。
+
 ## 8. 网络
 
 - **出口**有直连、代理、离线三种。代理模式在宿主侧的用户态网络里强制执行，代理不可用就断网，DNS 也经代理解析（ADR-0003）。第一版支持 HTTP、HTTPS、SOCKS5（含认证，认证信息作为机密保存），协议实现可插拔，以后会扩展。代理地址可以填宿主的 `127.0.0.1`。
@@ -492,6 +502,8 @@ cagod              业务全在这里
   - **终端**：每个终端会话是一条 Wails 的 Stream（`app.HandleStream`），前端拿到的是和 WebSocket 同样接口的对象：机器的输出作为二进制帧推给前端，键盘输入和窗口大小发回 Go，再经一次交互式的 `Exec` 转给机器。终端数据**不走事件**：事件经 webview 的 `evaluateJavaScript` 送达，大块、高频时会大量占用内存，从主线程发出时还会乱序；Stream 走资源服务器（Go → 前端是挂起的长轮询，前端 → Go 是 POST），二进制、有上限的缓冲和背压、保证顺序，页面重载或窗口关闭时自动结束。**也不开本地端口跑 WebSocket**：资源服务器经自定义 URL scheme 提供内容，无法升级成 WebSocket；另开一个本机端口，本机的其他进程和浏览器里的网页都能连上它，而它背后是"在机器里执行命令"，和 cagod 不开 localhost TCP 是同一个理由。同类桌面应用也都用进程内的通道传终端数据（Electron 的 IPC、Tauri 的 Channel）。Stream 是 Wails v3 新加的，万一不可用，退路是把输出切成不超过 8 KB 的小块经事件发送，仍不开端口。
 - **错误**统一转成 `{原因代码, 已翻译的文案, 字段路径, 行号}`：字段路径按 machine.yaml 的写法（`resources.disk`、`mounts[1].host`），前端在 `lib/fieldPath` 一处转成表单的写法（`mounts.1.host`）；有字段路径的在对应表单项下提示，关于 YAML 文本的（字段路径或语法错误）带上行号，在 YAML 编辑器里标出；编辑设置时其余的显示在表单顶部，别处弹出提示。文案不带字段路径（显示在字段旁），命令行的文案则以字段路径开头（`reason.Describe` 与 `reason.Message`）。界面自己校验出的错误用 cagod 的原因代码（见 §6"错误的原因代码"）。机器状态事件里的失败（`Failure`）也带原因代码和字段路径，文案按原因代码生成。
 - **机器详情**（`MachineDetail`）带上实际安装的工具（`InstalledTools`，每个有全部来源和主来源）；`GetMachineTools` 失败时把错误放进 `ToolsError`，详情的其余部分照常返回。
+- **运行时长和磁盘占用**在列表的一行（`MachineRow`）里：`Started`（毫秒）、`DiskUsed` 和 `DiskSize`（字节）；cagod 没给的是空，前端显示"未知"。详情页标题下显示运行时长（cagod 没给时退回界面自己看到它启动的时间），概览的"磁盘"显示"已用多少（含快照），共多少"和用量条（kit 的 `Meter`，超过 100% 时用量条标成错误色）。列表在机器启动完成、停止和快照变化时重新读取；cagod 不保存启动进度和失败原因，重新读到的一行状态没变时保留事件带来的这两项。
+- **快照的备注**：`SnapshotService.Create` 带备注，备注不合规时错误的字段是 `note`；快照建好、备注没保存时（`snapshot-note`，或旧 cagod 的 `note-not-saved`）对话框关闭并弹出提示，快照照常出现在列表里。
 - **编辑配置**：机器的设置表单是 `MachineSettings`，字段按 machine.yaml 命名和嵌套，所以错误的字段路径也是表单的字段；`internal/ui` 用 `config` 在 YAML 和它之间转换（`YAMLToSettings`、`SettingsToYAML`），表单没覆盖的字段原样保留，结果按 cagod 的格式输出。保存（`SaveConfig`）前先确认文本里的名称没变，因为 API 按文本里的名称替换机器。身份同样有 `IdentitySettings`（说明、git、SSH、机密的名称）和同名的转换、保存方法；机密不随表单保存，添加、替换、删除立即生效，返回声明后的机密名称和新版本（`SecretChange`），值只能写入，读不回来。
   - 表单要即时给出的规则判断不在前端重写：`ToolPlan` 用 `domain.ResolveMachineTools`（和 cagod 同一份代码，跟随宿主的语言换成 `GetVersion` 报告的宿主语言）算出哪些工具只是随别的工具一起安装（依赖不写进配置，显示为"会随 X 一起安装"）、哪些只因语言带上（中文字体的提示，默认工具开着时不出现，因为默认工具里已有）；保存时仍以 cagod 的校验为准。默认工具在表单里是一组，只有一个总开关（`defaultTools`），组里的工具仍可以单独选版本或打开开机更新，这时写进 `tools`。
   - 语言和时区：`LocaleChoices` 给出常用的列表（也可以输入其他合法值）和 cagod 启动时检测到的宿主语言、时区（`GetVersion` 的 `host_language`、`host_timezone`），"跟随宿主"显示这两个值，检测不到时显示"镜像默认"。
