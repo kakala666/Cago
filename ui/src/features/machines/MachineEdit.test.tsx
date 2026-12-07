@@ -37,6 +37,7 @@ const work: MachineDetail = {
   hostAccess: [],
   defaultTools: true,
   tools: [],
+  installedTools: [],
   ports: [],
   mounts: [],
 };

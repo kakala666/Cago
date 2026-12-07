@@ -88,6 +88,34 @@ export enum EgressMode {
 };
 
 /**
+ * Error is how a service method fails, as the frontend receives it: Wails
+ * passes it, marshalled to JSON, as the cause of the rejected promise.
+ */
+export interface Error {
+    /**
+     * Code is the reason code: cagod's for API errors, or one of the
+     * codes below.
+     */
+    "code": string;
+
+    /**
+     * Message is localized, ready to show.
+     */
+    "message": string;
+
+    /**
+     * Field is the path of the form field the error is about, if any.
+     */
+    "field"?: string;
+
+    /**
+     * Line is the line, from 1, of the YAML text the error is about, if it
+     * is about one: where Field is written, or where the syntax breaks.
+     */
+    "line"?: number;
+}
+
+/**
  * Failure is why an operation on a Machine failed, and in which step of a
  * start, if it failed in one.
  */
@@ -190,6 +218,20 @@ export enum ImageKind {
 };
 
 /**
+ * InstalledTool is a Tool a Machine gets, and why.
+ */
+export interface InstalledTool {
+    "name": string;
+    "version"?: string;
+
+    /**
+     * Source is the main reason, the first of Sources.
+     */
+    "source": ToolSource;
+    "sources": ToolSource[] | null;
+}
+
+/**
  * MachineConfig is a Machine's configuration, to edit: the whole
  * machine.yaml, and the form's part of it.
  */
@@ -217,6 +259,19 @@ export interface MachineDetail {
      */
     "defaultTools": boolean;
     "tools": ToolChoice[] | null;
+
+    /**
+     * InstalledTools are the Tools it gets when it next starts, in the
+     * order they are installed: the selected ones, the default ones, those
+     * they require and those its language needs.
+     */
+    "installedTools": InstalledTool[] | null;
+
+    /**
+     * ToolsError is why InstalledTools could not be worked out, e.g. a
+     * selected Tool no longer defined; the rest of the details stand.
+     */
+    "toolsError"?: Error | null;
 
     /**
      * Ports are the Port Forwards by port in the Machine: those it has
@@ -616,6 +671,32 @@ export interface ToolChoice {
     "name": string;
     "version"?: string;
 }
+
+/**
+ * ToolSource is why a Machine gets a Tool.
+ */
+export enum ToolSource {
+    /**
+     * The Go zero value for the underlying type of the enum.
+     */
+    $zero = "",
+
+    /**
+     * The reasons for a Tool, the main one first when there are several.
+     */
+    ToolSelected = "selected",
+    ToolDefault = "default",
+
+    /**
+     * another Tool requires it
+     */
+    ToolDependency = "dependency",
+
+    /**
+     * the Machine's language needs it
+     */
+    ToolLocale = "locale",
+};
 
 /**
  * VersionMismatch is a running cagod of another version than the UI, as

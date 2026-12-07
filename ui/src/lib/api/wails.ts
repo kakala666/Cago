@@ -64,6 +64,7 @@ export function createWailsApi(): Api {
           ...d,
           hostAccess: d.hostAccess ?? [],
           tools: d.tools ?? [],
+          installedTools: (d.installedTools ?? []).map((t) => ({ ...t, sources: t.sources ?? [] })),
           ports: d.ports ?? [],
           mounts: d.mounts ?? [],
         };

@@ -23,7 +23,8 @@ export {
     MachineState,
     Operation,
     StartStage,
-    SyncPhase
+    SyncPhase,
+    ToolSource
 } from "./models.js";
 
 export type {
@@ -31,10 +32,12 @@ export type {
     CagodConnectionEvent,
     CagodStatus,
     Egress,
+    Error,
     Failure,
     HostCheck,
     HostFix,
     IdentityRow,
+    InstalledTool,
     MachineConfig,
     MachineDetail,
     MachineRow,

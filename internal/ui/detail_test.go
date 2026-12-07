@@ -96,6 +96,12 @@ func TestMachineDetail_Stopped(t *testing.T) {
 		HostAccess:   []int{5432, 11434},
 		DefaultTools: false,
 		Tools:        []ui.ToolChoice{{Name: "claude-code"}, {Name: "node", Version: "22"}},
+		// As at start, following the host's language, Chinese.
+		InstalledTools: []ui.InstalledTool{
+			{Name: "node", Version: "22", Source: ui.ToolSelected, Sources: []ui.ToolSource{ui.ToolSelected, ui.ToolDependency}},
+			{Name: "claude-code", Source: ui.ToolSelected, Sources: []ui.ToolSource{ui.ToolSelected}},
+			{Name: "cjk-fonts", Source: ui.ToolLocale, Sources: []ui.ToolSource{ui.ToolLocale}},
+		},
 		// A stopped Machine forwards nothing: its rules show, not listening.
 		Ports: []ui.PortForward{
 			{Protocol: "tcp", GuestPort: 3000, Rule: true},
@@ -143,6 +149,28 @@ func TestMachineDetail_Running(t *testing.T) {
 		SyncStatus: &ui.MountSync{Target: "/work/app", Phase: ui.SyncSyncing, Done: 3, Total: 10},
 	})
 	assert.Assert(t, got.Mounts[0].SyncStatus == nil, "a shared Mount has no sync")
+}
+
+// Tools that cannot be worked out leave the rest of the details.
+func TestMachineDetail_ToolsThatCannotBeResolved(t *testing.T) {
+	t.Parallel()
+	r := newDetailRig(t)
+	work, err := domain.ParseMachineName("work")
+	assert.NilError(t, err)
+	deno, err := domain.ParseToolName("deno")
+	assert.NilError(t, err)
+	m, err := r.d.Store.LoadMachine(work)
+	assert.NilError(t, err)
+	m.Tools = []domain.ToolSelection{{Name: deno}}
+	assert.NilError(t, r.d.Store.SaveMachine(m))
+
+	got, err := ui.NewMachineService(connect(t, r.d, i18n.English)).Detail(t.Context(), "work")
+	assert.NilError(t, err)
+	assert.DeepEqual(t, got.Tools, []ui.ToolChoice{{Name: "deno"}})
+	assert.Equal(t, len(got.InstalledTools), 0)
+	assert.Assert(t, got.ToolsError != nil)
+	assert.Equal(t, got.ToolsError.Code, "unknown-tool")
+	assert.Assert(t, got.ToolsError.Message != "")
 }
 
 func TestMachineDetail_NotFound(t *testing.T) {

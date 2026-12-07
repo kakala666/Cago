@@ -9,6 +9,7 @@ import {
   Operation,
   StartStage,
   SyncPhase,
+  ToolSource,
   type Api,
   type CagodStatus,
   type Failure,
@@ -692,6 +693,7 @@ function copyDetail(d: MachineDetail): MachineDetail {
     ...d,
     hostAccess: [...d.hostAccess],
     tools: d.tools.map((t) => ({ ...t })),
+    installedTools: d.installedTools.map((t) => ({ ...t, sources: [...t.sources] })),
     ports: d.ports.map((p) => ({ ...p })),
     mounts: d.mounts.map((m) => ({ ...m })),
   };
@@ -709,6 +711,7 @@ function plainDetail(m: MachineRow): MachineDetail {
     hostAccess: [],
     defaultTools: true,
     tools: [],
+    installedTools: [],
     ports: [],
     mounts: [],
   };
@@ -752,6 +755,26 @@ export function sampleDetails(): Record<string, MachineDetail> {
       hostAccess: [5432, 11434],
       defaultTools: true,
       tools: [{ name: "claude-code" }, { name: "node", version: "22" }],
+      installedTools: [
+        { name: "build-tools", source: ToolSource.ToolDefault, sources: [ToolSource.ToolDefault] },
+        {
+          name: "cjk-fonts",
+          source: ToolSource.ToolDefault,
+          sources: [ToolSource.ToolDefault, ToolSource.ToolLocale],
+        },
+        { name: "git", source: ToolSource.ToolDefault, sources: [ToolSource.ToolDefault] },
+        {
+          name: "node",
+          version: "22",
+          source: ToolSource.ToolSelected,
+          sources: [ToolSource.ToolSelected, ToolSource.ToolDefault, ToolSource.ToolDependency],
+        },
+        {
+          name: "claude-code",
+          source: ToolSource.ToolSelected,
+          sources: [ToolSource.ToolSelected],
+        },
+      ],
       ports,
       mounts: [
         {

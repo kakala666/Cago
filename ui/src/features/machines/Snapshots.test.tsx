@@ -25,6 +25,7 @@ const oss: MachineDetail = {
   hostAccess: [],
   defaultTools: true,
   tools: [],
+  installedTools: [],
   ports: [],
   mounts: [{ host: "D:\\code", target: "/work", writable: true, sync: true, fromIdentity: false }],
 };

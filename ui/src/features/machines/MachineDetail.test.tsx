@@ -31,6 +31,7 @@ const work: MachineDetail = {
   hostAccess: [5432, 11434],
   defaultTools: true,
   tools: [{ name: "claude-code" }, { name: "node", version: "22" }],
+  installedTools: [],
   ports: [
     { protocol: "tcp", guestPort: 3000, host: "127.0.0.1:3000", rule: false, lan: false },
     { protocol: "tcp", guestPort: 5432, rule: true, lan: true },
@@ -58,6 +59,7 @@ const oss: MachineDetail = {
   hostAccess: [],
   defaultTools: false,
   tools: [],
+  installedTools: [],
   ports: [],
   mounts: [],
 };
