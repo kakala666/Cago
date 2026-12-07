@@ -17,6 +17,14 @@ async function row(name: string) {
   return found;
 }
 
+/** Waits until the list is read again after before reads, and shown. */
+async function listReadAgain(fake: { machineReads(): number }, before: number) {
+  await waitFor(() => {
+    expect(fake.machineReads()).toBeGreaterThan(before);
+  });
+  await act(async () => {});
+}
+
 function statusBar() {
   return screen.getByRole("contentinfo");
 }
@@ -71,11 +79,12 @@ describe("starting and stopping machines", () => {
       "Error: QEMU exited",
     );
 
+    const reads = fake.machineReads();
     act(() => {
       fake.snapshot("oss", "clean", Change.ChangeCreated);
     });
     // The list is read again for the disk the snapshot takes; cagod keeps no failure.
-    await new Promise((r) => setTimeout(r, 50));
+    await listReadAgain(fake, reads);
     expect(within(await row("oss")).getByRole("alert")).toHaveTextContent("Error: QEMU exited");
   });
 
@@ -88,11 +97,12 @@ describe("starting and stopping machines", () => {
     });
     expect(await row("oss")).toHaveTextContent("Booting");
 
+    const reads = fake.machineReads();
     act(() => {
       fake.reload();
     });
     // The list is read again; cagod keeps no progress, and still says starting.
-    await new Promise((r) => setTimeout(r, 50));
+    await listReadAgain(fake, reads);
     expect(await row("oss")).toHaveTextContent("Booting");
   });
 

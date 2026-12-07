@@ -203,6 +203,8 @@ export interface FakeControl {
   settings(): Settings;
   /** How many measurings of a storage move were canceled. */
   storagePlansCanceled(): number;
+  /** How many times the Machine list was read. */
+  machineReads(): number;
   /** The proxy passwords stored, by Machine. */
   readonly proxyPasswords: Readonly<Record<string, string>>;
   /** The folders the folder dialog was opened at, in order. */
@@ -309,6 +311,7 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
     version: `s${String(settingsSaves)}`,
   });
   let storagePlansCanceled = 0;
+  let machineReads = 0;
   /** Refuses, as cagod does, a save at another version than the current one. */
   function checkVersion(current: string, version: string, message: string) {
     if (version !== "" && version !== current) throw new ApiError("config-changed", message);
@@ -619,6 +622,7 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
     },
     settings: copy,
     storagePlansCanceled: () => storagePlansCanceled,
+    machineReads: () => machineReads,
     uiPrefs: () => ({ language: langChoice, terminalHeight }),
   };
 
@@ -687,7 +691,10 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
       inBrowser: opts.inBrowser ?? false,
     },
     machines: {
-      list: () => Promise.resolve(machines.map((m) => ({ ...m }))),
+      list: () => {
+        machineReads++;
+        return Promise.resolve(machines.map((m) => ({ ...m })));
+      },
       detail: (name) => {
         const d = detailOf(name);
         if (d === undefined) {
