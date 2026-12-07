@@ -7,6 +7,7 @@ import {
 } from "../features/host-check";
 import { AppFrame, Callout, Code, EmptyState, NavRail, StatusBar, StatusBadge } from "../kit";
 import { MachineState, useAppInfo, useCagodStatus, useMachines } from "../lib/api";
+import { TerminalDock } from "../features/terminal";
 import { useTranslation } from "../lib/i18n";
 import { navEntries } from "./nav";
 
@@ -77,6 +78,7 @@ export function Shell() {
           )}
         </>
       }
+      dock={ready && <TerminalDock />}
       statusBar={<Status ready={ready} reconnecting={cagod.data?.reconnecting === true} />}
     >
       {page}

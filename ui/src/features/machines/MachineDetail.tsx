@@ -18,7 +18,7 @@ import {
   type MachineRow,
 } from "../../lib/api";
 import { useTranslation } from "../../lib/i18n";
-import { StartStopButton } from "./Actions";
+import { StartStopButton, TerminalButton } from "./Actions";
 import { MachineEditor, type EditStart } from "./edit";
 import { shownSections } from "./sections";
 import { failureTitle, progressText, stateView, uptimeText } from "./state";
@@ -26,19 +26,27 @@ import { failureTitle, progressText, stateView, uptimeText } from "./state";
 export interface MachineDetailProps {
   name: string | undefined;
   machines: MachineRow[] | undefined;
+  /** Opens a terminal on the named Machine, starting it first if needed. */
+  onOpenTerminal: (name: string) => void;
 }
 
 /** The selected Machine as one page: its header, then its sections. */
-export function MachineDetail({ name, machines }: MachineDetailProps) {
+export function MachineDetail({ name, machines, onOpenTerminal }: MachineDetailProps) {
   const { t } = useTranslation();
   if (name === undefined) return <EmptyState title={t("machines.selectHint")} />;
   if (machines === undefined) return null;
   const m = machines.find((x) => x.name === name);
   if (!m) return <EmptyState title={t("machines.notFound", { name })} />;
-  return <Page key={m.name} machine={m} />;
+  return <Page key={m.name} machine={m} onOpenTerminal={onOpenTerminal} />;
 }
 
-function Page({ machine: m }: { machine: MachineRow }) {
+function Page({
+  machine: m,
+  onOpenTerminal,
+}: {
+  machine: MachineRow;
+  onOpenTerminal: (name: string) => void;
+}) {
   const { t } = useTranslation();
   const detail = useMachineDetail(m.name);
   const state = stateView(m.state);
@@ -106,6 +114,7 @@ function Page({ machine: m }: { machine: MachineRow }) {
             </Button>
           )}
           <StartStopButton machine={m} />
+          <TerminalButton machine={m} onOpen={onOpenTerminal} />
         </>
       }
       index={index}

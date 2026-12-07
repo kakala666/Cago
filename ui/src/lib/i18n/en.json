@@ -51,6 +51,7 @@
     "start": "Start",
     "stop": "Stop",
     "retry": "Retry",
+    "terminal": "Terminal",
     "progress": {
       "downloading": "Downloading the image",
       "downloadingOf": "Downloading the image: {{done}} / {{total}} ({{percent}}%)",
@@ -182,6 +183,23 @@
       "idleStop": "Stop when idle",
       "idleStopHint": "Stops after idling this long, for example 30m or 2h. Empty: never."
     }
+  },
+  "terminal": {
+    "label": "Terminals",
+    "empty": "No terminal is open. Open one from a machine in the list.",
+    "expand": "Show the terminals (Ctrl+`)",
+    "collapse": "Hide the terminals (Ctrl+`)",
+    "resize": "Height of the terminal panel",
+    "close": "Close the terminal of {{name}}",
+    "numbered": "{{machine}} ({{n}})",
+    "screen": "Terminal of {{machine}}",
+    "starting": "Starting",
+    "startingMachine": "Starting {{machine}}; its terminal opens once it runs.",
+    "failed": "Failed",
+    "startFailed": "{{machine}} could not be started, so its terminal did not open.",
+    "ended": "Ended",
+    "exited": "The shell exited with status {{code}}.",
+    "lost": "The connection to the session was lost."
   },
   "settings": {
     "title": "Settings",

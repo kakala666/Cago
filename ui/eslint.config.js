@@ -23,7 +23,7 @@ const COMMON_LIBS = [
   "react-hook-form",
 ];
 /** Packages that decide how the UI looks: kit only. */
-const UI_LIBS = ["@base-ui/react", "lucide-react", "codemirror", "@codemirror/*"];
+const UI_LIBS = ["@base-ui/react", "lucide-react", "@xterm/*", "codemirror", "@codemirror/*"];
 /** Packages for tests. */
 const TEST_LIBS = ["vitest", "@testing-library/*"];
 

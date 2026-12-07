@@ -5,18 +5,21 @@ export interface AppFrameProps {
   nav: ReactNode;
   /** Above the content, across it: notices about the whole UI. */
   banner?: ReactNode;
+  /** Below the content, across it: a Dock. */
+  dock?: ReactNode;
   statusBar: ReactNode;
   children: ReactNode;
 }
 
-/** The window: navigation on the left, the content, the status bar below. */
-export function AppFrame({ nav, banner, statusBar, children }: AppFrameProps) {
+/** The window: navigation on the left, the content, a dock under it, the status bar below. */
+export function AppFrame({ nav, banner, dock, statusBar, children }: AppFrameProps) {
   return (
     <div className={s.app}>
       <div className={s.nav}>{nav}</div>
       <div className={s.content}>
         {banner}
         <main className={s.main}>{children}</main>
+        {dock}
       </div>
       <div className={s.statusBar}>{statusBar}</div>
     </div>

@@ -137,6 +137,14 @@ export interface Api {
     /** Calls handler with each event of that name; returns what stops it. */
     on<K extends UIEventName>(name: K, handler: (data: UIEvents[K]) => void): () => void;
   };
+  terminals: {
+    /**
+     * Opens a terminal session: a login shell in a running Machine, on a
+     * terminal of size. Its output and how it ends go to handlers; end is
+     * called once, last.
+     */
+    open(machine: string, size: TerminalSize, handlers: TerminalHandlers): TerminalSession;
+  };
   settings: {
     get(): Promise<Settings>;
     /** Replaces the image mirrors; an invalid one fails with field imageMirrors[i]. */
@@ -146,6 +154,39 @@ export interface Api {
     /** Moves the storage to dir, while no machine runs (code machines-running). */
     moveStorage(dir: string): Promise<Settings>;
   };
+}
+
+/** A terminal's size in characters. */
+export interface TerminalSize {
+  columns: number;
+  rows: number;
+}
+
+/**
+ * How a terminal session ended: its shell exited with exitCode (as when the
+ * Machine stops), or it could not run or broke, for error (localized), or
+ * the connection to it was lost.
+ */
+export interface TerminalEnd {
+  exitCode?: number;
+  error?: string;
+  lost?: boolean;
+}
+
+export interface TerminalHandlers {
+  /** What the shell writes, as it comes. */
+  output(data: Uint8Array | string): void;
+  end(end: TerminalEnd): void;
+}
+
+/** A terminal session that is open. */
+export interface TerminalSession {
+  /** Sends the keys typed. */
+  input(data: string): void;
+  /** Tells the shell its terminal's new size. */
+  resize(size: TerminalSize): void;
+  /** Ends the session, and its shell; end is not called. */
+  close(): void;
 }
 
 /**

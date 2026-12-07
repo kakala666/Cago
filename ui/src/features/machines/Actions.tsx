@@ -1,4 +1,4 @@
-import { Button, StartIcon, StopIcon } from "../../kit";
+import { Button, StartIcon, StopIcon, TerminalIcon } from "../../kit";
 import { MachineState, useStartMachine, useStopMachine, type MachineRow } from "../../lib/api";
 import { useTranslation } from "../../lib/i18n";
 import { isBusy } from "./state";
@@ -36,6 +36,32 @@ export function StartStopButton({ machine: m }: { machine: MachineRow }) {
       }}
     >
       {t("machines.start")}
+    </Button>
+  );
+}
+
+/**
+ * Opens a terminal on the Machine. A Machine not running starts first, its
+ * progress shown on its row and in the terminal's tab.
+ */
+export function TerminalButton({
+  machine: m,
+  onOpen,
+}: {
+  machine: MachineRow;
+  onOpen: (name: string) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <Button
+      variant="quiet"
+      icon={<TerminalIcon size="sm" />}
+      disabled={m.state === MachineState.MachineStopping}
+      onClick={() => {
+        onOpen(m.name);
+      }}
+    >
+      {t("machines.terminal")}
     </Button>
   );
 }

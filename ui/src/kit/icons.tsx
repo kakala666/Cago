@@ -1,6 +1,8 @@
 // The UI's icons: Lucide, with a 1.5px stroke at every size. Features and the
 // app use these, never lucide-react itself.
 import {
+  ChevronDown,
+  ChevronUp,
   Check,
   Circle,
   Copy,
@@ -8,6 +10,8 @@ import {
   Play,
   RotateCw,
   Square,
+  SquareTerminal,
+  X,
   CircleAlert,
   FolderOpen,
   LoaderCircle,
@@ -58,6 +62,10 @@ export const StopIcon = preset(Square);
 export const RetryIcon = preset(RotateCw);
 export const SettingsIcon = preset(Settings);
 export const FolderIcon = preset(FolderOpen);
+export const TerminalIcon = preset(SquareTerminal);
+export const CloseIcon = preset(X);
+export const CollapseIcon = preset(ChevronDown);
+export const ExpandIcon = preset(ChevronUp);
 export const HostCheckIcon = preset(ShieldCheck);
 export const CopyIcon = preset(Copy);
 export const DoneIcon = preset(Check);

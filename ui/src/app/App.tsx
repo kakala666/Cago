@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
 import type { i18n as I18n } from "i18next";
 import { useEffect } from "react";
+import { TerminalsProvider } from "../features/terminal";
 import { ToastProvider } from "../kit";
 import { ApiProvider, type Api } from "../lib/api";
 import { subscribeEvents } from "../lib/events";
@@ -31,7 +32,9 @@ export function App({ api, i18n, queryClient, router }: AppProps) {
       <QueryClientProvider client={queryClient}>
         <I18nextProvider i18n={i18n}>
           <ToastProvider>
-            <RouterProvider router={router} />
+            <TerminalsProvider>
+              <RouterProvider router={router} />
+            </TerminalsProvider>
           </ToastProvider>
         </I18nextProvider>
       </QueryClientProvider>
