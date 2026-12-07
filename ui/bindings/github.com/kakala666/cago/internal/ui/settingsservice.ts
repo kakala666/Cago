@@ -39,10 +39,12 @@ export function MoveStorage(dir: string): $CancellablePromise<$models.Settings> 
 }
 
 /**
- * SetImageMirrors replaces the image mirrors, in order. Blank entries are
- * left out. cagod checks them: an invalid one fails with its field path,
- * imageMirrors[i], counting the entries kept.
+ * SetImageMirrors replaces the image mirrors, in order, if the settings are
+ * still at version, the one the mirrors were read at (code config-changed
+ * if not; "" not to check), and returns the version they are at now. Blank
+ * entries are left out. cagod checks them: an invalid one fails with its
+ * field path, imageMirrors[i], counting the entries kept.
  */
-export function SetImageMirrors(mirrors: string[] | null): $CancellablePromise<void> {
-    return $Call.ByID(1800107016, mirrors);
+export function SetImageMirrors(mirrors: string[] | null, version: string): $CancellablePromise<string> {
+    return $Call.ByID(1800107016, mirrors, version);
 }

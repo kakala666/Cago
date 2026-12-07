@@ -15,12 +15,17 @@ export const queryKeys = {
   machine: (name: string) => ["machine", name] as const,
   /** When the UI saw the Machine start running; cagod does not say. */
   runningSince: (name: string) => ["runningSince", name] as const,
-  /** A Machine's Snapshots; no event tells of them, so changes read them again. */
+  /** A Machine's Snapshots; their events read them again. */
   snapshots: (name: string) => ["snapshots", name] as const,
   settings: ["settings"] as const,
   hostChecks: ["hostChecks"] as const,
   /** A Machine's configuration, as editing starts from it. */
   machineConfig: (name: string) => ["machineConfig", name] as const,
+  /**
+   * The version a Machine's configuration was last known to be at: as read,
+   * saved, or told by an event. Only these set it; reading it keeps it.
+   */
+  configVersion: (name: string) => ["configVersion", name] as const,
   identities: ["identities"] as const,
 };
 

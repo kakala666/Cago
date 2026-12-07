@@ -40,13 +40,15 @@ func TestSettings_ReadAndSaveImageMirrors(t *testing.T) {
 	assert.Assert(t, filepath.IsAbs(got.StorageDir), "the configuration directory by default: %q", got.StorageDir)
 
 	mirrors := []string{"https://mirror.example/cago/", "http://lan.example/c"}
-	assert.NilError(t, s.SetImageMirrors(ctx, mirrors))
+	_, err = s.SetImageMirrors(ctx, mirrors, "")
+	assert.NilError(t, err)
 	got, err = s.Get(ctx)
 	assert.NilError(t, err)
 	assert.DeepEqual(t, got.ImageMirrors, mirrors)
 
 	// Blank lines of the form are not mirrors.
-	assert.NilError(t, s.SetImageMirrors(ctx, []string{" https://a.example/ ", "", "  "}))
+	_, err = s.SetImageMirrors(ctx, []string{" https://a.example/ ", "", "  "}, "")
+	assert.NilError(t, err)
 	got, err = s.Get(ctx)
 	assert.NilError(t, err)
 	assert.DeepEqual(t, got.ImageMirrors, []string{"https://a.example/"})
@@ -57,7 +59,7 @@ func TestSettings_InvalidMirrorNamesItsField(t *testing.T) {
 	d := cagodtest.New(t, cagodtest.Options{})
 	s := ui.NewSettingsService(connect(t, d, i18n.Chinese), &picker{})
 
-	err := s.SetImageMirrors(t.Context(), []string{"https://ok.example/", "ftp://bad.example/"})
+	_, err := s.SetImageMirrors(t.Context(), []string{"https://ok.example/", "ftp://bad.example/"}, "")
 
 	uiErr, ok := errors.AsType[*ui.Error](err)
 	assert.Assert(t, ok, "got %v", err)

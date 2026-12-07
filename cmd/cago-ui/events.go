@@ -17,6 +17,9 @@ func init() {
 	application.RegisterEvent[ui.StartProgressEvent](ui.EventStartProgress)
 	application.RegisterEvent[ui.PortChangedEvent](ui.EventPortChanged)
 	application.RegisterEvent[ui.MountSyncEvent](ui.EventMountSync)
+	application.RegisterEvent[ui.MachineConfigEvent](ui.EventMachineConfig)
+	application.RegisterEvent[ui.SnapshotEvent](ui.EventSnapshot)
+	application.RegisterEvent[ui.IdentityEvent](ui.EventIdentity)
 	application.RegisterEvent[ui.CagodConnectionEvent](ui.EventCagodConnection)
 	application.RegisterEvent[ui.ReloadEvent](ui.EventReload)
 }

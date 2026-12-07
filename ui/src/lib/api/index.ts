@@ -39,6 +39,7 @@ export {
   useCopyToClipboard,
   useIdentities,
   useMachineConfig,
+  useConfigVersion,
   useSaveMachineConfig,
 } from "./context";
 

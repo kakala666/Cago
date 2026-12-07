@@ -207,7 +207,12 @@
       "autoStart": "随 Cago 启动",
       "autoStartHint": "Cago 的后台服务启动时一起启动。",
       "idleStop": "空闲停止",
-      "idleStopHint": "空闲这么久后停止，例如 30m 或 2h；留空表示不停止。"
+      "idleStopHint": "空闲这么久后停止，例如 30m 或 2h；留空表示不停止。",
+      "conflictTitle": "这些设置已在别处被修改",
+      "conflictText": "在你打开之后，它们在别处（例如命令行）被保存过，保存你的修改会覆盖那次修改。请重新加载，按现在的设置编辑；要保留你的修改，请先复制你的 YAML。",
+      "copyYaml": "复制我的 YAML",
+      "copied": "你的 YAML 已复制到剪贴板",
+      "reload": "重新加载"
     }
   },
   "terminal": {
@@ -237,7 +242,10 @@
       "placeholder": "https://mirror.example/cago/",
       "save": "保存",
       "saved": "已保存。",
-      "saveFailed": "无法保存镜像站"
+      "saveFailed": "无法保存镜像站",
+      "conflictTitle": "设置已在别处被修改",
+      "conflictText": "在本页读取之后，设置在别处（例如命令行）被保存过。请重新加载；你在这里输入的内容会保留，可以修改后再保存。",
+      "reload": "重新加载"
     },
     "storage": {
       "title": "存放位置",

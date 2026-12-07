@@ -17,6 +17,9 @@ type Settings struct {
 	ImageMirrors []string `json:"imageMirrors"`
 	// StorageDir is where the images and the Machines' disks are kept.
 	StorageDir string `json:"storageDir"`
+	// Version is the version the settings are at, to save with; "" from a
+	// cagod that has none: saves are not checked.
+	Version string `json:"version"`
 }
 
 // FolderPicker asks the user for a folder with the system's dialog, titled
@@ -56,24 +59,26 @@ func (s *SettingsService) Get(ctx context.Context) (Settings, error) {
 	if mirrors == nil {
 		mirrors = []string{}
 	}
-	return Settings{ImageMirrors: mirrors, StorageDir: resp.GetStorageDir()}, nil
+	return Settings{ImageMirrors: mirrors, StorageDir: resp.GetStorageDir(), Version: resp.GetVersion()}, nil
 }
 
-// SetImageMirrors replaces the image mirrors, in order. Blank entries are
-// left out. cagod checks them: an invalid one fails with its field path,
-// imageMirrors[i], counting the entries kept.
-func (s *SettingsService) SetImageMirrors(ctx context.Context, mirrors []string) error {
+// SetImageMirrors replaces the image mirrors, in order, if the settings are
+// still at version, the one the mirrors were read at (code config-changed
+// if not; "" not to check), and returns the version they are at now. Blank
+// entries are left out. cagod checks them: an invalid one fails with its
+// field path, imageMirrors[i], counting the entries kept.
+func (s *SettingsService) SetImageMirrors(ctx context.Context, mirrors []string, version string) (string, error) {
 	c, err := s.b.client(ctx)
 	if err != nil {
-		return err
+		return "", err
 	}
 	resp, err := c.GetSettings(ctx, &cagov1.GetSettingsRequest{})
 	if err != nil {
-		return s.b.uiError(err)
+		return "", s.b.uiError(err)
 	}
 	settings, err := config.ParseSettings([]byte(resp.GetYaml()))
 	if err != nil {
-		return s.b.uiError(err)
+		return "", s.b.uiError(err)
 	}
 	settings.ImageMirrors = nil
 	for _, m := range mirrors {
@@ -83,12 +88,15 @@ func (s *SettingsService) SetImageMirrors(ctx context.Context, mirrors []string)
 	}
 	data, err := config.FormatSettings(settings)
 	if err != nil {
-		return s.b.uiError(err)
+		return "", s.b.uiError(err)
 	}
-	if _, err := c.ApplySettings(ctx, &cagov1.ApplySettingsRequest{Yaml: string(data)}); err != nil {
-		return s.b.uiError(err)
+	// The other settings are those read just now; version, the one the
+	// mirrors were read at, checks that none changed since.
+	applied, err := c.ApplySettings(ctx, &cagov1.ApplySettingsRequest{Yaml: string(data), Version: version})
+	if err != nil {
+		return "", s.b.uiError(err)
 	}
-	return nil
+	return applied.GetVersion(), nil
 }
 
 // MoveStorage moves the images and the Machines' disks to dir, which takes

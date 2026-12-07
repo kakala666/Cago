@@ -17,6 +17,7 @@ export {
 };
 
 export {
+    Change,
     EgressMode,
     HostCheckStatus,
     ImageKind,
@@ -34,8 +35,10 @@ export type {
     Failure,
     HostCheck,
     HostFix,
+    IdentityEvent,
     IdentityRow,
     MachineConfig,
+    MachineConfigEvent,
     MachineDetail,
     MachineRow,
     MachineSettings,
@@ -50,6 +53,7 @@ export type {
     Resources,
     Settings,
     Snapshot,
+    SnapshotEvent,
     StartProgress,
     StartProgressEvent,
     ToolChoice,
