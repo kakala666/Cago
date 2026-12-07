@@ -156,7 +156,7 @@ func TestWatch_StartFails(t *testing.T) {
 	rec := watch(t, b)
 
 	err = ui.NewMachineService(b).Start(ctx, "work")
-	uiErr, ok := errors.AsType[*ui.Error](err)
+	uiErr, ok := errors.AsType[*ui.ServiceError](err)
 	assert.Assert(t, ok, "%v", err)
 	assert.Equal(t, uiErr.Message, "错误：init script exited with 1")
 
@@ -191,19 +191,19 @@ func TestStartStop_Errors(t *testing.T) {
 	for _, tc := range []struct {
 		lang i18n.Lang
 		op   func(*ui.MachineService) error
-		want ui.Error
+		want ui.ServiceError
 	}{
 		{
 			i18n.English, func(s *ui.MachineService) error { return s.Start(ctx, "nope") },
-			ui.Error{Code: "not-found", Message: "nope does not exist."},
+			ui.ServiceError{Code: "not-found", Message: "nope does not exist."},
 		},
 		{
 			i18n.Chinese, func(s *ui.MachineService) error { return s.Stop(ctx, "nope") },
-			ui.Error{Code: "not-found", Message: "nope 不存在。"},
+			ui.ServiceError{Code: "not-found", Message: "nope 不存在。"},
 		},
 	} {
 		err := tc.op(ui.NewMachineService(connect(t, d, tc.lang)))
-		uiErr, ok := errors.AsType[*ui.Error](err)
+		uiErr, ok := errors.AsType[*ui.ServiceError](err)
 		assert.Assert(t, ok, "%v", err)
 		assert.DeepEqual(t, *uiErr, tc.want)
 	}

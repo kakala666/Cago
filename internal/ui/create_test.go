@@ -77,7 +77,7 @@ func TestCreateMachine_ErrorsNameFieldAndLine(t *testing.T) {
 	for _, tt := range tests {
 		_, err := s.Create(t.Context(), tt.text)
 
-		uiErr, ok := errors.AsType[*ui.Error](err)
+		uiErr, ok := errors.AsType[*ui.ServiceError](err)
 		assert.Assert(t, ok, "%s: got %v", tt.name, err)
 		assert.Equal(t, uiErr.Code, tt.code, tt.name)
 		assert.Equal(t, uiErr.Field, tt.field, tt.name)
@@ -104,7 +104,7 @@ func TestCreateMachine_ATakenName(t *testing.T) {
 
 	_, err = s.Create(t.Context(), wizardMachine)
 
-	uiErr, ok := errors.AsType[*ui.Error](err)
+	uiErr, ok := errors.AsType[*ui.ServiceError](err)
 	assert.Assert(t, ok, "got %v", err)
 	assert.Equal(t, uiErr.Code, "already-exists")
 	assert.Equal(t, uiErr.Message, "work 已存在。")
@@ -142,12 +142,12 @@ func TestCreateIdentity_Errors(t *testing.T) {
 
 	text := wizardIdentity + "env:\n  TOKEN: x\nsecrets: [TOKEN]\n"
 	_, err := s.Create(t.Context(), text)
-	uiErr, ok := errors.AsType[*ui.Error](err)
+	uiErr, ok := errors.AsType[*ui.ServiceError](err)
 	assert.Assert(t, ok, "got %v", err)
 	assert.Equal(t, uiErr.Code, "env-conflict")
 
 	_, err = s.Create(t.Context(), "apiVersion: cago/v1\nkind: Identity\nname: team\nssh: [\n")
-	uiErr, ok = errors.AsType[*ui.Error](err)
+	uiErr, ok = errors.AsType[*ui.ServiceError](err)
 	assert.Assert(t, ok, "got %v", err)
 	assert.Equal(t, uiErr.Code, ui.CodeConfigSyntax)
 	assert.Assert(t, uiErr.Line >= 4, "line %d", uiErr.Line)
@@ -155,7 +155,7 @@ func TestCreateIdentity_Errors(t *testing.T) {
 	_, err = s.Create(t.Context(), wizardIdentity)
 	assert.NilError(t, err)
 	_, err = s.Create(t.Context(), wizardIdentity)
-	uiErr, ok = errors.AsType[*ui.Error](err)
+	uiErr, ok = errors.AsType[*ui.ServiceError](err)
 	assert.Assert(t, ok, "got %v", err)
 	assert.Equal(t, uiErr.Code, "already-exists")
 	assert.Equal(t, uiErr.Message, "team already exists.")

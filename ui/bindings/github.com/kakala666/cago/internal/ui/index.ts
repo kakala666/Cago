@@ -7,13 +7,15 @@ import * as IdentityService from "./identityservice.js";
 import * as MachineService from "./machineservice.js";
 import * as SettingsService from "./settingsservice.js";
 import * as SnapshotService from "./snapshotservice.js";
+import * as TemplateService from "./templateservice.js";
 export {
     AppService,
     HostCheckService,
     IdentityService,
     MachineService,
     SettingsService,
-    SnapshotService
+    SnapshotService,
+    TemplateService
 };
 
 export {
@@ -34,7 +36,6 @@ export type {
     CagodStatus,
     Created,
     Egress,
-    Error,
     Failure,
     HostCheck,
     HostFix,
@@ -50,16 +51,20 @@ export type {
     Mount,
     MountSync,
     MountSyncEvent,
+    NewMachineConfig,
     PortChangedEvent,
     PortForward,
     ReloadEvent,
     ResourceSettings,
     Resources,
+    ServiceError,
     Settings,
     Snapshot,
     SnapshotEvent,
     StartProgress,
     StartProgressEvent,
+    TemplateConfig,
+    TemplateMachine,
     ToolChoice,
     VersionMismatch
 } from "./models.js";
