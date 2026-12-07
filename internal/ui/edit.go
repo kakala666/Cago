@@ -169,9 +169,11 @@ func toolEntries(tools []ToolSettings) []any {
 	return out
 }
 
-// SettingsToYAML writes settings into the machine.yaml text, keeping
-// everything else in it, and returns the result, formatted as cagod does.
-// A setting cagod would refuse fails with its field.
+// SettingsToYAML writes settings into the machine.yaml text and returns the
+// result: text as the user wrote it, but where the settings change it
+// (config.EditMachine), so its comments, quotes and order stay and the
+// defaults it leaves out stay unwritten. A setting cagod would refuse
+// fails with its field.
 func (s *MachineService) SettingsToYAML(text string, settings MachineSettings) (string, error) {
 	var doc map[string]any
 	if err := yaml.Unmarshal([]byte(text), &doc); err != nil {
@@ -203,9 +205,9 @@ func (s *MachineService) SettingsToYAML(text string, settings MachineSettings) (
 	if err != nil {
 		return "", s.b.configError(err, string(merged))
 	}
-	out, err := config.FormatMachine(m)
+	out, err := config.EditMachine([]byte(text), m)
 	if err != nil {
-		return "", s.b.uiError(err)
+		return "", s.b.configError(err, text)
 	}
 	return string(out), nil
 }

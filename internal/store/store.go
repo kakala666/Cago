@@ -12,6 +12,7 @@
 package store
 
 import (
+	"bytes"
 	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
@@ -114,7 +115,7 @@ func (s *Store) LoadMachineVersion(name domain.MachineName) (domain.Machine, str
 }
 
 // LoadMachineFile reads a Machine, its file as written and its version.
-func (s *Store) LoadMachineFile(name domain.MachineName) (domain.Machine, []byte, string, error) {
+func (s *Store) LoadMachineFile(name domain.MachineName) (_ domain.Machine, data []byte, version string, _ error) {
 	return loadNamed(s.path("machines", name.String(), machineFile), name.String(), config.ParseMachine,
 		func(m domain.Machine) string { return m.Name.String() })
 }
@@ -138,7 +139,7 @@ func (s *Store) save(path string, text []byte, edit func([]byte) ([]byte, error)
 	if err != nil {
 		return "", err
 	}
-	if text == nil && string(data) == string(current) {
+	if text == nil && bytes.Equal(data, current) {
 		return versionOf(current), nil
 	}
 	data = config.Normalize(data)
@@ -195,7 +196,7 @@ func (s *Store) LoadIdentityVersion(name domain.IdentityName) (domain.Identity, 
 }
 
 // LoadIdentityFile reads an Identity, its file as written and its version.
-func (s *Store) LoadIdentityFile(name domain.IdentityName) (domain.Identity, []byte, string, error) {
+func (s *Store) LoadIdentityFile(name domain.IdentityName) (_ domain.Identity, data []byte, version string, _ error) {
 	return loadNamed(s.path("identities", name.String(), identityFile), name.String(), config.ParseIdentity,
 		func(id domain.Identity) string { return id.Name.String() })
 }
@@ -301,7 +302,7 @@ func (s *Store) LoadSettingsVersion() (domain.Settings, string, error) {
 // LoadSettingsFile reads settings.yaml, as written, and its version;
 // without one, the settings are the defaults, the file only its header and
 // the version that of an empty file.
-func (s *Store) LoadSettingsFile() (domain.Settings, []byte, string, error) {
+func (s *Store) LoadSettingsFile() (_ domain.Settings, data []byte, version string, _ error) {
 	path := s.path(settingsFile)
 	data, err := atomicfile.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {

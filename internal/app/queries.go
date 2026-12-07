@@ -21,22 +21,22 @@ func (s *Service) GetMachine(_ context.Context, name string) (domain.Machine, st
 }
 
 // MachineFile returns a Machine's file as written and its version.
-func (s *Service) MachineFile(_ context.Context, name string) ([]byte, string, error) {
+func (s *Service) MachineFile(_ context.Context, name string) (data []byte, version string, _ error) {
 	n, err := domain.ParseMachineName(name)
 	if err != nil {
 		return nil, "", err
 	}
-	_, data, version, err := s.d.Store.LoadMachineFile(n)
+	_, data, version, err = s.d.Store.LoadMachineFile(n)
 	return data, version, err
 }
 
 // IdentityFile returns an Identity's file as written and its version.
-func (s *Service) IdentityFile(_ context.Context, name string) ([]byte, string, error) {
+func (s *Service) IdentityFile(_ context.Context, name string) (data []byte, version string, _ error) {
 	n, err := domain.ParseIdentityName(name)
 	if err != nil {
 		return nil, "", err
 	}
-	_, data, version, err := s.d.Store.LoadIdentityFile(n)
+	_, data, version, err = s.d.Store.LoadIdentityFile(n)
 	return data, version, err
 }
 

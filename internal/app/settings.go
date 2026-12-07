@@ -38,7 +38,7 @@ func (s *Service) Settings(context.Context) (domain.Settings, domain.HostPath, s
 
 // SettingsFile returns settings.yaml as written (only its header if there
 // is none), the storage directory and the settings' version.
-func (s *Service) SettingsFile(context.Context) ([]byte, domain.HostPath, string, error) {
+func (s *Service) SettingsFile(context.Context) (data []byte, storage domain.HostPath, version string, _ error) {
 	s.settingsMu.Lock()
 	defer s.settingsMu.Unlock()
 	settings, data, version, err := s.d.Store.LoadSettingsFile()

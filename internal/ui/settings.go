@@ -87,7 +87,8 @@ func (s *SettingsService) SetImageMirrors(ctx context.Context, mirrors []string,
 			settings.ImageMirrors = append(settings.ImageMirrors, m)
 		}
 	}
-	data, err := config.FormatSettings(settings)
+	// Written into settings.yaml as the user wrote it, changed only there.
+	data, err := config.EditSettings([]byte(resp.GetYaml()), settings)
 	if err != nil {
 		return "", s.b.uiError(err)
 	}

@@ -4,6 +4,8 @@
 package config_test
 
 import (
+	"os"
+	"strings"
 	"testing"
 
 	"gotest.tools/v3/assert"
@@ -140,6 +142,52 @@ func TestEditMachine_ChangesOnlyWhatChanged(t *testing.T) {
 			assert.NilError(t, err)
 			assert.Equal(t, string(out), tc.want)
 			assertSameMachine(t, out, m)
+		})
+	}
+}
+
+// Each change to a file using every field reads back as the changed
+// Machine, and leaves the lines it does not change as they were.
+func TestEditMachine_EveryFieldOfAFullFile(t *testing.T) {
+	t.Parallel()
+	data, err := os.ReadFile("testdata/machine-full.yaml")
+	assert.NilError(t, err)
+	for name, change := range map[string]func(*domain.Machine){
+		"display name": func(m *domain.Machine) { m.DisplayName = "其他" },
+		"no identity":  func(m *domain.Machine) { m.Identity = nil },
+		"memory":       func(m *domain.Machine) { m.Resources.Memory = must(domain.ParseSize("32GiB")) },
+		"direct":       func(m *domain.Machine) { m.Egress = domain.DirectEgress() },
+		"host access":  func(m *domain.Machine) { m.HostAccess = must(domain.NewHostAccess([]int{11434})) },
+		"a port forward removed": func(m *domain.Machine) {
+			m.PortForwards = m.PortForwards[1:]
+		},
+		"locale follows the host": func(m *domain.Machine) { m.Locale = domain.Locale{} },
+		"a tool added": func(m *domain.Machine) {
+			m.Tools = append(m.Tools, domain.ToolSelection{Name: must(domain.ParseToolName("bun"))})
+		},
+		"env":       func(m *domain.Machine) { m.Layer.Env = nil },
+		"secrets":   func(m *domain.Machine) { m.Layer.Secrets = append(m.Layer.Secrets, "B") },
+		"a mount":   func(m *domain.Machine) { m.Layer.Mounts[0].Sync = false },
+		"scripts":   func(m *domain.Machine) { m.Layer.ProvisionScripts = nil },
+		"startup":   func(m *domain.Machine) { m.Layer.StartupScripts[0].AsRoot = true },
+		"idle stop": func(m *domain.Machine) { m.IdleStop = domain.Never },
+		"all at once": func(m *domain.Machine) {
+			m.DisplayName, m.AutoStart, m.Layer.Env = "", false, map[string]string{"A": "b"}
+			m.Layer.Mounts = m.Layer.Mounts[:1]
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			m, err := config.ParseMachine(data)
+			assert.NilError(t, err)
+			change(&m)
+
+			out, err := config.EditMachine(data, m)
+
+			assert.NilError(t, err)
+			assertSameMachine(t, out, m)
+			assert.Assert(t, strings.Contains(string(out), "hostAccess: [11434, 5432]\n") || name == "host access", "%s", out)
+			assert.Assert(t, strings.Contains(string(out), "    target: /work/app\n"), "%s", out)
 		})
 	}
 }

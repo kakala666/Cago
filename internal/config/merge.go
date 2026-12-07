@@ -369,7 +369,7 @@ func (e *editor) replaceValue(kv *ast.MappingValueNode, text string) {
 	if trail == "" && to < len(l) {
 		trail = " "
 	}
-	if len(strings.TrimSpace(region)) == 0 && to == len(l) {
+	if strings.TrimSpace(region) == "" && to == len(l) {
 		trail = ""
 	}
 	base := e.start[keyLine(kv)-1]

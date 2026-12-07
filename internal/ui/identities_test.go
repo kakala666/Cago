@@ -182,6 +182,21 @@ func TestIdentitySettingsToYAML_KeepsTheRest(t *testing.T) {
 	assert.DeepEqual(t, back, edited)
 }
 
+func TestIdentitySettingsToYAML_KeepsTheTextAsWritten(t *testing.T) {
+	t.Parallel()
+	r := newIdentityRig(t, i18n.English)
+	text := "apiVersion: cago/v1\nkind: Identity\nname: work\n# who commits\ngit:\n  userName: 'Me' # my name\n"
+	read, err := r.s.YAMLToSettings(text)
+	assert.NilError(t, err)
+	edited := read
+	edited.Git.Email = "me@example.com"
+
+	out, err := r.s.SettingsToYAML(text, edited)
+
+	assert.NilError(t, err)
+	assert.Equal(t, out, text+"  email: me@example.com\n")
+}
+
 func TestIdentityYAMLToSettings_Errors(t *testing.T) {
 	t.Parallel()
 	r := newIdentityRig(t, i18n.English)
