@@ -1,0 +1,73 @@
+// The route table. A new page adds a route here and an entry in nav.ts.
+// Addresses live in the hash (#/machines/work): Wails' asset server does not
+// fall back to index.html for unknown paths.
+import {
+  createHashHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  Outlet,
+  redirect,
+  useNavigate,
+  useParams,
+  type RouterHistory,
+} from "@tanstack/react-router";
+import { MachinesPage } from "../features/machines";
+import { Catalog } from "../kit/catalog/Catalog";
+import { Shell } from "./Shell";
+
+const rootRoute = createRootRoute({ component: Outlet });
+
+/** Every page but the catalog: inside the shell. */
+const shellRoute = createRoute({ getParentRoute: () => rootRoute, id: "shell", component: Shell });
+
+const indexRoute = createRoute({
+  getParentRoute: () => shellRoute,
+  path: "/",
+  beforeLoad: () => {
+    // eslint-disable-next-line @typescript-eslint/only-throw-error -- how TanStack Router redirects
+    throw redirect({ to: "/machines" });
+  },
+});
+
+const machinesRoute = createRoute({
+  getParentRoute: () => shellRoute,
+  path: "machines",
+  component: MachinesRoute,
+});
+
+/** The selected Machine; machinesRoute shows it, so the list keeps its search and filter. */
+const machineRoute = createRoute({ getParentRoute: () => machinesRoute, path: "$name" });
+
+function MachinesRoute() {
+  const { name } = useParams({ strict: false });
+  const navigate = useNavigate();
+  return (
+    <MachinesPage
+      selected={name}
+      onSelect={(next) => void navigate({ to: "/machines/$name", params: { name: next } })}
+    />
+  );
+}
+
+/** The component catalog, in development only (`pnpm dev`, `pnpm dev:fake`). */
+const catalogRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "catalog",
+  component: Catalog,
+});
+
+const routeTree = rootRoute.addChildren([
+  shellRoute.addChildren([indexRoute, machinesRoute.addChildren([machineRoute])]),
+  ...(import.meta.env.DEV ? [catalogRoute] : []),
+]);
+
+export function createAppRouter(history: RouterHistory = createHashHistory()) {
+  return createRouter({ routeTree, history });
+}
+
+declare module "@tanstack/react-router" {
+  interface Register {
+    router: ReturnType<typeof createAppRouter>;
+  }
+}

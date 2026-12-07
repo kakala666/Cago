@@ -1,0 +1,48 @@
+{
+  "nav": {
+    "label": "Navigation",
+    "machines": "Machines"
+  },
+  "cagod": {
+    "connecting": "Connecting to cagod…",
+    "connectingHint": "If cagod is not running, it is started in the background; this takes up to half a minute.",
+    "failed": "cagod could not be started",
+    "log": "Log:",
+    "mismatch": "The UI and cagod are of different versions",
+    "mismatchHint": "The UI is version {{ui}}; the running cagod is {{cagod}}. To restart cagod, stop the process whose ID is in {{pidFile}}, then open the UI again.",
+    "running": "cagod running"
+  },
+  "status": {
+    "machines": "Machines: {{count}}, running: {{running}}",
+    "version": "Version {{version}}"
+  },
+  "machines": {
+    "title": "Machines",
+    "searchLabel": "Search machines",
+    "searchPlaceholder": "Name, display name or identity",
+    "filterLabel": "Filter by status",
+    "filter": {
+      "all": "All",
+      "running": "Running",
+      "notRunning": "Not running"
+    },
+    "listLabel": "Machine list",
+    "state": {
+      "running": "running",
+      "stopped": "stopped",
+      "notCreated": "not created",
+      "broken": "broken",
+      "unknown": "unknown"
+    },
+    "identity": "Identity: {{identity}}",
+    "ports": "Ports: {{count}}",
+    "empty": "No machines yet",
+    "emptyHint": "Create one from the command line:",
+    "createCommand": "cago create <name>",
+    "noMatch": "No machines match",
+    "loadFailed": "Could not read the machine list",
+    "selectHint": "Select a machine to see its details.",
+    "notFound": "There is no machine named {{name}}.",
+    "detailLater": "The machine's details will show here."
+  }
+}

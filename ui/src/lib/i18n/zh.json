@@ -1,0 +1,48 @@
+{
+  "nav": {
+    "label": "导航",
+    "machines": "机器"
+  },
+  "cagod": {
+    "connecting": "正在连接 cagod……",
+    "connectingHint": "cagod 没有在运行时，会在后台启动它，最多需要半分钟。",
+    "failed": "cagod 无法启动",
+    "log": "日志：",
+    "mismatch": "界面和 cagod 的版本不一致",
+    "mismatchHint": "界面的版本是 {{ui}}，正在运行的 cagod 是 {{cagod}}。要重启 cagod，请结束进程号记录在 {{pidFile}} 中的进程，然后重新打开界面。",
+    "running": "cagod 运行中"
+  },
+  "status": {
+    "machines": "机器 {{count}} 台，运行中 {{running}} 台",
+    "version": "版本 {{version}}"
+  },
+  "machines": {
+    "title": "机器",
+    "searchLabel": "搜索机器",
+    "searchPlaceholder": "名称、显示名或身份",
+    "filterLabel": "按状态筛选",
+    "filter": {
+      "all": "全部",
+      "running": "运行中",
+      "notRunning": "未运行"
+    },
+    "listLabel": "机器列表",
+    "state": {
+      "running": "运行中",
+      "stopped": "已停止",
+      "notCreated": "未创建",
+      "broken": "已损坏",
+      "unknown": "未知"
+    },
+    "identity": "身份：{{identity}}",
+    "ports": "端口：{{count}}",
+    "empty": "还没有机器",
+    "emptyHint": "在命令行里新建一台：",
+    "createCommand": "cago create <名称>",
+    "noMatch": "没有符合条件的机器",
+    "loadFailed": "无法读取机器列表",
+    "selectHint": "选择一台机器查看详情。",
+    "notFound": "没有名为 {{name}} 的机器。",
+    "detailLater": "机器的详细信息会显示在这里。"
+  }
+}

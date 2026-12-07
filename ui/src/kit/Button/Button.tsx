@@ -1,0 +1,35 @@
+import { Button as BaseButton } from "@base-ui/react/button";
+import type { ReactNode } from "react";
+import { cx } from "../cx";
+import s from "./Button.module.css";
+
+export interface ButtonProps {
+  children: ReactNode;
+  /** primary: the one main action of a view; quiet: no frame until hovered. */
+  variant?: "default" | "primary" | "quiet";
+  icon?: ReactNode;
+  disabled?: boolean;
+  onClick?: () => void;
+  type?: "button" | "submit";
+}
+
+export function Button({
+  children,
+  variant = "default",
+  icon,
+  disabled,
+  onClick,
+  type = "button",
+}: ButtonProps) {
+  return (
+    <BaseButton
+      type={type}
+      className={cx(s.button, variant !== "default" && s[variant])}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      {icon}
+      {children}
+    </BaseButton>
+  );
+}

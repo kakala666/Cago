@@ -1,0 +1,25 @@
+// lib/api: the only way to the UI's Go services (docs/ARCHITECTURE.md §10).
+import { createFakeApi, sampleMachines } from "./fake";
+import type { Api } from "./types";
+
+export * from "./types";
+export { createFakeApi, sampleMachines, type FakeOptions } from "./fake";
+export { ApiProvider, queryKeys, useApi, useAppInfo, useCagodStatus, useMachines } from "./context";
+
+/**
+ * The Api for this run: in fake mode (`vite --mode fake`) the fake one with
+ * sample data, in the language of `?lang=` or the browser; otherwise the real
+ * one, which alone loads the bindings and the Wails runtime.
+ */
+export async function loadApi(): Promise<Api> {
+  if (import.meta.env.MODE === "fake") {
+    const lang =
+      new URLSearchParams(window.location.search).get("lang") ?? window.navigator.language;
+    return createFakeApi({
+      machines: sampleMachines(),
+      lang: lang.startsWith("zh") ? "zh" : "en",
+    });
+  }
+  const { createWailsApi } = await import("./wails");
+  return createWailsApi();
+}
