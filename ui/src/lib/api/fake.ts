@@ -612,7 +612,7 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
           const check = checkName(machine, [], fakeLang());
           if (check.problem !== undefined && check.problem !== "") {
             throw new ApiError(
-              "invalid-config",
+              `machine-name/${check.problem}`,
               `Invalid configuration: ${check.message ?? ""}`,
               "name",
             );
