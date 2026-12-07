@@ -26,3 +26,16 @@
 .badge[data-tone="stopped"] .shape {
   color: var(--state-stopped);
 }
+
+.badge[data-tone="warning"] .shape {
+  color: var(--state-busy);
+}
+
+a.badge {
+  text-decoration: none;
+
+  &:hover {
+    color: var(--ink);
+    text-decoration: underline;
+  }
+}

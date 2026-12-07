@@ -3,12 +3,20 @@
 // map their states and texts onto these components.
 export { Button, type ButtonProps } from "./Button/Button";
 export { StatusBadge, type StatusBadgeProps, type StatusTone } from "./StatusBadge/StatusBadge";
-export { NavRail, type NavRailItem, type NavRailProps } from "./NavRail/NavRail";
+export { NavRail, type NavRailItem, type NavRailMark, type NavRailProps } from "./NavRail/NavRail";
 export { List, ListRow, type ListProps, type ListRowProps } from "./List/List";
 export { ListPane, type ListPaneProps } from "./ListPane/ListPane";
 export { SearchField, type SearchFieldProps } from "./SearchField/SearchField";
 export { Segmented, type SegmentedOption, type SegmentedProps } from "./Segmented/Segmented";
-export { Callout, Code, EmptyState, Note, type NoteProps } from "./Notice/Notice";
+export {
+  Callout,
+  Code,
+  EmptyState,
+  Note,
+  type CalloutProps,
+  type NoteProps,
+} from "./Notice/Notice";
+export { CommandList, type Command, type CommandListProps } from "./CommandList/CommandList";
 export { AppFrame, MasterDetail, SinglePane, StatusBar } from "./Frame/Frame";
 export {
   DetailPage,

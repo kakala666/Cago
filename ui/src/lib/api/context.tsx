@@ -75,3 +75,18 @@ export function useSettings() {
   const api = useApi();
   return useQuery({ queryKey: queryKeys.settings, queryFn: () => api.settings.get() });
 }
+
+/**
+ * The Host Checks. They run when first needed and again on refetch, as when
+ * the user asks to check again; nothing tells when the host changes.
+ */
+export function useHostChecks() {
+  const api = useApi();
+  return useQuery({ queryKey: queryKeys.hostChecks, queryFn: () => api.hostChecks.check() });
+}
+
+/** Puts text on the system's clipboard. */
+export function useCopyToClipboard() {
+  const api = useApi();
+  return useMutation({ mutationFn: (text: string) => api.clipboard.write(text) });
+}

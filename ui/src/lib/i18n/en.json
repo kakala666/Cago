@@ -2,6 +2,7 @@
   "nav": {
     "label": "Navigation",
     "machines": "Machines",
+    "hostCheck": "Host checks",
     "settings": "Settings"
   },
   "cagod": {
@@ -95,5 +96,32 @@
       "moved": "Moved to {{dir}}.",
       "moveFailed": "Could not move the storage"
     }
+  },
+  "hostCheck": {
+    "title": "Host checks",
+    "recheck": "Check again",
+    "loadFailed": "Could not run the host checks",
+    "nothing": "There is nothing to check on this host yet.",
+    "passed": "All checks passed.",
+    "problems": "Failed: {{failed}}, warnings: {{warned}}",
+    "status": {
+      "pass": "Passed",
+      "warn": "Warning",
+      "fail": "Failed",
+      "unknown": "Unknown"
+    },
+    "fix": "To fix it, run the command for your system:",
+    "fixesLabel": "Commands that fix it",
+    "copy": "Copy",
+    "copied": "Copied",
+    "markPassed": "All host checks passed",
+    "markProblems": "Host checks needing attention: {{count}}",
+    "statusPassed": "Host checks passed",
+    "statusProblems": "Host checks: {{count}} need attention",
+    "noticeFailed": "Machines cannot run on this host",
+    "noticeWarned": "Some host checks warn",
+    "noticeFailedHint": "Failed checks: {{failed}}, warnings: {{warned}}. See how to fix them.",
+    "noticeWarnedHint": "Machines run, but something may not work as well as it could. Warnings: {{warned}}.",
+    "open": "View host checks"
   }
 }
