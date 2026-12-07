@@ -25,7 +25,7 @@
 ```
 
 - 机器的生命周期独立于界面和命令行：关掉界面后机器照常运行（ADR-0004）。
-- `cagod` 是唯一持有状态的进程，命令行和界面都不直接读写配置目录和存储目录。例外有两个：一是 cagod 的日志，命令行在后台启动 cagod 时创建配置目录，并把 cagod 的输出追加到其中的 `cagod.log`（见 §2）；二是界面自身的偏好（语言、窗口大小和位置等），界面直接读写 `<配置目录>/ui.yaml`，它不是业务状态，cagod 不读它（见 §9）。
+- `cagod` 是唯一持有状态的进程，命令行和界面都不直接读写配置目录和存储目录。例外有两个：一是 cagod 的日志，命令行或界面在后台启动 cagod 时创建配置目录，并把 cagod 的输出追加到其中的 `cagod.log`（见 §2）；二是界面自身的偏好（语言、窗口大小和位置等），界面直接读写 `<配置目录>/ui.yaml`，它不是业务状态，cagod 不读它（见 §9）。
 - 监管进程基于 Lima 的 hostagent 实现，Lima 的 `StartWithPaths` 允许调用方指定它的可执行文件路径。
 
 ## 2. 分层与依赖规则
@@ -49,12 +49,18 @@
 | `internal/runtime/lima`、`internal/supervisor` | `domain`、Lima |
 | `internal/server` | `app`、`api`、`domain`（用例的参数和返回值）；例外：`config`，见下 |
 | `internal/cli` | `client`、`api`、`i18n`；例外：`hostsetup`，见下 |
+| `internal/client/autostart`（在后台启动 cagod） | 只有 `cmd/*` 可以 import 它 |
 | 其他所有包 | **禁止 import Lima**（`github.com/lima-vm/lima/...`） |
 
 入口层有三个例外，depguard 的规则（`server-layer`、`cli-layer`）只禁止访问适配层的 `runtime`、`store` 等包，所以允许它们：
 
 - **命令行可以调用宿主设置**（`internal/hostsetup`）：`sudo cago setup` 要用管理员权限改宿主（例如安装 virtiofsd 的 AppArmor 配置），不能交给以普通用户运行的 cagod，只能由命令行直接做。
-- **命令行写 cagod 的日志**：命令行后台启动 cagod 时（`cmd/cago` 经 `internal/platform` 的 `StartDetached`），先创建配置目录，再把 cagod 的标准输出和标准错误追加到 `<配置目录>/cagod.log`。日志必须在 cagod 启动之前由启动它的一方打开：cagod 在初始化完成前崩溃或报错退出时，它的输出只能这样记下来，命令行再据此报告原因和日志位置（见 §6 的"cagod 的后台启动"）。命令行不读写配置目录里的其他内容（版本不一致的警告只给出 `cagod.pid` 的路径，不读它）。
+- **命令行和界面写 cagod 的日志**：命令行或界面在后台启动 cagod 时，先创建配置目录，再把 cagod 的标准输出和标准错误追加到 `<配置目录>/cagod.log`。日志必须在 cagod 启动之前由启动它的一方打开：cagod 在初始化完成前崩溃或报错退出时，它的输出只能这样记下来，启动它的一方再据此报告原因和日志位置（见 §6 的"cagod 的后台启动"）。它们不读写配置目录里的其他内容（版本不一致的提示只给出 `cagod.pid` 的路径，不读它）。
+
+"确保 cagod 在运行"由两个包分担，命令行和界面共用：
+
+- `internal/client` 的 `Ensure`：先连接；连不上就调用传入的启动函数，等 cagod 应答；启动失败时返回带原因和日志位置的 `StartError`；连上已在运行的 cagod 后比对版本，不一致时给出提示的内容（`VersionMismatch`）。它不自己启动进程，文案由调用方用 `internal/i18n` 翻译。
+- `internal/client/autostart`：真正启动进程的一方，在后台启动可执行文件旁边的 `cagod`（经 `internal/platform` 的 `StartDetached`）。只有 `cmd/*` 的入口可以 import 它（depguard 的 `cagod-autostart` 规则）：`cmd/cago` 把它作为启动函数交给 `internal/cli`，`cmd/cago-ui` 用它确保 cagod 在运行后再把连接交给 `internal/ui`，`internal/ui` 不直接启动进程。
 - **服务层可以使用配置格式**（`internal/config`）：YAML 是 API 契约的一部分，服务层要按配置格式解析和输出机器、身份等的 YAML，并把格式错误映射成 API 的错误。
 - **界面的 Go 服务也可以使用配置格式**（`internal/ui` → `internal/config`）：界面的表单要把 API 给的 YAML 转成结构化数据，保存时再转回 YAML，用的是和 cagod 同一份解析代码，前端不碰 YAML。
 
@@ -95,7 +101,7 @@ Cago/
 │  ├─ hostsetup/           需要管理员的一次性宿主设置（sudo cago setup）
 │  ├─ store/               配置文件的持久化
 │  ├─ server/              gRPC 服务（薄层：API ↔ app）
-│  ├─ client/              gRPC 客户端
+│  ├─ client/              gRPC 客户端，确保 cagod 在运行（autostart/ 在后台启动它）
 │  ├─ cli/                 命令行的命令定义（薄层：只调用 client）
 │  ├─ ui/                  桌面界面的 Go 服务，供前端调用（薄层：只调用 client）
 │  ├─ i18n/                中英文文案
@@ -265,7 +271,7 @@ Cago 在所有宿主上都改为：监管进程经自己的网络栈，在进程
 
 ### cagod 的后台启动
 
-命令行连不上当前安装实例的 cagod 时，自动在后台启动它（`cago` 旁边的 `cagod`），最多等 30 秒直到它应答，再执行原来的命令：
+命令行连不上当前安装实例的 cagod 时，自动在后台启动它（`cago` 旁边的 `cagod`），最多等 30 秒直到它应答，再执行原来的命令。界面启动时走同一份代码（`internal/client` 的 `Ensure`，见 §2），启动的是 `cago-ui` 旁边的 `cagod`：
 
 - 新的 cagod 继承命令行的环境（包括 `CAGO_HOME`），所以只属于当前配置目录，监听的也是同一个端点。
 - 它脱离命令行运行，不随命令行退出：Windows 上用自己的、没有窗口的控制台（`CREATE_NO_WINDOW`），自成进程组，能脱离命令行所在的作业对象时就脱离；其他系统上自成会话。工作目录是配置目录，不占用用户的当前目录。
@@ -419,7 +425,7 @@ cagod              业务全在这里
 
 ### 界面的 Go 服务（`internal/ui`）
 
-- **按资源划分服务，不按页面**：机器、快照、身份、模板、工具、宿主检查、全局设置、界面偏好（读写 `ui.yaml`）、终端；资源稳定，页面会变。`cmd/cago-ui` 只做组装：确保 cagod 在运行（复用 `internal/platform` 的后台启动）、连接 `client`、决定语言、注册服务、开窗口。
+- **按资源划分服务，不按页面**：机器、快照、身份、模板、工具、宿主检查、全局设置、界面偏好（读写 `ui.yaml`）、终端；资源稳定，页面会变。`cmd/cago-ui` 只做组装：确保 cagod 在运行并连接（`client.Ensure` 加 `client/autostart`，和命令行共用，见 §2）、决定语言、注册服务、开窗口。
 - **给前端的数据结构单独定义**，不直接返回 proto 类型：proto 的 oneof 和内部字段生成到 TS 里很难用，界面要的形状（例如列表的一行合并了状态、启动进度和失败原因）也和 API 不同，隔一层后 API 演进时前端不必跟着改。导出方法的签名里不能出现 `api/gen` 的类型，由测试检查。
 - **只依赖** `client`、`api`、`i18n`、`config`（见 §2）和 `domain` 的纯类型，不碰 `app`、`store`、`runtime` 等适配层；写界面代码时加进 depguard 的规则。
 - **不保存业务状态**，只有连接状态：
