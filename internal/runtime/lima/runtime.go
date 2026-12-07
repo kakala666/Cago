@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
@@ -30,6 +29,7 @@ import (
 	"github.com/sirupsen/logrus"
 
 	"github.com/kakala666/cago/internal/app"
+	"github.com/kakala666/cago/internal/atomicfile"
 	"github.com/kakala666/cago/internal/domain"
 	"github.com/kakala666/cago/internal/egress"
 	"github.com/kakala666/cago/internal/mountsync"
@@ -205,11 +205,7 @@ func writeConfig(ctx context.Context, instDir string, doc []byte) error {
 	if err := limayaml.Validate(y, false); err != nil {
 		return err
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, doc, 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
+	return atomicfile.Write(path, doc, 0o644)
 }
 
 // injectSecrets writes the Secret values to a tmpfs file readable only by
