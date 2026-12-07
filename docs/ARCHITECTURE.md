@@ -5,7 +5,7 @@
 ## 1. 进程模型
 
 ```
-┌─ 桌面界面（Tauri）─┐   ┌─ 命令行 cago ─┐
+┌─ 桌面界面（Wails）─┐   ┌─ 命令行 cago ─┐
 └────────┬──────────┘   └──────┬───────┘
          └── 本地 gRPC API（Windows：命名管道；macOS/Linux：Unix socket）──┐
                                                                          ▼
@@ -25,13 +25,13 @@
 ```
 
 - 机器的生命周期独立于界面和命令行：关掉界面后机器照常运行（ADR-0004）。
-- `cagod` 是唯一持有状态的进程，命令行和界面都不直接读写配置目录和存储目录。唯一的例外是 cagod 的日志：命令行在后台启动 cagod 时创建配置目录，并把 cagod 的输出追加到其中的 `cagod.log`（见 §2）。
+- `cagod` 是唯一持有状态的进程，命令行和界面都不直接读写配置目录和存储目录。例外有两个：一是 cagod 的日志，命令行在后台启动 cagod 时创建配置目录，并把 cagod 的输出追加到其中的 `cagod.log`（见 §2）；二是界面自身的偏好（语言、窗口大小和位置等），界面直接读写 `<配置目录>/ui.yaml`，它不是业务状态，cagod 不读它（见 §9）。
 - 监管进程基于 Lima 的 hostagent 实现，Lima 的 `StartWithPaths` 允许调用方指定它的可执行文件路径。
 
 ## 2. 分层与依赖规则
 
 ```
-入口层     cmd/*、internal/cli、internal/server、ui/
+入口层     cmd/*、internal/cli、internal/ui、internal/server、ui/
    ↓
 应用层     internal/app          用例编排；在这里定义它需要的接口
    ↓
@@ -56,6 +56,7 @@
 - **命令行可以调用宿主设置**（`internal/hostsetup`）：`sudo cago setup` 要用管理员权限改宿主（例如安装 virtiofsd 的 AppArmor 配置），不能交给以普通用户运行的 cagod，只能由命令行直接做。
 - **命令行写 cagod 的日志**：命令行后台启动 cagod 时（`cmd/cago` 经 `internal/platform` 的 `StartDetached`），先创建配置目录，再把 cagod 的标准输出和标准错误追加到 `<配置目录>/cagod.log`。日志必须在 cagod 启动之前由启动它的一方打开：cagod 在初始化完成前崩溃或报错退出时，它的输出只能这样记下来，命令行再据此报告原因和日志位置（见 §6 的"cagod 的后台启动"）。命令行不读写配置目录里的其他内容（版本不一致的警告只给出 `cagod.pid` 的路径，不读它）。
 - **服务层可以使用配置格式**（`internal/config`）：YAML 是 API 契约的一部分，服务层要按配置格式解析和输出机器、身份等的 YAML，并把格式错误映射成 API 的错误。
+- **界面的 Go 服务也可以使用配置格式**（`internal/ui` → `internal/config`）：界面的表单要把 API 给的 YAML 转成结构化数据，保存时再转回 YAML，用的是和 cagod 同一份解析代码，前端不碰 YAML。
 
 其他约定：
 
@@ -74,7 +75,8 @@ Cago/
 ├─ cmd/                    只放 main：组装依赖，然后交给 internal
 │  ├─ cago/                命令行
 │  ├─ cagod/               常驻服务
-│  └─ cago-supervisor/     监管进程，每台机器一个
+│  ├─ cago-supervisor/     监管进程，每台机器一个
+│  └─ cago-ui/             桌面界面（Wails v3，ADR-0005）
 ├─ internal/
 │  ├─ domain/              机器、身份、模板、工具、挂载、出口……的模型和校验
 │  ├─ app/                 用例：创建、启动、停止、执行命令、快照……
@@ -95,9 +97,10 @@ Cago/
 │  ├─ server/              gRPC 服务（薄层：API ↔ app）
 │  ├─ client/              gRPC 客户端
 │  ├─ cli/                 命令行的命令定义（薄层：只调用 client）
+│  ├─ ui/                  桌面界面的 Go 服务，供前端调用（薄层：只调用 client）
 │  ├─ i18n/                中英文文案
 │  └─ platform/            平台差异（构建标签）
-├─ ui/                     Tauri 应用：src/（前端）、src-tauri/（很薄的 Rust 外壳）
+├─ ui/                     桌面界面的前端：src/，以及 Wails 从 internal/ui 生成的 bindings/（见 §10）
 ├─ images/debian13/        镜像的构建脚本
 ├─ third_party/lima/       Lima（subtree）
 ├─ third_party/mutagen/    Mutagen（subtree，已删掉 SSPL 代码）
@@ -396,7 +399,127 @@ cagod 每次启动机器前，在实例目录写入 `egress.json`（出口方式
 
 命令行输出和界面都提供中文和英文，默认跟随系统语言，可以手动切换。代码标识符、API、日志的关键字段一律用英文，即术语表里括号中的写法。
 
-## 10. 待验证与待定事项
+- **命令行**每次运行时决定语言：`CAGO_LANG`，否则跟随宿主语言，不保存设置。
+- **界面**依次看 `CAGO_LANG`、`ui.yaml` 里用户的选择、系统语言。在界面里切换语言不影响命令行：终端和界面常常习惯用不同的语言。
+- **原因代码的文案只有一份**：在 `internal/i18n` 里，命令行和界面的 Go 服务都用它翻译，界面的语言由 Go 侧决定后告诉前端。界面自己的文案放在前端。
+
+## 10. 桌面界面（ADR-0005）
+
+### 分层
+
+```
+前端（React）      ui/src/          只管显示和交互
+   ↓ Wails 生成的绑定：方法调用、带类型的事件（ui/bindings/）
+界面的 Go 服务     internal/ui      把 API 翻译成界面要的形状，转发，本地化
+   ↓ gRPC（api/gen）
+cagod              业务全在这里
+```
+
+业务只在 cagod，和命令行一样。`internal/ui` 是专为界面服务的薄层，前端只做显示。
+
+### 界面的 Go 服务（`internal/ui`）
+
+- **按资源划分服务，不按页面**：机器、快照、身份、模板、工具、宿主检查、全局设置、界面偏好（读写 `ui.yaml`）、终端；资源稳定，页面会变。`cmd/cago-ui` 只做组装：确保 cagod 在运行（复用 `internal/platform` 的后台启动）、连接 `client`、决定语言、注册服务、开窗口。
+- **给前端的数据结构单独定义**，不直接返回 proto 类型：proto 的 oneof 和内部字段生成到 TS 里很难用，界面要的形状（例如列表的一行合并了状态、启动进度和失败原因）也和 API 不同，隔一层后 API 演进时前端不必跟着改。导出方法的签名里不能出现 `api/gen` 的类型，由测试检查。
+- **只依赖** `client`、`api`、`i18n`、`config`（见 §2）和 `domain` 的纯类型，不碰 `app`、`store`、`runtime` 等适配层；写界面代码时加进 depguard 的规则。
+- **不保存业务状态**，只有连接状态：
+  - **事件**：只订阅一次 WatchEvents，翻译成带类型的界面事件（机器状态、启动进度、端口变化、同步状态）。cagod 报告丢弃了事件（`dropped`）或重新连接后，发出"需要重新加载"，前端作废全部缓存后重新读取，所以最后总与 cagod 一致。
+  - **终端**：`Open` 打开一次 Exec，返回会话号；机器的输出以事件 `terminal:<会话号>` 推给前端，输入和窗口大小经 `Write`、`Resize` 发回。事件要经 JSON 序列化，大量输出时可能不够快，届时改由 Wails 的资源服务器提供一个只给终端用的 WebSocket，改动限于终端内部。
+- **错误**统一转成 `{原因代码, 已翻译的文案, 字段路径}`：有字段路径的在对应表单项下提示，其余弹出提示。
+
+### `ui/bindings` 与 `api/gen`
+
+| | `api/gen` | `ui/bindings` |
+|---|---|---|
+| 生成自 | proto | `internal/ui` 的服务方法和数据结构（`wails3 generate bindings`） |
+| 语言 | Go | TypeScript |
+| 连接 | 命令行、界面 ↔ cagod，跨进程 | 界面的前端 ↔ 界面的 Go 部分，同一个程序 |
+| 性质 | 对外契约，带版本号，遵守演进规则 | 内部契约，两半总是一起编译发布，可以随意改 |
+
+前端看不到 proto 类型，`internal/ui` 夹在中间做转换。两者都是生成的代码，都提交进仓库，改动在审查时看得见；CI 重新生成后与提交的不一致即失败。
+
+### 前端的目录
+
+```
+ui/
+├─ bindings/              Wails 生成，不手改
+└─ src/
+   ├─ app/                外壳：骨架（导航栏 | 列表栏 | 详情栏，底部终端面板、状态栏）、路由表、
+   │                      导航注册表（图标、文案键、路由、快捷键）、快捷键注册表
+   ├─ kit/                Cago 的组件库
+   │  ├─ tokens.css       全部设计变量：颜色、字体、间距、圆角、阴影、动效
+   │  ├─ base.css         全局基础样式
+   │  ├─ icons.ts         统一导出图标，固定描边和尺寸
+   │  ├─ <组件>/          每个组件一个目录：.tsx + .module.css
+   │  └─ catalog/         组件目录页：每个组件的全部状态排在一页，开发模式下打开
+   ├─ lib/
+   │  ├─ api/             唯一能 import bindings 的地方：统一错误和缓存；附带一个内存里的假实现
+   │  ├─ events.ts        接收 Go 的事件，更新缓存
+   │  ├─ i18n/            界面自己的文案（zh.json、en.json）
+   │  └─ format.ts        字节、时长、相对时间
+   └─ features/           一个功能一个目录，对外只暴露 index.ts
+      ├─ machines/        列表、详情（sections/ 下每节一个组件加注册表）、编辑（表单、YAML）、新建向导
+      ├─ terminal/  identities/  templates/  tools/  host-check/  settings/
+```
+
+### 依赖与样式规则
+
+由 ESLint（eslint-plugin-boundaries）和 Stylelint 检查：
+
+| 目录 | 可以 import | 不可以 |
+|---|---|---|
+| `kit/` | 第三方的界面库 | `features`、`lib/api`、`bindings`、`app` |
+| `features/x/` | `kit`、`lib`、其他功能的 `index.ts` | 其他功能的内部文件、`bindings`、第三方的界面库 |
+| `lib/api/` | `bindings` | `features`、`app` |
+| `app/` | 以上全部 | |
+
+- **长什么样只在 `kit` 里决定**：Base UI、Lucide、CodeMirror、xterm.js 只有 `kit` 能 import，功能用的都是包装好的组件，换底层库只改 `kit`。组件库不认识业务，例如状态标记只接受"运行中、忙碌、出错、停止"这类通用状态，由功能代码映射。
+- **功能的 CSS 只写布局**（grid、flex、间距、尺寸，且用变量），颜色、边框、圆角、阴影、字体一律不写；需要新外观就在 `kit` 里加变体。
+- **字面量的值只出现在 `tokens.css`**：以后的主题就是另一套变量的取值，界面上现在不提主题。
+- **`bindings` 只有一个入口**（`lib/api`）：错误处理和缓存规则只写一次，测试只换这一处。
+
+### 选型
+
+| 用途 | 选择 |
+|---|---|
+| 框架和构建 | React 19、TypeScript（严格）、Vite、pnpm |
+| 底层组件 | Base UI（无样式；比 Radix 维护活跃，shadcn/ui 自 2026 年 7 月起也默认用它），样式自己写，不用 shadcn/ui 和 Tailwind |
+| 样式 | CSS Modules + `tokens.css` 的变量 |
+| 图标 | Lucide，1.5px 描边 |
+| 数据 | TanStack Query（cagod 状态的缓存，事件直接改缓存）；界面自身的状态用 Zustand |
+| 路由 | TanStack Router：每个界面都有地址，参数带类型，可以从 Ctrl+K、宿主检查的提示直接跳到某个小节 |
+| 表单 | React Hook Form；校验以 cagod 为准，前端只做名称格式这类即时提示 |
+| 终端 | xterm.js |
+| YAML 编辑器 | CodeMirror 6（比 Monaco 小一个数量级），以后接 JSON Schema 做补全 |
+| 多语言 | i18next；原因代码的文案由 Go 侧给出（§9） |
+| 测试 | Vitest + Testing Library，跑在 `lib/api` 的假实现上 |
+| 代码检查 | ESLint（typescript-eslint、eslint-plugin-boundaries）、Stylelint、Prettier |
+| 字体 | 界面用系统字体；随应用打包一套等宽字体（JetBrains Mono，OFL），终端和 YAML 在各平台一致 |
+
+### 界面布局
+
+三栏：最左是窄导航栏（机器、身份、模板、工具、宿主检查、全局设置）；中间是列表栏（搜索、按状态筛选、键盘上下选择，每行直接有启动、停止、终端）；右侧是详情栏，一整页分节的文档，顶部的小节索引吸附在上方。终端在底部的停靠面板里，可以同时开多台机器的终端。底部状态栏显示后台服务的状态、宿主检查和快捷键。身份、模板、工具用同样的"列表 + 详情"结构。
+
+机器的设置页有两种编辑方式，编辑的是同一份配置：**表单**覆盖常用项（显示名、身份、资源、出口、挂载、端口转发、工具、区域设置、自动启动、空闲停止），**YAML 编辑器**可以编辑全部内容。表单没覆盖的字段始终能在 YAML 里改；新建机器用向导，只用表单。保存后提示"下次启动生效"，端口转发除外（立即生效）。
+
+### 扩展
+
+新东西只加在一个目录里，外加一行注册：
+
+- **新页面**（例如镜像）：API 缺能力就先加 RPC（同命令行）；在 `internal/ui` 加服务和数据结构，在 `cmd/cago-ui` 注册并重新生成绑定；新建 `features/<名称>/`，用 `kit` 的列表栏和详情栏拼出页面；在导航注册表和路由表各加一项（导航和 Ctrl+K 都从注册表生成）；补中英文文案和假数据。
+- **机器详情的新一节**：在 `features/machines/sections/` 加组件和一条注册，小节索引自动出现。
+- **新配置字段**：不做任何事，YAML 里就能改；要进表单，就在数据结构和 `edit/` 的对应小节各加一处。
+- **新事件**：`internal/ui` 加一种界面事件，`lib/events.ts` 加一个处理函数，写明它改缓存的哪一块。
+- **新错误原因**：只在 `internal/i18n` 加文案，命令行和界面同时生效。
+- **新快捷键**：在快捷键注册表里登记，快捷键说明自动出现。
+
+### 测试（ADR-0012）
+
+- `internal/ui` 连假的 gRPC 服务测试转换规则和错误映射，同命令行。
+- 前端的组件和页面跑在 `lib/api` 的假实现上（内存里的机器等数据，能模拟启动进度和失败）。`pnpm dev:fake` 不需要 cagod，在浏览器里打开整个界面和组件目录页。
+- 带真 cagod 和 Wails 窗口的端到端测试，等界面稳定后再定。
+
+## 11. 待验证与待定事项
 
 | 事项 | 状态 | 说明 |
 |---|---|---|
@@ -406,12 +529,12 @@ cagod 每次启动机器前，在实例目录写入 `egress.json`（出口方式
 | 镜像预装的软件 | 已完成 | 两种镜像都预装 `rsync`、`sshfs`（否则 Lima 第一次开机现场 `apt-get` 安装，离线或代理不通时装不上，CI 上曾因此开机 8 分钟），并调高 `fs.inotify.max_user_watches`。 |
 | 遥测 | 待定 | 目前不做。以后如果加入，只能用第一次启动时随机生成的 UUID 区分安装，不得使用任何能识别用户的信息（git 凭证、用户名、机器信息等）。 |
 
-## 11. 路线图
+## 12. 路线图
 
 | 里程碑 | 内容 |
 |---|---|
 | **M1** 命令行预览版（Windows 和 Linux） | 解决 Windows 的挂载和控制通道；`cagod` 加命令行；机器、身份、模板、工具；出口；Debian 13 镜像，可配置镜像站下载；Linux 使用宿主的 QEMU/KVM 和 virtiofs；宿主检查（`cago doctor`）、自动启动 cagod、长操作的进度；预览版发布包（Windows x64 自带打过补丁的 QEMU，Linux x64，Linux arm64 能构建但未完整验证）；macOS 的接缝理清并测好（ADR-0016） |
-| **M2** | Tauri 桌面界面 |
+| **M2** | 桌面界面（Wails v3，ADR-0005） |
 | **M3** | 第一个安装包（Windows 和 Linux），随登录启动 cagod |
 | macOS | Virtualization.framework（vz），等有了托管的 Apple Silicon Mac 再做（ADR-0016） |
 | 之后 | 图形应用的单窗口转发、更多代理协议、可选的 Hyper-V 后端、把装好的机器存为本地镜像 |
