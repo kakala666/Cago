@@ -18,4 +18,4 @@
 - 界面是 Go 模块里的又一个入口，与命令行同样受分层规则约束：只调用 `client`，不碰适配层。
 - 界面用系统自带的 webview（Windows 上 WebView2，Linux 上 WebKitGTK），各平台的渲染差异要实测。
 - Linux 上 Wails 默认用 GTK4 和 WebKitGTK 6.0，并且要开 CGO：界面单独构建，不影响 `cagod`、命令行和监管进程的构建方式，但 CI 要装 GTK 的开发包。较老的发行版可能没有这些库。
-- Wails v3 的稳定版很新，用户量也比 Tauri 小，M2 要尽早用真实界面暴露它的问题。
+- Wails v3 的稳定版很新，用户量也比 Tauri 小，要尽早用真实界面暴露它的问题。

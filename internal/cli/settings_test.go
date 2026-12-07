@@ -161,7 +161,7 @@ func TestSettingsEdit_RefusesToOverwriteAChangeMadeMeanwhile(t *testing.T) {
 	}
 }
 
-// oldCagod is a cagod from before the settings API (M1).
+// oldCagod is a cagod from before the settings API.
 type oldCagod struct{ cagov1.CagoServiceClient }
 
 func (oldCagod) GetSettings(context.Context, *cagov1.GetSettingsRequest, ...grpc.CallOption) (*cagov1.GetSettingsResponse, error) {

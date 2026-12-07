@@ -268,7 +268,7 @@ Cago 在所有宿主上都改为：监管进程经自己的网络栈，在进程
 ```
 
 - **搬迁存储目录**：`cago storage move <目录>` 在所有机器都停止时，把 `images/` 和 `lima/` 搬到新目录（同一个盘上直接改名，跨盘则复制后删除原处），再写入 `settings.yaml` 的 `storage`。cagod 不用重启：Lima 每次都重新读取 `LIMA_HOME`。机器目录是自包含的（Lima 把镜像转换成独立的磁盘文件，不引用外部的底层镜像），整体搬走即可。配置文件原地不动，所以安装实例和它的机密都不受影响。API 是 `MoveStorage`，界面的全局设置页也用它（有机器在运行时报 `machines-running`，列出要停止的机器）。目标就是当前存储目录时报 `storage-same`，在它里面时报 `storage-inside`（`storage`、`target`），目标里已有 `lima` 或 `images` 时报 `storage-occupied`（`occupied` 是已有的那个，界面搬迁前的预检也报这个代码），不覆盖：按字面判断（Windows 不区分大小写），Lima 适配层搬迁前再按符号链接和 junction 解析后判断一次，规则在领域层的 `CheckStorageMove`，界面搬迁前的确认也用它。解析用 `internal/realpath` 的 `Resolve`：Go 1.23 起 Windows 上的 `filepath.EvalSymlinks` 不再跟随 junction，所以 Windows 上改为打开路径后用 `GetFinalPathNameByHandle` 取最终路径，其他平台仍用 `filepath.EvalSymlinks`。
-- **读写全局设置**：API 的 `GetSettings` 返回 `settings.yaml` 和当前的存储目录（没设 `storage` 时就是配置目录）；`ApplySettings` 用一份 `settings.yaml` 替换全局设置，和机器、身份的配置一样整份交换，提交的文本原样保存（见"配置文件"）。`ApplySettings` 不能改 `storage`：它必须是当前的存储目录（或不写），否则报 `storage-change`（字段 `storage`），因为换位置要连同里面的东西一起搬，只能经 `MoveStorage`。镜像站地址无效时报 `image-mirror`，字段路径如 `imageMirrors[1]`。cagod 串行处理对 `settings.yaml` 的修改，搬迁期间保存的设置不会被搬迁覆盖。命令行的 `cago settings show` 原样打印 `GetSettings` 的 `settings.yaml`，再以 YAML 注释的形式给出生效的存放位置（`storage_dir`），输出仍是一份合法的设置文件；`cago settings edit` 和 `cago edit` 一样在编辑器里打开它（临时文件名 `cago-settings-*.yaml`），保存时经 `ApplySettings` 校验并带上读到的版本，被拒绝时保留编辑过的文件并按原因代码说明（改了 `storage` 时另外提示用 `cago storage move`）。cagod 没有这个 RPC（`Unimplemented`，M1 的 cagod）时，命令行提示 cagod 版本过旧以及如何重启它，所有命令都如此。
+- **读写全局设置**：API 的 `GetSettings` 返回 `settings.yaml` 和当前的存储目录（没设 `storage` 时就是配置目录）；`ApplySettings` 用一份 `settings.yaml` 替换全局设置，和机器、身份的配置一样整份交换，提交的文本原样保存（见"配置文件"）。`ApplySettings` 不能改 `storage`：它必须是当前的存储目录（或不写），否则报 `storage-change`（字段 `storage`），因为换位置要连同里面的东西一起搬，只能经 `MoveStorage`。镜像站地址无效时报 `image-mirror`，字段路径如 `imageMirrors[1]`。cagod 串行处理对 `settings.yaml` 的修改，搬迁期间保存的设置不会被搬迁覆盖。命令行的 `cago settings show` 原样打印 `GetSettings` 的 `settings.yaml`，再以 YAML 注释的形式给出生效的存放位置（`storage_dir`），输出仍是一份合法的设置文件；`cago settings edit` 和 `cago edit` 一样在编辑器里打开它（临时文件名 `cago-settings-*.yaml`），保存时经 `ApplySettings` 校验并带上读到的版本，被拒绝时保留编辑过的文件并按原因代码说明（改了 `storage` 时另外提示用 `cago storage move`）。cagod 没有这个 RPC（`Unimplemented`，较旧的 cagod）时，命令行提示 cagod 版本过旧以及如何重启它，所有命令都如此。
 
 ### 安装实例的命名空间
 
@@ -650,18 +650,5 @@ ui/
 
 | 事项 | 状态 | 说明 |
 |---|---|---|
-| Windows 的目录挂载 | 已实现（ADR-0013） | 共享用 reverse-sshfs，需要性能和变化通知的目录设为同步，见第 5 节。 |
-| Windows 的控制通道 | 已实现（[#1](https://github.com/kakala666/Cago/issues/1)） | 见第 4 节"guest agent 通道"。 |
-| genericcloud 内核的驱动 | 部分已验证 | 内核 6.12 cloud 版：没有 9p，virtiofs 和 FUSE 内建（所以 Linux 宿主改用 virtiofs）。vsock 和以后的图形需求仍待确认，必要时在镜像里换成通用内核。 |
-| 镜像预装的软件 | 已完成 | 两种镜像都预装 `rsync`、`sshfs`（否则 Lima 第一次开机现场 `apt-get` 安装，离线或代理不通时装不上，CI 上曾因此开机 8 分钟），并调高 `fs.inotify.max_user_watches`。 |
+| genericcloud 内核的驱动 | 待验证 | 内核 6.12 cloud 版的 vsock 和以后的图形需求仍待确认，必要时在镜像里换成通用内核。 |
 | 遥测 | 待定 | 目前不做。以后如果加入，只能用第一次启动时随机生成的 UUID 区分安装，不得使用任何能识别用户的信息（git 凭证、用户名、机器信息等）。 |
-
-## 12. 路线图
-
-| 里程碑 | 内容 |
-|---|---|
-| **M1** 命令行预览版（Windows 和 Linux） | 解决 Windows 的挂载和控制通道；`cagod` 加命令行；机器、身份、模板、工具；出口；Debian 13 镜像，可配置镜像站下载；Linux 使用宿主的 QEMU/KVM 和 virtiofs；宿主检查（`cago doctor`）、自动启动 cagod、长操作的进度；预览版发布包（Windows x64 自带打过补丁的 QEMU，Linux x64，Linux arm64 能构建但未完整验证）；macOS 的接缝理清并测好（ADR-0016） |
-| **M2** | 桌面界面（Wails v3，ADR-0005） |
-| **M3** | 第一个安装包（Windows 和 Linux），随登录启动 cagod |
-| macOS | Virtualization.framework（vz），等有了托管的 Apple Silicon Mac 再做（ADR-0016） |
-| 之后 | 图形应用的单窗口转发、更多代理协议、可选的 Hyper-V 后端、把装好的机器存为本地镜像 |

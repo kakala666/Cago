@@ -19,7 +19,6 @@ ADR-0010 把 Linux 和 macOS 一起推到第二阶段。实际上 Linux 已经�
 
 ## 后果
 
-- 路线图改为：M1 是 Windows 和 Linux 的命令行预览版；M2 是桌面界面；M3 是第一个安装包（Windows 和 Linux）；之后再做 macOS。
 - 预览版发布包覆盖 Windows x64、Linux x64、Linux arm64。Linux arm64 能构建，但还没有完整验证；Windows arm64 没有自带的 QEMU，暂不支持。
 - CI 的单元测试包括 macOS（只编译和跑单元测试，不需要虚拟化），Linux 另有集成测试任务。
 - 以后适配 macOS 的建议做法：日常用 Intel runner 跑 vz 的代码路径，发布前在托管的 Apple Silicon Mac mini 上验证。托管的机器如果作为自托管 runner，不能接受来自 fork 的 PR 触发。

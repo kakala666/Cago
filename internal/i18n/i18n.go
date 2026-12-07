@@ -570,7 +570,7 @@ var catalog = map[string]message{
 	"error.ssh-exclusive":     {"Use either ssh.keys or ssh.hostAgent, not both.", "ssh.keys 和 ssh.hostAgent 只能二选一。"},
 	"error.generic":           {"Error: %s", "错误：%s"},
 
-	// The fixes after the M2 review.
+	// The fixes after the UI review.
 	"error.cagod-too-old-ui": {
 		"This cagod is too old for this: it is from an older Cago. To restart cagod, stop the process whose ID is in %s, then open the UI again.",
 		"cagod 版本过旧，不支持这项操作。要重启 cagod，请结束进程号记录在 %s 中的进程，再重新打开界面。",
