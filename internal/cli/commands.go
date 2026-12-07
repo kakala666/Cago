@@ -177,8 +177,9 @@ func (c *cmdCtx) editCmd() *cobra.Command {
 		Args:  args(cobra.ExactArgs(1)),
 		RunE: func(_ *cobra.Command, a []string) error {
 			return c.call(a[0], func(client cagov1.CagoServiceClient) error {
+				doc := c.editedConfig(a[0])
 				if identity {
-					return c.editYAML(a[0], func() (string, string, error) {
+					return c.editYAML(doc, func() (string, string, error) {
 						r, err := client.GetIdentityConfig(c.ctx, &cagov1.GetIdentityConfigRequest{Name: a[0]})
 						return r.GetYaml(), r.GetVersion(), err
 					}, func(doc, version string) error {
@@ -186,7 +187,7 @@ func (c *cmdCtx) editCmd() *cobra.Command {
 						return err
 					})
 				}
-				return c.editYAML(a[0], func() (string, string, error) {
+				return c.editYAML(doc, func() (string, string, error) {
 					r, err := client.GetMachineConfig(c.ctx, &cagov1.GetMachineConfigRequest{Name: a[0]})
 					return r.GetYaml(), r.GetVersion(), err
 				}, func(doc, version string) error {
@@ -200,16 +201,35 @@ func (c *cmdCtx) editCmd() *cobra.Command {
 	return cmd
 }
 
+// editedDoc describes a document the user edits with editYAML.
+type editedDoc struct {
+	file    string // the name of the temporary file, as for os.CreateTemp
+	subject string // what the user named, for the error messages
+	saved   string // the message once it is saved
+	changed string // the message when it was changed meanwhile
+	// hint, if set, adds advice to the message of an error applying it;
+	// "" for none.
+	hint func(err error) string
+}
+
+// editedConfig is a Machine's or an Identity's configuration.
+func (c *cmdCtx) editedConfig(name string) editedDoc {
+	return editedDoc{
+		file: "cago-" + name + "-*.yaml", subject: name,
+		saved: c.p.T("config.saved", name), changed: c.p.T("config.changed", name),
+	}
+}
+
 // editYAML fetches a document and its version, lets the user edit it and
 // applies the result at that version: cagod refuses it if the document
 // changed meanwhile. If applying fails, the edited file is kept and its path
 // printed.
-func (c *cmdCtx) editYAML(name string, get func() (doc, version string, err error), apply func(doc, version string) error) error {
+func (c *cmdCtx) editYAML(e editedDoc, get func() (doc, version string, err error), apply func(doc, version string) error) error {
 	doc, version, err := get()
 	if err != nil {
 		return err
 	}
-	f, err := os.CreateTemp("", "cago-"+name+"-*.yaml")
+	f, err := os.CreateTemp("", e.file)
 	if err != nil {
 		return err
 	}
@@ -232,16 +252,21 @@ func (c *cmdCtx) editYAML(name string, get func() (doc, version string, err erro
 	}
 	if err := apply(string(edited), version); err != nil {
 		if code, _ := reason.Code(err); code == "config-changed" {
-			c.printf(c.env.Stderr, "%s\n", c.p.T("config.changed", name))
+			c.printf(c.env.Stderr, "%s\n", e.changed)
 			c.code = exitError
 		} else {
-			c.fail(err, name)
+			c.fail(err, e.subject)
+		}
+		if e.hint != nil {
+			if hint := e.hint(err); hint != "" {
+				c.printf(c.env.Stderr, "%s\n", hint)
+			}
 		}
 		c.say("config.kept", path)
 		return nil
 	}
 	os.Remove(path)
-	c.say("config.saved", name)
+	c.printf(c.env.Stdout, "%s\n", e.saved)
 	return nil
 }
 
