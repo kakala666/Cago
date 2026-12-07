@@ -59,6 +59,7 @@ export {
   useMachineSecretStatus,
   useSetProxyPassword,
   useToolPlan,
+  useProxyAccount,
   useLocaleChoices,
   useTemplates,
   useTemplateConfig,

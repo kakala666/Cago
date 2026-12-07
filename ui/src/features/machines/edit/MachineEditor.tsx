@@ -10,10 +10,10 @@ import {
   useMachineSecretStatus,
   useSaveMachineConfig,
   useSetProxyPassword,
+  type EgressSettings,
   type MachineRow,
 } from "../../../lib/api";
 import { useTranslation } from "../../../lib/i18n";
-import { hasUser } from "./proxy";
 import { editSections } from "./registry";
 
 export type { EditStart };
@@ -36,6 +36,11 @@ export function MachineEditor({ machine, start, onDone }: MachineEditorProps) {
   const secretStatus = useMachineSecretStatus(machine.name);
   const storePassword = useSetProxyPassword(machine.name);
   const saved = useMachineDetail(machine.name).data?.egress;
+  // The Egress saved, whose proxy the password stored is for.
+  const savedEgress: EgressSettings = {
+    mode: saved?.mode ?? EgressMode.EgressDirect,
+    proxy: saved?.proxy ?? "",
+  };
   // The proxy password typed: stored as a secret once the settings are saved.
   const [proxyPassword, setProxyPassword] = useState("");
   return (
@@ -51,7 +56,7 @@ export function MachineEditor({ machine, start, onDone }: MachineEditorProps) {
         proxyPassword,
         onProxyPasswordChange: setProxyPassword,
         secretStatus,
-        savedProxy: saved?.mode === EgressMode.EgressProxy ? (saved.proxy ?? "") : "",
+        savedEgress,
       }}
       texts={{
         yamlLabel: t("machines.edit.yamlLabel"),
@@ -63,10 +68,10 @@ export function MachineEditor({ machine, start, onDone }: MachineEditorProps) {
       }}
       aside={{
         changed: proxyPassword !== "",
-        storeFor: (settings) =>
+        // A password is stored only for a proxy whose address names a user.
+        storeFor: async (settings) =>
           proxyPassword !== "" &&
-          settings.egress.mode === EgressMode.EgressProxy &&
-          hasUser(settings.egress.proxy)
+          (await api.machines.proxyAccount(savedEgress, settings.egress)).hasUser
             ? async () => {
                 await storePassword.mutateAsync(proxyPassword);
               }

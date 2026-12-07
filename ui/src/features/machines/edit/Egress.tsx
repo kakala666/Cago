@@ -1,32 +1,39 @@
 import { useController } from "react-hook-form";
 import { SelectField, TextField } from "../../../kit";
-import { EgressMode } from "../../../lib/api";
+import { EgressMode, useProxyAccount, type EgressSettings } from "../../../lib/api";
 import { useTranslation } from "../../../lib/i18n";
 import { errorText } from "./fieldText";
 import { proxyPasswordShown } from "../../../lib/secretState";
-import { hasUser, sameAccount } from "./proxy";
 import s from "./Edit.module.css";
 import type { EditSectionProps, MachineEditSection } from "./types";
 
 const modes = [EgressMode.EgressDirect, EgressMode.EgressProxy, EgressMode.EgressOffline] as const;
 const proxyMode: string = EgressMode.EgressProxy;
+const direct: EgressSettings = { mode: EgressMode.EgressDirect, proxy: "" };
 
 function Egress({
   control,
   proxyPassword,
   onProxyPasswordChange,
   secretStatus,
-  savedProxy = "",
+  savedEgress = direct,
 }: EditSectionProps) {
   const { t } = useTranslation();
   const mode = useController({ control, name: "egress.mode" });
   const proxy = useController({ control, name: "egress.proxy" });
   const current = modes.find((m) => m === mode.field.value) ?? EgressMode.EgressDirect;
+  // Whether the address names a user, and another account than the one
+  // saved, is the Go side's to say, as cagod decides it.
+  const account = useProxyAccount(savedEgress, {
+    mode: mode.field.value,
+    proxy: proxy.field.value,
+  }).data;
+  const hasUser = account?.hasUser ?? false;
   // The password stored is for the proxy saved: another account needs its own.
   const stored = secretStatus && proxyPasswordShown(secretStatus);
   let passwordNote: string | undefined;
   if (secretStatus === undefined) passwordNote = undefined;
-  else if (!sameAccount(proxy.field.value, savedProxy)) {
+  else if (account?.passwordNeeded) {
     passwordNote = t("machines.edit.proxyPasswordNeeded");
   } else if (stored !== undefined) {
     passwordNote = t("machines.edit.proxyPasswordStored", { state: t(`secretStatus.${stored}`) });
@@ -60,7 +67,7 @@ function Egress({
             onBlur={proxy.field.onBlur}
             error={errorText(proxy.fieldState.error)}
           />
-          {hasUser(proxy.field.value) && (
+          {hasUser && (
             <TextField
               label={t("machines.edit.proxyPassword")}
               description={t("machines.edit.proxyPasswordHint")}
@@ -71,9 +78,9 @@ function Egress({
           )}
         </div>
       )}
-      {mode.field.value === EgressMode.EgressProxy &&
-        hasUser(proxy.field.value) &&
-        passwordNote !== undefined && <p>{passwordNote}</p>}
+      {mode.field.value === EgressMode.EgressProxy && hasUser && passwordNote !== undefined && (
+        <p>{passwordNote}</p>
+      )}
     </div>
   );
 }

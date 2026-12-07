@@ -2,7 +2,7 @@ import type { UseQueryResult } from "@tanstack/react-query";
 import type { ParseKeys } from "i18next";
 import type { ComponentType } from "react";
 import type { Control } from "react-hook-form";
-import type { IdentityRow, MachineSettings, SecretStatus } from "../../../lib/api";
+import type { EgressSettings, IdentityRow, MachineSettings, SecretStatus } from "../../../lib/api";
 
 /** What every section of the settings form is given. */
 export interface EditSectionProps {
@@ -21,8 +21,8 @@ export interface EditSectionProps {
    * value; none for a Machine not yet created.
    */
   secretStatus?: UseQueryResult<SecretStatus>;
-  /** The proxy saved, which the password stored is for; "" for none. */
-  savedProxy?: string;
+  /** The Egress saved, whose proxy the password stored is for; direct for none. */
+  savedEgress?: EgressSettings;
 }
 
 /** A section of the settings form, as the registry lists it. */

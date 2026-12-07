@@ -98,6 +98,7 @@ export function createWailsApi(): Api {
       saveConfig: (name, yaml, version) => call(MachineService.SaveConfig(name, yaml, version)),
       secretStatus: async (name) => withSet(await call(MachineService.SecretStatus(name))),
       setProxyPassword: (name, password) => call(MachineService.SetProxyPassword(name, password)),
+      proxyAccount: (before, after) => call(MachineService.ProxyAccount(before, after)),
       toolPlan: async (settings) => {
         const p = await call(MachineService.ToolPlan(settings));
         return {
