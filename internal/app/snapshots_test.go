@@ -51,6 +51,16 @@ func TestSnapshots_RequireAStoppedMachine(t *testing.T) {
 	var state *app.MachineStateError
 	assert.Assert(t, errors.As(takeSnapshot(t, h, "work", "s1"), &state), "never started: no disk yet")
 	assert.Equal(t, state.Status, app.StatusNotCreated)
+	// A Machine never started has no snapshots to restore or delete.
+	for name, op := range map[string]func() error{
+		"restore": func() error { return h.svc.RestoreSnapshot(t.Context(), "work", "base") },
+		"delete":  func() error { return h.svc.DeleteSnapshot(t.Context(), "work", "base") },
+	} {
+		notFound, ok := errors.AsType[*domain.NotFoundError](op())
+		assert.Assert(t, ok, "%s of a machine never started", name)
+		assert.Equal(t, notFound.Kind, domain.SnapshotEntry, name)
+		assert.Equal(t, notFound.Name, "base", name)
+	}
 
 	assert.NilError(t, h.svc.StartMachine(t.Context(), "work"))
 	for name, op := range map[string]func() error{

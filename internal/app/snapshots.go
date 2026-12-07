@@ -135,6 +135,10 @@ func (s *Service) withStoppedSnapshot(ctx context.Context, machine, snapshot str
 		}
 		return err
 	case StatusNotCreated:
+		if change != ChangeCreated {
+			// It has no disk yet, so no Snapshot to restore or delete.
+			return domain.NotFound(domain.SnapshotEntry, snap.String())
+		}
 		return &MachineStateError{Machine: m.Name.String(), Status: status, Need: "start it once before taking snapshots"}
 	default:
 		return &MachineStateError{Machine: m.Name.String(), Status: status, Need: "stop it first"}

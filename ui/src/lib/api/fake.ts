@@ -335,6 +335,9 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
     if (m === undefined) {
       return Promise.reject(new ApiError("not-found", `Machine ${machine} does not exist.`));
     }
+    if (m.state === MachineState.MachineNotCreated && change !== Change.ChangeCreated) {
+      return Promise.reject(new ApiError("not-found", `Snapshot ${name} does not exist.`));
+    }
     if (m.state !== MachineState.MachineStopped) {
       return Promise.reject(
         new ApiError(

@@ -376,6 +376,12 @@ func TestErrors_NotFoundNamesWhatIsMissing(t *testing.T) {
 	_, err = e.client.RestoreSnapshot(ctx, &cagov1.RestoreSnapshotRequest{Machine: "work", Snapshot: "base"})
 	checkError(t, notFound("snapshot", "base"), err)
 	assert.Equal(t, reason.Describe(i18n.New(i18n.Chinese), err, "work"), "快照 base 不存在。")
+	// A Machine never started has no snapshots at all.
+	_, err = e.client.CreateMachine(ctx, &cagov1.CreateMachineRequest{Name: "fresh"})
+	assert.NilError(t, err)
+	_, err = e.client.DeleteSnapshot(ctx, &cagov1.DeleteSnapshotRequest{Machine: "fresh", Snapshot: "base"})
+	checkError(t, notFound("snapshot", "base"), err)
+	assert.Equal(t, reason.Describe(i18n.New(i18n.Chinese), err, "fresh"), "快照 base 不存在。")
 
 	_, err = e.client.DeleteIdentity(ctx, &cagov1.DeleteIdentityRequest{Name: "ghost"})
 	checkError(t, notFound("identity", "ghost"), err)
