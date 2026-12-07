@@ -14,6 +14,7 @@ import {
 } from "@tanstack/react-router";
 import { MachinesPage } from "../features/machines";
 import { SettingsPage } from "../features/settings";
+import { useOpenTerminal } from "../features/terminal";
 import { Catalog } from "../kit/catalog/Catalog";
 import { Shell } from "./Shell";
 
@@ -43,9 +44,11 @@ const machineRoute = createRoute({ getParentRoute: () => machinesRoute, path: "$
 function MachinesRoute() {
   const { name } = useParams({ strict: false });
   const navigate = useNavigate();
+  const openTerminal = useOpenTerminal();
   return (
     <MachinesPage
       selected={name}
+      onOpenTerminal={openTerminal}
       onSelect={(next) => void navigate({ to: "/machines/$name", params: { name: next } })}
     />
   );

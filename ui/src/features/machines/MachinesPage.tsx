@@ -16,6 +16,7 @@ import {
   StartIcon,
   StatusBadge,
   StopIcon,
+  TerminalIcon,
 } from "../../kit";
 import {
   MachineState,
@@ -39,10 +40,12 @@ export interface MachinesPageProps {
   /** The selected Machine's name, from the address. */
   selected: string | undefined;
   onSelect: (name: string) => void;
+  /** Opens a terminal on the named Machine, starting it first if needed. */
+  onOpenTerminal: (name: string) => void;
 }
 
 /** The machine list beside the selected Machine's details. */
-export function MachinesPage({ selected, onSelect }: MachinesPageProps) {
+export function MachinesPage({ selected, onSelect, onOpenTerminal }: MachinesPageProps) {
   const { t } = useTranslation();
   const machines = useMachines();
   const [query, setQuery] = useState("");
@@ -77,7 +80,7 @@ export function MachinesPage({ selected, onSelect }: MachinesPageProps) {
         getKey={(m) => m.name}
         selectedKey={selected}
         onSelect={onSelect}
-        renderRow={(m) => <MachineListRow machine={m} />}
+        renderRow={(m) => <MachineListRow machine={m} onOpenTerminal={onOpenTerminal} />}
       />
     );
   }
@@ -112,11 +115,22 @@ export function MachinesPage({ selected, onSelect }: MachinesPageProps) {
   );
 
   return (
-    <MasterDetail list={list} detail={<MachineDetail name={selected} machines={machines.data} />} />
+    <MasterDetail
+      list={list}
+      detail={
+        <MachineDetail name={selected} machines={machines.data} onOpenTerminal={onOpenTerminal} />
+      }
+    />
   );
 }
 
-function MachineListRow({ machine: m }: { machine: MachineRow }) {
+function MachineListRow({
+  machine: m,
+  onOpenTerminal,
+}: {
+  machine: MachineRow;
+  onOpenTerminal: (name: string) => void;
+}) {
   const { t } = useTranslation();
   const start = useStartMachine();
   const stop = useStopMachine();
@@ -166,29 +180,42 @@ function MachineListRow({ machine: m }: { machine: MachineRow }) {
       ]}
       footer={footer}
       actions={
-        running || m.state === MachineState.MachineStopping ? (
+        <>
+          {running || m.state === MachineState.MachineStopping ? (
+            <Button
+              variant="quiet"
+              icon={<StopIcon size="sm" />}
+              disabled={busy}
+              onClick={() => {
+                stop.mutate(m.name);
+              }}
+            >
+              {t("machines.stop")}
+            </Button>
+          ) : (
+            <Button
+              variant="quiet"
+              icon={<StartIcon size="sm" />}
+              disabled={busy}
+              onClick={() => {
+                start.mutate(m.name);
+              }}
+            >
+              {t("machines.start")}
+            </Button>
+          )}
+          {/* A Machine not running starts first, its progress shown here and in the terminal's tab. */}
           <Button
             variant="quiet"
-            icon={<StopIcon size="sm" />}
-            disabled={busy}
+            icon={<TerminalIcon size="sm" />}
+            disabled={m.state === MachineState.MachineStopping}
             onClick={() => {
-              stop.mutate(m.name);
+              onOpenTerminal(m.name);
             }}
           >
-            {t("machines.stop")}
+            {t("machines.terminal")}
           </Button>
-        ) : (
-          <Button
-            variant="quiet"
-            icon={<StartIcon size="sm" />}
-            disabled={busy}
-            onClick={() => {
-              start.mutate(m.name);
-            }}
-          >
-            {t("machines.start")}
-          </Button>
-        )
+        </>
       }
     />
   );
@@ -197,9 +224,11 @@ function MachineListRow({ machine: m }: { machine: MachineRow }) {
 function MachineDetail({
   name,
   machines,
+  onOpenTerminal,
 }: {
   name: string | undefined;
   machines: MachineRow[] | undefined;
+  onOpenTerminal: (name: string) => void;
 }) {
   const { t } = useTranslation();
   if (name === undefined) return <EmptyState title={t("machines.selectHint")} />;
@@ -211,7 +240,21 @@ function MachineDetail({
     <DetailPage
       title={m.name}
       subtitle={m.display}
-      aside={<StatusBadge tone={state.tone} label={t(state.key)} />}
+      aside={
+        <>
+          <StatusBadge tone={state.tone} label={t(state.key)} />
+          <Button
+            variant="quiet"
+            icon={<TerminalIcon size="sm" />}
+            disabled={m.state === MachineState.MachineStopping}
+            onClick={() => {
+              onOpenTerminal(m.name);
+            }}
+          >
+            {t("machines.terminal")}
+          </Button>
+        </>
+      }
     >
       <p>{t("machines.detailLater")}</p>
     </DetailPage>

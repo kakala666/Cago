@@ -1,6 +1,7 @@
 import { Outlet, useLocation } from "@tanstack/react-router";
 import { AppFrame, Callout, Code, EmptyState, NavRail, StatusBar, StatusBadge } from "../kit";
 import { MachineState, useAppInfo, useCagodStatus, useMachines } from "../lib/api";
+import { TerminalDock } from "../features/terminal";
 import { useTranslation } from "../lib/i18n";
 import { navEntries } from "./nav";
 
@@ -61,6 +62,7 @@ export function Shell() {
           </Callout>
         )
       }
+      dock={cagod.data?.ready === true && <TerminalDock />}
       statusBar={
         <Status
           ready={cagod.data?.ready === true}

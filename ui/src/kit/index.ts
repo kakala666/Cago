@@ -17,4 +17,6 @@ export {
   type DetailSectionProps,
 } from "./DetailPage/DetailPage";
 export { TextAreaField, type TextAreaFieldProps } from "./Field/Field";
+export { Dock, DockPanel, type DockPanelProps, type DockProps, type DockTab } from "./Dock/Dock";
+export { Terminal, type TerminalProps, type TerminalScreen } from "./Terminal/Terminal";
 export * from "./icons";

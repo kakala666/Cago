@@ -1,0 +1,10 @@
+.terminal {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  padding: var(--term-padding);
+  background: var(--term-bg);
+
+  /* xterm.js sizes its own viewport; it must not scroll the box. */
+  overflow: hidden;
+}
