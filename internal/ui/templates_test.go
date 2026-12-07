@@ -121,14 +121,19 @@ func TestNewMachineFromTemplate(t *testing.T) {
 	assert.NilError(t, err)
 	assert.Equal(t, got.DroppedIdentity, "")
 	assert.DeepEqual(t, got.Settings, ui.MachineSettings{
-		Identity:  "team",
-		Resources: ui.ResourceSettings{CPUs: 2, Memory: "4GiB", Disk: "100GiB"},
+		Identity:     "team",
+		Resources:    ui.ResourceSettings{CPUs: 2, Memory: "4GiB", Disk: "100GiB"},
+		Mounts:       []ui.MountSettings{{Host: code, Target: "/home/cago/code", Writable: true}},
+		PortForwards: []ui.PortForwardSettings{},
+		Egress:       ui.EgressSettings{Mode: ui.EgressOffline},
+		DefaultTools: true,
+		Tools:        []ui.ToolSettings{{Name: "node", Version: "22"}},
 	})
 	// The whole configuration, ready to create from as it is.
-	created, err := ui.NewMachineService(connect(t, d, i18n.English)).Create(t.Context(), got.YAML)
+	created, err := ui.NewMachineService(connect(t, d, i18n.English), &picker{}).Create(t.Context(), got.YAML)
 	assert.NilError(t, err)
 	assert.Equal(t, created.Name, "work")
-	detail, err := ui.NewMachineService(connect(t, d, i18n.English)).Detail(t.Context(), "work")
+	detail, err := ui.NewMachineService(connect(t, d, i18n.English), &picker{}).Detail(t.Context(), "work")
 	assert.NilError(t, err)
 	assert.Equal(t, detail.Egress.Mode, ui.EgressOffline)
 	assert.DeepEqual(t, detail.Tools, []ui.ToolChoice{{Name: "node", Version: "22"}})
@@ -146,7 +151,7 @@ func TestNewMachineFromTemplate_WithoutTheIdentity(t *testing.T) {
 	assert.NilError(t, err)
 	assert.Equal(t, got.DroppedIdentity, "team")
 	assert.Equal(t, got.Settings.Identity, "")
-	_, err = ui.NewMachineService(connect(t, d, i18n.English)).Create(t.Context(), got.YAML)
+	_, err = ui.NewMachineService(connect(t, d, i18n.English), &picker{}).Create(t.Context(), got.YAML)
 	assert.NilError(t, err)
 }
 

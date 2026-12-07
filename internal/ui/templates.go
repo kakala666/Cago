@@ -75,7 +75,7 @@ type TemplateService struct {
 
 // NewTemplateService returns the template service on b.
 func NewTemplateService(b *Backend) *TemplateService {
-	return &TemplateService{b: b, machines: NewMachineService(b)}
+	return &TemplateService{b: b, machines: &MachineService{b: b}}
 }
 
 // Config returns the named Template's configuration: a user's, or else the

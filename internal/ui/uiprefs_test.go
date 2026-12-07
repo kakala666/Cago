@@ -193,7 +193,7 @@ func TestSetLanguage_WhileInUse(t *testing.T) {
 	b := failedBackend(t, i18n.English)
 	s := ui.NewUIPrefsService(b, ui.NewUIPrefsFile(filepath.Join(t.TempDir(), "ui.yaml")), ui.LangSources{}, newRecorder())
 	app := ui.NewAppService(b, "1.2.3")
-	machines := ui.NewMachineService(b)
+	machines := ui.NewMachineService(b, &picker{})
 	var wg sync.WaitGroup
 	wg.Go(func() {
 		for i := range 50 {

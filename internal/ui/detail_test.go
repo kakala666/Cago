@@ -84,7 +84,7 @@ func TestMachineDetail_Stopped(t *testing.T) {
 	t.Parallel()
 	r := newDetailRig(t)
 
-	got, err := ui.NewMachineService(connect(t, r.d, i18n.English)).Detail(t.Context(), "work")
+	got, err := ui.NewMachineService(connect(t, r.d, i18n.English), &picker{}).Detail(t.Context(), "work")
 	assert.NilError(t, err)
 	assert.DeepEqual(t, got, ui.MachineDetail{
 		Name:         "work",
@@ -136,7 +136,7 @@ func TestMachineDetail_Running(t *testing.T) {
 		{Target: "/work/app", State: "Staging files on beta", Progress: "3/10 files"},
 	})
 
-	got, err := ui.NewMachineService(connect(t, r.d, i18n.English)).Detail(ctx, "work")
+	got, err := ui.NewMachineService(connect(t, r.d, i18n.English), &picker{}).Detail(ctx, "work")
 	assert.NilError(t, err)
 	assert.DeepEqual(t, got.Ports, []ui.PortForward{
 		{Protocol: "tcp", GuestPort: 3000, Host: "127.0.0.1:3001", Rule: true, MovedFrom: 3000},
@@ -165,7 +165,7 @@ func TestMachineDetail_ToolsThatCannotBeResolved(t *testing.T) {
 	_, err = r.d.Store.SaveMachine(m)
 	assert.NilError(t, err)
 
-	got, err := ui.NewMachineService(connect(t, r.d, i18n.English)).Detail(t.Context(), "work")
+	got, err := ui.NewMachineService(connect(t, r.d, i18n.English), &picker{}).Detail(t.Context(), "work")
 	assert.NilError(t, err)
 	assert.DeepEqual(t, got.Tools, []ui.ToolChoice{{Name: "deno"}})
 	assert.Equal(t, len(got.InstalledTools), 0)
@@ -177,7 +177,7 @@ func TestMachineDetail_ToolsThatCannotBeResolved(t *testing.T) {
 func TestMachineDetail_NotFound(t *testing.T) {
 	t.Parallel()
 	d := cagodtest.New(t, cagodtest.Options{})
-	_, err := ui.NewMachineService(connect(t, d, i18n.English)).Detail(t.Context(), "nope")
+	_, err := ui.NewMachineService(connect(t, d, i18n.English), &picker{}).Detail(t.Context(), "nope")
 	uiErr, ok := errors.AsType[*ui.ServiceError](err)
 	assert.Assert(t, ok, "%v", err)
 	assert.DeepEqual(t, *uiErr, ui.ServiceError{Code: "not-found", Message: "nope does not exist."})

@@ -1,4 +1,10 @@
-import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query";
 import { createContext, useContext, type ReactNode } from "react";
 import { queryKeys, updateMachine } from "./cache";
 import {
@@ -9,6 +15,7 @@ import {
   type Created,
   type Language,
   type LanguageChoice,
+  type MachineSettings,
   type SecretChange,
   type UIPrefs,
 } from "./types";
@@ -334,5 +341,30 @@ export function useSaveMachineConfig(name: string) {
         qc.invalidateQueries({ queryKey: queryKeys.machines }),
       ]);
     },
+  });
+}
+
+/**
+ * What a choice of Tools comes to, worked out by the Go side as cagod does:
+ * read again when the default Tools, the Tools or the language change, the
+ * last answer kept meanwhile.
+ */
+export function useToolPlan(settings: MachineSettings) {
+  const api = useApi();
+  const { defaultTools, tools, locale } = settings;
+  return useQuery({
+    queryKey: queryKeys.toolPlan(defaultTools, tools, locale.language),
+    queryFn: () => api.machines.toolPlan(settings),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** The languages and time zones to offer, and the host's. */
+export function useLocaleChoices() {
+  const api = useApi();
+  return useQuery({
+    queryKey: queryKeys.localeChoices,
+    queryFn: () => api.machines.localeChoices(),
+    staleTime: Infinity,
   });
 }

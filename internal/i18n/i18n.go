@@ -324,6 +324,7 @@ var catalog = map[string]message{
 	},
 	"settings.choose-storage": {"Choose where to keep images and machine disks", "选择存放镜像和机器磁盘的位置"},
 	"identity.choose-ssh-key": {"Choose an SSH private key", "选择 SSH 私钥"},
+	"machines.choose-mount":   {"Choose a folder to mount", "选择要挂载的文件夹"},
 	"error.machine-renamed": {
 		"This is the configuration of %s: its name cannot change here",
 		"这是 %s 的配置：不能在这里改名称",

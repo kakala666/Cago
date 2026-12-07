@@ -84,7 +84,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		Name: "Cago",
 		Services: []application.Service{
 			application.NewService(ui.NewAppService(backend, version.Version)),
-			application.NewService(ui.NewMachineService(backend)),
+			application.NewService(ui.NewMachineService(backend, folders)),
 			application.NewService(ui.NewHostCheckService(backend)),
 			application.NewService(ui.NewIdentityService(backend, folders)),
 			application.NewService(ui.NewSettingsService(backend, folders)),
