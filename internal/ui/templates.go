@@ -17,6 +17,39 @@ import (
 	"github.com/kakala666/cago/internal/domain"
 )
 
+// TemplateRow is one Template in the list of them.
+type TemplateRow struct {
+	Name    string `json:"name"`
+	BuiltIn bool   `json:"builtIn"`
+	// Description and DescriptionZh are as TemplateConfig's.
+	Description   string `json:"description"`
+	DescriptionZh string `json:"descriptionZh"`
+	// Tools are the Tools it selects, by name.
+	Tools []string `json:"tools"`
+}
+
+// TemplateList is the Templates, and the files that could not be read as
+// one.
+type TemplateList struct {
+	Templates []TemplateRow `json:"templates"`
+	Problems  []LoadProblem `json:"problems"`
+}
+
+// LoadProblem is a user's file that could not be read: its name and why, as
+// cagod says it.
+type LoadProblem struct {
+	Name    string `json:"name"`
+	Message string `json:"message"`
+}
+
+func loadProblems(in []*cagov1.LoadProblem) []LoadProblem {
+	out := make([]LoadProblem, 0, len(in))
+	for _, p := range in {
+		out = append(out, LoadProblem{Name: p.GetName(), Message: p.GetMessage()})
+	}
+	return out
+}
+
 // TemplateConfig is a Template's whole configuration, as the template page
 // shows it.
 type TemplateConfig struct {
@@ -78,6 +111,30 @@ func NewTemplateService(b *Backend) *TemplateService {
 	return &TemplateService{b: b, machines: &MachineService{b: b}}
 }
 
+// List lists the built-in and the user's Templates, in cagod's order.
+func (s *TemplateService) List(ctx context.Context) (TemplateList, error) {
+	c, err := s.b.client(ctx)
+	if err != nil {
+		return TemplateList{}, err
+	}
+	resp, err := c.ListTemplates(ctx, &cagov1.ListTemplatesRequest{})
+	if err != nil {
+		return TemplateList{}, s.b.uiError(err)
+	}
+	out := TemplateList{
+		Templates: make([]TemplateRow, 0, len(resp.GetTemplates())),
+		Problems:  loadProblems(resp.GetProblems()),
+	}
+	for _, t := range resp.GetTemplates() {
+		out.Templates = append(out.Templates, TemplateRow{
+			Name: t.GetName(), BuiltIn: t.GetBuiltIn(),
+			Description: t.GetDescription(), DescriptionZh: t.GetDescriptionZh(),
+			Tools: append([]string{}, t.GetTools()...),
+		})
+	}
+	return out, nil
+}
+
 // Config returns the named Template's configuration: a user's, or else the
 // built-in one, as the list of Templates has them.
 func (s *TemplateService) Config(ctx context.Context, name string) (TemplateConfig, error) {
@@ -97,8 +154,8 @@ func (s *TemplateService) Config(ctx context.Context, name string) (TemplateConf
 }
 
 // NewMachine returns the configuration of a new Machine named machine made
-// from the named Template, as creating it from the Template would make it.
-// An Identity the Template suggests that this host does not have is left
+// from the named Template, as creating it from the Template would make it;
+// template "" is a blank Machine, with the defaults. An Identity the Template suggests that this host does not have is left
 // out, and DroppedIdentity names it. An invalid name fails with field
 // "name".
 func (s *TemplateService) NewMachine(ctx context.Context, template, machine string) (NewMachineConfig, error) {
@@ -108,11 +165,14 @@ func (s *TemplateService) NewMachine(ctx context.Context, template, machine stri
 			Code: CodeInvalidConfig, Message: s.b.p.T("error.invalid-config", err.Error()), Field: "name",
 		}
 	}
-	tpl, _, err := s.template(ctx, template)
-	if err != nil {
-		return NewMachineConfig{}, err
+	m := domain.NewMachine(name)
+	if template != "" {
+		tpl, _, err := s.template(ctx, template)
+		if err != nil {
+			return NewMachineConfig{}, err
+		}
+		m = tpl.Instantiate(name)
 	}
-	m := tpl.Instantiate(name)
 	var out NewMachineConfig
 	if m.Identity != nil {
 		missing, err := s.identityMissing(ctx, m.Identity.String())

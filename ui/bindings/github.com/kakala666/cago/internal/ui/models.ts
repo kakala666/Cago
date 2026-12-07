@@ -348,6 +348,15 @@ export interface InstalledTool {
 }
 
 /**
+ * LoadProblem is a user's file that could not be read: its name and why, as
+ * cagod says it.
+ */
+export interface LoadProblem {
+    "name": string;
+    "message": string;
+}
+
+/**
  * LocaleChoices are what the form offers for the language and time zone:
  * the common ones (others valid may be entered too), and the host's, which
  * a Machine that follows the host gets.
@@ -660,6 +669,35 @@ export interface MountSync {
 export interface MountSyncEvent {
     "machine": string;
     "sync": MountSync;
+}
+
+/**
+ * NameCheck is what the new-machine wizard says of a name as it is typed.
+ * cagod checks it again when the Machine is created.
+ */
+export interface NameCheck {
+    /**
+     * Name is the name the Machine gets, the one typed in lowercase; "" when
+     * it is not valid.
+     */
+    "name": string;
+
+    /**
+     * Problem is why it is not valid, "" when it is: a reason of
+     * domain.MachineNameReason, or NameTaken.
+     */
+    "problem"?: string;
+
+    /**
+     * Message says the Problem, in the UI's language.
+     */
+    "message"?: string;
+
+    /**
+     * Suggestion is a valid name, not taken, made from the one typed, to use
+     * instead; "" when it is valid, or nothing of it can be used.
+     */
+    "suggestion"?: string;
 }
 
 /**
@@ -1026,6 +1064,15 @@ export interface TemplateConfig {
 }
 
 /**
+ * TemplateList is the Templates, and the files that could not be read as
+ * one.
+ */
+export interface TemplateList {
+    "templates": TemplateRow[] | null;
+    "problems": LoadProblem[] | null;
+}
+
+/**
  * TemplateMachine is the configuration of a Machine made from a Template,
  * shaped as a Machine's details.
  */
@@ -1050,6 +1097,25 @@ export interface TemplateMachine {
      * Mounts are the Template's own, without the suggested Identity's.
      */
     "mounts": Mount[] | null;
+}
+
+/**
+ * TemplateRow is one Template in the list of them.
+ */
+export interface TemplateRow {
+    "name": string;
+    "builtIn": boolean;
+
+    /**
+     * Description and DescriptionZh are as TemplateConfig's.
+     */
+    "description": string;
+    "descriptionZh": string;
+
+    /**
+     * Tools are the Tools it selects, by name.
+     */
+    "tools": string[] | null;
 }
 
 /**
