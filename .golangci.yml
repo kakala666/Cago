@@ -101,6 +101,27 @@ linters:
             desc: the CLI talks to cagod only via internal/client
           - pkg: github.com/kakala666/cago/internal/server
             desc: the CLI talks to cagod only via internal/client
+        # 界面的 Go 服务也只通过 gRPC 客户端与 cagod 通信；它不 import Wails，
+        # 由 cmd/cago-ui 注册给 Wails，所以在任何平台上都能编译和测试。
+        ui-layer:
+          files:
+          - "**/internal/ui/**"
+          - "!$test"
+          deny:
+          - pkg: github.com/kakala666/cago/internal/app
+            desc: the UI's Go services talk to cagod only via internal/client
+          - pkg: github.com/kakala666/cago/internal/runtime
+            desc: the UI's Go services talk to cagod only via internal/client
+          - pkg: github.com/kakala666/cago/internal/store
+            desc: the UI's Go services talk to cagod only via internal/client
+          - pkg: github.com/kakala666/cago/internal/server
+            desc: the UI's Go services talk to cagod only via internal/client
+          - pkg: github.com/kakala666/cago/internal/supervisor
+            desc: the UI's Go services talk to cagod only via internal/client
+          - pkg: os/exec
+            desc: the UI's Go services start no process; cmd/cago-ui hands them a connection to cagod
+          - pkg: github.com/wailsapp/wails
+            desc: internal/ui does not import Wails, so it builds and tests without GTK; cmd/cago-ui registers its services
     errorlint:
       asserts: false
     forbidigo:
