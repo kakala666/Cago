@@ -265,7 +265,7 @@ Cago 在所有宿主上都改为：监管进程经自己的网络栈，在进程
 ```
 
 - **搬迁存储目录**：`cago storage move <目录>` 在所有机器都停止时，把 `images/` 和 `lima/` 搬到新目录（同一个盘上直接改名，跨盘则复制后删除原处），再写入 `settings.yaml` 的 `storage`。cagod 不用重启：Lima 每次都重新读取 `LIMA_HOME`。机器目录是自包含的（Lima 把镜像转换成独立的磁盘文件，不引用外部的底层镜像），整体搬走即可。配置文件原地不动，所以安装实例和它的机密都不受影响。API 是 `MoveStorage`，界面的全局设置页也用它（有机器在运行时报 `machines-running`，列出要停止的机器）。
-- **读写全局设置**：API 的 `GetSettings` 返回 `settings.yaml` 和当前的存储目录（没设 `storage` 时就是配置目录）；`ApplySettings` 用一份 `settings.yaml` 替换全局设置，和机器、身份的配置一样整份交换。`ApplySettings` 不能改 `storage`：它必须是当前的存储目录（或不写），否则报 `storage-change`（字段 `storage`），因为换位置要连同里面的东西一起搬，只能经 `MoveStorage`。镜像站地址无效时报 `image-mirror`，字段路径如 `imageMirrors[1]`。cagod 串行处理对 `settings.yaml` 的修改，搬迁期间保存的设置不会被搬迁覆盖。命令行暂时没有对应的命令（`cago storage move` 除外）。
+- **读写全局设置**：API 的 `GetSettings` 返回 `settings.yaml` 和当前的存储目录（没设 `storage` 时就是配置目录）；`ApplySettings` 用一份 `settings.yaml` 替换全局设置，和机器、身份的配置一样整份交换。`ApplySettings` 不能改 `storage`：它必须是当前的存储目录（或不写），否则报 `storage-change`（字段 `storage`），因为换位置要连同里面的东西一起搬，只能经 `MoveStorage`。镜像站地址无效时报 `image-mirror`，字段路径如 `imageMirrors[1]`。cagod 串行处理对 `settings.yaml` 的修改，搬迁期间保存的设置不会被搬迁覆盖。命令行的 `cago settings show` 原样打印 `GetSettings` 的 `settings.yaml`，再以 YAML 注释的形式给出生效的存放位置（`storage_dir`），输出仍是一份合法的设置文件；`cago settings edit` 和 `cago edit` 一样在编辑器里打开它（临时文件名 `cago-settings-*.yaml`），保存时经 `ApplySettings` 校验并带上读到的版本，被拒绝时保留编辑过的文件并按原因代码说明（改了 `storage` 时另外提示用 `cago storage move`）。cagod 没有这个 RPC（`Unimplemented`，M1 的 cagod）时，命令行提示 cagod 版本过旧以及如何重启它，所有命令都如此。
 
 ### 安装实例的命名空间
 
@@ -341,7 +341,7 @@ Cago 在所有宿主上都改为：监管进程经自己的网络栈，在进程
 - **响应里带新版本**：凡是改了配置的响应都带回改后的 `version`，调用方用它做下一次保存，不必再读一次：`Apply*` 的响应；`SetSecret`、`DeleteSecret` 的响应还带回改后的机密名称列表（`secrets`），编辑中的界面据此更新自己持有的版本和名称（代理密码不改配置，两者都为空）；`CreateMachine`、`CreateIdentity` 的响应带回新配置的版本（两种用法都带，见 §7"新建"）。以后新增的、会改配置的 RPC 同样在响应里带回 `version`。
 - **读不加锁**：写入是整体写临时文件再改名覆盖（`internal/atomicfile`），读到的总是完整的某一版。锁只覆盖写入：持有机器锁的用例还要读配置，锁不可重入；编辑器、杀毒软件、索引服务这类外部读取方也不受锁约束。Windows 上文件被别的句柄打开时改名覆盖会失败（`ERROR_ACCESS_DENIED`，Go 和多数程序打开文件不带 `FILE_SHARE_DELETE`），改名的那一刻打开也会失败（`ERROR_SHARING_VIOLATION`），所以写和读遇到这两种错误时都短暂重试（总共约 1 秒），用尽后照常报错。监管进程读的出站设置和同步设置、界面的 `ui.yaml` 也这样写和读。Lima 的 `lima.yaml` 这样写，但 Lima 的 `store.Inspect` 读它时不重试，所以 Lima 适配层用一把进程内的读写锁：改名时持写锁，调用 `store.Inspect` 时持读锁，只包住这两个调用，在机器锁之后取。
 - **旧版 cagod**：响应里没有版本（空字符串），视为不支持检查；客户端照常保存（不带版本）。
-- **谁带版本**：`cago edit` 和 `cago edit --identity` 带上读到的版本，冲突时保留编辑过的文件、说明原因，不保存；界面的机器设置编辑和全局设置的镜像站带上读到的版本（以后的身份编辑也要带）。
+- **谁带版本**：`cago edit`、`cago edit --identity` 和 `cago settings edit` 带上读到的版本，冲突时保留编辑过的文件、说明原因，不保存；界面的机器设置编辑和全局设置的镜像站带上读到的版本（以后的身份编辑也要带）。
 
 ### 错误的原因代码
 
