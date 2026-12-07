@@ -15,6 +15,13 @@ func (s *Service) CheckHost(ctx context.Context) []domain.HostCheck {
 	return s.d.Host.Check(ctx)
 }
 
+// HostLocale is the host's language and time zone, what a Machine that
+// follows the host gets; either is the zero value when the host's is not
+// known.
+func (s *Service) HostLocale() domain.Locale {
+	return domain.Locale{Language: s.d.Host.Language(), Timezone: s.d.Host.Timezone()}
+}
+
 // HostCheckError reports that a Machine cannot run because the host failed a
 // Host Check, e.g. the Runtime refusing to start without Cago's QEMU.
 type HostCheckError struct {

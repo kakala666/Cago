@@ -26,10 +26,60 @@ type MachineSettings struct {
 	// Identity is the bound Identity's name, "" for none.
 	Identity  string           `json:"identity" yaml:"identity"`
 	Resources ResourceSettings `json:"resources" yaml:"resources"`
-	AutoStart bool             `json:"autoStart" yaml:"autoStart"`
+	// Mounts are the Machine's own, not its Identity's; never nil.
+	Mounts []MountSettings `json:"mounts" yaml:"mounts"`
+	// PortForwards are the fixed rules; never nil.
+	PortForwards []PortForwardSettings `json:"portForwards" yaml:"portForwards"`
+	Egress       EgressSettings        `json:"egress" yaml:"egress"`
+	// DefaultTools is whether the default Tools are installed.
+	DefaultTools bool `json:"defaultTools" yaml:"-"`
+	// Tools are the Tools the configuration names, in its order: those
+	// chosen, and default ones given a version or updates; never nil.
+	Tools     []ToolSettings `json:"tools" yaml:"-"`
+	Locale    LocaleSettings `json:"locale" yaml:"locale"`
+	AutoStart bool           `json:"autoStart" yaml:"autoStart"`
 	// IdleStop is how long the Machine may idle before it stops, as "30m"
 	// or "2h"; "" for never.
 	IdleStop string `json:"idleStop" yaml:"idleStop"`
+}
+
+// MountSettings are a Mount as the form edits it.
+type MountSettings struct {
+	// Host is the host directory, with forward slashes.
+	Host     string `json:"host" yaml:"host"`
+	Target   string `json:"target" yaml:"target"` // where it is in the Machine
+	Writable bool   `json:"writable" yaml:"writable"`
+	Sync     bool   `json:"sync" yaml:"sync"`
+}
+
+// PortForwardSettings are a fixed Port Forward as the form edits it.
+type PortForwardSettings struct {
+	Guest int `json:"guest" yaml:"guest"`
+	// Host is the port on the host, 0 for the same as Guest.
+	Host int  `json:"host" yaml:"host"`
+	LAN  bool `json:"lan" yaml:"lan"`
+}
+
+// EgressSettings are the Egress as the form edits it.
+type EgressSettings struct {
+	Mode EgressMode `json:"mode" yaml:"mode"`
+	// Proxy is the proxy's URL in mode proxy, without a password: that is
+	// set apart, with SetProxyPassword.
+	Proxy string `json:"proxy" yaml:"proxy"`
+}
+
+// ToolSettings are a Tool the configuration names.
+type ToolSettings struct {
+	Name    string `json:"name"`
+	Version string `json:"version"` // "" for the default one
+	Update  bool   `json:"update"`  // update it at every start
+}
+
+// LocaleSettings are the Machine's language and time zone, "" to follow the
+// host's.
+type LocaleSettings struct {
+	Language string `json:"language" yaml:"language"` // e.g. "zh_CN.UTF-8"
+	Timezone string `json:"timezone" yaml:"timezone"` // e.g. "Asia/Shanghai"
 }
 
 // ResourceSettings are what the Machine is given of the host, as the form
@@ -84,7 +134,39 @@ func (s *MachineService) YAMLToSettings(text string) (MachineSettings, error) {
 	if err := yaml.Unmarshal(data, &settings); err != nil {
 		return MachineSettings{}, s.b.uiError(err)
 	}
+	settings.DefaultTools = m.DefaultTools
+	settings.Tools = []ToolSettings{}
+	for _, t := range m.Tools {
+		settings.Tools = append(settings.Tools, ToolSettings{Name: t.Name.String(), Version: t.Version, Update: t.Update})
+	}
+	if settings.Mounts == nil {
+		settings.Mounts = []MountSettings{}
+	}
+	if settings.PortForwards == nil {
+		settings.PortForwards = []PortForwardSettings{}
+	}
 	return settings, nil
+}
+
+// toolEntries are tools as machine.yaml writes them: "bun", "node: 22" or
+// "codex: {version: x, update: true}".
+func toolEntries(tools []ToolSettings) []any {
+	out := []any{}
+	for _, t := range tools {
+		switch {
+		case t.Update:
+			settings := map[string]any{"update": true}
+			if t.Version != "" {
+				settings["version"] = t.Version
+			}
+			out = append(out, map[string]any{t.Name: settings})
+		case t.Version == "":
+			out = append(out, t.Name)
+		default:
+			out = append(out, map[string]any{t.Name: t.Version})
+		}
+	}
+	return out
 }
 
 // SettingsToYAML writes settings into the machine.yaml text, keeping
@@ -105,7 +187,14 @@ func (s *MachineService) SettingsToYAML(text string, settings MachineSettings) (
 	if doc == nil {
 		doc = map[string]any{}
 	}
+	form["tools"] = toolEntries(settings.Tools)
 	merge(doc, form)
+	// On unless set to false: an empty value would leave it on.
+	if settings.DefaultTools {
+		delete(doc, "defaultTools")
+	} else {
+		doc["defaultTools"] = false
+	}
 	merged, err := yaml.Marshal(doc)
 	if err != nil {
 		return "", s.b.uiError(err)
@@ -219,4 +308,22 @@ func empty(v any) bool {
 	}
 	r := reflect.ValueOf(v)
 	return r.IsZero() || (r.Kind() == reflect.Slice || r.Kind() == reflect.Map) && r.Len() == 0
+}
+
+// SetProxyPassword stores the password of the named Machine's proxy in the
+// credential store. It is never written in the configuration: save the
+// proxy, with its username, first (code no-proxy-user otherwise).
+func (s *MachineService) SetProxyPassword(ctx context.Context, name, password string) error {
+	c, err := s.b.client(ctx)
+	if err != nil {
+		return err
+	}
+	_, err = c.SetSecret(ctx, &cagov1.SetSecretRequest{
+		Scope: &cagov1.SecretScope{Owner: &cagov1.SecretScope_Proxy{Proxy: name}},
+		Value: password,
+	})
+	if err != nil {
+		return s.b.uiErrorAbout(err, name)
+	}
+	return nil
 }

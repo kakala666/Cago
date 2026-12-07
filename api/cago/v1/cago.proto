@@ -101,6 +101,12 @@ message GetVersionRequest {}
 message GetVersionResponse {
   string cago = 1;
   string lima = 2;
+  // The host's language (e.g. "zh_CN.UTF-8") and time zone (e.g.
+  // "Asia/Shanghai") as cagod detected them when it started: what a Machine
+  // that follows the host gets. Empty when cagod could not tell; the
+  // Machine then keeps its image's default.
+  string host_language = 3;
+  string host_timezone = 4;
 }
 
 message CheckHostRequest {}

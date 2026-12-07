@@ -119,6 +119,19 @@ export enum EgressMode {
 };
 
 /**
+ * EgressSettings are the Egress as the form edits it.
+ */
+export interface EgressSettings {
+    "mode": EgressMode;
+
+    /**
+     * Proxy is the proxy's URL in mode proxy, without a password: that is
+     * set apart, with SetProxyPassword.
+     */
+    "proxy": string;
+}
+
+/**
  * EnvVar is an environment variable and its value.
  */
 export interface EnvVar {
@@ -335,6 +348,53 @@ export interface InstalledTool {
 }
 
 /**
+ * LocaleChoices are what the form offers for the language and time zone:
+ * the common ones (others valid may be entered too), and the host's, which
+ * a Machine that follows the host gets.
+ */
+export interface LocaleChoices {
+    /**
+     * HostLanguage and HostTimezone are "" when cagod could not tell; the
+     * Machine then keeps its image's default.
+     */
+    "hostLanguage": string;
+    "hostTimezone": string;
+    "languages": LocaleOption[] | null;
+    "timezones": string[] | null;
+}
+
+/**
+ * LocaleOption is a language to choose from.
+ */
+export interface LocaleOption {
+    /**
+     * e.g. "zh_CN.UTF-8"
+     */
+    "value": string;
+
+    /**
+     * its own name for itself
+     */
+    "label": string;
+}
+
+/**
+ * LocaleSettings are the Machine's language and time zone, "" to follow the
+ * host's.
+ */
+export interface LocaleSettings {
+    /**
+     * e.g. "zh_CN.UTF-8"
+     */
+    "language": string;
+
+    /**
+     * e.g. "Asia/Shanghai"
+     */
+    "timezone": string;
+}
+
+/**
  * MachineConfig is a Machine's configuration, to edit: the whole
  * machine.yaml, the form's part of it, and the version it is at, to save
  * with. Version is "" from a cagod that has none: saves are not checked.
@@ -445,6 +505,29 @@ export interface MachineSettings {
      */
     "identity": string;
     "resources": ResourceSettings;
+
+    /**
+     * Mounts are the Machine's own, not its Identity's; never nil.
+     */
+    "mounts": MountSettings[] | null;
+
+    /**
+     * PortForwards are the fixed rules; never nil.
+     */
+    "portForwards": PortForwardSettings[] | null;
+    "egress": EgressSettings;
+
+    /**
+     * DefaultTools is whether the default Tools are installed.
+     */
+    "defaultTools": boolean;
+
+    /**
+     * Tools are the Tools the configuration names, in its order: those
+     * chosen, and default ones given a version or updates; never nil.
+     */
+    "tools": ToolSettings[] | null;
+    "locale": LocaleSettings;
     "autoStart": boolean;
 
     /**
@@ -522,6 +605,23 @@ export interface Mount {
      * SyncStatus is how a synced Mount's sync goes, while the Machine runs.
      */
     "syncStatus"?: MountSync | null;
+}
+
+/**
+ * MountSettings are a Mount as the form edits it.
+ */
+export interface MountSettings {
+    /**
+     * Host is the host directory, with forward slashes.
+     */
+    "host": string;
+
+    /**
+     * where it is in the Machine
+     */
+    "target": string;
+    "writable": boolean;
+    "sync": boolean;
 }
 
 /**
@@ -653,11 +753,32 @@ export interface PortForward {
 }
 
 /**
+ * PortForwardSettings are a fixed Port Forward as the form edits it.
+ */
+export interface PortForwardSettings {
+    "guest": number;
+
+    /**
+     * Host is the port on the host, 0 for the same as Guest.
+     */
+    "host": number;
+    "lan": boolean;
+}
+
+/**
  * ReloadEvent says what the frontend has read of cagod may be out of date:
  * events were lost, or may have been while there was no subscription. It
  * reads everything again.
  */
 export interface ReloadEvent {
+}
+
+/**
+ * RequiredTool is a Tool a Machine gets only because others require it.
+ */
+export interface RequiredTool {
+    "name": string;
+    "requiredBy": string[] | null;
 }
 
 /**
@@ -938,6 +1059,86 @@ export interface TemplateMachine {
 export interface ToolChoice {
     "name": string;
     "version"?: string;
+}
+
+/**
+ * ToolOption is a Tool the settings form offers.
+ */
+export interface ToolOption {
+    "name": string;
+
+    /**
+     * Description is in the UI's language when the Tool has one in it.
+     */
+    "description": string;
+
+    /**
+     * Default Tools are installed unless the Machine turns them off.
+     */
+    "default": boolean;
+
+    /**
+     * Preinstalled in the Golden Image, at its default version.
+     */
+    "preinstalled": boolean;
+
+    /**
+     * Versions to choose from, the default first; none for a Tool without.
+     */
+    "versions": string[] | null;
+
+    /**
+     * Requires are the Tools that come with it.
+     */
+    "requires": string[] | null;
+
+    /**
+     * Updatable Tools can be updated at every start.
+     */
+    "updatable": boolean;
+}
+
+/**
+ * ToolPlan is what a choice of Tools comes to, worked out as cagod does at
+ * start: the Tools to choose from, and those that come without being chosen.
+ */
+export interface ToolPlan {
+    "options": ToolOption[] | null;
+
+    /**
+     * Dependencies are the Tools that come only with others, in the order
+     * they are installed.
+     */
+    "dependencies": RequiredTool[] | null;
+
+    /**
+     * LocaleTools are the Tools that come only because of the language, as
+     * the fonts Chinese, Japanese and Korean need.
+     */
+    "localeTools": string[] | null;
+
+    /**
+     * Problem is why the choice cannot be worked out, e.g. a version the
+     * Tool does not offer; the options stand.
+     */
+    "problem"?: ServiceError | null;
+}
+
+/**
+ * ToolSettings are a Tool the configuration names.
+ */
+export interface ToolSettings {
+    "name": string;
+
+    /**
+     * "" for the default one
+     */
+    "version": string;
+
+    /**
+     * update it at every start
+     */
+    "update": boolean;
 }
 
 /**

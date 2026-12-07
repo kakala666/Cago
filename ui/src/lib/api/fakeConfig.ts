@@ -1,8 +1,17 @@
 // machine.yaml for the fake Api: just enough of the format to edit a
 // Machine's settings as a form or as text, as internal/ui and cagod do. The
 // form's fields are read and written; every other top-level field is kept as
-// it is written.
-import { EgressMode, ImageKind, type MachineDetail, type MachineSettings } from "./types";
+// it is written. The form's lists (mounts, portForwards, tools) are written
+// on one line, in YAML's flow style, which JSON is.
+import {
+  EgressMode,
+  ImageKind,
+  type MachineDetail,
+  type MachineSettings,
+  type MountSettings,
+  type PortForwardSettings,
+  type ToolSettings,
+} from "./types";
 import { ApiError } from "./types";
 
 /** A machine.yaml text, taken apart: the name, the form's part, the rest. */
@@ -15,6 +24,27 @@ interface Parsed {
 
 const sizePattern = /^\d+(MiB|GiB|TiB)$/;
 const durationPattern = /^\d+(m|h)$/;
+const languagePattern = /^([a-z]{2,3}_[A-Z]{2}|C)\.UTF-8$/;
+const timezonePattern = /^[A-Za-z][A-Za-z0-9_+-]*(\/[A-Za-z][A-Za-z0-9_+-]*)*$/;
+const guestHome = "/home/cago";
+
+/** The fields the form covers, as written in the text. */
+const own = new Set([
+  "apiVersion",
+  "kind",
+  "name",
+  "displayName",
+  "identity",
+  "resources",
+  "mounts",
+  "portForwards",
+  "egress",
+  "defaultTools",
+  "tools",
+  "locale",
+  "autoStart",
+  "idleStop",
+]);
 
 /** The configuration of a Machine with these details, as cagod would write it. */
 export function configOf(
@@ -23,30 +53,45 @@ export function configOf(
 ): string {
   const rest: string[] = [];
   if (d.image === ImageKind.ImageMinimal) rest.push("image: minimal");
-  rest.push("egress:", `  mode: ${d.egress.mode}`);
-  if (d.egress.mode === EgressMode.EgressProxy && d.egress.proxy) {
-    rest.push(`  proxy: ${d.egress.proxy}`);
-  }
-  const own = d.mounts.filter((m) => !m.fromIdentity);
-  if (own.length > 0) {
-    rest.push("mounts:");
-    for (const m of own) {
-      rest.push(`  - host: ${m.host.replaceAll("\\", "/")}`, `    target: ${m.target}`);
-      if (m.writable) rest.push("    writable: true");
-      if (m.sync) rest.push("    sync: true");
-    }
-  }
   return format(
     d.name,
     {
       displayName: d.display ?? "",
       identity: d.identity ?? "",
       resources: { ...d.resources },
+      mounts: d.mounts
+        .filter((m) => !m.fromIdentity)
+        .map((m) => ({
+          host: m.host.replaceAll("\\", "/"),
+          target: m.target,
+          writable: m.writable,
+          sync: m.sync,
+        })),
+      portForwards: d.ports
+        .filter((p) => p.rule)
+        .map((p) => ({ guest: p.guestPort, host: 0, lan: p.lan })),
+      egress: { mode: d.egress.mode, proxy: d.egress.proxy ?? "" },
+      defaultTools: d.defaultTools,
+      tools: d.tools.map((t) => ({ name: t.name, version: t.version ?? "", update: false })),
+      locale: { language: "", timezone: "" },
       autoStart: extra.autoStart ?? false,
       idleStop: extra.idleStop ?? "",
     },
     rest,
   );
+}
+
+/** Drops a record's empty values, as cagod writes the file. */
+function compact(v: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(v).filter(([, x]) => x !== "" && x !== 0 && x !== false),
+  );
+}
+
+/** A tool as machine.yaml writes it: "bun", {"node": "22"} or {"codex": {...}}. */
+function toolEntry(t: ToolSettings): unknown {
+  if (t.update) return { [t.name]: compact({ version: t.version, update: true }) };
+  return t.version === "" ? t.name : { [t.name]: t.version };
 }
 
 function format(name: string, s: MachineSettings, rest: string[]): string {
@@ -57,6 +102,21 @@ function format(name: string, s: MachineSettings, rest: string[]): string {
   lines.push(`  cpus: ${String(s.resources.cpus)}`);
   if (s.resources.memory !== "") lines.push(`  memory: ${s.resources.memory}`);
   if (s.resources.disk !== "") lines.push(`  disk: ${s.resources.disk}`);
+  lines.push("egress:", `  mode: ${s.egress.mode || EgressMode.EgressDirect}`);
+  if (s.egress.proxy !== "") lines.push(`  proxy: ${s.egress.proxy}`);
+  if (s.portForwards.length > 0) {
+    lines.push(`portForwards: ${JSON.stringify(s.portForwards.map((p) => compact({ ...p })))}`);
+  }
+  if (s.locale.language !== "" || s.locale.timezone !== "") {
+    lines.push("locale:");
+    if (s.locale.language !== "") lines.push(`  language: ${s.locale.language}`);
+    if (s.locale.timezone !== "") lines.push(`  timezone: ${s.locale.timezone}`);
+  }
+  if (!s.defaultTools) lines.push("defaultTools: false");
+  if (s.tools.length > 0) lines.push(`tools: ${JSON.stringify(s.tools.map(toolEntry))}`);
+  if (s.mounts.length > 0) {
+    lines.push(`mounts: ${JSON.stringify(s.mounts.map((m) => compact({ ...m })))}`);
+  }
   lines.push(...rest);
   if (s.autoStart) lines.push("autoStart: true");
   if (s.idleStop !== "") lines.push(`idleStop: ${s.idleStop}`);
@@ -84,6 +144,52 @@ export function lineOf(text: string, field: string): number | undefined {
     }
   }
   return at + 1;
+}
+
+/** The fields of a block, as key and value. */
+function fields(block: string[] | undefined): Record<string, string> {
+  return Object.fromEntries(
+    (block ?? []).map((l) => {
+      const [k, ...v] = l.trim().split(":");
+      return [k ?? "", v.join(":").trim()];
+    }),
+  );
+}
+
+/** A list written on one line; [] if it is not written. */
+function list(value: string, line: number | undefined): unknown[] {
+  if (value === "") return [];
+  try {
+    const v: unknown = JSON.parse(value);
+    if (Array.isArray(v)) return v;
+  } catch {
+    // reported below
+  }
+  throw syntax((line ?? 1) - 1);
+}
+
+function toolOf(entry: unknown): ToolSettings {
+  if (typeof entry === "string") return { name: entry, version: "", update: false };
+  const [name, v] = Object.entries(entry as Record<string, unknown>)[0] ?? ["", ""];
+  if (typeof v === "object" && v !== null) {
+    const o = v as { version?: unknown; update?: unknown };
+    return { name, version: scalar(o.version), update: o.update === true };
+  }
+  return { name, version: scalar(v), update: false };
+}
+
+/** A version as written: a string or a number; "" for anything else. */
+function scalar(v: unknown): string {
+  return typeof v === "string" || typeof v === "number" ? String(v) : "";
+}
+
+function egressMode(s: string | undefined): EgressMode {
+  return (
+    Object.values(EgressMode).find((m) => {
+      const value: string = m;
+      return value === s;
+    }) ?? EgressMode.EgressDirect
+  );
 }
 
 /** Takes a text apart, failing as cagod would on what is not valid. */
@@ -115,12 +221,13 @@ function parse(text: string): Parsed {
     blocks.set(m[1] ?? "", []);
   });
   const value = (key: string) => top.find(([k]) => k === key)?.[1] ?? "";
-  const resources = Object.fromEntries(
-    (blocks.get("resources") ?? []).map((l) => {
-      const [k, ...v] = l.trim().split(":");
-      return [k ?? "", v.join(":").trim()];
-    }),
-  );
+  const lineNo = (key: string) => {
+    const at = top.find(([k]) => k === key)?.[2];
+    return at === undefined ? undefined : at + 1;
+  };
+  const resources = fields(blocks.get("resources"));
+  const egress = fields(blocks.get("egress"));
+  const locale = fields(blocks.get("locale"));
   const settings: MachineSettings = {
     displayName: value("displayName"),
     identity: value("identity"),
@@ -129,20 +236,30 @@ function parse(text: string): Parsed {
       memory: resources.memory ?? "4GiB",
       disk: resources.disk ?? "100GiB",
     },
+    mounts: list(value("mounts"), lineNo("mounts")).map((m) => {
+      const o = m as Partial<MountSettings>;
+      return {
+        host: o.host ?? "",
+        target: o.target ?? "",
+        writable: o.writable === true,
+        sync: o.sync === true,
+      };
+    }),
+    portForwards: list(value("portForwards"), lineNo("portForwards")).map((p) => {
+      const o = p as Partial<PortForwardSettings>;
+      return { guest: o.guest ?? 0, host: o.host ?? 0, lan: o.lan === true };
+    }),
+    egress: {
+      mode: egressMode(egress.mode),
+      proxy: egress.proxy ?? "",
+    },
+    defaultTools: value("defaultTools") !== "false",
+    tools: list(value("tools"), lineNo("tools")).map(toolOf),
+    locale: { language: locale.language ?? "", timezone: locale.timezone ?? "" },
     autoStart: value("autoStart") === "true",
     idleStop: value("idleStop"),
   };
   check(settings, text);
-  const own = new Set([
-    "apiVersion",
-    "kind",
-    "name",
-    "displayName",
-    "identity",
-    "resources",
-    "autoStart",
-    "idleStop",
-  ]);
   const rest: string[] = [];
   for (const [k, v] of top) {
     if (own.has(k)) continue;
@@ -160,6 +277,10 @@ function syntax(i: number): ApiError {
   );
 }
 
+function validPort(n: number): boolean {
+  return Number.isInteger(n) && n >= 1 && n <= 65535;
+}
+
 /** Checks the form's fields as cagod would. */
 function check(s: MachineSettings, text?: string) {
   if (!Number.isInteger(s.resources.cpus) || s.resources.cpus < 1) {
@@ -171,20 +292,100 @@ function check(s: MachineSettings, text?: string) {
       throw invalid(`resources.${k}: invalid size "${v}", e.g. 8GiB`, `resources.${k}`, text);
     }
   }
+  s.mounts.forEach((m, i) => {
+    if (m.host.trim() === "") {
+      throw invalid(
+        `mounts[${String(i)}].host: a host directory is required`,
+        `mounts[${String(i)}].host`,
+        text,
+      );
+    }
+    if (!m.target.startsWith("/")) {
+      throw invalid(
+        `mounts[${String(i)}].target: invalid guest path "${m.target}": it must be absolute`,
+        `mounts[${String(i)}].target`,
+        text,
+      );
+    }
+  });
+  s.portForwards.forEach((p, i) => {
+    if (!validPort(p.guest)) {
+      throw invalid(
+        `portForwards[${String(i)}].guest: invalid port ${String(p.guest)}`,
+        `portForwards[${String(i)}].guest`,
+        text,
+      );
+    }
+    if (p.host !== 0 && !validPort(p.host)) {
+      throw invalid(
+        `portForwards[${String(i)}].host: invalid port ${String(p.host)}`,
+        `portForwards[${String(i)}].host`,
+        text,
+      );
+    }
+  });
+  const proxy = s.egress.mode === EgressMode.EgressProxy;
+  if (proxy && s.egress.proxy === "") {
+    throw invalid('egress.proxy: mode "proxy" requires a proxy', "egress.proxy", text);
+  }
+  if (!proxy && s.egress.proxy !== "") {
+    throw invalid('egress.proxy: a proxy is only allowed with mode "proxy"', "egress.proxy", text);
+  }
+  if (proxy && /\/\/[^/@]*:[^/@]*@/.test(s.egress.proxy)) {
+    throw invalid(
+      "egress.proxy: the proxy password must not be written in the file; store it as a secret",
+      "egress.proxy",
+      text,
+    );
+  }
+  if (s.locale.language !== "" && !languagePattern.test(s.locale.language)) {
+    throw invalid(
+      `locale.language: invalid language "${s.locale.language}"`,
+      "locale.language",
+      text,
+    );
+  }
+  if (s.locale.timezone !== "" && !timezonePattern.test(s.locale.timezone)) {
+    throw invalid(
+      `locale.timezone: invalid timezone "${s.locale.timezone}"`,
+      "locale.timezone",
+      text,
+    );
+  }
   if (s.idleStop !== "" && !durationPattern.test(s.idleStop)) {
     throw invalid(`idleStop: invalid duration "${s.idleStop}", e.g. 30m or 2h`, "idleStop", text);
   }
 }
 
+/**
+ * Checks the whole Machine as cagod does after reading it: a synced Mount
+ * may not cover the home directory. cagod does not say which field.
+ */
+function checkMachine(s: MachineSettings) {
+  for (const m of s.mounts) {
+    const target = m.target.replace(/\/+$/, "") || "/";
+    const covers = target === "/" || guestHome === target || guestHome.startsWith(`${target}/`);
+    if (m.sync && covers) {
+      throw new ApiError(
+        "invalid-config",
+        `Invalid configuration: mount ${m.target} cannot sync: it covers the home directory, which starting a sync would empty`,
+      );
+    }
+  }
+}
+
 /** The form's part of a text. */
 export function yamlToSettings(text: string): MachineSettings {
-  return parse(text).settings;
+  const s = parse(text).settings;
+  checkMachine(s);
+  return s;
 }
 
 /** The text with the form's settings written in, the rest kept. */
 export function settingsToYaml(text: string, settings: MachineSettings): string {
   const p = parse(text);
   check(settings);
+  checkMachine(settings);
   return format(p.name, settings, p.rest);
 }
 
@@ -205,6 +406,7 @@ export function toSave(
     );
   }
   const s = p.settings;
+  checkMachine(s);
   if (s.identity !== "" && !identities.includes(s.identity)) {
     throw new ApiError(
       "not-found",
@@ -238,6 +440,7 @@ export function toCreate(
     throw new ApiError("already-exists", `${p.name} already exists.`);
   }
   const s = p.settings;
+  checkMachine(s);
   if (s.identity !== "" && !identities.includes(s.identity)) {
     throw new ApiError(
       "not-found",

@@ -50,6 +50,8 @@ export {
   useCreateIdentity,
   useDeleteIdentity,
   useIdentitySecret,
+  useToolPlan,
+  useLocaleChoices,
 } from "./context";
 
 /**

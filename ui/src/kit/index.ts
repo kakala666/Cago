@@ -30,6 +30,10 @@ export { Facts, type Fact, type FactsProps } from "./Facts/Facts";
 export { CellGroup, CellStack, Table, type TableColumn, type TableProps } from "./Table/Table";
 export { Tag, type TagProps } from "./Tag/Tag";
 export {
+  FieldGroup,
+  FieldHint,
+  type FieldGroupProps,
+  type FieldHintProps,
   SelectField,
   SwitchField,
   TextAreaField,

@@ -1,5 +1,7 @@
+import { useState } from "react";
 import { ConfigEditor, type EditStart } from "../../config-editor";
 import {
+  EgressMode,
   useApi,
   useConfigVersion,
   useIdentities,
@@ -9,6 +11,7 @@ import {
   type MachineRow,
 } from "../../../lib/api";
 import { useTranslation } from "../../../lib/i18n";
+import { hasUser } from "./proxy";
 import { editSections } from "./registry";
 
 export type { EditStart };
@@ -29,6 +32,8 @@ export function MachineEditor({ machine, detail, start, onDone }: MachineEditorP
   const { t } = useTranslation();
   const api = useApi();
   const identities = useIdentities();
+  // The proxy password typed: stored as a secret once the settings are saved.
+  const [proxyPassword, setProxyPassword] = useState("");
   return (
     <ConfigEditor
       config={useMachineConfig(machine.name)}
@@ -37,7 +42,13 @@ export function MachineEditor({ machine, detail, start, onDone }: MachineEditorP
       fromYaml={(yaml) => api.machines.yamlToSettings(yaml)}
       toYaml={(yaml, settings) => api.machines.settingsToYaml(yaml, settings)}
       sections={editSections}
-      sectionProps={{ machine, detail, identities: identities.data ?? [] }}
+      sectionProps={{
+        machine,
+        detail,
+        identities: identities.data ?? [],
+        proxyPassword,
+        onProxyPasswordChange: setProxyPassword,
+      }}
       texts={{
         yamlLabel: t("machines.edit.yamlLabel"),
         saved: t("machines.edit.saved", { name: machine.name }),
@@ -45,6 +56,20 @@ export function MachineEditor({ machine, detail, start, onDone }: MachineEditorP
         conflictTitle: t("machines.edit.conflictTitle"),
         conflictText: t("machines.edit.conflictText"),
         discardText: t("machines.edit.discardText", { name: machine.name }),
+      }}
+      aside={{
+        changed: proxyPassword !== "",
+        storeFor: (settings) =>
+          proxyPassword !== "" &&
+          settings.egress.mode === EgressMode.EgressProxy &&
+          hasUser(settings.egress.proxy)
+            ? () => api.machines.setProxyPassword(machine.name, proxyPassword)
+            : undefined,
+        reset: () => {
+          setProxyPassword("");
+        },
+        failedTitle: t("machines.edit.passwordFailed"),
+        skipLabel: t("machines.edit.skipPassword"),
       }}
       start={start}
       onDone={onDone}

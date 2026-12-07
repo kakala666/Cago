@@ -33,7 +33,7 @@ env:
 func TestCreateMachine(t *testing.T) {
 	t.Parallel()
 	d := cagodtest.New(t, cagodtest.Options{})
-	s := ui.NewMachineService(connect(t, d, i18n.English))
+	s := ui.NewMachineService(connect(t, d, i18n.English), &picker{})
 
 	got, err := s.Create(t.Context(), wizardMachine)
 
@@ -43,8 +43,13 @@ func TestCreateMachine(t *testing.T) {
 	assert.NilError(t, err)
 	assert.Equal(t, got.Version, cfg.Version, "the version to edit it from")
 	assert.DeepEqual(t, cfg.Settings, ui.MachineSettings{
-		DisplayName: "Work",
-		Resources:   ui.ResourceSettings{CPUs: 2, Memory: "4GiB", Disk: "20GiB"},
+		DisplayName:  "Work",
+		Resources:    ui.ResourceSettings{CPUs: 2, Memory: "4GiB", Disk: "20GiB"},
+		Mounts:       []ui.MountSettings{},
+		PortForwards: []ui.PortForwardSettings{},
+		Egress:       ui.EgressSettings{Mode: ui.EgressDirect},
+		DefaultTools: true,
+		Tools:        []ui.ToolSettings{},
 	})
 	assert.Assert(t, strings.Contains(cfg.YAML, "EDITOR: vim"), cfg.YAML)
 }
@@ -52,7 +57,7 @@ func TestCreateMachine(t *testing.T) {
 func TestCreateMachine_ErrorsNameFieldAndLine(t *testing.T) {
 	t.Parallel()
 	d := cagodtest.New(t, cagodtest.Options{})
-	s := ui.NewMachineService(connect(t, d, i18n.English))
+	s := ui.NewMachineService(connect(t, d, i18n.English), &picker{})
 	tests := []struct {
 		name    string
 		text    string
@@ -98,7 +103,7 @@ func TestCreateMachine_ErrorsNameFieldAndLine(t *testing.T) {
 func TestCreateMachine_ATakenName(t *testing.T) {
 	t.Parallel()
 	d := cagodtest.New(t, cagodtest.Options{})
-	s := ui.NewMachineService(connect(t, d, i18n.Chinese))
+	s := ui.NewMachineService(connect(t, d, i18n.Chinese), &picker{})
 	_, err := d.Client.CreateMachine(t.Context(), &cagov1.CreateMachineRequest{Name: "work"})
 	assert.NilError(t, err)
 
