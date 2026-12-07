@@ -12,12 +12,12 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
-	"text/tabwriter"
 	"time"
 
 	"github.com/spf13/cobra"
 
 	cagov1 "github.com/kakala666/cago/api/gen/cago/v1"
+	"github.com/kakala666/cago/internal/cli/table"
 	"github.com/kakala666/cago/internal/hostsetup"
 	"github.com/kakala666/cago/internal/i18n"
 	"github.com/kakala666/cago/internal/i18n/reason"
@@ -62,8 +62,8 @@ func (c *cmdCtx) listCmd() *cobra.Command {
 				}
 				w := c.table("machines.header")
 				for _, m := range resp.GetMachines() {
-					c.printf(w, "%s\t%s\t%s\t%d\t%s\t%s\t%s\n", m.GetName(), c.status(m.GetStatus()),
-						dash(m.GetIdentity()), m.GetCpus(), m.GetMemory(), m.GetDisk(), m.GetEgressMode())
+					w.Row(m.GetName(), c.status(m.GetStatus()),
+						dash(m.GetIdentity()), fmt.Sprint(m.GetCpus()), m.GetMemory(), m.GetDisk(), m.GetEgressMode())
 				}
 				_ = w.Flush()
 				c.problems(resp.GetProblems())
@@ -113,7 +113,7 @@ func (c *cmdCtx) portsCmd() *cobra.Command {
 			if e := p.GetError(); e != "" {
 				host += "  " + c.p.T("ports.failed", e)
 			}
-			c.printf(w, "%s\t%s\t%s\n", p.GetProtocol(), p.GetGuestAddress(), host)
+			w.Row(p.GetProtocol(), p.GetGuestAddress(), host)
 		}
 		return w.Flush()
 	})
@@ -286,7 +286,7 @@ func (c *cmdCtx) snapshotCmd() *cobra.Command {
 						if s.GetCreatedUnix() != 0 {
 							created = time.Unix(s.GetCreatedUnix(), 0).Format(time.DateTime)
 						}
-						c.printf(w, "%s\t%s\n", s.GetName(), created)
+						w.Row(s.GetName(), created)
 					}
 					return w.Flush()
 				})
@@ -336,7 +336,7 @@ func (c *cmdCtx) identityCmd() *cobra.Command {
 					}
 					w := c.table("identities.header")
 					for _, id := range resp.GetIdentities() {
-						c.printf(w, "%s\t%s\t%s\t%d\n", id.GetName(), dash(id.GetDescription()), dash(strings.Join(id.GetSecrets(), ",")), id.GetMounts())
+						w.Row(id.GetName(), dash(id.GetDescription()), dash(strings.Join(id.GetSecrets(), ",")), fmt.Sprint(id.GetMounts()))
 					}
 					_ = w.Flush()
 					c.problems(resp.GetProblems())
@@ -527,7 +527,7 @@ func (c *cmdCtx) templateCmd() *cobra.Command {
 				}
 				w := c.table("templates.header")
 				for _, t := range resp.GetTemplates() {
-					c.printf(w, "%s\t%s\t%s\t%s\n", t.GetName(), c.source(t.GetBuiltIn()), dash(strings.Join(t.GetTools(), ",")),
+					w.Row(t.GetName(), c.source(t.GetBuiltIn()), dash(strings.Join(t.GetTools(), ",")),
 						c.description(t.GetDescription(), t.GetDescriptionZh()))
 				}
 				_ = w.Flush()
@@ -555,7 +555,7 @@ func (c *cmdCtx) toolCmd() *cobra.Command {
 					if t.GetDefault() {
 						def = "*"
 					}
-					c.printf(w, "%s%s\t%s\t%s\t%s\t%s\n", t.GetName(), def, c.source(t.GetBuiltIn()),
+					w.Row(t.GetName()+def, c.source(t.GetBuiltIn()),
 						dash(strings.Join(t.GetVersions(), ",")), dash(strings.Join(t.GetRequires(), ",")),
 						c.description(t.GetDescription(), t.GetDescriptionZh()))
 				}
@@ -594,10 +594,12 @@ func (c *cmdCtx) simple(use, short string, f func(cagov1.CagoServiceClient, stri
 	}
 }
 
-func (c *cmdCtx) table(headerKey string) *tabwriter.Writer {
-	w := tabwriter.NewWriter(c.env.Stdout, 0, 0, 2, ' ', 0)
-	c.printf(w, "%s\n", c.p.T(headerKey))
-	return w
+// table starts a table on stdout under the header at headerKey, its column
+// titles separated by tabs.
+func (c *cmdCtx) table(headerKey string) *table.Table {
+	t := table.New(c.env.Stdout)
+	t.Row(strings.Split(c.p.T(headerKey), "\t")...)
+	return t
 }
 
 // description picks a Tool's or Template's description in the CLI's
