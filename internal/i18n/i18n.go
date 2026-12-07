@@ -93,7 +93,7 @@ const (
 
 var catalog = map[string]message{
 	"machines.header":     {"NAME\tSTATUS\tIDENTITY\tCPUS\tMEMORY\tDISK\tEGRESS", "名称\t状态\t身份\tCPU\t内存\t磁盘\t出口"},
-	"status.not-created":  {"not created", "未创建"},
+	"status.not-created":  {"never started", "从未启动"},
 	"status.stopped":      {"stopped", "已停止"},
 	"status.running":      {"running", "运行中"},
 	"status.broken":       {"broken", "已损坏"},
@@ -209,6 +209,18 @@ var catalog = map[string]message{
 	"error.snapshot-note": {
 		"Snapshot %s of machine %s was taken, but its note could not be saved.",
 		"已创建机器 %[2]s 的快照 %[1]s，但备注没有保存。",
+	},
+	"error.machine-unreachable": {
+		"Cannot connect to machine %s: %s",
+		"连不上机器 %s：%s",
+	},
+	"error.host-key-mismatch": {
+		"The SSH server where machine %s should be presented host key %s, not the one pinned when it first booted (%s). Another program may be using its port; nothing was sent to it. Restart the machine with: cago stop %[1]s && cago start %[1]s",
+		"机器 %s 的位置上的 SSH 服务出示的主机密钥是 %s，与机器首次开机时固定的密钥（%s）不符。可能有别的程序占用了它的端口；没有向它发送任何内容。请重启机器：cago stop %[1]s && cago start %[1]s",
+	},
+	"error.session-lost": {
+		"The session in machine %s ended without an exit code (did the machine stop?)",
+		"机器 %s 里的会话没有返回退出码就断开了（机器是否已停止？）",
 	},
 	"error.offline-tools": {
 		"Machine %s is offline, but its image lacks these tools, which it would have to download: %s. Use the golden image, remove them from tools, or allow its network.",

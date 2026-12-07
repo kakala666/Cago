@@ -157,7 +157,47 @@ type ExecIO struct {
 	Stdin  io.Reader
 	Stdout io.Writer
 	Stderr io.Writer
-	TTY    bool // allocate a terminal (interactive use)
+	// TTY allocates a terminal (interactive use). Its output and errors
+	// then both arrive on Stdout, as on any terminal.
+	TTY bool
+	// Term is the terminal's type, for TERM in the Machine; empty means
+	// DefaultTerm. Only with TTY, as are Size and Resize.
+	Term string
+	// Size is the terminal's size when the command starts.
+	Size TerminalSize
+	// Resize delivers the terminal's later sizes. Only the latest matters:
+	// the sender keeps at most one waiting, replacing an older one, so a
+	// size that changed while the Machine was starting is taken as the
+	// command starts. Nil if the size never changes.
+	Resize <-chan TerminalSize
+}
+
+// DefaultTerm is the terminal type when the caller has none.
+const DefaultTerm = "xterm-256color"
+
+// TerminalSize is a terminal's size in characters.
+type TerminalSize struct {
+	Columns, Rows uint32
+}
+
+// Terminal sizes past which a size is taken as nonsense; a missing
+// dimension is the classic 80×24's.
+const (
+	maxTerminalSide = 4096
+	defaultColumns  = 80
+	defaultRows     = 24
+)
+
+// Normalized is s with a missing (0) dimension at its default and an
+// oversized one capped.
+func (s TerminalSize) Normalized() TerminalSize {
+	side := func(v, def uint32) uint32 {
+		if v == 0 {
+			return def
+		}
+		return min(v, maxTerminalSide)
+	}
+	return TerminalSize{Columns: side(s.Columns, defaultColumns), Rows: side(s.Rows, defaultRows)}
 }
 
 // Store keeps configuration files. Each file of a Machine, an Identity and

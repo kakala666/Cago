@@ -33,6 +33,9 @@ func apiError(t *testing.T, code codes.Code, msg, why string, meta map[string]st
 // metadata each comes with: every one has a message of its own in both
 // languages, which uses all of it.
 var reasons = map[string]map[string]string{
+	"machine-unreachable":                 {"machine": "work", "error": "connection refused"},
+	"host-key-mismatch":                   {"machine": "work", "presented": "SHA256:abc", "pinned": "SHA256:def"},
+	"session-lost":                        {"machine": "work"},
 	"machine-name/empty":                  {"input": ""},
 	"machine-name/invalid-char":           {"input": "a_b"},
 	"machine-name/must-start-with-letter": {"input": "9a"},

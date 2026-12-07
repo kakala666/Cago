@@ -32,6 +32,9 @@ type rig struct {
 	secrets *apptest.Secrets
 	tty     bool // stdout is a terminal
 	errTTY  bool // stderr is a terminal
+	// terminal, if set, is stdin's terminal; term is TERM.
+	terminal cli.Terminal
+	term     string
 	// whileEditing, if set, runs while the editor has the file open.
 	whileEditing func(path string)
 	// edit, if set, is the user's edit of the file; otherwise they change
@@ -68,6 +71,8 @@ func (r rig) run(t *testing.T, stdin string, lang i18n.Lang, args ...string) res
 		Lang:           lang,
 		StdoutTerminal: r.tty,
 		StderrTerminal: r.errTTY,
+		Terminal:       r.terminal,
+		Term:           r.term,
 		Connect: func(context.Context) (cagov1.CagoServiceClient, func(), error) {
 			return r.client, func() {}, nil
 		},
@@ -100,11 +105,11 @@ func TestCreateAndList(t *testing.T) {
 	assert.Equal(t, res.code, 0, res.stderr)
 	assert.Assert(t, strings.Contains(res.stdout, "NAME"), res.stdout)
 	assert.Assert(t, strings.Contains(res.stdout, "work"), res.stdout)
-	assert.Assert(t, strings.Contains(res.stdout, "not created"), res.stdout)
+	assert.Assert(t, strings.Contains(res.stdout, "never started"), res.stdout)
 
 	res = r.run(t, "", i18n.Chinese, "ls")
 	assert.Assert(t, strings.Contains(res.stdout, "名称"), res.stdout)
-	assert.Assert(t, strings.Contains(res.stdout, "未创建"), res.stdout)
+	assert.Assert(t, strings.Contains(res.stdout, "从未启动"), res.stdout)
 }
 
 func TestListWhileStartingAndStopping(t *testing.T) {

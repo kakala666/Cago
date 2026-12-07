@@ -63,13 +63,17 @@ type Point struct {
 }
 
 // WindowBounds is the size of the UI's window and, where the program can
-// know it, its position, in device-independent pixels.
+// know it, its position, in device-independent pixels: its normal bounds,
+// and whether it was maximised over them.
 type WindowBounds struct {
 	Width  int `yaml:"width"`
 	Height int `yaml:"height"`
 	// Position is where its top left corner is; nil on Wayland, where a
 	// program can neither read nor set it.
 	Position *Point `yaml:"position,omitempty"`
+	// Maximised: it is to open maximised, and go back to the bounds above
+	// when it is no longer. On Wayland too, where the compositor places it.
+	Maximised bool `yaml:"maximised,omitempty"`
 }
 
 // uiYAML is ui.yaml as written.
@@ -80,7 +84,8 @@ type uiYAML struct {
 }
 
 // UIPrefsFile is ui.yaml in the configuration directory: the UI's own
-// preferences (its language, the size and position of its window, the
+// preferences (its language, the size and position of its window and
+// whether it is maximised, the
 // height of the terminals' panel), which are not business state: the UI
 // reads and writes it itself, and cagod never reads it
 // (docs/ARCHITECTURE.md §1, §9). A file that cannot be read, or a value in
