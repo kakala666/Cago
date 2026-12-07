@@ -114,7 +114,7 @@ var catalog = map[string]message{
 	"identities.header": {"NAME\tDESCRIPTION\tSECRETS\tMOUNTS", "名称\t说明\t机密\t挂载"},
 	"templates.header":  {"NAME\tSOURCE\tTOOLS\tDESCRIPTION", "名称\t来源\t工具\t说明"},
 	"tools.header":      {"NAME (* default)\tSOURCE\tVERSIONS\tREQUIRES\tDESCRIPTION", "名称（* 为默认）\t来源\t版本\t依赖\t说明"},
-	"snapshots.header":  {"NAME\tCREATED", "名称\t创建时间"},
+	"snapshots.header":  {"NAME\tCREATED\tNOTE", "名称\t创建时间\t备注"},
 	"source.built-in":   {"built-in", "内置"},
 	"source.user":       {"user", "用户"},
 
@@ -142,8 +142,12 @@ var catalog = map[string]message{
 	},
 	"snapshot.created":  {"Created snapshot %s.", "已创建快照 %s。"},
 	"snapshot.restored": {"Restored snapshot %s.", "已恢复到快照 %s。"},
-	"snapshot.deleted":  {"Deleted snapshot %s.", "已删除快照 %s。"},
-	"version":           {"cago %s (lima %s)", "cago %s（lima %s）"},
+	"snapshot.note-ignored": {
+		"The note was not saved: this cagod is from an older Cago, without notes.",
+		"备注没有保存：这个 cagod 来自旧版 Cago，不支持备注。",
+	},
+	"snapshot.deleted": {"Deleted snapshot %s.", "已删除快照 %s。"},
+	"version":          {"cago %s (lima %s)", "cago %s（lima %s）"},
 
 	"cagod.starting": {"cagod is not running; starting it in the background...", "cagod 没有在运行，正在后台启动……"},
 	"cagod.version-mismatch": {
@@ -209,6 +213,10 @@ var catalog = map[string]message{
 		"cagod 版本过旧，不支持这条命令。要重启 cagod，请结束进程号记录在 %s 中的进程，下一条 cago 命令会重新启动它。",
 	},
 	"error.not-running": {"Machine %s is not running. Start it with: cago start %[1]s", "机器 %s 没有在运行。请用 cago start %[1]s 启动。"},
+	"error.snapshot-note": {
+		"Snapshot %s of machine %s was taken, but its note could not be saved.",
+		"已创建机器 %[2]s 的快照 %[1]s，但备注没有保存。",
+	},
 	"error.machine-unreachable": {
 		"Cannot connect to machine %s: %s",
 		"连不上机器 %s：%s",
@@ -367,9 +375,30 @@ var catalog = map[string]message{
 		"The language is set by the environment variable CAGO_LANG.",
 		"语言由环境变量 CAGO_LANG 决定。",
 	},
+	"error.storage-same": {"The storage is already in %s.", "存放位置已经在 %s。"},
+	"error.storage-inside": {
+		"%s is inside the storage's folder %s: choose a folder outside it.",
+		"%s 在存放位置的文件夹 %s 里面：请选择它外面的文件夹。",
+	},
+	"error.storage-occupied": {
+		"%s already exists: choose a folder without lima or images in it.",
+		"%s 已经存在：请选择不含 lima 和 images 的文件夹。",
+	},
+	"error.storage-read-only": {
+		"%s cannot be written to: choose another folder.",
+		"无法写入 %s：请选择别的文件夹。",
+	},
+	"error.storage-no-space": {
+		"About %s is copied, but the disk of %s has only %s free.",
+		"要复制约 %s，但 %s 所在的盘只剩 %s 可用空间。",
+	},
 	"settings.choose-storage": {"Choose where to keep images and machine disks", "选择存放镜像和机器磁盘的位置"},
 	"identity.choose-ssh-key": {"Choose an SSH private key", "选择 SSH 私钥"},
 	"machines.choose-mount":   {"Choose a folder to mount", "选择要挂载的文件夹"},
+	"error.note-not-saved": {
+		"The snapshot %s was taken, but cagod is from an older Cago and did not keep its note.",
+		"已创建快照 %s，但 cagod 来自旧版 Cago，没有保存备注。",
+	},
 	"error.machine-renamed": {
 		"This is the configuration of %s: its name cannot change here",
 		"这是 %s 的配置：不能在这里改名称",

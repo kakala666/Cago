@@ -112,11 +112,63 @@ describe("a machine's details", () => {
     });
   });
 
+  it("tells how long it has run as cagod says, even from before the UI opened", async () => {
+    const started = Date.now() - (2 * 60 + 5) * 60_000;
+    await renderApp("/machines/work", {
+      machines: [{ ...machines[0], started } as MachineRow],
+      details: { work },
+      manual: true,
+    });
+    const page = await screen.findByRole("article");
+    expect(header_(page)).toHaveTextContent("Up 2 h 5 min");
+  });
+
+  it("says a running machine's time is unknown when cagod does not tell", async () => {
+    const { page } = await open("/machines/work");
+    expect(header_(page)).toHaveTextContent("Up for an unknown time");
+  });
+
+  it("shows the disk used, snapshots included, against its size", async () => {
+    const gib = 1024 ** 3;
+    const rows: MachineRow[] = [
+      { ...(machines[0] as MachineRow), diskUsed: 12.5 * gib, diskSize: 100 * gib },
+      { ...(machines[1] as MachineRow), diskUsed: 120 * gib, diskSize: 100 * gib },
+    ];
+    const r = await renderApp("/machines/work", {
+      machines: rows,
+      details: { work, oss },
+      manual: true,
+    });
+    let overview = await screen.findByRole("region", { name: "Overview" });
+    expect(fact(overview, "Disk")).toBe("12.5 GiB of 100.0 GiB used (13%), snapshots included");
+    const meter = within(overview).getByRole("meter", { name: "Disk space used" });
+    expect(meter).toHaveAttribute("aria-valuenow", "13");
+    r.unmount();
+
+    // A disk can take more than its size, with its snapshots.
+    await renderApp("/machines/oss", { machines: rows, details: { work, oss }, manual: true });
+    overview = await screen.findByRole("region", { name: "Overview" });
+    expect(fact(overview, "Disk")).toBe("120.0 GiB of 100.0 GiB used (120%), snapshots included");
+    expect(within(overview).getByRole("meter")).toHaveAttribute("aria-valuenow", "100");
+  });
+
+  it("shows the disk used in Chinese", async () => {
+    const gib = 1024 ** 3;
+    await renderApp("/machines/work", {
+      machines: [{ ...(machines[0] as MachineRow), diskUsed: 12.5 * gib, diskSize: 100 * gib }],
+      details: { work },
+      manual: true,
+      lang: "zh",
+    });
+    const overview = await screen.findByRole("region", { name: "概览" });
+    expect(fact(overview, "磁盘")).toBe("已用 12.5 GiB（含快照），共 100.0 GiB，占 13%");
+  });
+
   it("shows the overview: resources, disk, image, identity, egress, host access, tools", async () => {
     await open("/machines/work");
     const overview = section("Overview");
     expect(fact(overview, "Resources")).toBe("4 CPUs, 8GiB of memory");
-    expect(fact(overview, "Disk")).toBe("100GiB");
+    expect(fact(overview, "Disk")).toBe("100GiB; space used unknown");
     expect(fact(overview, "Image")).toBe("Minimal image");
     expect(fact(overview, "Identity")).toBe("personal");
     expect(fact(overview, "Egress")).toBe("Through the proxy http://alice@proxy.example:3128");

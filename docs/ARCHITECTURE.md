@@ -255,6 +255,7 @@ Cago 在所有宿主上都改为：监管进程经自己的网络栈，在进程
 <配置目录>/
 ├─ settings.yaml                    全局设置（没有这个文件就是默认值）
 ├─ machines/<名称>/machine.yaml     机器的配置
+├─ machines/<名称>/snapshot-notes.json  快照的备注（见 §7"快照、运行时长与磁盘占用"）
 ├─ identities/<名称>/identity.yaml  身份的配置
 ├─ templates/<名称>.yaml            用户的模板
 └─ tools/<名称>.yaml                用户自定义或覆盖的工具
@@ -264,8 +265,8 @@ Cago 在所有宿主上都改为：监管进程经自己的网络栈，在进程
 └─ lima/                            机器的虚拟磁盘和运行状态（LIMA_HOME，内部使用，用户不应直接操作）
 ```
 
-- **搬迁存储目录**：`cago storage move <目录>` 在所有机器都停止时，把 `images/` 和 `lima/` 搬到新目录（同一个盘上直接改名，跨盘则复制后删除原处），再写入 `settings.yaml` 的 `storage`。cagod 不用重启：Lima 每次都重新读取 `LIMA_HOME`。机器目录是自包含的（Lima 把镜像转换成独立的磁盘文件，不引用外部的底层镜像），整体搬走即可。配置文件原地不动，所以安装实例和它的机密都不受影响。API 是 `MoveStorage`，界面的全局设置页也用它（有机器在运行时报 `machines-running`，列出要停止的机器）。
-- **读写全局设置**：API 的 `GetSettings` 返回 `settings.yaml` 和当前的存储目录（没设 `storage` 时就是配置目录）；`ApplySettings` 用一份 `settings.yaml` 替换全局设置，和机器、身份的配置一样整份交换。`ApplySettings` 不能改 `storage`：它必须是当前的存储目录（或不写），否则报 `storage-change`（字段 `storage`），因为换位置要连同里面的东西一起搬，只能经 `MoveStorage`。镜像站地址无效时报 `image-mirror`，字段路径如 `imageMirrors[1]`。cagod 串行处理对 `settings.yaml` 的修改，搬迁期间保存的设置不会被搬迁覆盖。命令行的 `cago settings show` 原样打印 `GetSettings` 的 `settings.yaml`，再以 YAML 注释的形式给出生效的存放位置（`storage_dir`），输出仍是一份合法的设置文件；`cago settings edit` 和 `cago edit` 一样在编辑器里打开它（临时文件名 `cago-settings-*.yaml`），保存时经 `ApplySettings` 校验并带上读到的版本，被拒绝时保留编辑过的文件并按原因代码说明（改了 `storage` 时另外提示用 `cago storage move`）。cagod 没有这个 RPC（`Unimplemented`，M1 的 cagod）时，命令行提示 cagod 版本过旧以及如何重启它，所有命令都如此。
+- **搬迁存储目录**：`cago storage move <目录>` 在所有机器都停止时，把 `images/` 和 `lima/` 搬到新目录（同一个盘上直接改名，跨盘则复制后删除原处），再写入 `settings.yaml` 的 `storage`。cagod 不用重启：Lima 每次都重新读取 `LIMA_HOME`。机器目录是自包含的（Lima 把镜像转换成独立的磁盘文件，不引用外部的底层镜像），整体搬走即可。配置文件原地不动，所以安装实例和它的机密都不受影响。API 是 `MoveStorage`，界面的全局设置页也用它（有机器在运行时报 `machines-running`，列出要停止的机器）。目标就是当前存储目录时报 `storage-same`，在它里面时报 `storage-inside`（`storage`、`target`）：按字面判断（Windows 不区分大小写），Lima 适配层搬迁前再按符号链接和 junction 解析后判断一次，规则在领域层的 `CheckStorageMove`，界面搬迁前的确认也用它。
+- **读写全局设置**：API 的 `GetSettings` 返回 `settings.yaml` 和当前的存储目录（没设 `storage` 时就是配置目录）；`ApplySettings` 用一份 `settings.yaml` 替换全局设置，和机器、身份的配置一样整份交换，提交的文本原样保存（见"配置文件"）。`ApplySettings` 不能改 `storage`：它必须是当前的存储目录（或不写），否则报 `storage-change`（字段 `storage`），因为换位置要连同里面的东西一起搬，只能经 `MoveStorage`。镜像站地址无效时报 `image-mirror`，字段路径如 `imageMirrors[1]`。cagod 串行处理对 `settings.yaml` 的修改，搬迁期间保存的设置不会被搬迁覆盖。命令行的 `cago settings show` 原样打印 `GetSettings` 的 `settings.yaml`，再以 YAML 注释的形式给出生效的存放位置（`storage_dir`），输出仍是一份合法的设置文件；`cago settings edit` 和 `cago edit` 一样在编辑器里打开它（临时文件名 `cago-settings-*.yaml`），保存时经 `ApplySettings` 校验并带上读到的版本，被拒绝时保留编辑过的文件并按原因代码说明（改了 `storage` 时另外提示用 `cago storage move`）。cagod 没有这个 RPC（`Unimplemented`，M1 的 cagod）时，命令行提示 cagod 版本过旧以及如何重启它，所有命令都如此。
 
 ### 安装实例的命名空间
 
@@ -325,6 +326,11 @@ Cago 在所有宿主上都改为：监管进程经自己的网络栈，在进程
 - 读取时拒绝未知字段，错误里指出字段路径（如 `egress.proxy`）或行号。YAML 里的 Windows 路径用正斜杠写（`D:/code/app`），免去转义。
 - `cago/v1` 内新增的可选字段不升级 `apiVersion`：没写这个字段的旧文件照常读取，但降级后，旧版 cagod 读不了写了它的文件（拒绝未知字段）。目前有：身份的 `description`（说明，例如"公司账号"，显示在身份列表里）。
 - 用户可以直接编辑这些文件，也可以用 `cago edit <机器>`；保存和加载时都会校验。
+- **文件以用户写的为准，默认值不写进文件。** 机器、身份和全局设置的文件是唯一的来源：`internal/store` 读文件时解析并补上默认值（得到完整的 `domain` 值），写文件时不从 `domain` 值整份生成，所以默认值变了，没写这一项的机器也跟着变。解析时做的规范化（路径分隔符、大小写等）只作用于读出的值，不回写文件。三种写法：
+  - **按文本保存**：用 YAML 提交的配置（`Apply*`，`cago edit`、`cago settings edit`、界面的 YAML 标签都走这里；带 `yaml` 的 `CreateMachine`、`CreateIdentity`）校验通过后原样写入，只把行尾统一成 `\n`、保证结尾有换行；注释、键的顺序、引号、没写的项都保留。`Get*Config`、`GetSettings` 返回的也是文件原文（没有 `settings.yaml` 时只有文件头）。
+  - **在原文上就地改**：程序化的修改（声明、删除机密名称，`cago storage move`，界面表单的保存，见 §10）用 `config.EditMachine`、`EditIdentity`、`EditSettings` 写进原文：以原文为底，只替换值变了的键（同一行的值就地替换，保留行尾注释）、删除被去掉的键（连同紧挨在它上面的注释行）、在所在映射的末尾追加新键；原文没写而默认值以外变了的项，只写变了的部分。没改动的键连同注释、顺序、引号原样保留；值没变时输出与原文逐字节相同，版本不变。**限制**：序列（挂载、端口转发、工具、脚本等）按位置对应，某一项变了就整项替换（这一项按 Cago 的格式重写，它上面的注释行保留、项内的注释丢失），删除中间的一项会让其后各项按位置逐项替换；单行的流式写法（`{...}`、`[...]`）改后仍是单行流式。
+  - **新建只写给出的字段**：名称、模板里写了的字段（按模板文件的原文，去掉 `description`，`kind` 改成 `Machine`）、命令行或向导里填了的字段；不写默认值。
+  - 这是 cagod 内部的存储行为，协议不变：新客户端和旧 cagod 之间、旧客户端和新 cagod 之间照常工作（旧 cagod 仍整份重写，`Get*Config` 返回的仍是它格式化过的文本）。已有的文件不迁移。
 - 机密不写进 YAML，YAML 里只保存对系统凭据存储的引用：Windows 凭据管理器、macOS 钥匙串、Linux Secret Service。代理地址里的密码也是机密。Linux 上没有 Secret Service（例如没有桌面的服务器）时直接报错，并说明如何启用，不退回明文存储（ADR-0007、ADR-0016）。
 - 模板包含机器的全部配置，但只记录"建议绑定的身份名称"，不包含身份的内容；可以导出、导入为单个 YAML 文件。从模板创建机器时复制它的配置，之后两者互不影响。
 - 内置工具和内置模板（作为示例）随 Cago 版本一起发布，放在 `internal/builtin/`。用户自定义的和覆盖的保存在配置目录里，升级时不会被覆盖。
@@ -348,7 +354,7 @@ Cago 在所有宿主上都改为：监管进程经自己的网络栈，在进程
 API 的每个错误都带 `google.rpc.ErrorInfo`：稳定的原因代码，加上 metadata（文案需要的值、字段路径 `field`）。客户端只按原因代码和 metadata 生成文案（§9），不解析英文原文。
 
 - **谁来归类**：应用层的错误（机器状态、机密、宿主检查等）由服务层 `internal/server` 归类；配置和领域值的错误由 `config.Reason` 归类、`config.FieldOf` 给出字段路径。界面在发送前自己校验配置时（表单转 YAML、工具选择）也用这两个函数，所以本地的错误和 cagod 的原因代码、文案一致；没有原因代码的才是界面自己的 `invalid-config`。
-- **配置和值的原因代码**（`InvalidArgument`）：名称是 `machine-name/…`、`identity-name/…`、`snapshot-name/…`（`empty`、`invalid-char`、`must-start-with-letter`、`ends-with-hyphen`、`too-long`，机器还有 `reserved`），以及 `tool-name`、`template-name`、`env-name`，metadata 的 `input`（环境变量是 `name`）是写的值；`proxy/…`（地址的各种问题和 `password-in-file`，不带输入，因为可能有密码）、`egress/unknown-mode`、`egress/proxy-not-allowed`、`egress/proxy-required`；`guest-path/…`、`host-path/…`；`mount/duplicate`、`mount/overlapping`、`sync-mount`、`env-conflict`；`locale/language`、`locale/timezone`、`size`、`port`、`port-forward-conflict`（`port`、`other-field`）；`resources/cpus`、`resources/memory`、`resources/disk`（`minimum`）、`resources/disk-shrink`（`from`、`to`）；`tool-entry`（工具条目的写法）、`tool-duplicate`、`unknown-tool`、`tool-version`（`available`）、`tool-update`、`tool-definition`；`image`、`idle-stop`、`image-mirror`、`storage-change`；`description`（双语说明的写法）、`control-char`（见下）、`ssh-exclusive`；`yaml-exclusive`、`config-header`、`config-syntax`。
+- **配置和值的原因代码**（`InvalidArgument`）：名称是 `machine-name/…`、`identity-name/…`、`snapshot-name/…`（`empty`、`invalid-char`、`must-start-with-letter`、`ends-with-hyphen`、`too-long`，机器还有 `reserved`），以及 `tool-name`、`template-name`、`env-name`，metadata 的 `input`（环境变量是 `name`）是写的值；`proxy/…`（地址的各种问题和 `password-in-file`，不带输入，因为可能有密码）、`egress/unknown-mode`、`egress/proxy-not-allowed`、`egress/proxy-required`；`guest-path/…`、`host-path/…`；`mount/duplicate`、`mount/overlapping`、`sync-mount`、`env-conflict`；`locale/language`、`locale/timezone`、`size`、`port`、`port-forward-conflict`（`port`、`other-field`）；`resources/cpus`、`resources/memory`、`resources/disk`（`minimum`）、`resources/disk-shrink`（`from`、`to`）；`tool-entry`（工具条目的写法）、`tool-duplicate`、`unknown-tool`、`tool-version`（`available`）、`tool-update`、`tool-definition`；`image`、`idle-stop`、`image-mirror`、`storage-change`、`storage-same`、`storage-inside`；`description`（双语说明的写法）、`control-char`（见下）、`ssh-exclusive`；`yaml-exclusive`、`config-header`、`config-syntax`。
 - **字段路径**：解析阶段的错误按出错的字段；组合校验的错误按机器配置里的位置：挂载冲突是 `mounts[i]`（metadata 的 `target`、`other` 是两个挂载的目标，`other-layer` 说明另一方在 `machine` 还是 `identity`，在同一份配置里时有 `other-field`；涉及身份时 `identity` 是身份的名称，两方只有一方是机器的时，`target` 是机器的那个），同步覆盖主目录是 `mounts[i]`（`layer`），环境变量与机密同名是 `secrets[i]`（`layer`），端口转发冲突是 `portForwards[i]`（`port` 是冲突的宿主端口，`other-field` 是另一条），工具的问题是 `tools[i]`。错误只涉及身份的挂载时（启动时才发现），没有字段路径，由 `identity` 说明。单独保存身份时，路径是 identity.yaml 里的。
 - **绑定的身份不存在**：仍是 `not-found`，字段 `identity`（旧客户端据此识别），metadata 的 `identity` 是身份名，文案说"身份 X 不存在"。
 - **兼容**：新增或细分原因代码不改 gRPC 状态码。客户端不认识的代码（来自更新的 cagod），以及旧 cagod 的笼统代码（如 `resources`），退回"配置无效"加英文原文；旧 cagod 不带 `input` 时，名称的文案用用户给的名称。
@@ -438,6 +444,15 @@ API 的每个错误都带 `google.rpc.ErrorInfo`：稳定的原因代码，加�
 - 端口转发也不例外：Lima 的 hostagent 只在机器启动时读取端口转发规则，运行中不能更新，所以保存只写入配置，规则下次启动时生效。
 - 不能修改：镜像和 CPU 架构；磁盘只能扩容，不能缩小。
 
+### 快照、运行时长与磁盘占用
+
+- **快照**只能在机器停止时创建、恢复、删除（运行中返回 `machine-state`）。从未启动过的机器还没有磁盘：`ListSnapshots` 返回空列表（这个判断在检查 Cago 的 QEMU 之前，没有 QEMU 也能列出），创建快照返回 `machine-state`（状态 `not-created`）。
+- **备注**：创建快照时可以写一行备注（`CreateSnapshotRequest.note`；命令行 `cago snapshot create --note`，`cago snapshot ls` 多一列"备注"）。首尾空白去掉，空的视为没有；按控制字符的规则校验（`control-char`，字段 `note`，见 §6"错误的原因代码"）。备注是 Cago 自己的数据，不改 Lima 的快照格式：存在机器目录里的 `snapshot-notes.json`（按快照名称），不进 `machine.yaml`，所以写备注不改变配置的版本；删除机器时随目录删除，删除快照时删掉对应的一条，用同一个名称再建快照时覆盖旧的；读取时只给出还存在的快照的备注，读不出备注时快照照常列出。同一台机器的快照操作在应用层串行执行，备注跟得上。快照已建好、备注没写成时返回 `snapshot-note`（带 `machine`、`snapshot`），快照事件照常发出。`CreateSnapshot` 的响应回带建好的快照（名称规范化后的、保存下来的备注）：旧的 cagod 不认识备注字段、响应里没有快照，客户端据此判断备注没被保存（命令行告警；界面报 `note-not-saved`）。
+- **单个快照没有"大小"**：Lima 的快照是 qcow2 的内部快照，和当前磁盘共享数据，单个快照占多少空间没有明确定义，所以不显示；显示的是机器的总磁盘占用，注明"含快照"。
+- **磁盘占用**：`ListMachines` 的 `disk_used`（字节）是机器在存储目录里的实例目录在宿主磁盘上实际占用的空间（文件系统分配的大小，不是稀疏磁盘文件的表观大小），包括快照、后备盘和日志；跟随指向文件的符号链接（迁移过来的实例 `disk` 指向 `diffdisk`，后备盘可能在别处），同一个文件只算一次。Linux、macOS 用 `Stat_t.Blocks*512`；Windows 用 `GetFileInformationByHandleEx(FileStandardInfo)` 的 `AllocationSize`，打开时只申请 `FILE_READ_ATTRIBUTES` 并共享读写删除，不影响运行中的 QEMU。机器没运行时也能给出；用量可以超过配置的磁盘大小。读取时持有存储目录的读锁（不等机器的启动或停止），搬迁期间等搬完；文件在读取中消失按 0 计。读不出时这个字段不设，列表照常返回。
+- **运行时长**：`ListMachines` 的 `started_unix` 是本次启动的时间，取 `ha.pid` 的修改时间（hostagent 起来后写入，跨平台，cagod 重启后仍然正确），只对运行中的机器给出（正在启动、停止的没有）。
+- 两个字段都是 `optional`：未设置表示"不知道"（读不出，或旧的 cagod），客户端显示"未知"，不显示 0。
+
 ## 8. 网络
 
 - **出口**有直连、代理、离线三种。代理模式在宿主侧的用户态网络里强制执行，代理不可用就断网，DNS 也经代理解析（ADR-0003）。第一版支持 HTTP、HTTPS、SOCKS5（含认证，认证信息作为机密保存），协议实现可插拔，以后会扩展。代理地址可以填宿主的 `127.0.0.1`。
@@ -498,7 +513,9 @@ cagod              业务全在这里
   - **终端**：每个终端会话是一条 Wails 的 Stream（`app.HandleStream`），前端拿到的是和 WebSocket 同样接口的对象：机器的输出作为二进制帧推给前端，键盘输入和窗口大小发回 Go，再经一次交互式的 `Exec` 转给机器。终端数据**不走事件**：事件经 webview 的 `evaluateJavaScript` 送达，大块、高频时会大量占用内存，从主线程发出时还会乱序；Stream 走资源服务器（Go → 前端是挂起的长轮询，前端 → Go 是 POST），二进制、有上限的缓冲和背压、保证顺序，页面重载或窗口关闭时自动结束。**也不开本地端口跑 WebSocket**：资源服务器经自定义 URL scheme 提供内容，无法升级成 WebSocket；另开一个本机端口，本机的其他进程和浏览器里的网页都能连上它，而它背后是"在机器里执行命令"，和 cagod 不开 localhost TCP 是同一个理由。同类桌面应用也都用进程内的通道传终端数据（Electron 的 IPC、Tauri 的 Channel）。Stream 是 Wails v3 新加的，万一不可用，退路是把输出切成不超过 8 KB 的小块经事件发送，仍不开端口。
 - **错误**统一转成 `{原因代码, 已翻译的文案, 字段路径, 行号}`：字段路径按 machine.yaml 的写法（`resources.disk`、`mounts[1].host`），前端在 `lib/fieldPath` 一处转成表单的写法（`mounts.1.host`）；有字段路径的在对应表单项下提示，关于 YAML 文本的（字段路径或语法错误）带上行号，在 YAML 编辑器里标出；编辑设置时其余的显示在表单顶部，别处弹出提示。文案不带字段路径（显示在字段旁），命令行的文案则以字段路径开头（`reason.Describe` 与 `reason.Message`）。界面自己校验出的错误用 cagod 的原因代码（见 §6"错误的原因代码"）。机器状态事件里的失败（`Failure`）也带原因代码和字段路径，文案按原因代码生成。
 - **机器详情**（`MachineDetail`）带上实际安装的工具（`InstalledTools`，每个有全部来源和主来源）；`GetMachineTools` 失败时把错误放进 `ToolsError`，详情的其余部分照常返回。
-- **编辑配置**：机器的设置表单是 `MachineSettings`，字段按 machine.yaml 命名和嵌套，所以错误的字段路径也是表单的字段；`internal/ui` 用 `config` 在 YAML 和它之间转换（`YAMLToSettings`、`SettingsToYAML`），表单没覆盖的字段原样保留，结果按 cagod 的格式输出。保存（`SaveConfig`）前先确认文本里的名称没变，因为 API 按文本里的名称替换机器。身份同样有 `IdentitySettings`（说明、git、SSH、机密的名称）和同名的转换、保存方法；机密不随表单保存，添加、替换、删除立即生效，返回声明后的机密名称和新版本（`SecretChange`），值只能写入，读不回来。
+- **运行时长和磁盘占用**在列表的一行（`MachineRow`）里：`Started`（毫秒）、`DiskUsed` 和 `DiskSize`（字节）；cagod 没给的是空，前端显示"未知"。详情页标题下显示运行时长（cagod 没给时退回界面自己看到它启动的时间），概览的"磁盘"显示"已用多少（含快照），共多少"和用量条（kit 的 `Meter`，超过 100% 时用量条标成错误色）。列表在机器启动完成、停止和快照变化时重新读取；cagod 不保存启动进度和失败原因，重新读到的一行状态没变时保留事件带来的这两项。
+- **快照的备注**：`SnapshotService.Create` 带备注，备注不合规时错误的字段是 `note`；快照建好、备注没保存时（`snapshot-note`，或旧 cagod 的 `note-not-saved`）对话框关闭并弹出提示，快照照常出现在列表里。
+- **编辑配置**：机器的设置表单是 `MachineSettings`，字段按 machine.yaml 命名和嵌套，所以错误的字段路径也是表单的字段；`internal/ui` 用 `config` 在 YAML 和它之间转换（`YAMLToSettings`、`SettingsToYAML`）。`SettingsToYAML` 把表单的值写进用户的原文（`config.EditMachine`，规则和限制见 §6"配置文件"）：只改表单改了的键，注释、键的顺序、引号和没写的项都保留，默认值不写进去；表单的值没变时原文逐字节不变。全局设置的镜像站（`SetImageMirrors`）也这样写进 `settings.yaml`。保存（`SaveConfig`）前先确认文本里的名称没变，因为 API 按文本里的名称替换机器。身份同样有 `IdentitySettings`（说明、git、SSH、机密的名称）和同名的转换、保存方法；机密不随表单保存，添加、替换、删除立即生效，返回声明后的机密名称和新版本（`SecretChange`），值只能写入，读不回来。
   - 表单要即时给出的规则判断不在前端重写：`ToolPlan` 用 `domain.ResolveMachineTools`（和 cagod 同一份代码，跟随宿主的语言换成 `GetVersion` 报告的宿主语言）算出哪些工具只是随别的工具一起安装（依赖不写进配置，显示为"会随 X 一起安装"）、哪些只因语言带上（中文字体的提示，默认工具开着时不出现，因为默认工具里已有）；保存时仍以 cagod 的校验为准。默认工具在表单里是一组，只有一个总开关（`defaultTools`），组里的工具仍可以单独选版本或打开开机更新，这时写进 `tools`。
   - 语言和时区：`LocaleChoices` 给出常用的列表（也可以输入其他合法值）和 cagod 启动时检测到的宿主语言、时区（`GetVersion` 的 `host_language`、`host_timezone`），"跟随宿主"显示这两个值，检测不到时显示"镜像默认"。
   - 代理密码不进 `MachineSettings`：先保存配置，再经 `SetProxyPassword`（`SetSecret` 的代理范围）写入凭据存储；写入失败时表单顶部提示，可以重试。
@@ -508,7 +525,7 @@ cagod              业务全在这里
 - **新建**：机器服务和身份服务的 `Create` 接收向导填好的完整 YAML，一步建好（见 §7"新建"），返回名称和版本（`Created`）；错误和 `SaveConfig` 一样带字段路径和行号，身份不存在时文案里是身份的名称。
 - **新建机器的向导**：三步，选模板或空白 → 名称和显示名 → 常用设置（身份，以及编辑表单的资源、工具、挂载小节），最后用模板服务 `NewMachine`（模板为空即空白机器，默认配置）给的 YAML 写入表单的值，交给 `Create`。名称的即时校验是机器服务的 `CheckName`（`NameCheck`）：按 `domain.ParseMachineName` 的规则，再查是否已有同名机器（`taken` 由前端给出）；大写不算错，提示会转成小写；不合法时给出原因和修正建议，建议由 `ParseMachineName` 反复检查、每次修正它报的第一个问题直到合法（非法字符换成"-"，数字开头加"m-"，去掉首尾的"-"，截到 32 个字符，保留字加"-1"，重名加"-2"起的后缀）。最终以 cagod 为准。打开向导的入口：列表栏的"新建机器"、没有机器时详情位置的欢迎页（可直接选模板）、快捷键注册表里的 Ctrl+N（跳到 `?newMachine=`），以及地址 `#/machines?newMachine=<模板名>`（空值为空白机器；模板页的"从这个模板新建机器"用它），打开后参数即清掉。
 - **删除机器**：机器服务的 `Delete`；cagod 先停止运行中的机器，删除磁盘、快照和配置，最后删除机密和代理密码。最后一步失败时机器已不存在，`Delete` 查到这一点后返回 `secrets-left`，文案说明如何在系统凭据存储里手动删除（条目名含 `machine/<名称>/` 或 `proxy/<名称>/`），前端照常把它当作已删除，并在列表上方保留这条提示。删除放在详情最后一节，确认对话框说明会删除什么、挂载的宿主目录不受影响。
-- **模板**：模板服务（`TemplateService`）的 `Config` 给模板页模板的完整配置（`TemplateConfig`）：文件原样的 YAML、两种语言的说明、模板写了的字段（`SetFields`，按 machine.yaml 的路径，如 `resources.cpus`、`egress.mode`、`tools`）和由它建出的机器的配置（`TemplateMachine`，形状同机器详情，没写的是默认值）。`NewMachine` 给新建向导预填用的机器配置（`NewMachineConfig`）：完整的 machine.yaml（`kind: Machine`，带名称，转换方式与 `Template.Instantiate` 相同，可以直接交给 `Create`）和其中表单的部分；模板建议的身份在本机不存在时去掉它，`DroppedIdentity` 写明去掉的名称，由向导提示。
+- **模板**：模板服务（`TemplateService`）的 `Config` 给模板页模板的完整配置（`TemplateConfig`）：文件原样的 YAML、两种语言的说明、模板写了的字段（`SetFields`，按 machine.yaml 的路径，如 `resources.cpus`、`egress.mode`、`tools`）和由它建出的机器的配置（`TemplateMachine`，形状同机器详情，没写的是默认值）。`NewMachine` 给新建向导预填用的机器配置（`NewMachineConfig`）：完整的 machine.yaml（`kind: Machine`，带名称，配置与 `Template.Instantiate` 相同，可以直接交给 `Create`；文本是模板文件的原文，去掉说明，模板没写的项不写，空白机器只有文件头和名称）和其中表单的部分；模板建议的身份在本机不存在时去掉它，`DroppedIdentity` 写明去掉的名称，由向导提示。
 - **生成的绑定不与全局同名**：绑定里的类型按 Go 类型命名，前端导入后会遮住同名的全局（例如错误类型叫 `ServiceError` 而不是 `Error`）；`internal/ui` 的测试检查绑定里没有 `Error`、`Map`、`Set` 这类名字。
 - **版本不一致时只读**：连上的 cagod 和界面版本不一致（`CagodStatus.Mismatch`）时，界面可能发送这个 cagod 不认识、会被静默丢弃的字段，所以前端（`useWritesBlocked`）禁用会写配置的操作：新建、删除机器、编辑机器的设置、保存镜像站、移动存储位置；顶部的提示说明原因。启动、停止、快照等操作不受影响。
 - **别处的修改**：编辑从读到的版本开始，保存时带上它（见 §6"配置的版本"），返回新版本。前端把每台机器"已知的最新版本"放在缓存里（读取、保存、`machine:config` 事件都会更新它）；编辑中发现它和自己读到的不同、且不是自己刚保存得到的，或者保存被拒绝（`config-changed`），就提示配置已在别处被修改，保存按钮禁用，提供"复制我的 YAML"（不丢掉已输入的内容）和"重新加载"（重新读取并从头编辑）。全局设置的镜像站没有事件，只在保存被拒绝时提示；重新加载后输入框里的内容保留，可以再保存。前端收到配置事件时重新读取这台机器的详情和列表，快照事件重新读取快照列表，身份事件重新读取身份列表和绑定这个身份的机器的详情。

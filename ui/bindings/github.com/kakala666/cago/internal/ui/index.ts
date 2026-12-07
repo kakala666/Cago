@@ -90,6 +90,7 @@ export type {
     SnapshotEvent,
     StartProgress,
     StartProgressEvent,
+    StorageMove,
     TemplateConfig,
     TemplateList,
     TemplateMachine,

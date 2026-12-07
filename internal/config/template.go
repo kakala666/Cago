@@ -32,7 +32,7 @@ func ParseTemplate(data []byte) (domain.Template, error) {
 	if err != nil {
 		return domain.Template{}, fieldErr("description", err)
 	}
-	m := domain.NewMachine(domain.MachineName{})
+	m := newMachine(domain.MachineName{})
 	if err := applyBody(&m, f.MachineBody); err != nil {
 		return domain.Template{}, err
 	}

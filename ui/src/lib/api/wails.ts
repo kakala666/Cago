@@ -200,7 +200,7 @@ export function createWailsApi(): Api {
     },
     snapshots: {
       list: async (machine) => (await call(SnapshotService.List(machine))) ?? [],
-      create: (machine, name) => call(SnapshotService.Create(machine, name)),
+      create: (machine, name, note) => call(SnapshotService.Create(machine, name, note)),
       restore: (machine, name) => call(SnapshotService.Restore(machine, name)),
       delete: (machine, name) => call(SnapshotService.Delete(machine, name)),
     },
@@ -227,6 +227,11 @@ export function createWailsApi(): Api {
       setImageMirrors: (mirrors, version) =>
         call(SettingsService.SetImageMirrors(mirrors, version)),
       chooseStorageDir: () => call(SettingsService.ChooseStorageDir()),
+      planStorageMove: (dir, signal) => {
+        const p = SettingsService.PlanStorageMove(dir);
+        // Aborting cancels the Go call's context.
+        return call(signal === undefined ? p : p.cancelOn(signal));
+      },
       moveStorage: async (dir) => withMirrors(await call(SettingsService.MoveStorage(dir))),
     },
     prefs: {

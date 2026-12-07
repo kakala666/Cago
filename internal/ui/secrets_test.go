@@ -36,7 +36,7 @@ func TestMachineSecretStatus(t *testing.T) {
 
 	// Declared by hand, never set; and a proxy with its password.
 	edited := strings.Replace(r.yamlOf(t, "work"), "- GH_TOKEN", "- GH_TOKEN\n  - FORGOTTEN", 1)
-	edited = strings.Replace(edited, "mode: direct", "mode: proxy\n  proxy: http://alice@proxy.example:3128", 1)
+	edited += "egress:\n  mode: proxy\n  proxy: http://alice@proxy.example:3128\n"
 	_, err = r.s.SaveConfig(ctx, "work", edited, "")
 	assert.NilError(t, err)
 	assert.NilError(t, r.s.SetProxyPassword(ctx, "work", "hunter2"))
@@ -102,7 +102,7 @@ func TestSaveConfig_ReportsAProxyPasswordLeft(t *testing.T) {
 	r := newEditRig(t, i18n.Chinese)
 	ctx := t.Context()
 	direct := r.yamlOf(t, "work")
-	proxied := strings.Replace(direct, "mode: direct", "mode: proxy\n  proxy: http://alice@proxy.example:3128", 1)
+	proxied := direct + "egress:\n  mode: proxy\n  proxy: http://alice@proxy.example:3128\n"
 	saved, err := r.s.SaveConfig(ctx, "work", proxied, "")
 	assert.NilError(t, err)
 	assert.Equal(t, saved.ProxyPasswordLeft, "")

@@ -52,6 +52,7 @@ import type {
   StartProgress,
   StartProgressEvent,
   Settings as GoSettings,
+  StorageMove,
   Snapshot,
   SnapshotEvent,
   NewMachineConfig as GoNewMachineConfig,
@@ -120,6 +121,7 @@ export type {
   Snapshot,
   SnapshotEvent,
   StartProgressEvent,
+  StorageMove,
   LoadProblem,
   NameCheck,
   ToolChoice,
@@ -444,10 +446,13 @@ export interface Api {
     /** A Machine's Snapshots, in cagod's order. */
     list(machine: string): Promise<Snapshot[]>;
     /**
-     * Takes a Snapshot of a stopped Machine (code machine-state otherwise);
-     * a taken or invalid name fails with field "name".
+     * Takes a Snapshot of a stopped Machine (code machine-state otherwise),
+     * with a note ("" for none); a taken or invalid name fails with field
+     * "name", a note on more than one line with field "note". A Snapshot
+     * taken without its note fails with code snapshot-note or
+     * note-not-saved (an older cagod).
      */
-    create(machine: string, name: string): Promise<void>;
+    create(machine: string, name: string, note: string): Promise<void>;
     /** Rolls a stopped Machine's disk back to a Snapshot. */
     restore(machine: string, name: string): Promise<void>;
     /** Deletes a Snapshot of a stopped Machine. */
@@ -485,6 +490,14 @@ export interface Api {
     setImageMirrors(mirrors: string[], version: string): Promise<string>;
     /** Asks for a folder with the system's dialog; "" when canceled. */
     chooseStorageDir(): Promise<string>;
+    /**
+     * What moving the storage to dir would do, without doing it: renamed on
+     * the same disk, or copied, of a measured size if it could be measured.
+     * Fails, with a message to show, for a folder that cannot take it (codes
+     * storage-same, storage-inside, storage-occupied, storage-read-only,
+     * storage-no-space). Aborting signal cancels the measuring.
+     */
+    planStorageMove(dir: string, signal?: AbortSignal): Promise<StorageMove>;
     /** Moves the storage to dir, while no machine runs (code machines-running). */
     moveStorage(dir: string): Promise<Settings>;
   };

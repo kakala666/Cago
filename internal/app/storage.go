@@ -23,7 +23,9 @@ func (e *MachinesRunningError) Error() string {
 
 // MoveStorage moves the images and the Machines' disks to dir, which then
 // holds them (settings.yaml's storage). No Machine may run meanwhile. Moving
-// them back into the configuration directory restores the default.
+// them back into the configuration directory restores the default. dir
+// cannot be where they are, or inside it (*domain.StorageMoveError); the
+// Runtime checks it again through links.
 func (s *Service) MoveStorage(ctx context.Context, dir string) error {
 	to, err := domain.ParseHostPath(dir)
 	if err != nil {
@@ -37,8 +39,8 @@ func (s *Service) MoveStorage(ctx context.Context, dir string) error {
 	}
 	configDir := s.d.Store.ConfigDir()
 	from := settings.StorageDir(configDir)
-	if to.Equal(from) {
-		return nil
+	if err := domain.CheckStorageMove(from, to, nil); err != nil {
+		return err
 	}
 	machines, _ := s.d.Store.ListMachines()
 	var running []string
@@ -62,6 +64,6 @@ func (s *Service) MoveStorage(ctx context.Context, dir string) error {
 	if to.Equal(configDir) {
 		settings.Storage = domain.HostPath{}
 	}
-	_, err = s.d.Store.SaveSettings(settings)
+	_, err = s.d.Store.SaveSettings(settings, nil)
 	return err
 }

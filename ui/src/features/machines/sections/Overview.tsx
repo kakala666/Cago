@@ -1,9 +1,10 @@
-import { Facts } from "../../../kit";
-import { EgressMode, ImageKind, type MachineDetail } from "../../../lib/api";
+import { CellStack, Facts, Meter } from "../../../kit";
+import { EgressMode, ImageKind, type MachineDetail, type MachineRow } from "../../../lib/api";
+import { formatBytes } from "../../../lib/format";
 import { useTranslation } from "../../../lib/i18n";
 import type { MachineSection, SectionProps } from "./types";
 
-function Overview({ detail: d }: SectionProps) {
+function Overview({ machine: m, detail: d }: SectionProps) {
   const { t } = useTranslation();
   const list = (items: string[]) => items.join(t("machines.overview.separator"));
   return (
@@ -16,7 +17,7 @@ function Overview({ detail: d }: SectionProps) {
             memory: d.resources.memory,
           }),
         },
-        { label: t("machines.overview.disk"), value: d.resources.disk },
+        { label: t("machines.overview.disk"), value: <DiskUse machine={m} detail={d} t={t} /> },
         { label: t("machines.overview.image"), value: t(imageKey(d.image)) },
         {
           label: t("machines.overview.identity"),
@@ -37,6 +38,42 @@ function Overview({ detail: d }: SectionProps) {
 }
 
 type T = ReturnType<typeof useTranslation>["t"];
+
+/**
+ * The disk's size and the space the Machine takes, Snapshots included, as
+ * a bar that shows when it takes more than the size. Unknown, from a cagod
+ * that does not say, is not 0.
+ */
+function DiskUse({
+  machine: m,
+  detail: d,
+  t,
+}: {
+  machine: MachineRow;
+  detail: MachineDetail;
+  t: T;
+}) {
+  const size = m.diskSize ? formatBytes(m.diskSize) : d.resources.disk;
+  if (m.diskUsed == null || !m.diskSize) {
+    return t("machines.overview.diskUsedUnknown", { size });
+  }
+  const text = t("machines.overview.diskUsed", {
+    used: formatBytes(m.diskUsed),
+    size,
+    percent: Math.round((m.diskUsed / m.diskSize) * 100),
+  });
+  return (
+    <CellStack>
+      <span>{text}</span>
+      <Meter
+        label={t("machines.overview.diskMeter")}
+        value={m.diskUsed}
+        max={m.diskSize}
+        valueText={text}
+      />
+    </CellStack>
+  );
+}
 
 function imageKey(image: ImageKind) {
   return image === ImageKind.ImageMinimal

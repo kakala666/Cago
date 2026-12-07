@@ -162,7 +162,7 @@ func TestMachineDetail_ToolsThatCannotBeResolved(t *testing.T) {
 	m, err := r.d.Store.LoadMachine(work)
 	assert.NilError(t, err)
 	m.Tools = []domain.ToolSelection{{Name: deno}}
-	_, err = r.d.Store.SaveMachine(m)
+	_, err = r.d.Store.SaveMachine(m, nil)
 	assert.NilError(t, err)
 
 	got, err := ui.NewMachineService(connect(t, r.d, i18n.English), &picker{}).Detail(t.Context(), "work")

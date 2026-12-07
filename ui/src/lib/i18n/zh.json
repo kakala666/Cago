@@ -179,7 +179,8 @@
       "justStarted": "已运行不到一分钟",
       "minutes": "已运行 {{m}} 分钟",
       "hours": "已运行 {{h}} 小时 {{m}} 分钟",
-      "days": "已运行 {{d}} 天 {{h}} 小时"
+      "days": "已运行 {{d}} 天 {{h}} 小时",
+      "unknown": "运行时长未知"
     },
     "detail": {
       "indexLabel": "小节",
@@ -197,6 +198,9 @@
       "resources": "资源",
       "resourcesValue": "{{cpus}} 个 CPU，{{memory}} 内存",
       "disk": "磁盘",
+      "diskUsed": "已用 {{used}}（含快照），共 {{size}}，占 {{percent}}%",
+      "diskUsedUnknown": "{{size}}，已用空间未知",
+      "diskMeter": "已用磁盘空间",
       "image": "镜像",
       "imageGolden": "黄金镜像",
       "imageMinimal": "最小镜像",
@@ -252,6 +256,9 @@
       "name": "名称",
       "created": "创建时间",
       "createdUnknown": "未知",
+      "note": "备注",
+      "noteHint": "可不填，写成一行：快照里有什么，或者为什么创建它。",
+      "noteLost": "快照已创建，但没有备注",
       "actions": "操作",
       "take": "创建快照",
       "takeTitle": "为 {{machine}} 创建快照",
@@ -616,7 +623,19 @@
       "moving": "正在搬迁到 {{dir}}……",
       "movingHint": "搬迁完成前请不要关闭 Cago。",
       "moved": "已搬迁到 {{dir}}。",
-      "moveFailed": "无法搬迁存放位置"
+      "moveFailed": "无法搬迁存放位置",
+      "confirm": {
+        "title": "搬迁存放位置？",
+        "from": "从：",
+        "to": "到：",
+        "measuring": "正在估算要搬迁的数据量……",
+        "rename": "两者在同一个盘上：只需改名，很快就能完成。",
+        "copy": "两者在不同的盘上：要复制约 {{size}} 的数据，可能需要较长时间。",
+        "copyUnmeasured": "两者在不同的盘上：所有数据都要复制过去，可能需要较长时间。",
+        "noStart": "搬迁完成前，所有机器都不能启动。",
+        "move": "搬迁",
+        "cancel": "取消"
+      }
     }
   },
   "hostCheck": {

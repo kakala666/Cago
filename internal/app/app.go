@@ -10,6 +10,7 @@ import (
 	"context"
 	"io"
 	"sync"
+	"time"
 
 	"github.com/kakala666/cago/internal/domain"
 )
@@ -98,6 +99,20 @@ type Runtime interface {
 	// MoveStorage moves the images and the Machines' disks from one storage
 	// directory to another, while no Machine runs.
 	MoveStorage(ctx context.Context, from, to string) error
+	// Usage is what the Machine uses of the host: nothing for a Machine
+	// without a VM.
+	Usage(ctx context.Context, name domain.MachineName) (MachineUsage, error)
+}
+
+// MachineUsage is what a Machine uses of the host.
+type MachineUsage struct {
+	// Started is when the running VM started; zero when it does not run.
+	Started time.Time
+	// Disk is the space, in bytes, the Machine's files take on the host's
+	// disk, its Snapshots included: Snapshots share their data with the
+	// disk, so none has a size of its own. It may exceed the disk's
+	// configured size.
+	Disk int64
 }
 
 // MountSyncStatus is the sync of one Mount as it is.
@@ -190,17 +205,27 @@ func (s TerminalSize) Normalized() TerminalSize {
 // file does, edits by hand included. The Load*Version methods return it with
 // what they read, and the Create and Save methods the version of what they
 // wrote.
+//
+// The files are the user's: the defaults are filled in when one is read,
+// not written into it. The Create and Save methods take text, the
+// configuration as the user wrote it, which they store as written; with
+// no text (nil), Create writes only what is set and Save writes the
+// change into the file, leaving the rest of it as it was. CreateMachine's
+// text may also be the Template file the Machine was made from.
 type Store interface {
-	CreateMachine(m domain.Machine) (string, error)
-	SaveMachine(m domain.Machine) (string, error)
+	CreateMachine(m domain.Machine, text []byte) (string, error)
+	SaveMachine(m domain.Machine, text []byte) (string, error)
 	LoadMachine(name domain.MachineName) (domain.Machine, error)
 	LoadMachineVersion(name domain.MachineName) (domain.Machine, string, error)
+	// LoadMachineFile also returns the file as written.
+	LoadMachineFile(name domain.MachineName) (domain.Machine, []byte, string, error)
 	DeleteMachine(name domain.MachineName) error
 	ListMachines() ([]domain.Machine, []domain.LoadProblem)
-	CreateIdentity(id domain.Identity) (string, error)
-	SaveIdentity(id domain.Identity) (string, error)
+	CreateIdentity(id domain.Identity, text []byte) (string, error)
+	SaveIdentity(id domain.Identity, text []byte) (string, error)
 	LoadIdentity(name domain.IdentityName) (domain.Identity, error)
 	LoadIdentityVersion(name domain.IdentityName) (domain.Identity, string, error)
+	LoadIdentityFile(name domain.IdentityName) (domain.Identity, []byte, string, error)
 	DeleteIdentity(name domain.IdentityName) error
 	ListIdentities() ([]domain.Identity, []domain.LoadProblem)
 	LoadTemplate(name domain.TemplateName) (domain.Template, error)
@@ -210,11 +235,20 @@ type Store interface {
 	// LoadSettings reads Cago's own settings, the defaults if there are none.
 	LoadSettings() (domain.Settings, error)
 	LoadSettingsVersion() (domain.Settings, string, error)
-	SaveSettings(s domain.Settings) (string, error)
+	// LoadSettingsFile also returns the file as written; without one, its
+	// header.
+	LoadSettingsFile() (domain.Settings, []byte, string, error)
+	SaveSettings(s domain.Settings, text []byte) (string, error)
 	// ConfigDir is the configuration directory the store keeps its files in.
 	ConfigDir() domain.HostPath
 	// ListTools lists the user's own Tool definitions (ADR-0014).
 	ListTools() ([]domain.ToolDefinition, []domain.LoadProblem)
+	// SnapshotNotes reads the notes of a Machine's Snapshots, by Snapshot
+	// name; they may include notes of Snapshots gone since.
+	SnapshotNotes(name domain.MachineName) (map[domain.SnapshotName]string, error)
+	// SetSnapshotNote sets the note of a Snapshot of an existing Machine;
+	// an empty one removes it. They go with the Machine when it is deleted.
+	SetSnapshotNote(name domain.MachineName, snap domain.SnapshotName, note string) error
 }
 
 // SecretStore keeps Secret values in the host credential store. owner is the

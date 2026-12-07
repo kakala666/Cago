@@ -60,6 +60,23 @@ func TestSettings_ReadAndSaveImageMirrors(t *testing.T) {
 	assert.DeepEqual(t, got.ImageMirrors, []string{"https://a.example/"})
 }
 
+func TestSettings_SavingMirrorsKeepsTheTextAsWritten(t *testing.T) {
+	t.Parallel()
+	d := cagodtest.New(t, cagodtest.Options{})
+	ctx := t.Context()
+	s := ui.NewSettingsService(connect(t, d, i18n.English), &picker{})
+	text := "apiVersion: cago/v1\nkind: Settings\n# the office's first\nimageMirrors:\n  - 'https://a.example/' # fast\n"
+	_, err := d.Client.ApplySettings(ctx, &cagov1.ApplySettingsRequest{Yaml: text})
+	assert.NilError(t, err)
+
+	_, err = s.SetImageMirrors(ctx, []string{"https://a.example/", "https://b.example/"}, "")
+
+	assert.NilError(t, err)
+	got, err := d.Client.GetSettings(ctx, &cagov1.GetSettingsRequest{})
+	assert.NilError(t, err)
+	assert.Equal(t, got.GetYaml(), text+"  - https://b.example/\n")
+}
+
 func TestSettings_InvalidMirrorNamesItsField(t *testing.T) {
 	t.Parallel()
 	d := cagodtest.New(t, cagodtest.Options{})

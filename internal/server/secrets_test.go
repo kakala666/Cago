@@ -56,7 +56,7 @@ func TestGetSecretStatus(t *testing.T) {
 	assert.NilError(t, err)
 	m.Layer.Secrets = append(m.Layer.Secrets, "FORGOTTEN")
 	m.Egress = domain.ProxyEgress(mustProxy(t, "http://alice@proxy.example:3128"))
-	_, err = e.store.SaveMachine(m)
+	_, err = e.store.SaveMachine(m, nil)
 	assert.NilError(t, err)
 
 	resp, err := e.client.GetSecretStatus(ctx, &cagov1.GetSecretStatusRequest{Scope: machineScope("work")})
@@ -88,7 +88,7 @@ func TestApplyMachineConfig_DeletesAStaleProxyPassword(t *testing.T) {
 	assert.NilError(t, err)
 	got, err := e.client.GetMachineConfig(ctx, &cagov1.GetMachineConfigRequest{Name: "work"})
 	assert.NilError(t, err)
-	proxied := strings.Replace(got.GetYaml(), "mode: direct", "mode: proxy\n  proxy: http://alice@proxy.example:3128", 1)
+	proxied := got.GetYaml() + "egress:\n  mode: proxy\n  proxy: http://alice@proxy.example:3128\n"
 	_, err = e.client.ApplyMachineConfig(ctx, &cagov1.ApplyMachineConfigRequest{Yaml: proxied})
 	assert.NilError(t, err)
 	_, err = e.client.SetSecret(ctx, &cagov1.SetSecretRequest{Scope: proxyScope("work"), Value: "hunter2"})
@@ -116,7 +116,7 @@ func TestApplyMachineConfig_ReportsAProxyPasswordLeft(t *testing.T) {
 	assert.NilError(t, err)
 	got, err := e.client.GetMachineConfig(ctx, &cagov1.GetMachineConfigRequest{Name: "work"})
 	assert.NilError(t, err)
-	proxied := strings.Replace(got.GetYaml(), "mode: direct", "mode: proxy\n  proxy: http://alice@proxy.example:3128", 1)
+	proxied := got.GetYaml() + "egress:\n  mode: proxy\n  proxy: http://alice@proxy.example:3128\n"
 	_, err = e.client.ApplyMachineConfig(ctx, &cagov1.ApplyMachineConfigRequest{Yaml: proxied})
 	assert.NilError(t, err)
 	_, err = e.client.SetSecret(ctx, &cagov1.SetSecretRequest{Scope: proxyScope("work"), Value: "hunter2"})
@@ -137,7 +137,7 @@ func TestApplyMachineConfig_ReportsAProxyPasswordLeft(t *testing.T) {
 	saved, err := e.client.GetMachineConfig(ctx, &cagov1.GetMachineConfigRequest{Name: "work"})
 	assert.NilError(t, err)
 	assert.Equal(t, saved.GetVersion(), resp.GetVersion())
-	assert.Assert(t, strings.Contains(saved.GetYaml(), "mode: direct"))
+	assert.Equal(t, saved.GetYaml(), got.GetYaml(), "saved as written, without the proxy")
 }
 
 func mustProxy(t *testing.T, s string) domain.Proxy {

@@ -4,6 +4,7 @@
 import { useState, type ReactNode } from "react";
 import { Button, IconButton } from "../Button/Button";
 import { Facts } from "../Facts/Facts";
+import { Meter } from "../Meter/Meter";
 import { CellGroup, CellStack, Table } from "../Table/Table";
 import { Tag } from "../Tag/Tag";
 import { DetailPage, DetailSection } from "../DetailPage/DetailPage";
@@ -337,6 +338,13 @@ export function Catalog() {
               { label: "A long one", value: "http://alice@proxy.example:3128/a/rather/long/path" },
             ]}
           />
+        </div>
+      </Entry>
+
+      <Entry name="Meter">
+        <div className={s.wide}>
+          <Meter label="Disk" value={12} max={100} valueText="12 GiB of 100 GiB" />
+          <Meter label="Disk, over" value={112} max={100} valueText="112 GiB of 100 GiB" />
         </div>
       </Entry>
 

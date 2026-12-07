@@ -535,6 +535,24 @@ export interface MachineRow {
     "ports": number;
 
     /**
+     * Started is when the running Machine started, in milliseconds since
+     * the epoch; unset when it does not run, or cagod does not say.
+     */
+    "started"?: number | null;
+
+    /**
+     * DiskUsed is the space, in bytes, the Machine takes on the host's
+     * disk, its Snapshots included; it may exceed DiskSize. Unset when
+     * cagod cannot tell: unknown, not 0.
+     */
+    "diskUsed"?: number | null;
+
+    /**
+     * DiskSize is the size of its disk, in bytes, as configured.
+     */
+    "diskSize"?: number;
+
+    /**
      * Progress is how far a start has got, while starting.
      */
     "progress"?: StartProgress | null;
@@ -1041,6 +1059,11 @@ export interface Snapshot {
      * the runtime does not say.
      */
     "created": number;
+
+    /**
+     * Note is what the user wrote about it, one line; unset if nothing.
+     */
+    "note"?: string;
 }
 
 /**
@@ -1098,6 +1121,36 @@ export enum StartStage {
      */
     StageSyncing = "syncing",
 };
+
+/**
+ * StorageMove is what moving the storage to a folder would do, for the user
+ * to confirm first.
+ */
+export interface StorageMove {
+    /**
+     * From is where the storage is now; To, the folder it would go to.
+     */
+    "from": string;
+    "to": string;
+
+    /**
+     * SameDisk: the storage would be renamed, which is done at once;
+     * otherwise it is copied, which takes as long as Size needs.
+     */
+    "sameDisk": boolean;
+
+    /**
+     * Size is how many bytes a copy writes, if Measured: the sizes of the
+     * files, not the space they take (a copy fills sparse files).
+     */
+    "size": number;
+
+    /**
+     * Measured: Size is known. Measuring gives up on what it cannot read,
+     * and after a while.
+     */
+    "measured": boolean;
+}
 
 /**
  * SyncPhase is where a synced Mount's sync is.

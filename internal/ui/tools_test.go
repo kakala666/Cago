@@ -81,7 +81,7 @@ func newToolRig(t *testing.T) *cagodtest.Cagod {
 	m, err := d.Store.LoadMachine(stale)
 	assert.NilError(t, err)
 	m.Tools = []domain.ToolSelection{{Name: deno}}
-	_, err = d.Store.SaveMachine(m)
+	_, err = d.Store.SaveMachine(m, nil)
 	assert.NilError(t, err)
 	return d
 }

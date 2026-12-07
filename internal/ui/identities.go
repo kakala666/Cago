@@ -232,9 +232,10 @@ func (s *IdentityService) YAMLToSettings(text string) (IdentitySettings, error) 
 	return settings, nil
 }
 
-// SettingsToYAML writes settings into the identity.yaml text, keeping
-// everything else in it, and returns the result, formatted as cagod does.
-// A setting cagod would refuse fails with its field.
+// SettingsToYAML writes settings into the identity.yaml text and returns
+// the result, text as written but where the settings change it, as
+// MachineService.SettingsToYAML does. A setting cagod would refuse fails
+// with its field.
 func (s *IdentityService) SettingsToYAML(text string, settings IdentitySettings) (string, error) {
 	var doc map[string]any
 	if err := yaml.Unmarshal([]byte(text), &doc); err != nil {
@@ -259,9 +260,9 @@ func (s *IdentityService) SettingsToYAML(text string, settings IdentitySettings)
 	if err != nil {
 		return "", s.b.configError(err, string(merged))
 	}
-	out, err := config.FormatIdentity(id)
+	out, err := config.EditIdentity([]byte(text), id)
 	if err != nil {
-		return "", s.b.uiError(err)
+		return "", s.b.configError(err, text)
 	}
 	return string(out), nil
 }

@@ -62,6 +62,9 @@ const (
 	// CodeSecretsLeft: a Machine deleted, but not its Secrets or proxy
 	// password; the message says how to remove them by hand.
 	CodeSecretsLeft = "secrets-left"
+	// CodeNoteNotSaved: a Snapshot taken by a cagod older than notes, which
+	// did not keep the note it was given.
+	CodeNoteNotSaved = "note-not-saved"
 	// CodeLanguageFromEnv: the language cannot be chosen in the UI, as
 	// CAGO_LANG decides it.
 	CodeLanguageFromEnv = "language-from-env"

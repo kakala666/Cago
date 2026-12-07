@@ -110,7 +110,7 @@ func createIdentity(t *testing.T, h harness) {
 			}},
 		},
 	}
-	assert.NilError(t, created(h.store.CreateIdentity(id)))
+	assert.NilError(t, created(h.store.CreateIdentity(id, nil)))
 }
 
 func TestStartMachine_AssemblesTheFullSpec(t *testing.T) {
@@ -144,7 +144,7 @@ func startWith(t *testing.T, h harness, edit func(*domain.Machine)) (app.Machine
 	t.Helper()
 	m := must(h.svc.CreateMachine(t.Context(), app.CreateMachineRequest{Name: "work"}))
 	edit(&m)
-	_, err := h.store.SaveMachine(m)
+	_, err := h.store.SaveMachine(m, nil)
 	assert.NilError(t, err)
 	err = h.svc.StartMachine(t.Context(), "work")
 	return h.runtime.LastSpec(m.Name), err
@@ -181,7 +181,7 @@ func TestStartMachine_TurnsShortcutsIntoScriptsAndTools(t *testing.T) {
 		Name: must(domain.ParseIdentityName("work")),
 		Git:  domain.GitConfig{UserName: "Ann", Email: "ann@example.com"},
 	}
-	assert.NilError(t, created(h.store.CreateIdentity(id)))
+	assert.NilError(t, created(h.store.CreateIdentity(id, nil)))
 	spec, err := startWith(t, h, func(m *domain.Machine) {
 		m.Identity = &id.Name
 		m.DefaultTools = false
@@ -263,7 +263,7 @@ func TestStartMachine_PassesTheIdentitysSSHConfig(t *testing.T) {
 	assert.NilError(t, created(h.store.CreateIdentity(domain.Identity{
 		Name: must(domain.ParseIdentityName("git")),
 		SSH:  domain.SSHConfig{Keys: []domain.HostPath{key}},
-	})))
+	}, nil)))
 	m := must(h.svc.CreateMachine(t.Context(), app.CreateMachineRequest{Name: "work", Identity: "git"}))
 	plain := must(h.svc.CreateMachine(t.Context(), app.CreateMachineRequest{Name: "plain"}))
 
@@ -520,8 +520,13 @@ func TestMoveStorage(t *testing.T) {
 	assert.DeepEqual(t, h.runtime.Moves(), [][2]string{{h.dataDir, big}, {big, h.dataDir}})
 	assert.Equal(t, must(h.store.LoadSettings()).Storage, domain.HostPath{})
 
-	// Where it already is: nothing to do.
-	assert.NilError(t, h.svc.MoveStorage(t.Context(), h.dataDir))
+	// Where it already is, or inside it: refused.
+	var moveErr *domain.StorageMoveError
+	assert.Assert(t, errors.As(h.svc.MoveStorage(t.Context(), h.dataDir), &moveErr))
+	assert.Equal(t, moveErr.Reason, domain.StorageMoveSame)
+	assert.Assert(t, errors.As(h.svc.MoveStorage(t.Context(), filepath.Join(h.dataDir, "lima", "x")), &moveErr))
+	assert.Equal(t, moveErr.Reason, domain.StorageMoveInside)
+	assert.Equal(t, moveErr.Storage.String(), h.dataDir)
 	assert.Equal(t, len(h.runtime.Moves()), 2)
 
 	var pathErr *domain.HostPathError

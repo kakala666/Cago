@@ -160,7 +160,9 @@ function Meta({
   onEditScripts?: () => void;
 }) {
   const { t } = useTranslation();
-  const since = useRunningSince(m.name);
+  // cagod's word, or, from an older cagod, when the UI saw it start.
+  const seen = useRunningSince(m.name);
+  const since = m.started ?? seen;
   const now = useNow(since !== null);
   if (m.failure) {
     const title = failureTitle(m.failure);
@@ -187,11 +189,10 @@ function Meta({
   const progress =
     m.state === MachineState.MachineStarting && m.progress && progressText(m.progress);
   if (progress) return <Note tone="busy">{t(progress.key, progress.values)}</Note>;
-  if (m.state === MachineState.MachineRunning && since !== null) {
-    const up = uptimeText(Math.max(0, now - since));
-    return t(up.key, up.values);
-  }
-  return null;
+  if (m.state !== MachineState.MachineRunning) return null;
+  if (since === null) return t("machines.uptime.unknown");
+  const up = uptimeText(Math.max(0, now - since));
+  return t(up.key, up.values);
 }
 
 /** The time now, updated every half minute while on. */

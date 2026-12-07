@@ -89,11 +89,11 @@ func (s *Server) ListMachines(ctx context.Context, _ *cagov1.ListMachinesRequest
 // CreateMachine stores a new Machine configuration: the whole one given as
 // YAML, or one made from a name, a Template and an Identity.
 func (s *Server) CreateMachine(ctx context.Context, req *cagov1.CreateMachineRequest) (*cagov1.CreateMachineResponse, error) {
-	m, err := s.newMachine(ctx, req)
+	m, text, err := s.newMachine(ctx, req)
 	if err != nil {
 		return nil, toStatus(err)
 	}
-	version, err := s.svc.CreateMachineFrom(ctx, m)
+	version, err := s.svc.CreateMachineFrom(ctx, m, text)
 	if err != nil {
 		return nil, toStatus(err)
 	}
@@ -103,7 +103,9 @@ func (s *Server) CreateMachine(ctx context.Context, req *cagov1.CreateMachineReq
 	}, nil
 }
 
-func (s *Server) newMachine(ctx context.Context, req *cagov1.CreateMachineRequest) (domain.Machine, error) {
+// newMachine is the Machine req describes and its file as written: the
+// YAML given, or the file of the Template it is made from (nil for none).
+func (s *Server) newMachine(ctx context.Context, req *cagov1.CreateMachineRequest) (domain.Machine, []byte, error) {
 	if req.GetYaml() == "" {
 		return s.svc.NewMachine(ctx, app.CreateMachineRequest{
 			Name: req.GetName(), DisplayName: req.GetDisplayName(), Template: req.GetTemplate(), Identity: req.GetIdentity(),
@@ -116,10 +118,12 @@ func (s *Server) newMachine(ctx context.Context, req *cagov1.CreateMachineReques
 		{"identity", req.GetIdentity()},
 	} {
 		if f.value != "" {
-			return domain.Machine{}, &config.FieldError{Field: f.field, Err: errYAMLExclusive}
+			return domain.Machine{}, nil, &config.FieldError{Field: f.field, Err: errYAMLExclusive}
 		}
 	}
-	return config.ParseMachine([]byte(req.GetYaml()))
+	text := []byte(req.GetYaml())
+	m, err := config.ParseMachine(text)
+	return m, text, err
 }
 
 // StartMachine starts a Machine.
@@ -137,13 +141,9 @@ func (s *Server) DeleteMachine(ctx context.Context, req *cagov1.DeleteMachineReq
 	return &cagov1.DeleteMachineResponse{}, toStatus(s.svc.DeleteMachine(ctx, req.GetName()))
 }
 
-// GetMachineConfig returns a Machine's machine.yaml.
+// GetMachineConfig returns a Machine's machine.yaml, as written.
 func (s *Server) GetMachineConfig(ctx context.Context, req *cagov1.GetMachineConfigRequest) (*cagov1.GetMachineConfigResponse, error) {
-	m, version, err := s.svc.GetMachine(ctx, req.GetName())
-	if err != nil {
-		return nil, toStatus(err)
-	}
-	data, err := config.FormatMachine(m)
+	data, version, err := s.svc.MachineFile(ctx, req.GetName())
 	if err != nil {
 		return nil, toStatus(err)
 	}
@@ -175,13 +175,15 @@ var toolSources = map[domain.ToolSource]cagov1.ToolSource{
 }
 
 // ApplyMachineConfig replaces the configuration of the Machine the document
-// names, if it is still at the version the caller read.
+// names, if it is still at the version the caller read. The document is
+// stored as written.
 func (s *Server) ApplyMachineConfig(ctx context.Context, req *cagov1.ApplyMachineConfigRequest) (*cagov1.ApplyMachineConfigResponse, error) {
-	m, err := config.ParseMachine([]byte(req.GetYaml()))
+	text := []byte(req.GetYaml())
+	m, err := config.ParseMachine(text)
 	if err != nil {
 		return nil, toStatus(err)
 	}
-	version, err := s.svc.ReplaceMachine(ctx, m, req.GetVersion())
+	version, err := s.svc.ReplaceMachine(ctx, m, text, req.GetVersion())
 	if left, ok := errors.AsType[*app.ProxyPasswordLeftError](err); ok {
 		// Saved all the same.
 		return &cagov1.ApplyMachineConfigResponse{Version: version, ProxyPasswordLeft: toProblem(left)}, nil
@@ -200,18 +202,26 @@ func (s *Server) ListSnapshots(ctx context.Context, req *cagov1.ListSnapshotsReq
 	}
 	resp := &cagov1.ListSnapshotsResponse{}
 	for _, sn := range snaps {
-		var created int64
-		if !sn.Created.IsZero() {
-			created = sn.Created.Unix()
-		}
-		resp.Snapshots = append(resp.Snapshots, &cagov1.Snapshot{Name: sn.Name.String(), CreatedUnix: created})
+		resp.Snapshots = append(resp.Snapshots, toSnapshot(sn))
 	}
 	return resp, nil
 }
 
-// CreateSnapshot saves a stopped Machine's disk.
+func toSnapshot(sn domain.Snapshot) *cagov1.Snapshot {
+	var created int64
+	if !sn.Created.IsZero() {
+		created = sn.Created.Unix()
+	}
+	return &cagov1.Snapshot{Name: sn.Name.String(), CreatedUnix: created, Note: controlchar.ToSpaces(sn.Note)}
+}
+
+// CreateSnapshot saves a stopped Machine's disk, with a note.
 func (s *Server) CreateSnapshot(ctx context.Context, req *cagov1.CreateSnapshotRequest) (*cagov1.CreateSnapshotResponse, error) {
-	return &cagov1.CreateSnapshotResponse{}, toStatus(s.svc.CreateSnapshot(ctx, req.GetMachine(), req.GetSnapshot()))
+	taken, err := s.svc.CreateSnapshot(ctx, req.GetMachine(), req.GetSnapshot(), req.GetNote())
+	if err != nil {
+		return nil, toStatus(err)
+	}
+	return &cagov1.CreateSnapshotResponse{Snapshot: toSnapshot(taken)}, nil
 }
 
 // RestoreSnapshot rolls a stopped Machine back to a Snapshot.
@@ -239,26 +249,30 @@ func (s *Server) ListIdentities(ctx context.Context, _ *cagov1.ListIdentitiesReq
 // CreateIdentity stores a new Identity: the whole one given as YAML, or an
 // empty one of a name.
 func (s *Server) CreateIdentity(ctx context.Context, req *cagov1.CreateIdentityRequest) (*cagov1.CreateIdentityResponse, error) {
-	id, err := newIdentity(req)
+	id, text, err := newIdentity(req)
 	if err != nil {
 		return nil, toStatus(err)
 	}
-	version, err := s.svc.CreateIdentityFrom(ctx, id)
+	version, err := s.svc.CreateIdentityFrom(ctx, id, text)
 	if err != nil {
 		return nil, toStatus(err)
 	}
 	return &cagov1.CreateIdentityResponse{Version: version}, nil
 }
 
-func newIdentity(req *cagov1.CreateIdentityRequest) (domain.Identity, error) {
+// newIdentity is the Identity req describes and its file as written: the
+// YAML given, nil for an empty one of a name.
+func newIdentity(req *cagov1.CreateIdentityRequest) (domain.Identity, []byte, error) {
 	if req.GetYaml() == "" {
 		name, err := domain.ParseIdentityName(req.GetName())
-		return domain.Identity{Name: name}, err
+		return domain.Identity{Name: name}, nil, err
 	}
 	if req.GetName() != "" {
-		return domain.Identity{}, &config.FieldError{Field: "name", Err: errYAMLExclusive}
+		return domain.Identity{}, nil, &config.FieldError{Field: "name", Err: errYAMLExclusive}
 	}
-	return config.ParseIdentity([]byte(req.GetYaml()))
+	text := []byte(req.GetYaml())
+	id, err := config.ParseIdentity(text)
+	return id, text, err
 }
 
 // DeleteIdentity deletes an unused Identity.
@@ -266,13 +280,9 @@ func (s *Server) DeleteIdentity(ctx context.Context, req *cagov1.DeleteIdentityR
 	return &cagov1.DeleteIdentityResponse{}, toStatus(s.svc.DeleteIdentity(ctx, req.GetName()))
 }
 
-// GetIdentityConfig returns an Identity's identity.yaml.
+// GetIdentityConfig returns an Identity's identity.yaml, as written.
 func (s *Server) GetIdentityConfig(ctx context.Context, req *cagov1.GetIdentityConfigRequest) (*cagov1.GetIdentityConfigResponse, error) {
-	id, version, err := s.svc.GetIdentity(ctx, req.GetName())
-	if err != nil {
-		return nil, toStatus(err)
-	}
-	data, err := config.FormatIdentity(id)
+	data, version, err := s.svc.IdentityFile(ctx, req.GetName())
 	if err != nil {
 		return nil, toStatus(err)
 	}
@@ -280,13 +290,15 @@ func (s *Server) GetIdentityConfig(ctx context.Context, req *cagov1.GetIdentityC
 }
 
 // ApplyIdentityConfig replaces the configuration of the Identity the
-// document names, if it is still at the version the caller read.
+// document names, if it is still at the version the caller read. The
+// document is stored as written.
 func (s *Server) ApplyIdentityConfig(ctx context.Context, req *cagov1.ApplyIdentityConfigRequest) (*cagov1.ApplyIdentityConfigResponse, error) {
-	id, err := config.ParseIdentity([]byte(req.GetYaml()))
+	text := []byte(req.GetYaml())
+	id, err := config.ParseIdentity(text)
 	if err != nil {
 		return nil, toStatus(err)
 	}
-	version, err := s.svc.ReplaceIdentity(ctx, id, req.GetVersion())
+	version, err := s.svc.ReplaceIdentity(ctx, id, text, req.GetVersion())
 	if err != nil {
 		return nil, toStatus(err)
 	}
@@ -315,13 +327,9 @@ func (s *Server) MoveStorage(ctx context.Context, req *cagov1.MoveStorageRequest
 	return &cagov1.MoveStorageResponse{}, toStatus(s.svc.MoveStorage(ctx, req.GetDir()))
 }
 
-// GetSettings returns settings.yaml and the storage directory.
+// GetSettings returns settings.yaml, as written, and the storage directory.
 func (s *Server) GetSettings(ctx context.Context, _ *cagov1.GetSettingsRequest) (*cagov1.GetSettingsResponse, error) {
-	settings, storage, version, err := s.svc.Settings(ctx)
-	if err != nil {
-		return nil, toStatus(err)
-	}
-	data, err := config.FormatSettings(settings)
+	data, storage, version, err := s.svc.SettingsFile(ctx)
 	if err != nil {
 		return nil, toStatus(err)
 	}
@@ -329,13 +337,14 @@ func (s *Server) GetSettings(ctx context.Context, _ *cagov1.GetSettingsRequest) 
 }
 
 // ApplySettings replaces settings.yaml, but for the storage, if it is still
-// at the version the caller read.
+// at the version the caller read. The document is stored as written.
 func (s *Server) ApplySettings(ctx context.Context, req *cagov1.ApplySettingsRequest) (*cagov1.ApplySettingsResponse, error) {
-	settings, err := config.ParseSettings([]byte(req.GetYaml()))
+	text := []byte(req.GetYaml())
+	settings, err := config.ParseSettings(text)
 	if err != nil {
 		return nil, toStatus(err)
 	}
-	version, err := s.svc.ReplaceSettings(ctx, settings, req.GetVersion())
+	version, err := s.svc.ReplaceSettings(ctx, settings, text, req.GetVersion())
 	if err != nil {
 		return nil, toStatus(err)
 	}
@@ -494,6 +503,13 @@ func toMachineSummary(s app.MachineSummary) *cagov1.MachineSummary {
 	}
 	if m.Identity != nil {
 		summary.Identity = m.Identity.String()
+	}
+	if u := s.Usage; u != nil {
+		summary.DiskUsed = &u.Disk
+		if !u.Started.IsZero() {
+			started := u.Started.Unix()
+			summary.StartedUnix = &started
+		}
 	}
 	return summary
 }

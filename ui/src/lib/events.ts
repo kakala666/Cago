@@ -30,8 +30,18 @@ const handlers: Handlers = {
         state: ev.state,
         progress: ev.state === MachineState.MachineStarting ? m.progress : null,
         failure: ev.failure ?? (busy ? null : m.failure),
+        // Not running, it has not started; running, the list says since when.
+        started: ev.state === MachineState.MachineRunning ? m.started : null,
       };
     });
+    // Started or stopped: when it started and the disk it uses, which only
+    // the list knows.
+    if (
+      known &&
+      (ev.state === MachineState.MachineRunning || ev.state === MachineState.MachineStopped)
+    ) {
+      void qc.invalidateQueries({ queryKey: queryKeys.machines });
+    }
     // A new Machine: its row needs what only the list has.
     if (!known && ev.state !== MachineState.MachineDeleted) {
       void qc.invalidateQueries({ queryKey: queryKeys.machines });
@@ -97,6 +107,8 @@ const handlers: Handlers = {
   /** The Machine's Snapshots: read again. */
   "machine:snapshot": (qc, ev) => {
     void qc.invalidateQueries({ queryKey: queryKeys.snapshots(ev.machine) });
+    // The disk it uses, Snapshots included.
+    void qc.invalidateQueries({ queryKey: queryKeys.machines });
   },
   /**
    * The Identities, the Identity's details and Secrets' status, and the details of the Machines

@@ -80,10 +80,19 @@ export interface FakeOptions {
   chosenFolder?: string;
   /** How long moving the storage takes, in milliseconds. */
   moveStorageMs?: number;
+  /**
+   * How many bytes moving the storage to another disk copies; null when
+   * it could not be measured. 23.4 GiB by default.
+   */
+  storageSize?: number | null;
+  /** How long measuring the storage takes, in milliseconds. */
+  planStorageMs?: number;
   /** The Host Checks' results; by default, every check passes. */
   hostChecks?: HostCheck[];
   /** The Machines' Snapshots; none by default. */
   snapshots?: Record<string, Snapshot[]>;
+  /** Snapshots are taken without their notes, as by a cagod older than notes. */
+  dropNotes?: boolean;
   /**
    * The Identities, by name or with details; by default, personal and work.
    * Their Machines are those of machines bound to them.
@@ -192,6 +201,8 @@ export interface FakeControl {
   editSettings(mirrors: string[]): void;
   /** Cago's settings as the fake has them. */
   settings(): Settings;
+  /** How many measurings of a storage move were canceled. */
+  storagePlansCanceled(): number;
   /** The proxy passwords stored, by Machine. */
   readonly proxyPasswords: Readonly<Record<string, string>>;
   /** The folders the folder dialog was opened at, in order. */
@@ -297,6 +308,7 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
     imageMirrors: [...settings.imageMirrors],
     version: `s${String(settingsSaves)}`,
   });
+  let storagePlansCanceled = 0;
   /** Refuses, as cagod does, a save at another version than the current one. */
   function checkVersion(current: string, version: string, message: string) {
     if (version !== "" && version !== current) throw new ApiError("config-changed", message);
@@ -487,7 +499,17 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
       machines =
         state === MachineState.MachineDeleted
           ? machines.filter((m) => m.name !== name)
-          : machines.map((m) => (m.name === name ? { ...m, state } : m));
+          : machines.map((m) =>
+              m.name === name
+                ? {
+                    ...m,
+                    state,
+                    // As cagod says: since it started, while it runs.
+                    started:
+                      state === MachineState.MachineRunning ? (m.started ?? Date.now()) : null,
+                  }
+                : m,
+            );
       const d = detailOf(name);
       if (d && state !== MachineState.MachineRunning) {
         // Not running, it forwards nothing and syncs nothing; its rules stay.
@@ -595,6 +617,7 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
       settingsSaves++;
     },
     settings: copy,
+    storagePlansCanceled: () => storagePlansCanceled,
     uiPrefs: () => ({ language: langChoice, terminalHeight }),
   };
 
@@ -913,13 +936,30 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
         }
         return Promise.resolve((snapshots.get(machine) ?? []).map((x) => ({ ...x })));
       },
-      create: (machine, name) =>
-        snapshotOp(machine, name, Change.ChangeCreated, (list, n) => {
+      create: async (machine, name, note) => {
+        const kept = note.trim();
+        // As cagod's control-char rule: one line, nothing invisible.
+        if (/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(kept)) {
+          throw new ApiError(
+            "control-char",
+            "Write it on one line, without tabs or invisible characters.",
+            "note",
+          );
+        }
+        await snapshotOp(machine, name, Change.ChangeCreated, (list, n) => {
           if (list.some((x) => x.name === n)) {
             throw new ApiError("already-exists", `${n} already exists.`, "name");
           }
-          list.push({ name: n, created: Date.now() });
-        }),
+          const dropped = kept !== "" && opts.dropNotes === true;
+          list.push({ name: n, created: Date.now(), ...(kept && !dropped ? { note: kept } : {}) });
+        });
+        if (kept !== "" && opts.dropNotes) {
+          throw new ApiError(
+            "note-not-saved",
+            `The snapshot ${name.toLowerCase()} was taken, but cagod is from an older Cago and did not keep its note.`,
+          );
+        }
+      },
       restore: (machine, name) =>
         snapshotOp(machine, name, Change.ChangeRestored, (list, n) => {
           snapshotIndex(list, n);
@@ -1026,6 +1066,42 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
         return Promise.resolve(copy().version);
       },
       chooseStorageDir: () => Promise.resolve(opts.chosenFolder ?? "D:\\CagoData"),
+      planStorageMove: async (dir, signal) => {
+        await new Promise<void>((resolve, reject) => {
+          const timer = setTimeout(resolve, opts.planStorageMs ?? 0);
+          signal?.addEventListener(
+            "abort",
+            () => {
+              clearTimeout(timer);
+              storagePlansCanceled++;
+              reject(new ApiError("canceled", "Canceled."));
+            },
+            { once: true },
+          );
+        });
+        const from = settings.storageDir;
+        const lower = (p: string) => p.toLowerCase();
+        if (lower(dir) === lower(from)) {
+          throw new ApiError("storage-same", `The storage is already in ${from}.`);
+        }
+        if (lower(dir).startsWith(`${lower(from)}\\`)) {
+          throw new ApiError(
+            "storage-inside",
+            `${dir} is inside the storage's folder ${from}: choose a folder outside it.`,
+          );
+        }
+        // Windows paths: a drive is a disk.
+        const sameDisk = lower(dir.slice(0, 2)) === lower(from.slice(0, 2));
+        const size =
+          opts.storageSize === undefined ? Math.round(23.4 * 1024 ** 3) : opts.storageSize;
+        return {
+          from,
+          to: dir,
+          sameDisk,
+          size: sameDisk || size === null ? 0 : size,
+          measured: !sameDisk && size !== null,
+        };
+      },
       moveStorage: async (dir) => {
         const running = machines
           .filter((m) => m.state === MachineState.MachineRunning)
@@ -1189,6 +1265,8 @@ function fakeShellInput(t: FakeShell, keys: string, end: (e: TerminalEnd) => voi
 
 /** Machines to look at in `pnpm dev:fake`: one in each state. */
 export function sampleMachines(): MachineRow[] {
+  const gib = 1024 ** 3;
+  const disk = 100 * gib;
   return [
     {
       name: "work",
@@ -1196,6 +1274,9 @@ export function sampleMachines(): MachineRow[] {
       state: MachineState.MachineRunning,
       identity: "work",
       ports: 3,
+      started: Date.now() - (3 * 60 + 25) * 60_000,
+      diskUsed: 23.4 * gib,
+      diskSize: disk,
     },
     {
       name: "oss",
@@ -1203,9 +1284,25 @@ export function sampleMachines(): MachineRow[] {
       state: MachineState.MachineStopped,
       identity: "personal",
       ports: 0,
+      diskUsed: 41.7 * gib,
+      diskSize: disk,
     },
-    { name: "scratch", state: MachineState.MachineNotCreated, ports: 0 },
-    { name: "legacy", display: "Old VM", state: MachineState.MachineBroken, ports: 0 },
+    {
+      name: "scratch",
+      state: MachineState.MachineNotCreated,
+      ports: 0,
+      diskUsed: 0,
+      diskSize: disk,
+    },
+    // Its disk outgrew its size, with its snapshots.
+    {
+      name: "legacy",
+      display: "Old VM",
+      state: MachineState.MachineBroken,
+      ports: 0,
+      diskUsed: 27.1 * gib,
+      diskSize: 20 * gib,
+    },
     { name: "spike", state: MachineState.MachineRunning, identity: "personal", ports: 0 },
   ];
 }
@@ -1250,7 +1347,7 @@ export function sampleSnapshots(): Record<string, Snapshot[]> {
   const day = 24 * 60 * 60 * 1000;
   return {
     oss: [
-      { name: "clean", created: Date.now() - 30 * day },
+      { name: "clean", created: Date.now() - 30 * day, note: "Fresh install, tools only" },
       { name: "before-upgrade", created: Date.now() - 2 * day },
     ],
     work: [{ name: "baseline", created: Date.now() - 7 * day }],

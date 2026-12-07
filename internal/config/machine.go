@@ -93,7 +93,13 @@ var errProxyPasswordInFile = &ProblemError{
 	Reason: "proxy/password-in-file", msg: "the proxy password must not be written in the file; store it as a secret",
 }
 
-// ParseMachine parses and validates a machine.yaml document.
+// newMachine is a Machine with the defaults, which a file read fills in
+// for what it leaves out; tests change them.
+var newMachine = domain.NewMachine
+
+// ParseMachine parses and validates a machine.yaml document. What it leaves
+// out has the defaults, as they are when it is read: they are not written
+// into the file.
 func ParseMachine(data []byte) (domain.Machine, error) {
 	var f machineFile
 	if err := decode(data, "Machine", &f); err != nil {
@@ -103,7 +109,7 @@ func ParseMachine(data []byte) (domain.Machine, error) {
 	if err != nil {
 		return domain.Machine{}, fieldErr("name", err)
 	}
-	m := domain.NewMachine(name)
+	m := newMachine(name)
 	m.DisplayName = f.DisplayName
 	if err := applyBody(&m, f.MachineBody); err != nil {
 		return domain.Machine{}, err

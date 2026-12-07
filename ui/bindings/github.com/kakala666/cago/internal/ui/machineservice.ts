@@ -114,9 +114,11 @@ export function SetProxyPassword(name: string, password: string): $CancellablePr
 }
 
 /**
- * SettingsToYAML writes settings into the machine.yaml text, keeping
- * everything else in it, and returns the result, formatted as cagod does.
- * A setting cagod would refuse fails with its field.
+ * SettingsToYAML writes settings into the machine.yaml text and returns the
+ * result: text as the user wrote it, but where the settings change it
+ * (config.EditMachine), so its comments, quotes and order stay and the
+ * defaults it leaves out stay unwritten. A setting cagod would refuse
+ * fails with its field.
  */
 export function SettingsToYAML(text: string, settings: $models.MachineSettings): $CancellablePromise<string> {
     return $Call.ByID(1128421556, text, settings);

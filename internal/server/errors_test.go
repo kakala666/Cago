@@ -412,7 +412,7 @@ func TestErrors_AStartRefusedForMountsNamesThem(t *testing.T) {
 	host, err := domain.ParseHostPath("D:/elsewhere")
 	assert.NilError(t, err)
 	m.Layer.Mounts = []domain.Mount{{Host: host, Target: target}}
-	_, err = e.store.SaveMachine(m)
+	_, err = e.store.SaveMachine(m, nil)
 	assert.NilError(t, err)
 
 	_, err = e.client.StartMachine(ctx, &cagov1.StartMachineRequest{Name: "work"})

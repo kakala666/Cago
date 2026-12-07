@@ -23,7 +23,7 @@ func TestGetAndReplaceMachine(t *testing.T) {
 	assert.NilError(t, err)
 	m.Resources.CPUs = 2
 	m.DisplayName = "edited"
-	_, err = h.svc.ReplaceMachine(t.Context(), m, "")
+	_, err = h.svc.ReplaceMachine(t.Context(), m, nil, "")
 	assert.NilError(t, err)
 
 	again, _, err := h.svc.GetMachine(t.Context(), "work")
@@ -34,11 +34,11 @@ func TestGetAndReplaceMachine(t *testing.T) {
 	shrink := again
 	shrink.Resources.Disk = must(domain.ParseSize("20GiB"))
 	var resErr *domain.ResourcesError
-	_, err = h.svc.ReplaceMachine(t.Context(), shrink, "")
+	_, err = h.svc.ReplaceMachine(t.Context(), shrink, nil, "")
 	assert.Assert(t, errors.As(err, &resErr), "same checks as UpdateMachine")
 
 	ghost := domain.NewMachine(must(domain.ParseMachineName("ghost")))
-	_, err = h.svc.ReplaceMachine(t.Context(), ghost, "")
+	_, err = h.svc.ReplaceMachine(t.Context(), ghost, nil, "")
 	assert.Assert(t, errors.Is(err, domain.ErrNotFound))
 }
 
@@ -57,7 +57,7 @@ func TestIdentitiesQueriesAndReplace(t *testing.T) {
 	assert.NilError(t, err)
 	id.Git = domain.GitConfig{UserName: "kakala666", Email: "a@example.com"}
 	id.Description = "公司账号"
-	_, err = h.svc.ReplaceIdentity(t.Context(), id, "")
+	_, err = h.svc.ReplaceIdentity(t.Context(), id, nil, "")
 	assert.NilError(t, err)
 	again, _, err := h.svc.GetIdentity(t.Context(), "work")
 	assert.NilError(t, err)
@@ -66,7 +66,7 @@ func TestIdentitiesQueriesAndReplace(t *testing.T) {
 	assert.Equal(t, ids[1].Description, "公司账号", "ListIdentities returns the description")
 
 	ghost := domain.Identity{Name: must(domain.ParseIdentityName("ghost"))}
-	_, err = h.svc.ReplaceIdentity(t.Context(), ghost, "")
+	_, err = h.svc.ReplaceIdentity(t.Context(), ghost, nil, "")
 	assert.Assert(t, errors.Is(err, domain.ErrNotFound))
 }
 
@@ -139,7 +139,7 @@ func TestMachineTools_AsAtStart(t *testing.T) {
 
 	// A Tool that is no longer defined: an error says which.
 	m.Tools = []domain.ToolSelection{{Name: must(domain.ParseToolName("deno"))}}
-	_, err := h.store.SaveMachine(m)
+	_, err := h.store.SaveMachine(m, nil)
 	assert.NilError(t, err)
 	_, err = h.svc.MachineTools(t.Context(), "work")
 	var unknown *domain.UnknownToolError
