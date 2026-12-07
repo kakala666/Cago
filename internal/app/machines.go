@@ -214,7 +214,7 @@ func (s *Service) StartMachine(ctx context.Context, name string) error {
 	if err := s.checkMemory(ctx, m); err != nil {
 		return err
 	}
-	return s.transition(ctx, m.Name, MachineStarting, MachineRunning, func() error {
+	return s.transition(ctx, m.Name, StatusStarting, MachineStarting, MachineRunning, func() error {
 		return s.d.Runtime.Start(ctx, spec, func(p StartProgress) {
 			s.events.publish(Event{Machine: m.Name.String(), Progress: &p})
 		})
@@ -231,7 +231,7 @@ func (s *Service) StopMachine(ctx context.Context, name string) error {
 }
 
 func (s *Service) stop(ctx context.Context, name domain.MachineName) error {
-	return s.transition(ctx, name, MachineStopping, MachineStopped, func() error {
+	return s.transition(ctx, name, StatusStopping, MachineStopping, MachineStopped, func() error {
 		return s.d.Runtime.Stop(ctx, name)
 	})
 }
@@ -321,12 +321,17 @@ func (s *Service) saveMachine(m domain.Machine) (string, error) {
 	return saved, nil
 }
 
-// ListMachines lists Machines with their status. Configuration files that
-// cannot be loaded are reported as problems.
+// ListMachines lists Machines with their status: starting or stopping while
+// a start or stop is in progress, otherwise the Runtime's. Configuration
+// files that cannot be loaded are reported as problems.
 func (s *Service) ListMachines(ctx context.Context) ([]MachineSummary, []domain.LoadProblem, error) {
 	machines, problems := s.d.Store.ListMachines()
 	list := make([]MachineSummary, 0, len(machines))
 	for _, m := range machines {
+		if doing, ok := s.busy.doing(m.Name); ok {
+			list = append(list, MachineSummary{Machine: m, Status: doing})
+			continue
+		}
 		status, err := s.d.Runtime.Status(ctx, m.Name)
 		if err != nil {
 			return nil, nil, err

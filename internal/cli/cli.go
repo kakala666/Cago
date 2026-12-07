@@ -77,7 +77,11 @@ func Run(ctx context.Context, env Env) int {
 	c := &cmdCtx{ctx: ctx, env: env, p: i18n.New(env.Lang), code: exitOK}
 	args := env.Args
 	if len(args) > 0 && !isSubcommand(args[0]) && args[0] != "" && args[0][0] != '-' {
-		return c.exec(args[0], args[1:])
+		command := args[1:]
+		if len(command) > 0 && command[0] == "--" {
+			command = command[1:] // a separator, as in `cago run MACHINE -- COMMAND`
+		}
+		return c.exec(args[0], command)
 	}
 	root := c.root()
 	root.SetArgs(args)
