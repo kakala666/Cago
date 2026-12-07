@@ -253,6 +253,9 @@ func TestFieldOf(t *testing.T) {
 	_, err = config.ParseMachine([]byte("apiVersion: cago/v1\nkind: Machine\nname: w\nresources: {disk: 1GiB}\n"))
 	assert.Equal(t, config.FieldOf(err), "resources.disk", "below the minimum")
 	assert.Equal(t, config.FieldOf(errors.New("other")), "")
+	ghost, _ := domain.ParseIdentityName("ghost")
+	assert.Equal(t, config.FieldOf(fmt.Errorf("checking: %w", &domain.UnknownIdentityError{Identity: ghost})), "identity",
+		"the Identity a Machine is bound to")
 }
 
 func TestFieldLine(t *testing.T) {

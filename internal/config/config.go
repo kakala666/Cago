@@ -103,6 +103,9 @@ func FieldOf(err error) string {
 	if re, ok := errors.AsType[*domain.ResourcesError](err); ok && re.Resource != "" {
 		return "resources." + re.Resource
 	}
+	if _, ok := errors.AsType[*domain.UnknownIdentityError](err); ok {
+		return "identity"
+	}
 	return ""
 }
 

@@ -23,22 +23,32 @@ func (e *IdentityInUseError) Error() string {
 }
 
 // CreateIdentity stores a new, empty Identity.
-func (s *Service) CreateIdentity(_ context.Context, name string) (domain.Identity, error) {
+func (s *Service) CreateIdentity(ctx context.Context, name string) (domain.Identity, error) {
 	n, err := domain.ParseIdentityName(name)
 	if err != nil {
 		return domain.Identity{}, err
 	}
 	id := domain.Identity{Name: n}
-	defer s.lockIdentity(n.String())()
-	if err := s.d.Store.CreateIdentity(id); err != nil {
+	if _, err := s.CreateIdentityFrom(ctx, id); err != nil {
 		return domain.Identity{}, err
 	}
-	change := &IdentityChange{Name: n.String(), Change: ChangeCreated}
-	if _, v, err := s.d.Store.LoadIdentityVersion(n); err == nil {
-		change.Version = v
-	}
-	s.events.publish(Event{Identity: change})
 	return id, nil
+}
+
+// CreateIdentityFrom stores a new Identity with the whole configuration id,
+// if it is valid, and returns the version stored; an invalid one stores
+// nothing.
+func (s *Service) CreateIdentityFrom(_ context.Context, id domain.Identity) (string, error) {
+	if err := id.Validate(); err != nil {
+		return "", err
+	}
+	defer s.lockIdentity(id.Name.String())()
+	version, err := s.d.Store.CreateIdentity(id)
+	if err != nil {
+		return "", err
+	}
+	s.events.publish(Event{Identity: &IdentityChange{Name: id.Name.String(), Change: ChangeCreated, Version: version}})
+	return version, nil
 }
 
 // DeleteIdentity deletes an Identity and the directories Cago manages for it.

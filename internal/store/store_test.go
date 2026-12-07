@@ -25,6 +25,9 @@ func newStore(t *testing.T) (s *store.Store, root string) {
 	return s, root
 }
 
+// created is the error of a Create method, without the version.
+func created(_ string, err error) error { return err }
+
 func machine(t *testing.T, name string) domain.Machine {
 	t.Helper()
 	n, err := domain.ParseMachineName(name)
@@ -46,7 +49,7 @@ func TestMachines_CreateLoadSaveDelete(t *testing.T) {
 	s, root := newStore(t)
 	m := machine(t, "work")
 
-	assert.NilError(t, s.CreateMachine(m))
+	assert.NilError(t, created(s.CreateMachine(m)))
 	_, err := os.Stat(filepath.Join(root, "machines", "work", "machine.yaml"))
 	assert.NilError(t, err, "machines/<name>/machine.yaml")
 
@@ -69,8 +72,8 @@ func TestMachines_CreateLoadSaveDelete(t *testing.T) {
 func TestMachines_CreateFailsIfItExists(t *testing.T) {
 	t.Parallel()
 	s, _ := newStore(t)
-	assert.NilError(t, s.CreateMachine(machine(t, "work")))
-	err := s.CreateMachine(machine(t, "work"))
+	assert.NilError(t, created(s.CreateMachine(machine(t, "work"))))
+	_, err := s.CreateMachine(machine(t, "work"))
 	assert.Assert(t, errors.Is(err, store.ErrExists), "got %v", err)
 }
 
@@ -89,7 +92,7 @@ func TestMachines_ListSkipsBrokenFilesButReportsThem(t *testing.T) {
 	t.Parallel()
 	s, root := newStore(t)
 	for _, n := range []string{"zeta", "alpha"} {
-		assert.NilError(t, s.CreateMachine(machine(t, n)))
+		assert.NilError(t, created(s.CreateMachine(machine(t, n))))
 	}
 	broken := filepath.Join(root, "machines", "broken")
 	assert.NilError(t, os.MkdirAll(broken, 0o755))
@@ -126,7 +129,7 @@ func TestMachines_SaveLeavesNoTemporaryFiles(t *testing.T) {
 	t.Parallel()
 	s, root := newStore(t)
 	m := machine(t, "work")
-	assert.NilError(t, s.CreateMachine(m))
+	assert.NilError(t, created(s.CreateMachine(m)))
 	_, err := s.SaveMachine(m)
 	assert.NilError(t, err)
 
@@ -145,9 +148,9 @@ func identity(t *testing.T, name string) domain.Identity {
 func TestIdentities_CreateLoadListDelete(t *testing.T) {
 	t.Parallel()
 	s, _ := newStore(t)
-	assert.NilError(t, s.CreateIdentity(identity(t, "work")))
-	assert.NilError(t, s.CreateIdentity(identity(t, "personal")))
-	assert.Assert(t, errors.Is(s.CreateIdentity(identity(t, "work")), store.ErrExists))
+	assert.NilError(t, created(s.CreateIdentity(identity(t, "work"))))
+	assert.NilError(t, created(s.CreateIdentity(identity(t, "personal"))))
+	assert.Assert(t, errors.Is(created(s.CreateIdentity(identity(t, "work"))), store.ErrExists))
 
 	loaded, err := s.LoadIdentity(identity(t, "work").Name)
 	assert.NilError(t, err)
@@ -228,11 +231,13 @@ func TestVersions_ChangeWithTheFile(t *testing.T) {
 	t.Parallel()
 	s, root := newStore(t)
 	m := machine(t, "work")
-	assert.NilError(t, s.CreateMachine(m))
+	v0, err := s.CreateMachine(m)
+	assert.NilError(t, err)
 
 	_, v1, err := s.LoadMachineVersion(m.Name)
 	assert.NilError(t, err)
 	assert.Assert(t, v1 != "")
+	assert.Equal(t, v1, v0, "Create returns the version of what it wrote")
 	_, again, err := s.LoadMachineVersion(m.Name)
 	assert.NilError(t, err)
 	assert.Equal(t, again, v1, "the same file, the same version")
@@ -254,9 +259,11 @@ func TestVersions_ChangeWithTheFile(t *testing.T) {
 	assert.Assert(t, edited != saved, "an edit by hand changes it too")
 
 	id := identity(t, "team")
-	assert.NilError(t, s.CreateIdentity(id))
+	icreated, err := s.CreateIdentity(id)
+	assert.NilError(t, err)
 	_, iv, err := s.LoadIdentityVersion(id.Name)
 	assert.NilError(t, err)
+	assert.Equal(t, iv, icreated)
 	id.Git.Email = "a@example.com"
 	isaved, err := s.SaveIdentity(id)
 	assert.NilError(t, err)
