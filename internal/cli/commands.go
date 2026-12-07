@@ -19,6 +19,7 @@ import (
 
 	cagov1 "github.com/kakala666/cago/api/gen/cago/v1"
 	"github.com/kakala666/cago/internal/hostsetup"
+	"github.com/kakala666/cago/internal/i18n/reason"
 )
 
 func (c *cmdCtx) createCmd() *cobra.Command {
@@ -176,19 +177,19 @@ func (c *cmdCtx) editCmd() *cobra.Command {
 		RunE: func(_ *cobra.Command, a []string) error {
 			return c.call(a[0], func(client cagov1.CagoServiceClient) error {
 				if identity {
-					return c.editYAML(a[0], func() (string, error) {
+					return c.editYAML(a[0], func() (string, string, error) {
 						r, err := client.GetIdentityConfig(c.ctx, &cagov1.GetIdentityConfigRequest{Name: a[0]})
-						return r.GetYaml(), err
-					}, func(doc string) error {
-						_, err := client.ApplyIdentityConfig(c.ctx, &cagov1.ApplyIdentityConfigRequest{Yaml: doc})
+						return r.GetYaml(), r.GetVersion(), err
+					}, func(doc, version string) error {
+						_, err := client.ApplyIdentityConfig(c.ctx, &cagov1.ApplyIdentityConfigRequest{Yaml: doc, Version: version})
 						return err
 					})
 				}
-				return c.editYAML(a[0], func() (string, error) {
+				return c.editYAML(a[0], func() (string, string, error) {
 					r, err := client.GetMachineConfig(c.ctx, &cagov1.GetMachineConfigRequest{Name: a[0]})
-					return r.GetYaml(), err
-				}, func(doc string) error {
-					_, err := client.ApplyMachineConfig(c.ctx, &cagov1.ApplyMachineConfigRequest{Yaml: doc})
+					return r.GetYaml(), r.GetVersion(), err
+				}, func(doc, version string) error {
+					_, err := client.ApplyMachineConfig(c.ctx, &cagov1.ApplyMachineConfigRequest{Yaml: doc, Version: version})
 					return err
 				})
 			})
@@ -198,10 +199,12 @@ func (c *cmdCtx) editCmd() *cobra.Command {
 	return cmd
 }
 
-// editYAML fetches a document, lets the user edit it and applies the result.
-// If applying fails, the edited file is kept and its path printed.
-func (c *cmdCtx) editYAML(name string, get func() (string, error), apply func(string) error) error {
-	doc, err := get()
+// editYAML fetches a document and its version, lets the user edit it and
+// applies the result at that version: cagod refuses it if the document
+// changed meanwhile. If applying fails, the edited file is kept and its path
+// printed.
+func (c *cmdCtx) editYAML(name string, get func() (doc, version string, err error), apply func(doc, version string) error) error {
+	doc, version, err := get()
 	if err != nil {
 		return err
 	}
@@ -226,8 +229,13 @@ func (c *cmdCtx) editYAML(name string, get func() (string, error), apply func(st
 		c.say("config.unchanged")
 		return nil
 	}
-	if err := apply(string(edited)); err != nil {
-		c.fail(err, name)
+	if err := apply(string(edited), version); err != nil {
+		if code, _ := reason.Code(err); code == "config-changed" {
+			c.printf(c.env.Stderr, "%s\n", c.p.T("config.changed", name))
+			c.code = exitError
+		} else {
+			c.fail(err, name)
+		}
 		c.say("config.kept", path)
 		return nil
 	}

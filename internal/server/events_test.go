@@ -166,3 +166,63 @@ func TestWatchEvents_RejectsAnInvalidMachineName(t *testing.T) {
 	_, err = stream.Recv()
 	assert.Equal(t, status.Code(err), codes.InvalidArgument, "%v", err)
 }
+
+func TestWatchEvents_StreamsConfigurationAndSnapshotChanges(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	ctx := t.Context()
+	_, err := e.client.CreateMachine(ctx, &cagov1.CreateMachineRequest{Name: "work"})
+	assert.NilError(t, err)
+	_, err = e.client.StartMachine(ctx, &cagov1.StartMachineRequest{Name: "work"})
+	assert.NilError(t, err)
+	_, err = e.client.StopMachine(ctx, &cagov1.StopMachineRequest{Name: "work"})
+	assert.NilError(t, err)
+	all := watch(t, e, "")
+	work := watch(t, e, "work")
+
+	got, err := e.client.GetMachineConfig(ctx, &cagov1.GetMachineConfigRequest{Name: "work"})
+	assert.NilError(t, err)
+	applied, err := e.client.ApplyMachineConfig(ctx, &cagov1.ApplyMachineConfigRequest{Yaml: got.GetYaml()})
+	assert.NilError(t, err)
+	_, err = e.client.CreateSnapshot(ctx, &cagov1.CreateSnapshotRequest{Machine: "work", Snapshot: "clean"})
+	assert.NilError(t, err)
+	_, err = e.client.CreateIdentity(ctx, &cagov1.CreateIdentityRequest{Name: "team"})
+	assert.NilError(t, err)
+	_, err = e.client.DeleteIdentity(ctx, &cagov1.DeleteIdentityRequest{Name: "team"})
+	assert.NilError(t, err)
+
+	render := func(ev *cagov1.WatchEventsResponse) string {
+		switch {
+		case ev.GetConfigChanged() != nil:
+			return fmt.Sprintf("%s config version=%v", ev.GetMachine(), ev.GetConfigChanged().GetVersion() == applied.GetVersion())
+		case ev.GetSnapshotChanged() != nil:
+			s := ev.GetSnapshotChanged()
+			return fmt.Sprintf("%s snapshot %s %s", ev.GetMachine(), s.GetSnapshot(), s.GetChange())
+		case ev.GetIdentityChanged() != nil:
+			id := ev.GetIdentityChanged()
+			return fmt.Sprintf("%q identity %s %s version=%v", ev.GetMachine(), id.GetIdentity(), id.GetChange(), id.GetVersion() != "")
+		default:
+			return fmt.Sprintf("unexpected %v", ev)
+		}
+	}
+	receive := func(stream cagov1.CagoService_WatchEventsClient, n int) []string {
+		var out []string
+		for range n {
+			ev, err := stream.Recv()
+			assert.NilError(t, err)
+			out = append(out, render(ev))
+		}
+		return out
+	}
+	assert.DeepEqual(t, receive(all, 4), []string{
+		"work config version=true",
+		"work snapshot clean CHANGE_CREATED",
+		`"" identity team CHANGE_CREATED version=true`,
+		`"" identity team CHANGE_DELETED version=false`,
+	})
+	// A subscription to one Machine has no Identity events.
+	assert.DeepEqual(t, receive(work, 2), []string{
+		"work config version=true",
+		"work snapshot clean CHANGE_CREATED",
+	})
+}

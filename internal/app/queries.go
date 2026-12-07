@@ -11,15 +11,21 @@ import (
 	"github.com/kakala666/cago/internal/domain"
 )
 
-// GetMachine returns a Machine's configuration.
-func (s *Service) GetMachine(_ context.Context, name string) (domain.Machine, error) {
-	return s.load(name)
+// GetMachine returns a Machine's configuration and its version.
+func (s *Service) GetMachine(_ context.Context, name string) (domain.Machine, string, error) {
+	n, err := domain.ParseMachineName(name)
+	if err != nil {
+		return domain.Machine{}, "", err
+	}
+	return s.d.Store.LoadMachineVersion(n)
 }
 
 // ReplaceMachine replaces a Machine's whole configuration (e.g. after `cago
-// edit`), with the same checks as UpdateMachine.
-func (s *Service) ReplaceMachine(ctx context.Context, m domain.Machine) error {
-	return s.UpdateMachine(ctx, m.Name.String(), func(current *domain.Machine) error {
+// edit`), with the same checks as UpdateMachine, and returns its new
+// version. A caller that read the configuration at version fails with
+// ConfigChangedError if it changed since; an empty version is not checked.
+func (s *Service) ReplaceMachine(ctx context.Context, m domain.Machine, version string) (string, error) {
+	return s.updateMachine(ctx, m.Name.String(), version, func(current *domain.Machine) error {
 		*current = m
 		return nil
 	})
@@ -30,20 +36,43 @@ func (s *Service) ListIdentities(_ context.Context) ([]domain.Identity, []domain
 	return s.d.Store.ListIdentities()
 }
 
-// GetIdentity returns an Identity's configuration.
-func (s *Service) GetIdentity(_ context.Context, name string) (domain.Identity, error) {
-	return s.loadIdentity(name)
+// GetIdentity returns an Identity's configuration and its version.
+func (s *Service) GetIdentity(_ context.Context, name string) (domain.Identity, string, error) {
+	n, err := domain.ParseIdentityName(name)
+	if err != nil {
+		return domain.Identity{}, "", err
+	}
+	return s.d.Store.LoadIdentityVersion(n)
 }
 
-// ReplaceIdentity replaces an existing Identity's whole configuration.
-func (s *Service) ReplaceIdentity(_ context.Context, id domain.Identity) error {
-	if _, err := s.d.Store.LoadIdentity(id.Name); err != nil {
-		return err
+// ReplaceIdentity replaces an existing Identity's whole configuration and
+// returns its new version. A caller that read the configuration at version
+// fails with ConfigChangedError if it changed since; an empty version is
+// not checked.
+func (s *Service) ReplaceIdentity(_ context.Context, id domain.Identity, version string) (string, error) {
+	defer s.lockIdentity(id.Name.String())()
+	_, current, err := s.d.Store.LoadIdentityVersion(id.Name)
+	if err != nil {
+		return "", err
+	}
+	if err := checkVersion(IdentityConfig, id.Name.String(), version, current); err != nil {
+		return "", err
 	}
 	if err := id.Validate(); err != nil {
-		return err
+		return "", err
 	}
-	return s.d.Store.SaveIdentity(id)
+	return s.saveIdentity(id)
+}
+
+// saveIdentity saves an existing Identity and publishes the change. Call it
+// while holding the Identity's lock.
+func (s *Service) saveIdentity(id domain.Identity) (string, error) {
+	saved, err := s.d.Store.SaveIdentity(id)
+	if err != nil {
+		return "", err
+	}
+	s.events.publish(Event{Identity: &IdentityChange{Name: id.Name.String(), Change: ChangeModified, Version: saved}})
+	return saved, nil
 }
 
 // TemplateSummary is a Template and whether it ships with Cago.

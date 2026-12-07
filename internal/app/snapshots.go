@@ -23,18 +23,18 @@ func (e *MachineStateError) Error() string {
 
 // CreateSnapshot saves the disk of a stopped Machine.
 func (s *Service) CreateSnapshot(ctx context.Context, machine, snapshot string) error {
-	return s.withStoppedSnapshot(ctx, machine, snapshot, s.d.Runtime.CreateSnapshot)
+	return s.withStoppedSnapshot(ctx, machine, snapshot, ChangeCreated, s.d.Runtime.CreateSnapshot)
 }
 
 // RestoreSnapshot rolls a stopped Machine's disk back to a Snapshot. Mounted
 // host directories are not affected.
 func (s *Service) RestoreSnapshot(ctx context.Context, machine, snapshot string) error {
-	return s.withStoppedSnapshot(ctx, machine, snapshot, s.d.Runtime.ApplySnapshot)
+	return s.withStoppedSnapshot(ctx, machine, snapshot, ChangeRestored, s.d.Runtime.ApplySnapshot)
 }
 
 // DeleteSnapshot removes a Snapshot of a stopped Machine.
 func (s *Service) DeleteSnapshot(ctx context.Context, machine, snapshot string) error {
-	return s.withStoppedSnapshot(ctx, machine, snapshot, s.d.Runtime.DeleteSnapshot)
+	return s.withStoppedSnapshot(ctx, machine, snapshot, ChangeDeleted, s.d.Runtime.DeleteSnapshot)
 }
 
 // ListSnapshots lists a Machine's Snapshots.
@@ -48,8 +48,9 @@ func (s *Service) ListSnapshots(ctx context.Context, machine string) ([]domain.S
 
 // withStoppedSnapshot runs a snapshot operation after checking the names and
 // that the Machine exists and is stopped: with Mounts, the runtime only
-// snapshots stopped VMs, and a never-started Machine has no disk yet.
-func (s *Service) withStoppedSnapshot(ctx context.Context, machine, snapshot string,
+// snapshots stopped VMs, and a never-started Machine has no disk yet. Once
+// op succeeds, it publishes the change.
+func (s *Service) withStoppedSnapshot(ctx context.Context, machine, snapshot string, change Change,
 	op func(context.Context, domain.MachineName, domain.SnapshotName) error,
 ) error {
 	m, err := s.load(machine)
@@ -66,7 +67,11 @@ func (s *Service) withStoppedSnapshot(ctx context.Context, machine, snapshot str
 	}
 	switch status {
 	case StatusStopped:
-		return op(ctx, m.Name, snap)
+		if err := op(ctx, m.Name, snap); err != nil {
+			return err
+		}
+		s.events.publish(Event{Machine: m.Name.String(), Snapshot: &SnapshotChange{Name: snap.String(), Change: change}})
+		return nil
 	case StatusNotCreated:
 		return &MachineStateError{Machine: m.Name.String(), Status: status, Need: "start it once before taking snapshots"}
 	default:

@@ -28,11 +28,18 @@ func IdentityScope(identity string) SecretScope {
 	return SecretScope{origin: domain.FromIdentity, owner: identity}
 }
 
+// SecretList is the Secrets a Machine or an Identity declares after a change
+// of them, and the version of its configuration with them.
+type SecretList struct {
+	Names   []string
+	Version string
+}
+
 // SetSecret stores a Secret value and declares the name in the Machine's or
 // Identity's configuration. A plain variable of the same name is a conflict.
-func (s *Service) SetSecret(ctx context.Context, scope SecretScope, name, value string) error {
+func (s *Service) SetSecret(ctx context.Context, scope SecretScope, name, value string) (SecretList, error) {
 	if _, err := domain.ParseEnvName(name); err != nil {
-		return err
+		return SecretList{}, err
 	}
 	return s.editLayer(scope, func(owner string, l *domain.Layer) error {
 		if _, plain := l.Env[name]; plain {
@@ -47,9 +54,9 @@ func (s *Service) SetSecret(ctx context.Context, scope SecretScope, name, value 
 }
 
 // DeleteSecret removes a Secret from the configuration and the credential store.
-func (s *Service) DeleteSecret(ctx context.Context, scope SecretScope, name string) error {
+func (s *Service) DeleteSecret(ctx context.Context, scope SecretScope, name string) (SecretList, error) {
 	var owner string
-	err := s.editLayer(scope, func(o string, l *domain.Layer) error {
+	list, err := s.editLayer(scope, func(o string, l *domain.Layer) error {
 		i := slices.Index(l.Secrets, name)
 		if i < 0 {
 			return fmt.Errorf("secret %s: %w", name, domain.ErrNotFound)
@@ -59,9 +66,9 @@ func (s *Service) DeleteSecret(ctx context.Context, scope SecretScope, name stri
 		return nil
 	})
 	if err != nil {
-		return err
+		return SecretList{}, err
 	}
-	return s.forgetSecrets(ctx, scope.origin, owner, []string{name})
+	return list, s.forgetSecrets(ctx, scope.origin, owner, []string{name})
 }
 
 // NoProxyUserError reports a proxy password for a Machine whose Egress has no
@@ -98,32 +105,52 @@ func (s *Service) DeleteProxyPassword(ctx context.Context, machine string) error
 }
 
 // editLayer loads the scope's configuration, applies edit to its layer and
-// saves the result if it is still valid.
-func (s *Service) editLayer(scope SecretScope, edit func(owner string, l *domain.Layer) error) error {
+// saves the result if it is still valid, holding the configuration's lock
+// as a save does. It returns the Secrets declared after.
+func (s *Service) editLayer(scope SecretScope, edit func(owner string, l *domain.Layer) error) (SecretList, error) {
 	if scope.origin == domain.FromIdentity {
-		id, err := s.loadIdentity(scope.owner)
+		n, err := domain.ParseIdentityName(scope.owner)
 		if err != nil {
-			return err
+			return SecretList{}, err
+		}
+		defer s.lockIdentity(n.String())()
+		id, err := s.d.Store.LoadIdentity(n)
+		if err != nil {
+			return SecretList{}, err
 		}
 		if err := edit(id.Name.String(), &id.Layer); err != nil {
-			return err
+			return SecretList{}, err
 		}
 		if err := id.Validate(); err != nil {
-			return err
+			return SecretList{}, err
 		}
-		return s.d.Store.SaveIdentity(id)
+		saved, err := s.saveIdentity(id)
+		return secretList(id.Layer, saved), err
 	}
-	m, err := s.load(scope.owner)
+	n, err := domain.ParseMachineName(scope.owner)
 	if err != nil {
-		return err
+		return SecretList{}, err
+	}
+	defer s.lockMachine(n.String())()
+	m, err := s.d.Store.LoadMachine(n)
+	if err != nil {
+		return SecretList{}, err
 	}
 	if err := edit(m.Name.String(), &m.Layer); err != nil {
-		return err
+		return SecretList{}, err
 	}
 	if err := m.Validate(); err != nil {
-		return err
+		return SecretList{}, err
 	}
-	return s.d.Store.SaveMachine(m)
+	saved, err := s.saveMachine(m)
+	return secretList(m.Layer, saved), err
+}
+
+func secretList(l domain.Layer, version string) SecretList {
+	if version == "" {
+		return SecretList{}
+	}
+	return SecretList{Names: append([]string{}, l.Secrets...), Version: version}
 }
 
 // forgetSecrets deletes Secret values, ignoring ones that are already gone.

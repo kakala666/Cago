@@ -2,6 +2,7 @@
 // `pnpm dev:fake`, in a browser without cagod or Wails.
 import {
   ApiError,
+  Change,
   EgressMode,
   HostCheckStatus,
   ImageKind,
@@ -44,7 +45,8 @@ export interface FakeOptions {
   failStarts?: Record<string, Failure>;
   /** The Machines' details; a Machine without gets plain ones. */
   details?: Record<string, MachineDetail>;
-  settings?: Settings;
+  /** Cago's settings; the fake keeps their version. */
+  settings?: Omit<Settings, "version">;
   /** What the folder dialog answers; "" is a cancel. */
   chosenFolder?: string;
   /** How long moving the storage takes, in milliseconds. */
@@ -99,6 +101,21 @@ export interface FakeControl {
   setHostChecks(checks: HostCheck[]): void;
   /** The configurations saved so far, as [machine, yaml]. */
   readonly saved: [string, string][];
+  /**
+   * Another client, as the CLI, saves a Machine's configuration; cagod
+   * reports it, unless silent (as when the event is lost).
+   */
+  editConfig(name: string, yaml: string, opts?: { silent?: boolean }): void;
+  /** Changes a Machine's details without a word. */
+  setDetail(name: string, detail: MachineDetail): void;
+  /** An Identity is created, modified or deleted, as cagod reports it. */
+  identity(name: string, change: Change): void;
+  /** A Snapshot of a Machine is created, restored or deleted, as cagod reports it. */
+  snapshot(machine: string, name: string, change: Change): void;
+  /** Another client saves Cago's image mirrors; no event tells of it. */
+  editSettings(mirrors: string[]): void;
+  /** Cago's settings as the fake has them. */
+  settings(): Settings;
 }
 
 /** A terminal session on the fake, with what the UI sent it. */
@@ -137,15 +154,35 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
   const listeners = new Map<string, Set<Handler>>();
   const pending = new Map<string, { resolve: () => void; reject: (e: ApiError) => void }>();
   const calls: [string, string][] = [];
-  let settings: Settings = { ...(opts.settings ?? defaultSettings) };
-  const copy = (): Settings => ({ ...settings, imageMirrors: [...settings.imageMirrors] });
+  let settings: Omit<Settings, "version"> = { ...(opts.settings ?? defaultSettings) };
+  // cagod's versions: a count of the saves, of the settings and of each Machine.
+  let settingsSaves = 0;
+  const configSaves = new Map<string, number>();
+  const configVersion = (name: string) => `v${String(configSaves.get(name) ?? 0)}`;
+  const copy = (): Settings => ({
+    ...settings,
+    imageMirrors: [...settings.imageMirrors],
+    version: `s${String(settingsSaves)}`,
+  });
+  /** Refuses, as cagod does, a save at another version than the current one. */
+  function checkVersion(current: string, version: string, message: string) {
+    if (version !== "" && version !== current) throw new ApiError("config-changed", message);
+  }
   let hostChecks = opts.hostChecks ?? passingHostChecks();
   const snapshots = new Map(
     Object.entries(opts.snapshots ?? {}).map(([k, list]) => [k, list.map((x) => ({ ...x }))]),
   );
 
-  /** Runs a Snapshot operation as cagod does: on a stopped Machine, with a valid name. */
-  function snapshotOp(machine: string, name: string, op: (list: Snapshot[], name: string) => void) {
+  /**
+   * Runs a Snapshot operation as cagod does: on a stopped Machine, with a
+   * valid name; and reports the change.
+   */
+  function snapshotOp(
+    machine: string,
+    name: string,
+    change: Change,
+    op: (list: Snapshot[], name: string) => void,
+  ) {
     const m = machines.find((x) => x.name === machine);
     if (m === undefined) {
       return Promise.reject(new ApiError("not-found", `${machine} does not exist.`));
@@ -175,6 +212,7 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
     } catch (e) {
       return Promise.reject(e instanceof Error ? e : new Error(String(e)));
     }
+    emit("machine:snapshot", { machine, snapshot: name.toLowerCase(), change });
     return Promise.resolve();
   }
 
@@ -193,6 +231,28 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
     const d = detailOf(name);
     return d && configOf(d);
   }
+  /**
+   * Saves a Machine's configuration, from the UI or elsewhere, into its
+   * details and row as cagod would read them back; returns its new version.
+   */
+  function storeConfig(name: string, yaml: string, silent = false): string {
+    const before = configText(name);
+    const d = detailOf(name);
+    if (before === undefined || d === undefined) {
+      throw new ApiError("not-found", `${name} does not exist.`);
+    }
+    const s = toSave(name, yaml, yamlToSettings(before), identities);
+    configs.set(name, yaml);
+    const display = s.displayName === "" ? undefined : s.displayName;
+    const identity = s.identity === "" ? undefined : s.identity;
+    details.set(name, { ...d, display, identity, resources: { ...s.resources } });
+    machines = machines.map((m) => (m.name === name ? { ...m, display, identity } : m));
+    configSaves.set(name, (configSaves.get(name) ?? 0) + 1);
+    const version = configVersion(name);
+    if (!silent) emit("machine:config", { machine: name, version });
+    return version;
+  }
+
   /** Runs f as a call that may fail as cagod does. */
   function attempt<T>(f: () => T): Promise<T> {
     try {
@@ -295,6 +355,34 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
     setHostChecks(checks) {
       hostChecks = checks;
     },
+    editConfig(name, yaml, editOpts) {
+      storeConfig(name, yaml, editOpts?.silent);
+    },
+    setDetail(name, detail) {
+      details.set(name, copyDetail(detail));
+    },
+    identity(name, change) {
+      emit("identity:changed", {
+        identity: name,
+        change,
+        version: change === Change.ChangeDeleted ? "" : `i-${name}-${String(Date.now())}`,
+      });
+    },
+    snapshot(machine, name, change) {
+      const list = snapshots.get(machine) ?? [];
+      snapshots.set(machine, list);
+      if (change === Change.ChangeCreated) list.push({ name, created: Date.now() });
+      if (change === Change.ChangeDeleted) {
+        const i = list.findIndex((x) => x.name === name);
+        if (i >= 0) list.splice(i, 1);
+      }
+      emit("machine:snapshot", { machine, snapshot: name, change });
+    },
+    editSettings(mirrors) {
+      settings = { ...settings, imageMirrors: [...mirrors] };
+      settingsSaves++;
+    },
+    settings: copy,
   };
 
   function operation(op: "start" | "stop", name: string): Promise<void> {
@@ -337,24 +425,20 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
         attempt(() => {
           const yaml = configText(name);
           if (yaml === undefined) throw new ApiError("not-found", `${name} does not exist.`);
-          return { yaml, settings: yamlToSettings(yaml) };
+          return { yaml, settings: yamlToSettings(yaml), version: configVersion(name) };
         }),
       yamlToSettings: (yaml) => attempt(() => yamlToSettings(yaml)),
       settingsToYaml: (yaml, settings) => attempt(() => settingsToYaml(yaml, settings)),
-      saveConfig: (name, yaml) =>
+      saveConfig: (name, yaml, version) =>
         attempt(() => {
-          const before = configText(name);
-          const d = detailOf(name);
-          if (before === undefined || d === undefined) {
-            throw new ApiError("not-found", `${name} does not exist.`);
-          }
-          const s = toSave(name, yaml, yamlToSettings(before), identities);
-          configs.set(name, yaml);
+          checkVersion(
+            configVersion(name),
+            version,
+            `${name} was changed elsewhere after you opened it. Reload it and make your changes again.`,
+          );
+          const next = storeConfig(name, yaml);
           saved.push([name, yaml]);
-          const display = s.displayName === "" ? undefined : s.displayName;
-          const identity = s.identity === "" ? undefined : s.identity;
-          details.set(name, { ...d, display, identity, resources: { ...s.resources } });
-          machines = machines.map((m) => (m.name === name ? { ...m, display, identity } : m));
+          return next;
         }),
     },
     identities: {
@@ -368,19 +452,19 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
         return Promise.resolve((snapshots.get(machine) ?? []).map((x) => ({ ...x })));
       },
       create: (machine, name) =>
-        snapshotOp(machine, name, (list, n) => {
+        snapshotOp(machine, name, Change.ChangeCreated, (list, n) => {
           if (list.some((x) => x.name === n)) {
             throw new ApiError("already-exists", `${n} already exists.`, "name");
           }
           list.push({ name: n, created: Date.now() });
         }),
       restore: (machine, name) =>
-        snapshotOp(machine, name, (list, n) => {
+        snapshotOp(machine, name, Change.ChangeRestored, (list, n) => {
           snapshotIndex(list, n);
           calls.push(["restore-snapshot", `${machine}/${n}`]);
         }),
       delete: (machine, name) =>
-        snapshotOp(machine, name, (list, n) => {
+        snapshotOp(machine, name, Change.ChangeDeleted, (list, n) => {
           list.splice(snapshotIndex(list, n), 1);
         }),
     },
@@ -454,7 +538,16 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
     },
     settings: {
       get: () => Promise.resolve(copy()),
-      setImageMirrors: (mirrors) => {
+      setImageMirrors: (mirrors, version) => {
+        try {
+          checkVersion(
+            copy().version,
+            version,
+            "The settings were changed elsewhere after you opened them. Reload them and make your changes again.",
+          );
+        } catch (e) {
+          return Promise.reject(e instanceof Error ? e : new Error(String(e)));
+        }
         const kept = mirrors.map((m) => m.trim()).filter((m) => m !== "");
         const bad = kept.findIndex((m) => !validMirror(m));
         if (bad >= 0) {
@@ -467,7 +560,8 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
           );
         }
         settings = { ...settings, imageMirrors: kept };
-        return Promise.resolve();
+        settingsSaves++;
+        return Promise.resolve(copy().version);
       },
       chooseStorageDir: () => Promise.resolve(opts.chosenFolder ?? "D:\\CagoData"),
       moveStorage: async (dir) => {
@@ -483,6 +577,7 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
         }
         await new Promise((resolve) => setTimeout(resolve, opts.moveStorageMs ?? 0));
         settings = { ...settings, storageDir: dir };
+        settingsSaves++;
         return copy();
       },
     },
@@ -490,7 +585,10 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
   return { api, control };
 }
 
-const defaultSettings: Settings = { imageMirrors: [], storageDir: "C:\\Users\\me\\.cago" };
+const defaultSettings: Omit<Settings, "version"> = {
+  imageMirrors: [],
+  storageDir: "C:\\Users\\me\\.cago",
+};
 
 /** As cagod checks an image mirror: an http(s) URL with a host, no query, fragment or user. */
 function validMirror(m: string): boolean {

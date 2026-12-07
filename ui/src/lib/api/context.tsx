@@ -140,12 +140,33 @@ export function useCopyToClipboard() {
  */
 export function useMachineConfig(name: string) {
   const api = useApi();
+  const qc = useQueryClient();
   return useQuery({
     queryKey: queryKeys.machineConfig(name),
-    queryFn: () => api.machines.config(name),
+    queryFn: async () => {
+      const config = await api.machines.config(name);
+      qc.setQueryData(queryKeys.configVersion(name), config.version);
+      return config;
+    },
     staleTime: 0,
     gcTime: 0,
   });
+}
+
+/**
+ * The version the Machine's configuration was last known to be at, by a
+ * read, a save or an event; undefined if none is known. An editor that read
+ * another one is out of date.
+ */
+export function useConfigVersion(name: string): string | undefined {
+  const qc = useQueryClient();
+  const key = queryKeys.configVersion(name);
+  const { data } = useQuery({
+    queryKey: key,
+    queryFn: () => qc.getQueryData<string>(key) ?? null,
+    staleTime: Infinity,
+  });
+  return data ?? undefined;
 }
 
 /** The Identities, to choose one from. */
@@ -154,13 +175,17 @@ export function useIdentities() {
   return useQuery({ queryKey: queryKeys.identities, queryFn: () => api.identities.list() });
 }
 
-/** Saving a Machine's configuration; its row and details are read again after. */
+/**
+ * Saving a Machine's configuration at the version it was read at; its row
+ * and details are read again after.
+ */
 export function useSaveMachineConfig(name: string) {
   const api = useApi();
   const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (yaml: string) => api.machines.saveConfig(name, yaml),
-    onSuccess: async () => {
+  return useMutation<string, ApiError, { yaml: string; version: string }>({
+    mutationFn: ({ yaml, version }) => api.machines.saveConfig(name, yaml, version),
+    onSuccess: async (version) => {
+      qc.setQueryData(queryKeys.configVersion(name), version);
       await Promise.all([
         qc.invalidateQueries({ queryKey: queryKeys.machine(name) }),
         qc.invalidateQueries({ queryKey: queryKeys.machines }),

@@ -104,6 +104,10 @@ func Describe(p i18n.Printer, err error, subject string) string {
 		return p.T("error.image-mirror", meta["mirror"])
 	case reason == "storage-change":
 		return p.T("error.storage-change", meta["storage"])
+	case reason == "config-changed" && meta["kind"] == "settings":
+		return p.T("error.settings-changed")
+	case reason == "config-changed":
+		return p.T("error.config-changed", meta["name"])
 	case st.Code() == codes.InvalidArgument:
 		return p.T("error.invalid-config", st.Message())
 	default:

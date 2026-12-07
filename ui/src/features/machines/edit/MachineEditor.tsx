@@ -14,6 +14,7 @@ import {
 import {
   ApiError,
   useApi,
+  useConfigVersion,
   useIdentities,
   useMachineConfig,
   useSaveMachineConfig,
@@ -53,9 +54,18 @@ export function MachineEditor(props: MachineEditorProps) {
   const { t } = useTranslation();
   const config = useMachineConfig(props.machine.name);
   const identities = useIdentities();
-  // Read once: a later read, as after a reload, does not undo the edit.
+  // Read once: a later read, as after the UI reloads everything, does not
+  // undo the edit. Only reloading on request, which discards it, starts over.
   const [initial, setInitial] = useState<MachineConfig | undefined>(undefined);
+  const [generation, setGeneration] = useState(0);
   if (initial === undefined && config.isSuccess) setInitial(config.data);
+
+  async function reload() {
+    const fresh = await config.refetch();
+    if (fresh.data === undefined) return;
+    setInitial(fresh.data);
+    setGeneration((g) => g + 1);
+  }
 
   if (config.isError && initial === undefined) {
     return (
@@ -69,7 +79,15 @@ export function MachineEditor(props: MachineEditorProps) {
     );
   }
   if (initial === undefined) return null;
-  return <Editor {...props} initial={initial} identities={identities.data ?? []} />;
+  return (
+    <Editor
+      key={generation}
+      {...props}
+      initial={initial}
+      identities={identities.data ?? []}
+      onReload={reload}
+    />
+  );
 }
 
 const same = (a: MachineSettings, b: MachineSettings) => JSON.stringify(a) === JSON.stringify(b);
@@ -88,11 +106,29 @@ function Editor({
   onDone,
   initial,
   identities,
-}: MachineEditorProps & { initial: MachineConfig; identities: IdentityRow[] }) {
+  onReload,
+}: MachineEditorProps & {
+  initial: MachineConfig;
+  identities: IdentityRow[];
+  /** Reads the configuration again and starts over from it. */
+  onReload: () => Promise<void>;
+}) {
   const { t } = useTranslation();
   const api = useApi();
   const toast = useToast();
   const save = useSaveMachineConfig(machine.name);
+  // cagod refused the save: the configuration changed since it was read.
+  const [refused, setRefused] = useState(false);
+  // Or an event says so first. A version of its own save is not another's;
+  // an older cagod has no versions, and does not check.
+  const latest = useConfigVersion(machine.name);
+  const changedElsewhere =
+    refused ||
+    (initial.version !== "" &&
+      latest !== undefined &&
+      latest !== initial.version &&
+      latest !== save.data &&
+      !save.isPending);
   const form = useForm<MachineSettings>({ defaultValues: initial.settings });
   const values = useWatch({ control: form.control }) as MachineSettings;
   const [view, setView] = useState<View>(start.view);
@@ -178,22 +214,34 @@ function Editor({
       const text = view === "form" ? await currentYaml() : yaml;
       if (text === undefined) return;
       setYamlError(undefined);
-      save.mutate(text, {
-        onSuccess: () => {
-          done.current = true;
-          toast({
-            title: t("machines.edit.saved", { name: machine.name }),
-            description: t("machines.edit.savedHint"),
-          });
-          onDone();
+      save.mutate(
+        { yaml: text, version: initial.version },
+        {
+          onSuccess: () => {
+            done.current = true;
+            toast({
+              title: t("machines.edit.saved", { name: machine.name }),
+              description: t("machines.edit.savedHint"),
+            });
+            onDone();
+          },
+          onError: (err) => {
+            if (err.code === "config-changed") setRefused(true);
+            else showError(err, t("machines.edit.saveFailed"));
+          },
         },
-        onError: (err) => {
-          showError(err, t("machines.edit.saveFailed"));
-        },
-      });
+      );
     } finally {
       setBusy(false);
     }
+  }
+
+  /** Puts the YAML, with the form's changes, on the clipboard, to keep them. */
+  async function copyYaml() {
+    const text = view === "form" ? await currentYaml() : yaml;
+    if (text === undefined) return;
+    await api.system.copyText(text);
+    toast({ title: t("machines.edit.copied") });
   }
 
   const sectionProps = { control: form.control, machine, detail, identities };
@@ -201,6 +249,24 @@ function Editor({
 
   return (
     <div className={s.body}>
+      {changedElsewhere && (
+        <Callout
+          tone={refused ? "error" : "warning"}
+          title={t("machines.edit.conflictTitle")}
+          action={
+            <>
+              <Button disabled={working} onClick={() => void copyYaml()}>
+                {t("machines.edit.copyYaml")}
+              </Button>
+              <Button variant="primary" disabled={working} onClick={() => void onReload()}>
+                {t("machines.edit.reload")}
+              </Button>
+            </>
+          }
+        >
+          {t("machines.edit.conflictText")}
+        </Callout>
+      )}
       <Tabs
         label={t("machines.edit.tabsLabel")}
         value={view}
@@ -247,7 +313,11 @@ function Editor({
         >
           {t("machines.edit.cancel")}
         </Button>
-        <Button variant="primary" disabled={working || !dirty} onClick={() => void onSave()}>
+        <Button
+          variant="primary"
+          disabled={working || !dirty || changedElsewhere}
+          onClick={() => void onSave()}
+        >
           {t("machines.edit.save")}
         </Button>
       </EditBar>

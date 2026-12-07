@@ -59,6 +59,28 @@ export interface CagodStatus {
 }
 
 /**
+ * Change is what happened to a configuration or a Snapshot.
+ */
+export enum Change {
+    /**
+     * The Go zero value for the underlying type of the enum.
+     */
+    $zero = "",
+
+    /**
+     * The changes.
+     */
+    ChangeCreated = "created",
+    ChangeModified = "modified",
+    ChangeDeleted = "deleted",
+
+    /**
+     * a Snapshot the Machine was rolled back to
+     */
+    ChangeRestored = "restored",
+};
+
+/**
  * Egress is a Machine's Egress.
  */
 export interface Egress {
@@ -166,6 +188,17 @@ export interface HostFix {
 }
 
 /**
+ * IdentityEvent says an Identity was created, modified or deleted; Version
+ * is the one it is at now, "" once deleted. The Machines bound to it show
+ * it, so their details change too.
+ */
+export interface IdentityEvent {
+    "identity": string;
+    "change": Change;
+    "version": string;
+}
+
+/**
  * IdentityRow is one Identity in a list of them, as a Machine's settings
  * offer them to choose from.
  */
@@ -196,11 +229,23 @@ export enum ImageKind {
 
 /**
  * MachineConfig is a Machine's configuration, to edit: the whole
- * machine.yaml, and the form's part of it.
+ * machine.yaml, the form's part of it, and the version it is at, to save
+ * with. Version is "" from a cagod that has none: saves are not checked.
  */
 export interface MachineConfig {
     "yaml": string;
     "settings": MachineSettings;
+    "version": string;
+}
+
+/**
+ * MachineConfigEvent says a Machine's configuration was saved, from the UI
+ * or the CLI, and is now at Version. A form that saved it itself got that
+ * version from the save, and so tells its own save from another's.
+ */
+export interface MachineConfigEvent {
+    "machine": string;
+    "version": string;
 }
 
 /**
@@ -520,6 +565,12 @@ export interface Settings {
      * StorageDir is where the images and the Machines' disks are kept.
      */
     "storageDir": string;
+
+    /**
+     * Version is the version the settings are at, to save with; "" from a
+     * cagod that has none: saves are not checked.
+     */
+    "version": string;
 }
 
 /**
@@ -533,6 +584,16 @@ export interface Snapshot {
      * the runtime does not say.
      */
     "created": number;
+}
+
+/**
+ * SnapshotEvent says a Snapshot of a Machine was created, restored or
+ * deleted.
+ */
+export interface SnapshotEvent {
+    "machine": string;
+    "snapshot": string;
+    "change": Change;
 }
 
 /**

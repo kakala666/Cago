@@ -62,5 +62,6 @@ func (s *Service) MoveStorage(ctx context.Context, dir string) error {
 	if to.Equal(configDir) {
 		settings.Storage = domain.HostPath{}
 	}
-	return s.d.Store.SaveSettings(settings)
+	_, err = s.d.Store.SaveSettings(settings)
+	return err
 }

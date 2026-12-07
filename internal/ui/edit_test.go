@@ -210,7 +210,8 @@ func TestMachineConfig_Save(t *testing.T) {
 	})
 	assert.NilError(t, err)
 
-	assert.NilError(t, r.s.SaveConfig(t.Context(), "work", text))
+	_, err = r.s.SaveConfig(t.Context(), "work", text, "")
+	assert.NilError(t, err)
 
 	got, err := r.s.Config(t.Context(), "work")
 	assert.NilError(t, err)
@@ -225,7 +226,7 @@ func TestMachineConfig_SaveErrorNamesFieldAndLine(t *testing.T) {
 	// The disk can only grow: cagod refuses, saying which field.
 	text := strings.Replace(r.yamlOf(t, "work"), "disk: 100GiB", "disk: 50GiB", 1)
 
-	err := r.s.SaveConfig(t.Context(), "work", text)
+	_, err := r.s.SaveConfig(t.Context(), "work", text, "")
 
 	uiErr, ok := errors.AsType[*ui.Error](err)
 	assert.Assert(t, ok, "got %v", err)
@@ -239,7 +240,7 @@ func TestMachineConfig_SaveSyntaxErrorNamesItsLine(t *testing.T) {
 	t.Parallel()
 	r := newEditRig(t, i18n.English)
 
-	err := r.s.SaveConfig(t.Context(), "work", "apiVersion: cago/v1\nkind: Machine\nname: work\nenv: [\n")
+	_, err := r.s.SaveConfig(t.Context(), "work", "apiVersion: cago/v1\nkind: Machine\nname: work\nenv: [\n", "")
 
 	uiErr, ok := errors.AsType[*ui.Error](err)
 	assert.Assert(t, ok, "got %v", err)
@@ -255,7 +256,7 @@ func TestMachineConfig_SaveRefusesAnotherName(t *testing.T) {
 	before := r.yamlOf(t, "play")
 	text := strings.Replace(r.yamlOf(t, "work"), "name: work", "name: play", 1)
 
-	err = r.s.SaveConfig(t.Context(), "work", text)
+	_, err = r.s.SaveConfig(t.Context(), "work", text, "")
 
 	uiErr, ok := errors.AsType[*ui.Error](err)
 	assert.Assert(t, ok, "got %v", err)

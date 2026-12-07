@@ -71,7 +71,7 @@ export function createWailsApi(): Api {
       config: (name) => call(MachineService.Config(name)),
       yamlToSettings: (yaml) => call(MachineService.YAMLToSettings(yaml)),
       settingsToYaml: (yaml, settings) => call(MachineService.SettingsToYAML(yaml, settings)),
-      saveConfig: (name, yaml) => call(MachineService.SaveConfig(name, yaml)),
+      saveConfig: (name, yaml, version) => call(MachineService.SaveConfig(name, yaml, version)),
     },
     identities: {
       list: async () => (await call(IdentityService.List())) ?? [],
@@ -102,7 +102,8 @@ export function createWailsApi(): Api {
     terminals: { open: openTerminal },
     settings: {
       get: async () => withMirrors(await call(SettingsService.Get())),
-      setImageMirrors: (mirrors) => call(SettingsService.SetImageMirrors(mirrors)),
+      setImageMirrors: (mirrors, version) =>
+        call(SettingsService.SetImageMirrors(mirrors, version)),
       chooseStorageDir: () => call(SettingsService.ChooseStorageDir()),
       moveStorage: async (dir) => withMirrors(await call(SettingsService.MoveStorage(dir))),
     },
