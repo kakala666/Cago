@@ -3,7 +3,8 @@
 
 // Command cago-ui is Cago's desktop UI (Wails v3, ADR-0005). It only puts the
 // pieces together: it connects to cagod, starting it if needed, decides the
-// language, registers internal/ui's services and opens the window.
+// language, registers internal/ui's services and events, relays cagod's events
+// to the frontend and opens the window.
 package main
 
 //go:generate go tool -modfile=../../hack/tools/wails/go.mod wails3 generate bindings -d ../../ui/bindings -ts -i -silent .
@@ -50,6 +51,7 @@ func run() int {
 		PIDFile: autostart.PIDFile(),
 	})
 
+	watched := make(chan struct{})
 	app := application.New(application.Options{
 		Name: "Cago",
 		Services: []application.Service{
@@ -59,9 +61,15 @@ func run() int {
 		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(assets)},
 		OnShutdown: func() {
 			cancel()
+			<-watched
 			backend.Close()
 		},
 	})
+	// cagod's events reach the frontend for as long as the UI runs.
+	go func() {
+		defer close(watched)
+		backend.Watch(ctx, emitter{app.Event})
+	}()
 	app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name:      "main",
 		Title:     "Cago",

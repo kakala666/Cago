@@ -18,6 +18,14 @@ export interface AppInfo {
 }
 
 /**
+ * CagodConnectionEvent says the connection to cagod broke, and the UI keeps
+ * trying to reconnect, or it is back.
+ */
+export interface CagodConnectionEvent {
+    "connected": boolean;
+}
+
+/**
  * CagodStatus is how connecting to cagod ended.
  */
 export interface CagodStatus {
@@ -41,6 +49,26 @@ export interface CagodStatus {
      * the UI.
      */
     "mismatch"?: VersionMismatch | null;
+
+    /**
+     * Reconnecting is set while the connection to cagod is broken and the
+     * UI keeps trying to reconnect; a CagodConnectionEvent tells when this
+     * changes.
+     */
+    "reconnecting"?: boolean;
+}
+
+/**
+ * Failure is why an operation on a Machine failed, and in which step of a
+ * start, if it failed in one.
+ */
+export interface Failure {
+    "stage"?: StartStage;
+
+    /**
+     * Message is localized, ready to show.
+     */
+    "message": string;
 }
 
 /**
@@ -57,6 +85,16 @@ export interface MachineRow {
      * not running.
      */
     "ports": number;
+
+    /**
+     * Progress is how far a start has got, while starting.
+     */
+    "progress"?: StartProgress | null;
+
+    /**
+     * Failure is why the last start or stop failed.
+     */
+    "failure"?: Failure | null;
 }
 
 /**
@@ -82,6 +120,81 @@ export enum MachineState {
      */
     MachineBroken = "broken",
     MachineUnknown = "unknown",
+
+    /**
+     * Only events report these: a Machine on its way, and one gone.
+     */
+    MachineStarting = "starting",
+    MachineStopping = "stopping",
+    MachineDeleted = "deleted",
+};
+
+/**
+ * MachineStateEvent says a Machine reached a state, from the UI, the CLI or
+ * cagod itself.
+ */
+export interface MachineStateEvent {
+    "machine": string;
+    "state": MachineState;
+
+    /**
+     * Failure is set when the operation that led there failed.
+     */
+    "failure"?: Failure | null;
+}
+
+/**
+ * ReloadEvent says what the frontend has read of cagod may be out of date:
+ * events were lost, or may have been while there was no subscription. It
+ * reads everything again.
+ */
+export interface ReloadEvent {
+}
+
+/**
+ * StartProgress is how far a start has got. Done and Total count bytes while
+ * downloading the image and files while syncing; Total is 0 when unknown,
+ * and both are 0 in the other steps.
+ */
+export interface StartProgress {
+    "stage": StartStage;
+    "done": number;
+    "total": number;
+}
+
+/**
+ * StartProgressEvent says a Machine's start got further.
+ */
+export interface StartProgressEvent {
+    "machine": string;
+    "progress": StartProgress;
+}
+
+/**
+ * StartStage is a step in starting a Machine, in the order a start goes
+ * through them; a start skips the steps it does not need.
+ */
+export enum StartStage {
+    /**
+     * The Go zero value for the underlying type of the enum.
+     */
+    $zero = "",
+
+    /**
+     * The steps of a start.
+     */
+    StageDownloadingImage = "downloading-image",
+    StageBooting = "booting",
+
+    /**
+     * running the Provision Scripts
+     */
+    StageProvisioning = "provisioning",
+
+    /**
+     * the first sync of the synced Mounts
+     */
+    StageSyncing = "syncing",
 };
 
 /**

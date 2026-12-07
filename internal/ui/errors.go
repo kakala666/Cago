@@ -7,11 +7,11 @@ import (
 	"context"
 	"errors"
 
-	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
 	"github.com/kakala666/cago/internal/client"
+	"github.com/kakala666/cago/internal/i18n/reason"
 )
 
 // Error is how a service method fails, as the frontend receives it: Wails
@@ -43,20 +43,17 @@ const (
 
 // uiError turns err into an *Error with a message in b's language.
 func (b *Backend) uiError(err error) *Error {
+	return b.uiErrorAbout(err, "")
+}
+
+// uiErrorAbout is uiError for an error about subject, what the user named,
+// such as a Machine.
+func (b *Backend) uiErrorAbout(err error, subject string) *Error {
 	if e, ok := errors.AsType[*Error](err); ok {
 		return e
 	}
-	if se, ok := errors.AsType[*client.StartError](err); ok {
-		var msg string
-		switch se.Failure {
-		case client.StartFailed:
-			msg = b.p.T("error.cagod-start", se.Err, se.Log)
-		case client.StartExited:
-			msg = b.p.T("error.cagod-exited", se.Err, se.Log)
-		default:
-			msg = b.p.T("error.cagod-timeout", se.Timeout, se.Log)
-		}
-		return &Error{Code: CodeCagodStart, Message: msg}
+	if _, ok := errors.AsType[*client.StartError](err); ok {
+		return &Error{Code: CodeCagodStart, Message: reason.Describe(b.p, err, subject)}
 	}
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return &Error{Code: CodeCanceled, Message: b.p.T("error.generic", err.Error())}
@@ -71,11 +68,9 @@ func (b *Backend) uiError(err error) *Error {
 	case codes.Canceled, codes.DeadlineExceeded:
 		return &Error{Code: CodeCanceled, Message: b.p.T("error.generic", st.Message())}
 	}
-	code := CodeInternal
-	for _, d := range st.Details() {
-		if info, ok := d.(*errdetails.ErrorInfo); ok {
-			code = info.GetReason()
-		}
+	code, field := reason.Code(err)
+	if code == "" {
+		code = CodeInternal
 	}
-	return &Error{Code: code, Message: b.p.T("error.generic", st.Message())}
+	return &Error{Code: code, Message: reason.Describe(b.p, err, subject), Field: field}
 }

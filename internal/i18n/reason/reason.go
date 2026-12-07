@@ -21,19 +21,19 @@ import (
 	"github.com/kakala666/cago/internal/i18n"
 )
 
-// Code returns the reason code of an API error, "" if it has none.
-func Code(err error) string {
+// Code returns the reason code of an API error, and the path of the
+// configuration field it is about; each "" if it has none.
+func Code(err error) (code, field string) {
 	st, ok := status.FromError(err)
 	if !ok {
-		return ""
+		return "", ""
 	}
-	code := ""
 	for _, d := range st.Details() {
 		if info, ok := d.(*errdetails.ErrorInfo); ok {
-			code = info.GetReason()
+			code, field = info.GetReason(), info.GetMetadata()["field"]
 		}
 	}
-	return code
+	return code, field
 }
 
 // Describe turns an API error into a message in p's language, using the

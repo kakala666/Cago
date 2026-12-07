@@ -20,3 +20,19 @@ import * as $models from "./models.js";
 export function List(): $CancellablePromise<$models.MachineRow[] | null> {
     return $Call.ByID(3547178299);
 }
+
+/**
+ * Start starts the named Machine and returns once it runs; MachineStateEvent
+ * and StartProgressEvent tell how it goes. Leaving the call, as a reloaded
+ * page does, does not stop the start: closing the UI does.
+ */
+export function Start(name: string): $CancellablePromise<void> {
+    return $Call.ByID(1207152065, name);
+}
+
+/**
+ * Stop stops the named Machine and returns once it has stopped, as Start.
+ */
+export function Stop(name: string): $CancellablePromise<void> {
+    return $Call.ByID(657713467, name);
+}

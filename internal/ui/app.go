@@ -30,6 +30,10 @@ type CagodStatus struct {
 	// Mismatch is set when the running cagod is of another version than
 	// the UI.
 	Mismatch *VersionMismatch `json:"mismatch,omitempty"`
+	// Reconnecting is set while the connection to cagod is broken and the
+	// UI keeps trying to reconnect; a CagodConnectionEvent tells when this
+	// changes.
+	Reconnecting bool `json:"reconnecting,omitempty"`
 }
 
 // VersionMismatch is a running cagod of another version than the UI, as
@@ -70,7 +74,7 @@ func (s *AppService) Cagod(ctx context.Context) (CagodStatus, error) {
 		}
 		return st, nil
 	}
-	st := CagodStatus{Ready: true}
+	st := CagodStatus{Ready: true, Reconnecting: s.b.reconnecting.Load()}
 	if m := s.b.conn.Mismatch; m != nil {
 		st.Mismatch = &VersionMismatch{UI: m.Version, Cagod: m.Cagod, PIDFile: m.PIDFile}
 	}

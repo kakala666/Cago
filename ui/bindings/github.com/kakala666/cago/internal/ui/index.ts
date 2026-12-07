@@ -9,12 +9,19 @@ export {
 };
 
 export {
-    MachineState
+    MachineState,
+    StartStage
 } from "./models.js";
 
 export type {
     AppInfo,
+    CagodConnectionEvent,
     CagodStatus,
+    Failure,
     MachineRow,
+    MachineStateEvent,
+    ReloadEvent,
+    StartProgress,
+    StartProgressEvent,
     VersionMismatch
 } from "./models.js";

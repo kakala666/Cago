@@ -21,6 +21,11 @@ const (
 	// MachineBroken: the runtime reports a VM it cannot run as is.
 	MachineBroken  MachineState = "broken"
 	MachineUnknown MachineState = "unknown"
+
+	// Only events report these: a Machine on its way, and one gone.
+	MachineStarting MachineState = "starting"
+	MachineStopping MachineState = "stopping"
+	MachineDeleted  MachineState = "deleted"
 )
 
 // MachineRow is one Machine in the machine list.
@@ -32,6 +37,12 @@ type MachineRow struct {
 	// Ports is how many Port Forwards a running Machine has; 0 when it is
 	// not running.
 	Ports int `json:"ports"`
+	// Progress is how far a start has got, while starting.
+	Progress *StartProgress `json:"progress,omitempty"`
+	// Failure is why the last start or stop failed.
+	Failure *Failure `json:"failure,omitempty"`
+	// List leaves Progress and Failure unset: cagod does not keep them. The
+	// frontend fills them in from events, keeping the row in one piece.
 }
 
 // MachineService serves the Machines.
@@ -70,6 +81,34 @@ func (s *MachineService) List(ctx context.Context) ([]MachineRow, error) {
 		rows = append(rows, row)
 	}
 	return rows, nil
+}
+
+// Start starts the named Machine and returns once it runs; MachineStateEvent
+// and StartProgressEvent tell how it goes. Leaving the call, as a reloaded
+// page does, does not stop the start: closing the UI does.
+func (s *MachineService) Start(ctx context.Context, name string) error {
+	c, err := s.b.client(ctx)
+	if err != nil {
+		return err
+	}
+	_, err = c.StartMachine(context.WithoutCancel(ctx), &cagov1.StartMachineRequest{Name: name})
+	if err != nil {
+		return s.b.uiErrorAbout(err, name)
+	}
+	return nil
+}
+
+// Stop stops the named Machine and returns once it has stopped, as Start.
+func (s *MachineService) Stop(ctx context.Context, name string) error {
+	c, err := s.b.client(ctx)
+	if err != nil {
+		return err
+	}
+	_, err = c.StopMachine(context.WithoutCancel(ctx), &cagov1.StopMachineRequest{Name: name})
+	if err != nil {
+		return s.b.uiErrorAbout(err, name)
+	}
+	return nil
 }
 
 func machineState(s cagov1.MachineStatus) MachineState {
