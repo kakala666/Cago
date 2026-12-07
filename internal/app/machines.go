@@ -411,7 +411,7 @@ func (s *Service) tools(m domain.Machine) ([]domain.ResolvedTool, error) {
 	if err != nil {
 		return nil, err
 	}
-	return domain.ResolveTools(domain.WithLocaleTools(m.Tools, m.Locale.Language), m.DefaultTools, catalog)
+	return domain.ResolveMachineTools(m, catalog)
 }
 
 // OfflineToolsError reports an Offline Machine whose Tools its image lacks:

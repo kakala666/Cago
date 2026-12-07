@@ -97,8 +97,7 @@ func (s *Service) ListTools(_ context.Context) ([]ToolSummary, []domain.LoadProb
 	}
 	list := make([]ToolSummary, 0, len(catalog))
 	for _, d := range catalog {
-		isUser := slices.ContainsFunc(user, func(u domain.ToolDefinition) bool { return u.Name == d.Name })
-		list = append(list, ToolSummary{Definition: d, BuiltIn: !isUser})
+		list = append(list, ToolSummary{Definition: d, BuiltIn: d.BuiltIn})
 	}
 	return list, problems, nil
 }

@@ -5,7 +5,6 @@ package domain_test
 
 import (
 	"errors"
-	"fmt"
 	"testing"
 
 	"gotest.tools/v3/assert"
@@ -104,11 +103,31 @@ func TestLocaleTools_CJKLanguagesSelectTheFontsTool(t *testing.T) {
 	assert.NilError(t, err)
 	en, err := domain.ParseLanguage("en_US")
 	assert.NilError(t, err)
-	bun := domain.ToolSelection{Name: toolName(t, "bun")}
-	fonts := domain.ToolSelection{Name: toolName(t, "cjk-fonts")}
+	tools := append(catalog(t), domain.ToolDefinition{
+		Name: toolName(t, "cjk-fonts"), BuiltIn: true, Default: true, Script: "apt-get install -y fonts-noto-cjk",
+	})
+	machine := func(lang domain.Language, defaults bool, selected ...string) domain.Machine {
+		m := domain.NewMachine(domain.MachineName{})
+		m.Locale.Language = lang
+		m.DefaultTools = defaults
+		for _, s := range selected {
+			m.Tools = append(m.Tools, domain.ToolSelection{Name: toolName(t, s)})
+		}
+		return m
+	}
+	resolve := func(m domain.Machine) []string {
+		got, err := domain.ResolveMachineTools(m, tools)
+		assert.NilError(t, err)
+		return sources(got)
+	}
 
-	assert.Equal(t, fmt.Sprint(domain.WithLocaleTools([]domain.ToolSelection{bun}, zh)), fmt.Sprint([]domain.ToolSelection{bun, fonts}))
-	assert.Equal(t, fmt.Sprint(domain.WithLocaleTools([]domain.ToolSelection{bun}, en)), fmt.Sprint([]domain.ToolSelection{bun}))
-	// Already selected, perhaps at a version.
-	assert.Equal(t, fmt.Sprint(domain.WithLocaleTools([]domain.ToolSelection{fonts}, zh)), fmt.Sprint([]domain.ToolSelection{fonts}))
+	assert.DeepEqual(t, resolve(machine(zh, false, "bun")), []string{"bun@ [selected]", "cjk-fonts@ [locale]"})
+	assert.DeepEqual(t, resolve(machine(en, false, "bun")), []string{"bun@ [selected]"})
+	// Following the host is resolved first: alone, it selects nothing.
+	assert.DeepEqual(t, resolve(machine(domain.Language{}, false, "bun")), []string{"bun@ [selected]"})
+	// Already a default Tool, or selected: the language is a reason as well.
+	assert.DeepEqual(t, resolve(machine(zh, true)), []string{
+		"node@24 [default]", "git@ [default]", "cjk-fonts@ [default locale]",
+	})
+	assert.DeepEqual(t, resolve(machine(zh, false, "cjk-fonts")), []string{"cjk-fonts@ [selected locale]"})
 }
