@@ -258,6 +258,7 @@ message IdentitySummary {
   string name = 1;
   repeated string secrets = 2; // names only
   int32 mounts = 3;
+  string description = 4; // free text for people; empty when not set
 }
 
 message ListIdentitiesRequest {}
