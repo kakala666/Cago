@@ -32,7 +32,7 @@ func newEditRig(t *testing.T, lang i18n.Lang) editRig {
 	t.Helper()
 	d := cagodtest.New(t, cagodtest.Options{})
 	ctx := t.Context()
-	r := editRig{d: d, s: ui.NewMachineService(connect(t, d, lang)), code: filepath.Join(t.TempDir(), "code")}
+	r := editRig{d: d, s: ui.NewMachineService(connect(t, d, lang), &picker{}), code: filepath.Join(t.TempDir(), "code")}
 	for _, id := range []string{"personal", "client"} {
 		_, err := d.Client.CreateIdentity(ctx, &cagov1.CreateIdentityRequest{Name: id})
 		assert.NilError(t, err)
@@ -195,7 +195,7 @@ func TestMachineConfig_FormDefaults(t *testing.T) {
 	d := cagodtest.New(t, cagodtest.Options{})
 	_, err := d.Client.CreateMachine(t.Context(), &cagov1.CreateMachineRequest{Name: "plain"})
 	assert.NilError(t, err)
-	s := ui.NewMachineService(connect(t, d, i18n.English))
+	s := ui.NewMachineService(connect(t, d, i18n.English), &picker{})
 
 	got, err := s.Config(t.Context(), "plain")
 

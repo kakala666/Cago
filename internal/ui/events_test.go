@@ -115,7 +115,7 @@ func TestWatch_Start(t *testing.T) {
 	b := connect(t, d, i18n.English)
 	rec := watch(t, b)
 
-	machines := ui.NewMachineService(b)
+	machines := ui.NewMachineService(b, &picker{})
 	assert.NilError(t, machines.Start(ctx, "work"))
 	assert.DeepEqual(t, rec.until(t, stateIs("work", ui.MachineRunning)), []ui.Event{
 		ui.MachineStateEvent{Machine: "work", State: ui.MachineStarting},
@@ -155,7 +155,7 @@ func TestWatch_StartFails(t *testing.T) {
 	b := connect(t, d, i18n.Chinese)
 	rec := watch(t, b)
 
-	err = ui.NewMachineService(b).Start(ctx, "work")
+	err = ui.NewMachineService(b, &picker{}).Start(ctx, "work")
 	uiErr, ok := errors.AsType[*ui.Error](err)
 	assert.Assert(t, ok, "%v", err)
 	assert.Equal(t, uiErr.Message, "错误：init script exited with 1")
@@ -175,7 +175,7 @@ func TestWatch_StartFails(t *testing.T) {
 
 	// Starting again clears nothing on the Go side: a new start begins.
 	d.Runtime.FailStart(nil)
-	assert.NilError(t, ui.NewMachineService(b).Start(ctx, "work"))
+	assert.NilError(t, ui.NewMachineService(b, &picker{}).Start(ctx, "work"))
 	assert.DeepEqual(t, rec.until(t, stateIs("work", ui.MachineRunning)), []ui.Event{
 		ui.MachineStateEvent{Machine: "work", State: ui.MachineStarting},
 		ui.StartProgressEvent{Machine: "work", Progress: ui.StartProgress{Stage: ui.StageBooting}},
@@ -202,7 +202,7 @@ func TestStartStop_Errors(t *testing.T) {
 			ui.Error{Code: "not-found", Message: "nope 不存在。"},
 		},
 	} {
-		err := tc.op(ui.NewMachineService(connect(t, d, tc.lang)))
+		err := tc.op(ui.NewMachineService(connect(t, d, tc.lang), &picker{}))
 		uiErr, ok := errors.AsType[*ui.Error](err)
 		assert.Assert(t, ok, "%v", err)
 		assert.DeepEqual(t, *uiErr, tc.want)

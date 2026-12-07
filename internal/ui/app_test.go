@@ -90,7 +90,7 @@ func TestCagod_StartFails(t *testing.T) {
 		assert.DeepEqual(t, st, ui.CagodStatus{Problem: tc.want, Log: log})
 
 		// The services report it too.
-		_, err = ui.NewMachineService(b).List(t.Context())
+		_, err = ui.NewMachineService(b, &picker{}).List(t.Context())
 		uiErr, ok := errors.AsType[*ui.Error](err)
 		assert.Assert(t, ok, "%v", err)
 		assert.Equal(t, uiErr.Code, ui.CodeCagodStart)
