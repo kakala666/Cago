@@ -25,6 +25,7 @@ import (
 var services = []any{
 	&ui.AppService{},
 	&ui.MachineService{},
+	&ui.SettingsService{},
 }
 
 // TestServicesListed checks that services lists every service, so that the

@@ -3,9 +3,11 @@
 
 import * as AppService from "./appservice.js";
 import * as MachineService from "./machineservice.js";
+import * as SettingsService from "./settingsservice.js";
 export {
     AppService,
-    MachineService
+    MachineService,
+    SettingsService
 };
 
 export {
@@ -16,5 +18,6 @@ export type {
     AppInfo,
     CagodStatus,
     MachineRow,
+    Settings,
     VersionMismatch
 } from "./models.js";

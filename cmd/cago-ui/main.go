@@ -50,11 +50,13 @@ func run() int {
 		PIDFile: autostart.PIDFile(),
 	})
 
+	folders := &folderPicker{}
 	app := application.New(application.Options{
 		Name: "Cago",
 		Services: []application.Service{
 			application.NewService(ui.NewAppService(backend, version.Version)),
 			application.NewService(ui.NewMachineService(backend)),
+			application.NewService(ui.NewSettingsService(backend, folders)),
 		},
 		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(assets)},
 		OnShutdown: func() {
@@ -62,6 +64,7 @@ func run() int {
 			backend.Close()
 		},
 	})
+	folders.app = app
 	app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name:      "main",
 		Title:     "Cago",
@@ -78,4 +81,23 @@ func run() int {
 		return 1
 	}
 	return 0
+}
+
+// folderPicker is ui.FolderPicker on the system's dialog, over the window
+// in front.
+type folderPicker struct {
+	app *application.App // set once the app exists, before it runs
+}
+
+func (p *folderPicker) ChooseFolder(title, start string) (string, error) {
+	d := p.app.Dialog.OpenFile().
+		CanChooseDirectories(true).
+		CanChooseFiles(false).
+		CanCreateDirectories(true).
+		SetTitle(title).
+		SetDirectory(start)
+	if w := p.app.Window.Current(); w != nil {
+		d.AttachToWindow(w)
+	}
+	return d.PromptForSingleSelection()
 }

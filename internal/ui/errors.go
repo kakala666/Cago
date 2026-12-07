@@ -71,11 +71,26 @@ func (b *Backend) uiError(err error) *Error {
 	case codes.Canceled, codes.DeadlineExceeded:
 		return &Error{Code: CodeCanceled, Message: b.p.T("error.generic", st.Message())}
 	}
-	code := CodeInternal
+	var info *errdetails.ErrorInfo
 	for _, d := range st.Details() {
-		if info, ok := d.(*errdetails.ErrorInfo); ok {
-			code = info.GetReason()
+		if i, ok := d.(*errdetails.ErrorInfo); ok {
+			info = i
 		}
 	}
-	return &Error{Code: code, Message: b.p.T("error.generic", st.Message())}
+	if info == nil {
+		return &Error{Code: CodeInternal, Message: b.p.T("error.generic", st.Message())}
+	}
+	meta := info.GetMetadata()
+	e := &Error{Code: info.GetReason(), Field: meta["field"]}
+	switch e.Code {
+	case "machines-running":
+		e.Message = b.p.T("error.machines-running", meta["machines"])
+	case "image-mirror":
+		e.Message = b.p.T("error.image-mirror", meta["mirror"])
+	case "storage-change":
+		e.Message = b.p.T("error.storage-change", meta["storage"])
+	default:
+		e.Message = b.p.T("error.generic", st.Message())
+	}
+	return e
 }
