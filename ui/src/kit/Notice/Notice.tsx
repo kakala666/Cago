@@ -73,3 +73,12 @@ export function EmptyState({ title, children }: EmptyStateProps) {
 export function Code({ children }: { children: ReactNode }) {
   return <code className={s.code}>{children}</code>;
 }
+
+/** Lines of code, such as a script, kept as written. */
+export function CodeBlock({ label, children }: { label?: string; children: ReactNode }) {
+  return (
+    <pre className={s.block} aria-label={label}>
+      {children}
+    </pre>
+  );
+}

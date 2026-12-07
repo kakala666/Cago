@@ -15,6 +15,22 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 import * as $models from "./models.js";
 
 /**
+ * ChooseSSHKey asks the user for an SSH private key with the system's
+ * dialog, opened where current, the key's path so far, is, or else in the
+ * user's .ssh folder. It returns "" when the user cancels.
+ */
+export function ChooseSSHKey(current: string): $CancellablePromise<string> {
+    return $Call.ByID(2808648162, current);
+}
+
+/**
+ * Config returns the named Identity's configuration, to edit.
+ */
+export function Config(name: string): $CancellablePromise<$models.IdentityConfig> {
+    return $Call.ByID(3580786676, name);
+}
+
+/**
  * Create creates an Identity from its whole configuration, an
  * identity.yaml text, in one step: an invalid one creates nothing, and
  * fails with the field and the line it is about. Its Secrets are set
@@ -25,8 +41,67 @@ export function Create(text: string): $CancellablePromise<$models.Created> {
 }
 
 /**
+ * Delete deletes the named Identity. One still bound to Machines is not
+ * deleted (code identity-in-use).
+ */
+export function Delete(name: string): $CancellablePromise<void> {
+    return $Call.ByID(1321509701, name);
+}
+
+/**
+ * DeleteSecret removes the Identity's Secret name, its value and its
+ * declaration.
+ */
+export function DeleteSecret(identity: string, name: string): $CancellablePromise<$models.SecretChange> {
+    return $Call.ByID(2781592753, identity, name);
+}
+
+/**
+ * Detail returns the named Identity's configuration and the Machines bound
+ * to it.
+ */
+export function Detail(name: string): $CancellablePromise<$models.IdentityDetail> {
+    return $Call.ByID(2696123467, name);
+}
+
+/**
  * List lists the Identities, in cagod's order.
  */
 export function List(): $CancellablePromise<$models.IdentityRow[] | null> {
     return $Call.ByID(2695582518);
+}
+
+/**
+ * Save replaces the named Identity's configuration with the identity.yaml
+ * text, if it is still at version (code config-changed if not; "" not to
+ * check), and returns the version it is at now, as MachineService.SaveConfig
+ * does. The text must name the Identity (code identity-renamed).
+ */
+export function Save(name: string, text: string, version: string): $CancellablePromise<string> {
+    return $Call.ByID(108836167, name, text, version);
+}
+
+/**
+ * SetSecret stores the value of the Identity's Secret name, adding it or
+ * replacing the value it had, and declares it in the configuration.
+ */
+export function SetSecret(identity: string, name: string, value: string): $CancellablePromise<$models.SecretChange> {
+    return $Call.ByID(2299871370, identity, name, value);
+}
+
+/**
+ * SettingsToYAML writes settings into the identity.yaml text, keeping
+ * everything else in it, and returns the result, formatted as cagod does.
+ * A setting cagod would refuse fails with its field.
+ */
+export function SettingsToYAML(text: string, settings: $models.IdentitySettings): $CancellablePromise<string> {
+    return $Call.ByID(3921622313, text, settings);
+}
+
+/**
+ * YAMLToSettings reads the form's part of an identity.yaml text. A text
+ * cagod would refuse fails with the field and the line it is about.
+ */
+export function YAMLToSettings(text: string): $CancellablePromise<$models.IdentitySettings> {
+    return $Call.ByID(2028581573, text);
 }

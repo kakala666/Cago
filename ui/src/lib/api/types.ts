@@ -7,11 +7,20 @@ import type {
   CagodConnectionEvent,
   CagodStatus,
   Created,
+  EnvVar,
   Failure,
+  GitSettings,
   HostCheck as GoHostCheck,
   HostFix,
+  IdentityConfig as GoIdentityConfig,
+  IdentityDetail as GoIdentityDetail,
   IdentityEvent,
+  IdentityMount,
   IdentityRow,
+  IdentitySettings as GoIdentitySettings,
+  Script,
+  SecretChange as GoSecretChange,
+  SSHSettings as GoSSHSettings,
   InstalledTool as GoInstalledTool,
   MachineConfig,
   MachineConfigEvent,
@@ -57,10 +66,14 @@ export type {
   CagodConnectionEvent,
   CagodStatus,
   Created,
+  EnvVar,
   Failure,
+  GitSettings,
   HostFix,
   IdentityEvent,
+  IdentityMount,
   IdentityRow,
+  Script,
   MachineConfig,
   MachineConfigEvent,
   MachineSettings,
@@ -112,6 +125,38 @@ export type MachineDetail = Omit<
   ports: PortForward[];
   mounts: Mount[];
 };
+
+/** Which SSH keys an Identity's Machines may use; the Go side never sends null keys. */
+export type SSHSettings = Omit<GoSSHSettings, "keys"> & { keys: string[] };
+
+/** The parts of an identity.yaml the form edits; never null lists. */
+export type IdentitySettings = Omit<GoIdentitySettings, "ssh" | "secrets"> & {
+  ssh: SSHSettings;
+  secrets: string[];
+};
+
+/** An Identity's configuration, to edit. */
+export type IdentityConfig = Omit<GoIdentityConfig, "settings"> & { settings: IdentitySettings };
+
+/** An Identity's details and the Machines bound to it; never null lists. */
+export type IdentityDetail = Omit<
+  GoIdentityDetail,
+  "ssh" | "env" | "secrets" | "mounts" | "provisionScripts" | "startupScripts" | "machines"
+> & {
+  ssh: SSHSettings;
+  env: EnvVar[];
+  secrets: string[];
+  mounts: IdentityMount[];
+  provisionScripts: Script[];
+  startupScripts: Script[];
+  machines: string[];
+};
+
+/**
+ * What setting or deleting a Secret did to the configuration declaring it:
+ * the Secrets it declares now, and its version, to go on editing from.
+ */
+export type SecretChange = Omit<GoSecretChange, "secrets"> & { secrets: string[] };
 
 /**
  * The configuration of a Machine made from a Template, shaped as a Machine's
@@ -189,6 +234,30 @@ export interface Api {
      * machines.create does. Secrets are set afterwards.
      */
     create(yaml: string): Promise<Created>;
+    /** An Identity's configuration, and the Machines bound to it. */
+    detail(name: string): Promise<IdentityDetail>;
+    /** An Identity's configuration, to edit, as machines.config. */
+    config(name: string): Promise<IdentityConfig>;
+    /** The form's part of an identity.yaml text, as machines.yamlToSettings. */
+    yamlToSettings(yaml: string): Promise<IdentitySettings>;
+    /** The text with the form's settings written in, as machines.settingsToYaml. */
+    settingsToYaml(yaml: string, settings: IdentitySettings): Promise<string>;
+    /**
+     * Saves an Identity's configuration at the version it was read at, as
+     * machines.saveConfig; renaming it fails with code identity-renamed.
+     */
+    save(name: string, yaml: string, version: string): Promise<string>;
+    /** Deletes an Identity; one bound to Machines fails with code identity-in-use. */
+    delete(name: string): Promise<void>;
+    /** Adds an Identity's Secret, or replaces its value. Values are never read back. */
+    setSecret(identity: string, name: string, value: string): Promise<SecretChange>;
+    /** Removes an Identity's Secret. */
+    deleteSecret(identity: string, name: string): Promise<SecretChange>;
+    /**
+     * Asks for an SSH private key with the system's dialog, opened where
+     * current is; "" when canceled.
+     */
+    chooseSshKey(current: string): Promise<string>;
   };
   snapshots: {
     /** A Machine's Snapshots, in cagod's order. */

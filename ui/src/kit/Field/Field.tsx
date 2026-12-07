@@ -62,6 +62,8 @@ export interface TextFieldProps {
   inputMode?: "text" | "numeric";
   /** Codes, names, paths or sizes: monospaced. */
   mono?: boolean;
+  /** A password or another secret: what is typed is not shown. */
+  secret?: boolean;
 }
 
 /** A labelled one-line text field, with its description and error. */
@@ -76,6 +78,7 @@ export function TextField({
   disabled,
   inputMode = "text",
   mono = false,
+  secret = false,
 }: TextFieldProps) {
   return (
     <Field.Root className={s.field} invalid={error !== undefined} disabled={disabled}>
@@ -87,6 +90,7 @@ export function TextField({
         className={cx(s.control, s.line, mono && s.mono)}
         placeholder={placeholder}
         value={value}
+        type={secret ? "password" : "text"}
         inputMode={inputMode}
         spellCheck={false}
         autoComplete="off"

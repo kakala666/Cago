@@ -270,7 +270,7 @@ func TestMachineConfig_SaveRefusesAnotherName(t *testing.T) {
 func TestIdentities_List(t *testing.T) {
 	t.Parallel()
 	r := newEditRig(t, i18n.English)
-	s := ui.NewIdentityService(connect(t, r.d, i18n.English))
+	s := ui.NewIdentityService(connect(t, r.d, i18n.English), &picker{})
 	_, err := r.d.Client.ApplyIdentityConfig(t.Context(), &cagov1.ApplyIdentityConfigRequest{
 		Yaml: "apiVersion: cago/v1\nkind: Identity\nname: client\ndescription: 公司账号\n",
 	})

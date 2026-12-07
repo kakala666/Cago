@@ -119,6 +119,14 @@ export enum EgressMode {
 };
 
 /**
+ * EnvVar is an environment variable and its value.
+ */
+export interface EnvVar {
+    "name": string;
+    "value": string;
+}
+
+/**
  * Failure is why an operation on a Machine failed, and in which step of a
  * start, if it failed in one.
  */
@@ -134,6 +142,14 @@ export interface Failure {
      * Message is localized, ready to show.
      */
     "message": string;
+}
+
+/**
+ * GitSettings are the git user configured in the Machines; "" for unset.
+ */
+export interface GitSettings {
+    "userName": string;
+    "email": string;
 }
 
 /**
@@ -197,6 +213,47 @@ export interface HostFix {
 }
 
 /**
+ * IdentityConfig is an Identity's configuration, to edit, as MachineConfig
+ * is a Machine's.
+ */
+export interface IdentityConfig {
+    "yaml": string;
+    "settings": IdentitySettings;
+    "version": string;
+}
+
+/**
+ * IdentityDetail is an Identity's configuration as its page shows it, and
+ * the Machines bound to it. Secrets are names only: values are never read
+ * back.
+ */
+export interface IdentityDetail {
+    "name": string;
+    "description"?: string;
+    "git": GitSettings;
+
+    /**
+     * SSH's keys are host paths, as the host writes them.
+     */
+    "ssh": SSHSettings;
+
+    /**
+     * Env is by name.
+     */
+    "env": EnvVar[] | null;
+    "secrets": string[] | null;
+    "mounts": IdentityMount[] | null;
+    "provisionScripts": Script[] | null;
+    "startupScripts": Script[] | null;
+
+    /**
+     * Machines are the Machines bound to it, by name: while there are any,
+     * it cannot be deleted.
+     */
+    "machines": string[] | null;
+}
+
+/**
  * IdentityEvent says an Identity was created, modified or deleted; Version
  * is the one it is at now, "" once deleted. The Machines bound to it show
  * it, so their details change too.
@@ -208,8 +265,22 @@ export interface IdentityEvent {
 }
 
 /**
- * IdentityRow is one Identity in a list of them, as a Machine's settings
- * offer them to choose from.
+ * IdentityMount is one of an Identity's Mounts.
+ */
+export interface IdentityMount {
+    "host": string;
+    "target": string;
+    "writable": boolean;
+
+    /**
+     * Sync is set for a synced Mount, unset for a shared one.
+     */
+    "sync": boolean;
+}
+
+/**
+ * IdentityRow is one Identity in a list of them, as the identity page and a
+ * Machine's settings show them.
  */
 export interface IdentityRow {
     "name": string;
@@ -218,6 +289,19 @@ export interface IdentityRow {
      * Description is free text for people, such as "公司账号"; empty when not set.
      */
     "description": string;
+}
+
+/**
+ * IdentitySettings are the parts of an Identity's configuration the form
+ * edits, named and nested as in identity.yaml, as MachineSettings are.
+ * Secrets are not edited as text: SetSecret and DeleteSecret change them,
+ * and the form shows the names.
+ */
+export interface IdentitySettings {
+    "description": string;
+    "git": GitSettings;
+    "ssh": SSHSettings;
+    "secrets": string[] | null;
 }
 
 /**
@@ -605,6 +689,34 @@ export interface Resources {
      * the disk's size
      */
     "disk": string;
+}
+
+/**
+ * SSHSettings say which SSH keys the Machines may use through ssh-agent:
+ * the private keys at Keys, or, with HostAgent, those of the host's own
+ * ssh-agent. Not both.
+ */
+export interface SSHSettings {
+    "keys": string[] | null;
+    "hostAgent": boolean;
+}
+
+/**
+ * Script is a Provision or Startup Script.
+ */
+export interface Script {
+    "content": string;
+    "asRoot": boolean;
+}
+
+/**
+ * SecretChange is what setting or deleting a Secret did to the
+ * configuration it is declared in: the Secrets it declares now, and the
+ * version it is at, which an editor of it goes on from.
+ */
+export interface SecretChange {
+    "secrets": string[] | null;
+    "version": string;
 }
 
 /**

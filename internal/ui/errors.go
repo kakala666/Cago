@@ -50,6 +50,9 @@ const (
 	CodeConfigSyntax = "config-syntax"
 	// CodeRenamed: a Machine's configuration edited to name another.
 	CodeRenamed = "machine-renamed"
+	// CodeIdentityRenamed: an Identity's configuration edited to name
+	// another.
+	CodeIdentityRenamed = "identity-renamed"
 	// CodeConfigChanged: a save refused because the configuration changed
 	// since it was read, at the version saved with; cagod's code. The user
 	// reloads it and makes the change again.
