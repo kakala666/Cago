@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 
 	"github.com/kakala666/cago/internal/domain"
+	"github.com/kakala666/cago/internal/realpath"
 )
 
 // storageDirs are what the storage directory holds (Env): the Machines'
@@ -50,7 +51,7 @@ func moveStorage(from, to string) error {
 	if err != nil {
 		return err
 	}
-	if err := domain.CheckStorageMove(fromPath, toPath, filepath.EvalSymlinks); err != nil {
+	if err := domain.CheckStorageMove(fromPath, toPath, realpath.Resolve); err != nil {
 		return err
 	}
 	for _, name := range storageDirs {

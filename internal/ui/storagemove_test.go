@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -213,6 +214,47 @@ func TestPlanStorageMove_BadTargets(t *testing.T) {
 			assert.Equal(t, uiErr.Message, tc.message)
 		})
 	}
+}
+
+// linkDir makes link lead to the folder target: a junction on Windows (as
+// mklink /J makes, which needs no privilege), a symbolic link elsewhere.
+func linkDir(t *testing.T, target, link string) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		out, err := exec.Command("cmd", "/c", "mklink", "/J", link, target).CombinedOutput()
+		assert.NilError(t, err, "mklink: %s", out)
+		// Removes the junction, not what it leads to.
+		t.Cleanup(func() { assert.NilError(t, os.Remove(link)) })
+		return
+	}
+	assert.NilError(t, os.Symlink(target, link))
+}
+
+// Through a link or a junction, as cagod checks it.
+func TestPlanStorageMove_ThroughLinks(t *testing.T) {
+	t.Parallel()
+	s, from := storageService(t, i18n.English)
+	assert.NilError(t, os.MkdirAll(filepath.Join(from, "inner"), 0o700))
+	links := t.TempDir()
+	self, inner := filepath.Join(links, "self"), filepath.Join(links, "inner")
+	linkDir(t, from, self)
+	linkDir(t, filepath.Join(from, "inner"), inner)
+	outside := filepath.Join(links, "outside")
+	linkDir(t, t.TempDir(), outside)
+
+	for to, code := range map[string]string{
+		self:                                ui.CodeStorageSame,
+		inner:                               ui.CodeStorageInside,
+		filepath.Join(self, "deeper"):       ui.CodeStorageInside,
+		filepath.Join(inner, "deeper", "x"): ui.CodeStorageInside,
+	} {
+		_, err := s.PlanStorageMove(t.Context(), to)
+		assert.Equal(t, serviceError(t, err).Code, code, to)
+	}
+	plan, err := s.PlanStorageMove(t.Context(), outside)
+	assert.NilError(t, err)
+	assert.Equal(t, plan.To, outside)
+	assert.Assert(t, plan.SameDisk, "renamed through the link, on the same disk")
 }
 
 func TestPlanStorageMove_ReadOnlyFolder(t *testing.T) {

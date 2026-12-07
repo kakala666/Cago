@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/kakala666/cago/internal/domain"
+	"github.com/kakala666/cago/internal/realpath"
 )
 
 // StorageMove is what moving the storage to a folder would do, for the user
@@ -109,7 +110,7 @@ func (d storageDisks) plan(ctx context.Context, fromDir, toDir string) (StorageM
 	}
 	plan := StorageMove{From: from.String(), To: to.String()}
 	// As cagod checks it.
-	if moveErr, ok := errors.AsType[*domain.StorageMoveError](domain.CheckStorageMove(from, to, filepath.EvalSymlinks)); ok {
+	if moveErr, ok := errors.AsType[*domain.StorageMoveError](domain.CheckStorageMove(from, to, realpath.Resolve)); ok {
 		if moveErr.Reason == domain.StorageMoveSame {
 			return plan, &storageProblem{CodeStorageSame, []any{plan.From}}
 		}
