@@ -231,3 +231,56 @@ func TestParseMachine_ValidatesTheWholeMachine(t *testing.T) {
 	var syncErr *domain.SyncMountError
 	assert.Assert(t, errors.As(err, &syncErr), "got %v", err)
 }
+
+func TestParseMachine_SyntaxErrorHasItsLine(t *testing.T) {
+	t.Parallel()
+	_, err := config.ParseMachine([]byte("apiVersion: cago/v1\nkind: Machine\nname: w\nenv: [\n"))
+	syntaxErr, ok := errors.AsType[*config.SyntaxError](err)
+	assert.Assert(t, ok, "got %v", err)
+	assert.Assert(t, errors.Is(err, config.ErrSyntax))
+	assert.Assert(t, syntaxErr.Line >= 4, "line %d", syntaxErr.Line)
+
+	_, err = config.ParseMachine([]byte("apiVersion: cago/v1\nkind: Machine\nname: work\ncpu: 4\n"))
+	syntaxErr, ok = errors.AsType[*config.SyntaxError](err)
+	assert.Assert(t, ok, "got %v", err)
+	assert.Equal(t, syntaxErr.Line, 4, "an unknown field")
+}
+
+func TestFieldOf(t *testing.T) {
+	t.Parallel()
+	_, err := config.ParseMachine([]byte("apiVersion: cago/v1\nkind: Machine\nname: w\nresources: {memory: 4GB}\n"))
+	assert.Equal(t, config.FieldOf(err), "resources.memory")
+	_, err = config.ParseMachine([]byte("apiVersion: cago/v1\nkind: Machine\nname: w\nresources: {disk: 1GiB}\n"))
+	assert.Equal(t, config.FieldOf(err), "resources.disk", "below the minimum")
+	assert.Equal(t, config.FieldOf(errors.New("other")), "")
+}
+
+func TestFieldLine(t *testing.T) {
+	t.Parallel()
+	doc := []byte(`apiVersion: cago/v1
+kind: Machine
+name: w
+resources:
+  cpus: 2
+mounts:
+  - host: D:/a
+    target: /a
+  - host: D:/b
+    target: /b
+`)
+	tests := []struct {
+		path string
+		line int
+	}{
+		{"name", 3},
+		{"resources.cpus", 5},
+		{"resources.memory", 4}, // not written: its parent
+		{"mounts[1].target", 10},
+		{"mounts[1]", 9},
+		{"idleStop", 0},
+	}
+	for _, tt := range tests {
+		assert.Equal(t, config.FieldLine(doc, tt.path), tt.line, tt.path)
+	}
+	assert.Equal(t, config.FieldLine([]byte("a: [\n"), "a"), 0, "not YAML")
+}

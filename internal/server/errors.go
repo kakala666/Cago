@@ -35,11 +35,11 @@ func toStatus(err error) error {
 		return nil
 	}
 	c := classify(err)
-	if fieldErr, ok := errors.AsType[*config.FieldError](err); ok {
+	if field := config.FieldOf(err); field != "" {
 		if c.metadata == nil {
 			c.metadata = map[string]string{}
 		}
-		c.metadata["field"] = fieldErr.Field
+		c.metadata["field"] = field
 	}
 	st := status.New(c.code, err.Error())
 	if withDetails, derr := st.WithDetails(&errdetails.ErrorInfo{

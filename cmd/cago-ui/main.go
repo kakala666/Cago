@@ -73,6 +73,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 			application.NewService(ui.NewAppService(backend, version.Version)),
 			application.NewService(ui.NewMachineService(backend)),
 			application.NewService(ui.NewHostCheckService(backend)),
+			application.NewService(ui.NewIdentityService(backend)),
 			application.NewService(ui.NewSettingsService(backend, folders)),
 		},
 		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(assets)},

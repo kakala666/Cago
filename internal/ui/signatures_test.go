@@ -25,6 +25,7 @@ import (
 var services = []any{
 	&ui.AppService{},
 	&ui.HostCheckService{},
+	&ui.IdentityService{},
 	&ui.MachineService{},
 	&ui.SettingsService{},
 }

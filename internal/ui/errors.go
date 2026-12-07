@@ -24,6 +24,9 @@ type Error struct {
 	Message string `json:"message"`
 	// Field is the path of the form field the error is about, if any.
 	Field string `json:"field,omitempty"`
+	// Line is the line, from 1, of the YAML text the error is about, if it
+	// is about one: where Field is written, or where the syntax breaks.
+	Line int `json:"line,omitempty"`
 }
 
 func (e *Error) Error() string { return e.Message }
@@ -39,6 +42,14 @@ const (
 	CodeCanceled = "canceled"
 	// CodeInternal: anything else.
 	CodeInternal = "internal"
+	// CodeInvalidConfig: a configuration the UI checked before sending it,
+	// as cagod would; Field says where, if known.
+	CodeInvalidConfig = "invalid-config"
+	// CodeConfigSyntax: a configuration that is not valid YAML, or has an
+	// unknown field; cagod's code for it too.
+	CodeConfigSyntax = "config-syntax"
+	// CodeRenamed: a Machine's configuration edited to name another.
+	CodeRenamed = "machine-renamed"
 )
 
 // uiError turns err into an *Error with a message in b's language.

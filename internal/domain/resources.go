@@ -82,8 +82,18 @@ func DefaultResources() Resources {
 
 // ResourcesError reports invalid resources or an invalid change to them.
 type ResourcesError struct {
-	Problem string
+	// Resource is the one at fault: ResourceCPUs, ResourceMemory or
+	// ResourceDisk.
+	Resource string
+	Problem  string
 }
+
+// The resources, as a ResourcesError names them: as machine.yaml does.
+const (
+	ResourceCPUs   = "cpus"
+	ResourceMemory = "memory"
+	ResourceDisk   = "disk"
+)
 
 func (e *ResourcesError) Error() string { return "invalid resources: " + e.Problem }
 
@@ -91,11 +101,11 @@ func (e *ResourcesError) Error() string { return "invalid resources: " + e.Probl
 func (r Resources) Validate() error {
 	switch {
 	case r.CPUs < 1:
-		return &ResourcesError{Problem: "at least 1 CPU is required"}
+		return &ResourcesError{Resource: ResourceCPUs, Problem: "at least 1 CPU is required"}
 	case r.Memory.bytes < minMemory:
-		return &ResourcesError{Problem: "at least 1GiB of memory is required"}
+		return &ResourcesError{Resource: ResourceMemory, Problem: "at least 1GiB of memory is required"}
 	case r.Disk.bytes < minDisk:
-		return &ResourcesError{Problem: "at least 10GiB of disk is required"}
+		return &ResourcesError{Resource: ResourceDisk, Problem: "at least 10GiB of disk is required"}
 	}
 	return nil
 }
@@ -107,7 +117,7 @@ func ValidateResourceChange(before, after Resources) error {
 		return err
 	}
 	if after.Disk.bytes < before.Disk.bytes {
-		return &ResourcesError{Problem: fmt.Sprintf("the disk can only grow (from %s, not down to %s)", before.Disk, after.Disk)}
+		return &ResourcesError{Resource: ResourceDisk, Problem: fmt.Sprintf("the disk can only grow (from %s, not down to %s)", before.Disk, after.Disk)}
 	}
 	return nil
 }

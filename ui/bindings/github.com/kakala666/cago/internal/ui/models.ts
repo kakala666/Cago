@@ -166,6 +166,14 @@ export interface HostFix {
 }
 
 /**
+ * IdentityRow is one Identity in a list of them, as a Machine's settings
+ * offer them to choose from.
+ */
+export interface IdentityRow {
+    "name": string;
+}
+
+/**
  * ImageKind is the Image a Machine boots from.
  */
 export enum ImageKind {
@@ -180,6 +188,15 @@ export enum ImageKind {
     ImageGolden = "golden",
     ImageMinimal = "minimal",
 };
+
+/**
+ * MachineConfig is a Machine's configuration, to edit: the whole
+ * machine.yaml, and the form's part of it.
+ */
+export interface MachineConfig {
+    "yaml": string;
+    "settings": MachineSettings;
+}
 
 /**
  * MachineDetail is what the details of a Machine show beyond its row in the
@@ -237,6 +254,34 @@ export interface MachineRow {
      * Failure is why the last start or stop failed.
      */
     "failure"?: Failure | null;
+}
+
+/**
+ * MachineSettings are the parts of a Machine's configuration the settings
+ * form edits. They are named and nested as in machine.yaml, so the path of
+ * a field in an error (e.g. "resources.disk") names the form's field too;
+ * the form groups them into sections. A field the form covers is added here
+ * with its machine.yaml name; the rest of the configuration is edited in
+ * the YAML and kept as it is by the form.
+ */
+export interface MachineSettings {
+    /**
+     * DisplayName is "" for none.
+     */
+    "displayName": string;
+
+    /**
+     * Identity is the bound Identity's name, "" for none.
+     */
+    "identity": string;
+    "resources": ResourceSettings;
+    "autoStart": boolean;
+
+    /**
+     * IdleStop is how long the Machine may idle before it stops, as "30m"
+     * or "2h"; "" for never.
+     */
+    "idleStop": string;
 }
 
 /**
@@ -424,6 +469,20 @@ export interface PortForward {
  * reads everything again.
  */
 export interface ReloadEvent {
+}
+
+/**
+ * ResourceSettings are what the Machine is given of the host, as the form
+ * edits them. The disk can only grow.
+ */
+export interface ResourceSettings {
+    "cpus": number;
+
+    /**
+     * e.g. "8GiB"
+     */
+    "memory": string;
+    "disk": string;
 }
 
 /**
