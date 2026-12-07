@@ -25,14 +25,23 @@ const (
 // the host language (a POSIX locale name such as "zh_CN.UTF-8"), English by default.
 func Detect(getenv func(string) string, hostLanguage string) Lang {
 	for _, v := range []string{getenv("CAGO_LANG"), hostLanguage} {
-		switch {
-		case strings.HasPrefix(v, "zh"):
-			return Chinese
-		case strings.HasPrefix(v, "en"):
-			return English
+		if l, ok := Parse(v); ok {
+			return l
 		}
 	}
 	return English
+}
+
+// Parse returns the language v names ("zh..." or "en...", as a POSIX locale
+// name does), and whether it names one.
+func Parse(v string) (Lang, bool) {
+	switch {
+	case strings.HasPrefix(v, "zh"):
+		return Chinese, true
+	case strings.HasPrefix(v, "en"):
+		return English, true
+	}
+	return "", false
 }
 
 // Printer formats messages in one language.
