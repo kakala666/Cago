@@ -28,6 +28,7 @@ import {
 } from "../../../lib/api";
 import { isWithin, toFormPath } from "../../../lib/fieldPath";
 import { useTranslation } from "../../../lib/i18n";
+import { useSaveErrors } from "../../../lib/saveErrors";
 import { IdentityField, mountsSection, resourcesSection, toolsSection } from "../edit";
 import s from "./NewMachine.module.css";
 
@@ -66,6 +67,8 @@ export function NewMachine({ template: initial, onClose, onCreated }: NewMachine
   const machines = useMachines();
   const create = useCreateMachine();
   const form = useForm<MachineSettings>();
+  // cagod's errors about the settings, each until its setting changes.
+  const settingErrors = useSaveErrors(form);
 
   const [step, setStep] = useState<Step>("template");
   const [template, setTemplate] = useState(initial);
@@ -96,7 +99,7 @@ export function NewMachine({ template: initial, onClose, onCreated }: NewMachine
       setDisplayError(e.message);
       setStep("name");
     } else if (field !== undefined && settingsFields.some((f) => isWithin(field, f))) {
-      form.setError(field as Path<MachineSettings>, { message: e.message });
+      settingErrors.set(field as Path<MachineSettings>, e.message);
       setStep("settings");
     } else {
       setError(e.message);
@@ -132,13 +135,17 @@ export function NewMachine({ template: initial, onClose, onCreated }: NewMachine
     }
     const config = await api.templates.newMachine(template, checked.name);
     // The same Template: what was changed in the settings stays.
-    if (base?.template !== template) form.reset(config.settings);
+    if (base?.template !== template) {
+      settingErrors.forget();
+      form.reset(config.settings);
+    }
     setBase({ template, config });
     setStep("settings");
   }
 
   async function createMachine() {
     if (base === undefined) return;
+    settingErrors.forget();
     form.clearErrors();
     const settings = { ...form.getValues(), displayName: displayName.trim() };
     const yaml = await api.machines.settingsToYaml(base.config.yaml, settings);

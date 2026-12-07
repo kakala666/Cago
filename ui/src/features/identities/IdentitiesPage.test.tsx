@@ -58,6 +58,11 @@ function section(name: string) {
   return screen.getByRole("region", { name });
 }
 
+/** Puts value in a text field in one change, rather than key by key. */
+function enter(field: HTMLElement, value: string) {
+  fireEvent.change(field, { target: { value } });
+}
+
 describe("the identity page", () => {
   it("is in the navigation", async () => {
     await openIdentities("/identities/work");
@@ -162,6 +167,29 @@ describe("creating an identity", () => {
     await user.click(within(dialog).getByRole("button", { name: "Create" }));
 
     expect(await within(dialog).findByText("work already exists.")).toBeVisible();
+  });
+
+  it("drops cagod's error about a field once that field is changed, and only that field", async () => {
+    const { user } = await openIdentities("/identities", {
+      failures: {
+        "identities.create": [new ApiError("invalid-config", "Not an email.", "git.email")],
+      },
+    });
+    await user.click(await screen.findByRole("button", { name: "New identity" }));
+    const dialog = await screen.findByRole("dialog", { name: "New identity" });
+    await user.type(within(dialog).getByLabelText("Name"), "team");
+    const email = within(dialog).getByLabelText("Email");
+    await user.type(email, "me");
+    await user.click(within(dialog).getByRole("button", { name: "Create" }));
+    expect(await within(dialog).findByText("Not an email.")).toBeVisible();
+
+    // Other fields leave it.
+    await user.type(within(dialog).getByLabelText("Name"), "2");
+    expect(within(dialog).getByText("Not an email.")).toBeVisible();
+
+    await user.type(email, "@example.com");
+    expect(within(dialog).queryByText("Not an email.")).toBeNull();
+    expect(email).not.toHaveAttribute("aria-invalid", "true");
   });
 });
 
@@ -422,9 +450,9 @@ describe("editing an identity", () => {
   it("drops a save's error about a key once that key is changed, and only that key", async () => {
     const { user, fake } = await openEditor();
     await user.click(screen.getByRole("button", { name: "Add key" }));
-    await user.type(screen.getByLabelText("Private key 2"), "C:/Users/me/.ssh/id_other");
-    await user.clear(screen.getByLabelText("Private key 1"));
-    await user.type(screen.getByLabelText("Private key 1"), "id_work");
+    // Each in one change: typed key by key, the editor renders for each key.
+    enter(screen.getByLabelText("Private key 2"), "C:/Users/me/.ssh/id_other");
+    enter(screen.getByLabelText("Private key 1"), "id_work");
     fake.fail(
       "identities.save",
       new ApiError("host-path/not-absolute", '"id_work" is not an absolute path.', "ssh.keys[0]"),
@@ -438,8 +466,7 @@ describe("editing an identity", () => {
     expect(screen.getByText(/is not an absolute path/)).toBeVisible();
     expect(screen.getByLabelText("Private key 1")).toHaveAttribute("aria-invalid", "true");
 
-    await user.clear(screen.getByLabelText("Private key 1"));
-    await user.type(screen.getByLabelText("Private key 1"), "C:/Users/me/.ssh/id_work");
+    enter(screen.getByLabelText("Private key 1"), "C:/Users/me/.ssh/id_work");
     expect(screen.queryByText(/is not an absolute path/)).toBeNull();
     expect(screen.getByLabelText("Private key 1")).not.toHaveAttribute("aria-invalid", "true");
   });

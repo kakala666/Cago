@@ -1,6 +1,6 @@
 // Editing the rest of a Machine's settings: mounts, port forwards, egress,
 // tools and locale.
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import {
   ApiError,
@@ -67,6 +67,12 @@ const fontsWithoutDefaults = (s: MachineSettings) =>
 
 const section = (name: string) => screen.getByRole("region", { name });
 const savedYaml = (fake: { saved: [string, string][] }) => fake.saved.at(-1)?.[1] ?? "";
+/**
+ * Puts value in a text field in one change. Typing it key by key renders the
+ * whole editor, and asks the fake for the egress's account, once a key: long
+ * addresses took seconds, and past the timeout under load.
+ */
+const enter = (field: HTMLElement, value: string) => fireEvent.change(field, { target: { value } });
 
 describe("editing mounts", () => {
   it("adds a mount, browsing for its folder, and removes one", async () => {
@@ -80,7 +86,7 @@ describe("editing mounts", () => {
     await waitFor(() => {
       expect(within(added).getByLabelText("Host folder")).toHaveValue("D:/code/app");
     });
-    await user.type(within(added).getByLabelText("Path in the machine"), "/work/app");
+    enter(within(added).getByLabelText("Path in the machine"), "/work/app");
     await user.click(within(added).getByRole("switch", { name: "Writable" }));
     await user.click(within(added).getByRole("switch", { name: "Sync" }));
     await user.click(
@@ -102,8 +108,7 @@ describe("editing mounts", () => {
     const { user, fake } = await openEditor();
     const mounts = section("Mounts");
     const first = within(mounts).getByRole("group", { name: "Mount 1" });
-    await user.clear(within(first).getByLabelText("Path in the machine"));
-    await user.type(within(first).getByLabelText("Path in the machine"), "/home/cago");
+    enter(within(first).getByLabelText("Path in the machine"), "/home/cago");
     await user.click(within(first).getByRole("switch", { name: "Sync" }));
     // cagod does not say which field.
     fake.fail(
@@ -145,8 +150,7 @@ describe("editing mounts", () => {
     await user.type(within(first).getByLabelText("Path in the machine"), "x");
     expect(within(second).getByText(refusal)).toBeVisible();
 
-    await user.clear(host);
-    await user.type(host, "D:/data2");
+    enter(host, "D:/data2");
     expect(within(second).queryByText(refusal)).toBeNull();
     expect(host).not.toHaveAttribute("aria-invalid", "true");
   });
@@ -190,11 +194,8 @@ describe("editing the egress", () => {
 
     await user.selectOptions(within(egress).getByLabelText("Egress"), "proxy");
     expect(within(egress).queryByLabelText("Proxy password")).toBeNull();
-    await user.type(
-      within(egress).getByLabelText("Proxy address"),
-      "http://alice@proxy.example:3128",
-    );
-    await user.type(within(egress).getByLabelText("Proxy password"), "hunter2");
+    enter(within(egress).getByLabelText("Proxy address"), "http://alice@proxy.example:3128");
+    enter(await within(egress).findByLabelText("Proxy password"), "hunter2");
 
     await user.click(screen.getByRole("button", { name: "Save" }));
 
@@ -210,11 +211,8 @@ describe("editing the egress", () => {
     const { user, fake } = await openEditor({ failProxyPasswords: 1, proxyAccount: aliceHasUser });
     const egress = section("Egress");
     await user.selectOptions(within(egress).getByLabelText("Egress"), "proxy");
-    await user.type(
-      within(egress).getByLabelText("Proxy address"),
-      "http://alice@proxy.example:3128",
-    );
-    await user.type(within(egress).getByLabelText("Proxy password"), "hunter2");
+    enter(within(egress).getByLabelText("Proxy address"), "http://alice@proxy.example:3128");
+    enter(await within(egress).findByLabelText("Proxy password"), "hunter2");
 
     await user.click(screen.getByRole("button", { name: "Save" }));
 
@@ -232,10 +230,9 @@ describe("editing the egress", () => {
     const egress = section("Egress");
     await user.selectOptions(within(egress).getByLabelText("Egress"), "proxy");
     const address = within(egress).getByLabelText("Proxy address");
-    await user.type(address, "http://alice@proxy.example:3128");
-    await user.type(within(egress).getByLabelText("Proxy password"), "hunter2");
-    await user.clear(address);
-    await user.type(address, "http://proxy.example:3128");
+    enter(address, "http://alice@proxy.example:3128");
+    enter(await within(egress).findByLabelText("Proxy password"), "hunter2");
+    enter(address, "http://proxy.example:3128");
     await waitFor(() => {
       expect(within(egress).queryByLabelText("Proxy password")).toBeNull();
     });
@@ -262,18 +259,16 @@ describe("editing the egress", () => {
     expect(within(egress).queryByText(wrong)).toBeNull();
     const address = within(egress).getByLabelText("Proxy address");
 
-    await user.type(address, "proxy.example");
+    enter(address, "proxy.example");
     expect(await within(egress).findByText(wrong)).toBeVisible();
     expect(address).toHaveAttribute("aria-invalid", "true");
 
-    await user.clear(address);
-    await user.type(address, "http://proxy.example:3128");
+    enter(address, "http://proxy.example:3128");
     await waitFor(() => {
       expect(within(egress).queryByText(wrong)).toBeNull();
     });
 
-    await user.clear(address);
-    await user.type(address, "proxy.example");
+    enter(address, "proxy.example");
     await within(egress).findByText(wrong);
     fake.fail("machines.saveConfig", new ApiError("invalid-config", wrong, "egress.proxy"));
     await user.click(screen.getByRole("button", { name: "Save" }));
@@ -300,19 +295,17 @@ describe("editing the egress", () => {
     const egress = section("Egress");
     await user.selectOptions(within(egress).getByLabelText("Egress"), "proxy");
     const address = within(egress).getByLabelText("Proxy address");
-    await user.type(address, "http://p:1");
+    enter(address, "http://p:1");
     fake.fail("machines.saveConfig", new ApiError("invalid-config", refused, "egress.proxy"));
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect(await within(egress).findByText(refused)).toBeVisible();
 
     // The check as typed speaks for the address now…
-    await user.clear(address);
-    await user.type(address, "p");
+    enter(address, "p");
     expect(await within(egress).findByText(wrong)).toBeVisible();
     expect(within(egress).queryByText(refused)).toBeNull();
     // …and once it is happy, the save's refusal does not come back.
-    await user.clear(address);
-    await user.type(address, "http://p:2");
+    enter(address, "http://p:2");
     await waitFor(() => {
       expect(within(egress).queryByText(wrong)).toBeNull();
     });
@@ -360,23 +353,18 @@ describe("the proxy password stored", () => {
     expect(await within(egress).findByText(dropped)).toBeVisible();
 
     await user.selectOptions(within(egress).getByLabelText("Egress"), "proxy");
-    await user.type(
-      within(egress).getByLabelText("Proxy address"),
-      "http://alice@proxy.example:3128",
-    );
+    enter(within(egress).getByLabelText("Proxy address"), "http://alice@proxy.example:3128");
     await waitFor(() => {
       expect(within(egress).queryByText(dropped)).toBeNull();
     });
   });
 
   it("does not say so when there is none", async () => {
-    const { user } = await openProxied({ proxyPasswords: {} });
+    await openProxied({ proxyPasswords: {} });
     const egress = section("Egress");
     await within(egress).findByText("Stored password: Not set.");
 
-    const address = within(egress).getByLabelText("Proxy address");
-    await user.clear(address);
-    await user.type(address, "http://proxy.example:3128");
+    enter(within(egress).getByLabelText("Proxy address"), "http://proxy.example:3128");
 
     // The answer has come: no user, so no password field.
     await waitFor(() => {
@@ -393,15 +381,15 @@ describe("the proxy password stored", () => {
   });
 
   it("says whether there is one for the proxy saved, and that another account needs its own", async () => {
-    const { user } = await openProxied();
+    await openProxied();
     const egress = section("Egress");
     expect(await within(egress).findByText("Stored password: Set.")).toBeVisible();
 
-    const address = within(egress).getByLabelText("Proxy address");
-    await user.clear(address);
-    await user.type(address, "http://bob@proxy.example:3128");
+    enter(within(egress).getByLabelText("Proxy address"), "http://bob@proxy.example:3128");
 
-    expect(within(egress).getByText(/^Another proxy account: enter its password\./)).toBeVisible();
+    expect(
+      await within(egress).findByText(/^Another proxy account: enter its password\./),
+    ).toBeVisible();
     expect(within(egress).queryByText("Stored password: Set.")).toBeNull();
     // Which says the password stored goes: not twice.
     expect(within(egress).queryByText(dropped)).toBeNull();
@@ -544,8 +532,8 @@ describe("editing the locale", () => {
       toolPlan: fontsWithoutDefaults,
     });
     const locale = section("Locale");
-    await user.type(within(locale).getByLabelText("Language"), "ja_JP.UTF-8");
-    await user.type(within(locale).getByLabelText("Time zone"), "Asia/Tokyo");
+    enter(within(locale).getByLabelText("Language"), "ja_JP.UTF-8");
+    enter(within(locale).getByLabelText("Time zone"), "Asia/Tokyo");
 
     await user.click(
       within(section("Tools")).getByRole("switch", { name: "Install the default tools" }),

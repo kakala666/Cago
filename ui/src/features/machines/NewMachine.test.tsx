@@ -32,7 +32,10 @@ describe("the new-machine wizard", () => {
     // Capitals are not wrong: they become lowercase.
     await user.type(within(dialog).getByRole("textbox", { name: "Name" }), "MyDev");
     expect(await within(dialog).findByText("It will be named mydev.")).toBeVisible();
-    await user.type(within(dialog).getByRole("textbox", { name: "Display name" }), "My dev box");
+    // In one change: typed key by key, the wizard renders for each key.
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "Display name" }), {
+      target: { value: "My dev box" },
+    });
     await user.click(within(dialog).getByRole("button", { name: "Next" }));
 
     // Filled in from the template.
@@ -40,9 +43,9 @@ describe("the new-machine wizard", () => {
     expect(cpus).toHaveValue("2");
     expect(within(dialog).getByRole("combobox", { name: "Identity" })).toHaveValue("work");
     expect(within(dialog).getByText(/Secrets and the proxy password/)).toBeVisible();
-    const memory = within(dialog).getByRole("textbox", { name: "Memory" });
-    await user.clear(memory);
-    await user.type(memory, "8GiB");
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "Memory" }), {
+      target: { value: "8GiB" },
+    });
     await user.click(within(dialog).getByRole("button", { name: "Create" }));
 
     // Listed, and selected.
@@ -142,6 +145,34 @@ describe("the new-machine wizard", () => {
       await within(dialog).findByRole("textbox", { name: "Disk" }),
     ).toHaveAccessibleDescription(/lots/);
     expect(fake.machineYaml("dev")).toBeUndefined();
+  });
+
+  it("drops a setting's refusal once that setting is changed, and only that one", async () => {
+    const refusal = 'Invalid size "lots": e.g. 8GiB.';
+    const { user, dialog } = await openWizard("/machines", {
+      failures: { "machines.create": [new ApiError("size", refusal, "resources.disk")] },
+    });
+    await user.click(within(dialog).getByRole("button", { name: "Next" }));
+    await user.type(within(dialog).getByRole("textbox", { name: "Name" }), "dev");
+    await user.click(within(dialog).getByRole("button", { name: "Next" }));
+    const disk = await within(dialog).findByRole("textbox", { name: "Disk" });
+    fireEvent.change(disk, { target: { value: "lots" } });
+    await user.click(within(dialog).getByRole("button", { name: "Create" }));
+    await waitFor(() => {
+      expect(disk).toHaveAccessibleDescription(/lots/);
+    });
+
+    // Other settings leave it.
+    const memory = within(dialog).getByRole("textbox", { name: "Memory" });
+    fireEvent.change(memory, { target: { value: "4GiB" } });
+    expect(disk).toHaveAccessibleDescription(/lots/);
+    expect(disk).toHaveAttribute("aria-invalid", "true");
+
+    fireEvent.change(disk, { target: { value: "40GiB" } });
+    await waitFor(() => {
+      expect(disk).not.toHaveAccessibleDescription(/lots/);
+    });
+    expect(disk).not.toHaveAttribute("aria-invalid", "true");
   });
 
   it("goes back and keeps what was typed", async () => {
