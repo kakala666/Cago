@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 import { ApiProvider, useIdentitySecret, useSetProxyPassword } from "./context";
 import { createFake, type FakeOptions } from "./fake";
-import { MachineState } from "./types";
+import { ApiError, MachineState } from "./types";
 
 const proxied = `apiVersion: cago/v1
 kind: Machine
@@ -43,12 +43,15 @@ describe("secrets in the request cache", () => {
   });
 
   it("keeps no identity secret when setting it fails", async () => {
-    const { wrapper, cached } = setup({ identities: [{ name: "team" }] });
+    const { wrapper, cached } = setup({
+      identities: [{ name: "team" }],
+      failures: { "identities.setSecret": [new ApiError("secret-store", "locked")] },
+    });
     const { result } = renderHook(() => useIdentitySecret("team"), { wrapper });
 
     await act(async () => {
       await expect(
-        result.current.mutateAsync({ name: "1BAD", value: "sk-secret-2" }),
+        result.current.mutateAsync({ name: "GH_TOKEN", value: "sk-secret-2" }),
       ).rejects.toThrow();
     });
 

@@ -1,8 +1,11 @@
 // machine.yaml for the fake Api: just enough of the format to edit a
-// Machine's settings as a form or as text, as internal/ui and cagod do. The
-// form's fields are read and written; every other top-level field is kept as
-// it is written. The form's lists (mounts, portForwards, tools) are written
-// on one line, in YAML's flow style, which JSON is.
+// Machine's settings as a form or as text. The form's fields are read and
+// written; every other top-level field, and whatever the fake cannot read,
+// is kept as it is written. The form's lists (mounts, portForwards, tools)
+// are written on one line, in YAML's flow style, which JSON is.
+//
+// The fake checks nothing: cagod's rules are tested in Go. A test that
+// needs a refusal arranges it (FakeOptions.failures).
 import {
   EgressMode,
   ImageKind,
@@ -12,7 +15,6 @@ import {
   type PortForwardSettings,
   type ToolSettings,
 } from "./types";
-import { ApiError } from "./types";
 
 /** A machine.yaml text, taken apart: the name, the form's part, the rest. */
 interface Parsed {
@@ -21,12 +23,6 @@ interface Parsed {
   /** The other top-level fields, each with the lines under it. */
   rest: string[];
 }
-
-const sizePattern = /^\d+(MiB|GiB|TiB)$/;
-const durationPattern = /^\d+(m|h)$/;
-const languagePattern = /^([a-z]{2,3}_[A-Z]{2}|C)\.UTF-8$/;
-const timezonePattern = /^[A-Za-z][A-Za-z0-9_+-]*(\/[A-Za-z][A-Za-z0-9_+-]*)*$/;
-const guestHome = "/home/cago";
 
 /** The fields the form covers, as written in the text. */
 const own = new Set([
@@ -123,30 +119,6 @@ function format(name: string, s: MachineSettings, rest: string[]): string {
   return lines.join("\n") + "\n";
 }
 
-/** A configuration error, with cagod's reason code (config.Reason). */
-function invalid(code: string, message: string, field: string, text?: string): ApiError {
-  return new ApiError(
-    code,
-    `Invalid configuration: ${message}`,
-    field,
-    text === undefined ? undefined : lineOf(text, field),
-  );
-}
-
-/** The line of a field in text, or of the nearest parent written; undefined if none. */
-export function lineOf(text: string, field: string): number | undefined {
-  const lines = text.split("\n");
-  const [top, sub] = field.replace(/\[\d+\]/g, "").split(".");
-  const at = lines.findIndex((l) => l.startsWith(`${top ?? ""}:`));
-  if (at < 0) return undefined;
-  if (sub !== undefined) {
-    for (let i = at + 1; i < lines.length && /^\s/.test(lines[i] ?? ""); i++) {
-      if ((lines[i] ?? "").trim().startsWith(`${sub}:`)) return i + 1;
-    }
-  }
-  return at + 1;
-}
-
 /** The fields of a block, as key and value. */
 function fields(block: string[] | undefined): Record<string, string> {
   return Object.fromEntries(
@@ -157,21 +129,21 @@ function fields(block: string[] | undefined): Record<string, string> {
   );
 }
 
-/** A list written on one line; [] if it is not written. */
-function list(value: string, line: number | undefined): unknown[] {
+/** A list written on one line; undefined if it is not one. */
+function list(value: string): unknown[] | undefined {
   if (value === "") return [];
   try {
     const v: unknown = JSON.parse(value);
-    if (Array.isArray(v)) return v;
+    if (Array.isArray(v)) return v as unknown[];
   } catch {
-    // reported below
+    // not one the fake reads
   }
-  throw syntax((line ?? 1) - 1);
+  return undefined;
 }
 
 function toolOf(entry: unknown): ToolSettings {
   if (typeof entry === "string") return { name: entry, version: "", update: false };
-  const [name, v] = Object.entries(entry as Record<string, unknown>)[0] ?? ["", ""];
+  const [name, v] = Object.entries((entry ?? {}) as Record<string, unknown>)[0] ?? ["", ""];
   if (typeof v === "object" && v !== null) {
     const o = v as { version?: unknown; update?: unknown };
     return { name, version: scalar(o.version), update: o.update === true };
@@ -193,39 +165,32 @@ function egressMode(s: string | undefined): EgressMode {
   );
 }
 
-/** Takes a text apart, failing as cagod would on what is not valid. */
+/** Takes a text apart; what the fake cannot read stays as it is written. */
 function parse(text: string): Parsed {
-  const lines = text.split("\n");
-  const top: [string, string, number][] = []; // key, value, line index
+  const top: [string, string][] = [];
   const blocks = new Map<string, string[]>();
-  lines.forEach((line, i) => {
-    if (line.trim() === "" || line.trimStart().startsWith("#")) return;
-    const opened = (line.match(/\[/g) ?? []).length;
-    const closed = (line.match(/\]/g) ?? []).length;
-    if (opened !== closed) {
-      throw new ApiError(
-        "config-syntax",
-        `Invalid configuration: invalid configuration file: [${String(i + 1)}:1] sequence end token ']' not found`,
-        undefined,
-        i + 1,
-      );
-    }
-    if (/^\s/.test(line)) {
-      const last = top.at(-1);
-      if (!last) throw syntax(i);
+  const unread: string[] = [];
+  for (const line of text.split("\n")) {
+    if (line.trim() === "" || line.trimStart().startsWith("#")) continue;
+    const last = top.at(-1);
+    if (/^\s/.test(line) && last !== undefined) {
       blocks.get(last[0])?.push(line);
-      return;
+      continue;
     }
     const m = /^([A-Za-z]+):\s*(.*)$/.exec(line);
-    if (!m) throw syntax(i);
-    top.push([m[1] ?? "", m[2] ?? "", i]);
+    if (!m) {
+      unread.push(line);
+      continue;
+    }
+    top.push([m[1] ?? "", m[2] ?? ""]);
     blocks.set(m[1] ?? "", []);
-  });
+  }
   const value = (key: string) => top.find(([k]) => k === key)?.[1] ?? "";
-  const lineNo = (key: string) => {
-    const at = top.find(([k]) => k === key)?.[2];
-    return at === undefined ? undefined : at + 1;
-  };
+  const lists = new Map<string, unknown[]>();
+  for (const key of ["mounts", "portForwards", "tools"]) {
+    const l = list(value(key));
+    if (l !== undefined) lists.set(key, l);
+  }
   const resources = fields(blocks.get("resources"));
   const egress = fields(blocks.get("egress"));
   const locale = fields(blocks.get("locale"));
@@ -237,8 +202,8 @@ function parse(text: string): Parsed {
       memory: resources.memory ?? "4GiB",
       disk: resources.disk ?? "100GiB",
     },
-    mounts: list(value("mounts"), lineNo("mounts")).map((m) => {
-      const o = m as Partial<MountSettings>;
+    mounts: (lists.get("mounts") ?? []).map((m) => {
+      const o = (m ?? {}) as Partial<MountSettings>;
       return {
         host: o.host ?? "",
         target: o.target ?? "",
@@ -246,8 +211,8 @@ function parse(text: string): Parsed {
         sync: o.sync === true,
       };
     }),
-    portForwards: list(value("portForwards"), lineNo("portForwards")).map((p) => {
-      const o = p as Partial<PortForwardSettings>;
+    portForwards: (lists.get("portForwards") ?? []).map((p) => {
+      const o = (p ?? {}) as Partial<PortForwardSettings>;
       return { guest: o.guest ?? 0, host: o.host ?? 0, lan: o.lan === true };
     }),
     egress: {
@@ -255,239 +220,34 @@ function parse(text: string): Parsed {
       proxy: egress.proxy ?? "",
     },
     defaultTools: value("defaultTools") !== "false",
-    tools: list(value("tools"), lineNo("tools")).map(toolOf),
+    tools: (lists.get("tools") ?? []).map(toolOf),
     locale: { language: locale.language ?? "", timezone: locale.timezone ?? "" },
     autoStart: value("autoStart") === "true",
     idleStop: value("idleStop"),
   };
-  check(settings, text);
   const rest: string[] = [];
   for (const [k, v] of top) {
-    if (own.has(k)) continue;
+    const listUnread = ["mounts", "portForwards", "tools"].includes(k) && !lists.has(k);
+    if (own.has(k) && !listUnread) continue;
     rest.push(v === "" ? `${k}:` : `${k}: ${v}`, ...(blocks.get(k) ?? []));
   }
+  rest.push(...unread);
   return { name: value("name"), settings, rest };
-}
-
-function syntax(i: number): ApiError {
-  return new ApiError(
-    "config-syntax",
-    `Invalid configuration: invalid configuration file: [${String(i + 1)}:1] unexpected key name`,
-    undefined,
-    i + 1,
-  );
-}
-
-function validPort(n: number): boolean {
-  return Number.isInteger(n) && n >= 1 && n <= 65535;
-}
-
-/** Checks the form's fields as cagod would. */
-function check(s: MachineSettings, text?: string) {
-  if (!Number.isInteger(s.resources.cpus) || s.resources.cpus < 1) {
-    throw invalid(
-      "resources/cpus",
-      "invalid resources: at least 1 CPU is required",
-      "resources.cpus",
-      text,
-    );
-  }
-  for (const k of ["memory", "disk"] as const) {
-    const v = s.resources[k];
-    if (v !== "" && !sizePattern.test(v)) {
-      throw invalid(
-        "size",
-        `resources.${k}: invalid size "${v}", e.g. 8GiB`,
-        `resources.${k}`,
-        text,
-      );
-    }
-  }
-  s.mounts.forEach((m, i) => {
-    if (m.host.trim() === "") {
-      throw invalid(
-        "host-path/empty",
-        `mounts[${String(i)}].host: a host directory is required`,
-        `mounts[${String(i)}].host`,
-        text,
-      );
-    }
-    if (!m.target.startsWith("/")) {
-      throw invalid(
-        "guest-path/not-absolute",
-        `mounts[${String(i)}].target: invalid guest path "${m.target}": it must be absolute`,
-        `mounts[${String(i)}].target`,
-        text,
-      );
-    }
-  });
-  s.portForwards.forEach((p, i) => {
-    if (!validPort(p.guest)) {
-      throw invalid(
-        "port",
-        `portForwards[${String(i)}].guest: invalid port ${String(p.guest)}`,
-        `portForwards[${String(i)}].guest`,
-        text,
-      );
-    }
-    if (p.host !== 0 && !validPort(p.host)) {
-      throw invalid(
-        "port",
-        `portForwards[${String(i)}].host: invalid port ${String(p.host)}`,
-        `portForwards[${String(i)}].host`,
-        text,
-      );
-    }
-  });
-  const proxy = s.egress.mode === EgressMode.EgressProxy;
-  if (proxy && s.egress.proxy === "") {
-    throw invalid(
-      "egress/proxy-required",
-      'egress.proxy: mode "proxy" requires a proxy',
-      "egress.proxy",
-      text,
-    );
-  }
-  if (!proxy && s.egress.proxy !== "") {
-    throw invalid(
-      "egress/proxy-not-allowed",
-      'egress.proxy: a proxy is only allowed with mode "proxy"',
-      "egress.proxy",
-      text,
-    );
-  }
-  if (proxy && /\/\/[^/@]*:[^/@]*@/.test(s.egress.proxy)) {
-    throw invalid(
-      "proxy/password-in-file",
-      "egress.proxy: the proxy password must not be written in the file; store it as a secret",
-      "egress.proxy",
-      text,
-    );
-  }
-  if (s.locale.language !== "" && !languagePattern.test(s.locale.language)) {
-    throw invalid(
-      "locale/language",
-      `locale.language: invalid language "${s.locale.language}"`,
-      "locale.language",
-      text,
-    );
-  }
-  if (s.locale.timezone !== "" && !timezonePattern.test(s.locale.timezone)) {
-    throw invalid(
-      "locale/timezone",
-      `locale.timezone: invalid timezone "${s.locale.timezone}"`,
-      "locale.timezone",
-      text,
-    );
-  }
-  if (s.idleStop !== "" && !durationPattern.test(s.idleStop)) {
-    throw invalid(
-      "idle-stop",
-      `idleStop: invalid duration "${s.idleStop}", e.g. 30m or 2h`,
-      "idleStop",
-      text,
-    );
-  }
-}
-
-/**
- * Checks the whole Machine as cagod does after reading it: a synced Mount
- * may not cover the home directory. cagod does not say which field.
- */
-function checkMachine(s: MachineSettings) {
-  for (const m of s.mounts) {
-    const target = m.target.replace(/\/+$/, "") || "/";
-    const covers = target === "/" || guestHome === target || guestHome.startsWith(`${target}/`);
-    if (m.sync && covers) {
-      throw new ApiError(
-        "sync-mount",
-        `Invalid configuration: mount ${m.target} cannot sync: it covers the home directory, which starting a sync would empty`,
-      );
-    }
-  }
 }
 
 /** The form's part of a text. */
 export function yamlToSettings(text: string): MachineSettings {
-  const s = parse(text).settings;
-  checkMachine(s);
-  return s;
+  return parse(text).settings;
 }
 
 /** The text with the form's settings written in, the rest kept. */
 export function settingsToYaml(text: string, settings: MachineSettings): string {
   const p = parse(text);
-  check(settings);
-  checkMachine(settings);
   return format(p.name, settings, p.rest);
 }
 
-/** The name and settings of a text to save, failing as cagod would. */
-export function toSave(
-  name: string,
-  text: string,
-  saved: MachineSettings,
-  identities: string[],
-): MachineSettings {
+/** The name and the form's part of a text. */
+export function parseMachine(text: string): { name: string; settings: MachineSettings } {
   const p = parse(text);
-  if (p.name !== name) {
-    throw new ApiError(
-      "machine-renamed",
-      `This is the configuration of ${name}: its name cannot change here`,
-      "name",
-      lineOf(text, "name"),
-    );
-  }
-  const s = p.settings;
-  checkMachine(s);
-  if (s.identity !== "" && !identities.includes(s.identity)) {
-    throw new ApiError(
-      "not-found",
-      `Identity ${s.identity} does not exist.`,
-      "identity",
-      lineOf(text, "identity"),
-    );
-  }
-  if (bytes(s.resources.disk) < bytes(saved.resources.disk)) {
-    throw new ApiError(
-      "resources",
-      `Invalid configuration: invalid resources: the disk can only grow (from ${saved.resources.disk}, not down to ${s.resources.disk})`,
-      "resources.disk",
-      lineOf(text, "resources.disk"),
-    );
-  }
-  return s;
-}
-
-/**
- * A new Machine's configuration, checked as cagod checks one to create:
- * the Machine it names, which must be new, and the form's part of it.
- */
-export function toCreate(
-  text: string,
-  machines: string[],
-  identities: string[],
-): { name: string; settings: MachineSettings } {
-  const p = parse(text);
-  if (machines.includes(p.name)) {
-    throw new ApiError("already-exists", `${p.name} already exists.`);
-  }
-  const s = p.settings;
-  checkMachine(s);
-  if (s.identity !== "" && !identities.includes(s.identity)) {
-    throw new ApiError(
-      "not-found",
-      `Identity ${s.identity} does not exist.`,
-      "identity",
-      lineOf(text, "identity"),
-    );
-  }
-  return { name: p.name, settings: s };
-}
-
-function bytes(size: string): number {
-  const m = /^(\d+)(MiB|GiB|TiB)$/.exec(size);
-  if (!m) return 0;
-  const unit = { MiB: 2 ** 20, GiB: 2 ** 30, TiB: 2 ** 40 }[m[2] as "MiB" | "GiB" | "TiB"];
-  return Number(m[1]) * unit;
+  return { name: p.name, settings: p.settings };
 }

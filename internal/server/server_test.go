@@ -301,6 +301,51 @@ func TestPlanStorageMove(t *testing.T) {
 	assert.Equal(t, reason.Describe(i18n.New(i18n.Chinese), err, ""), "要复制约 3.0 GiB，但 "+to+" 所在的盘只剩 512.0 MiB 可用空间。")
 }
 
+// Moving the storage where it is, or inside it, is refused with the
+// reason and what its message needs.
+func TestMoveStorage_WhereItIsOrInside(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	ctx := t.Context()
+	got, err := e.client.GetSettings(ctx, &cagov1.GetSettingsRequest{})
+	assert.NilError(t, err)
+	storage := got.GetStorageDir()
+	inside := filepath.Join(storage, "lima", "x")
+
+	_, err = e.client.MoveStorage(ctx, &cagov1.MoveStorageRequest{Dir: storage})
+	code, info := errorInfo(t, err)
+	assert.Equal(t, code, codes.InvalidArgument)
+	assert.Equal(t, info.GetReason(), "storage-same")
+	assert.Equal(t, info.GetMetadata()["storage"], storage)
+
+	_, err = e.client.MoveStorage(ctx, &cagov1.MoveStorageRequest{Dir: inside})
+	_, info = errorInfo(t, err)
+	assert.Equal(t, info.GetReason(), "storage-inside")
+	assert.Equal(t, info.GetMetadata()["target"], inside)
+	assert.Equal(t, info.GetMetadata()["storage"], storage)
+	assert.Equal(t, len(e.runtime.Moves()), 0)
+}
+
+// Saving a configuration that names an Identity there is not is refused at
+// the field, as creating one is.
+func TestApplyMachineConfig_UnknownIdentity(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	ctx := t.Context()
+	_, err := e.client.CreateMachine(ctx, &cagov1.CreateMachineRequest{Name: "work"})
+	assert.NilError(t, err)
+	got, err := e.client.GetMachineConfig(ctx, &cagov1.GetMachineConfigRequest{Name: "work"})
+	assert.NilError(t, err)
+
+	_, err = e.client.ApplyMachineConfig(ctx, &cagov1.ApplyMachineConfigRequest{Yaml: got.GetYaml() + "identity: ghost\n"})
+
+	code, info := errorInfo(t, err)
+	assert.Equal(t, code, codes.NotFound)
+	assert.Equal(t, info.GetReason(), "not-found")
+	assert.Equal(t, info.GetMetadata()["identity"], "ghost")
+	assert.Equal(t, info.GetMetadata()["field"], "identity")
+}
+
 func TestApplySettings_Errors(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)

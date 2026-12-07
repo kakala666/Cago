@@ -106,6 +106,26 @@ func TestApplyMachineConfig_DeletesAStaleProxyPassword(t *testing.T) {
 	assert.Assert(t, !kept, "direct again: deleted")
 }
 
+// A credential store that cannot be reached refuses the Secret with
+// secret-store and the Host Check that says why.
+func TestSetSecret_SecretStoreUnreachable(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	ctx := t.Context()
+	_, err := e.client.CreateMachine(ctx, &cagov1.CreateMachineRequest{Name: "work"})
+	assert.NilError(t, err)
+	e.secrets.Fail(&app.SecretStoreError{Check: domain.HostCheck{
+		Name: "secret-service", Status: domain.HostCheckFailed, Reason: domain.SecretServiceMissing,
+	}})
+
+	_, err = e.client.SetSecret(ctx, &cagov1.SetSecretRequest{Scope: machineScope("work"), Name: "TOKEN", Value: "v"})
+
+	code, info := errorInfo(t, err)
+	assert.Equal(t, code, codes.FailedPrecondition)
+	assert.Equal(t, info.GetReason(), "secret-store")
+	assert.Equal(t, info.GetMetadata()["check"], "secret-service")
+}
+
 // A password that cannot be deleted does not fail the save: the response
 // has the new version, and says why, as an error would.
 func TestApplyMachineConfig_ReportsAProxyPasswordLeft(t *testing.T) {

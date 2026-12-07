@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import {
+  ApiError,
   EgressMode,
   ImageKind,
   MachineState,
@@ -76,6 +77,16 @@ async function openEditor(opts: { machines?: MachineRow[]; lang?: "en" | "zh" } 
   return { ...r, page };
 }
 
+/** cagod's refusal of a smaller disk, at line in the YAML if given. */
+function diskShrink(line?: number) {
+  return new ApiError(
+    "resources/disk-shrink",
+    "Invalid configuration: the disk can only grow (from 100GiB, not down to 50GiB).",
+    "resources.disk",
+    line,
+  );
+}
+
 function input(label: string) {
   return screen.getByLabelText(label);
 }
@@ -149,6 +160,7 @@ describe("editing a machine's settings", () => {
   it("shows a field's error beside it", async () => {
     const { user, fake } = await openEditor();
     await retype(user, "Disk", "50GiB");
+    fake.fail("machines.saveConfig", diskShrink());
 
     await user.click(screen.getByRole("button", { name: "Save" }));
 
@@ -164,8 +176,12 @@ describe("editing a machine's settings", () => {
   });
 
   it("refuses to switch to YAML with an invalid value, saying where", async () => {
-    const { user } = await openEditor();
+    const { user, fake } = await openEditor();
     await retype(user, "Memory", "lots");
+    fake.fail(
+      "machines.settingsToYaml",
+      new ApiError("size", 'Invalid size "lots": e.g. 8GiB.', "resources.memory"),
+    );
 
     await user.click(screen.getByRole("tab", { name: "YAML" }));
 
@@ -182,6 +198,7 @@ describe("editing a machine's settings", () => {
     fireEvent.change(text, {
       target: { value: (text as HTMLTextAreaElement).value.replace("disk: 100GiB", "disk: 50GiB") },
     });
+    fake.fail("machines.saveConfig", diskShrink(9));
 
     await user.click(screen.getByRole("button", { name: "Save" }));
 

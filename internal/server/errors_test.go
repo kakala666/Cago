@@ -103,6 +103,10 @@ var machineErrors = []errorCase{
 		reason: "host-path/not-absolute", metadata: map[string]string{"field": "mounts[0].host", "input": "code/app"},
 	},
 	{
+		name: "no host path", yaml: machineHead + "mounts:\n  - host: \"\"\n    target: /work\n",
+		reason: "host-path/empty", metadata: map[string]string{"field": "mounts[0].host"}, partial: true,
+	},
+	{
 		name: "guest path", yaml: machineHead + "mounts:\n  - host: D:/code\n    target: work\n",
 		reason: "guest-path/not-absolute", metadata: map[string]string{"field": "mounts[0].target", "input": "work"},
 	},
@@ -179,6 +183,10 @@ var machineErrors = []errorCase{
 	{
 		name: "port", yaml: machineHead + "portForwards:\n  - guest: 0\n",
 		reason: "port", metadata: map[string]string{"field": "portForwards[0].guest", "input": "0"},
+	},
+	{
+		name: "host port", yaml: machineHead + "portForwards:\n  - guest: 3000\n    host: 70000\n",
+		reason: "port", metadata: map[string]string{"field": "portForwards[0].host", "input": "70000"},
 	},
 	{
 		name:     "port forward conflict",

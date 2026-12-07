@@ -1,6 +1,7 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import {
+  ApiError,
   EgressMode,
   ImageKind,
   MachineState,
@@ -89,10 +90,11 @@ describe("snapshots", () => {
   });
 
   it("shows cagod's objection to a name under the field", async () => {
-    const { section, user } = await open("/machines/oss");
+    const { section, user, fake } = await open("/machines/oss");
     await user.click(within(section).getByRole("button", { name: "Take snapshot" }));
     const dialog = await screen.findByRole("dialog");
     const name = within(dialog).getByRole("textbox", { name: "Name" });
+    fake.fail("snapshots.create", new ApiError("already-exists", "clean already exists.", "name"));
     await user.type(name, "clean{Enter}");
 
     expect(await within(dialog).findByText("clean already exists.")).toBeInTheDocument();
@@ -172,6 +174,10 @@ describe("snapshots", () => {
     fake.setMachines(
       machines.map((m) => (m.name === "oss" ? { ...m, state: MachineState.MachineRunning } : m)),
     );
+    fake.fail(
+      "snapshots.restore",
+      new ApiError("machine-state", "Machine oss is running; stop it first."),
+    );
     await user.click(within(dialog).getByRole("button", { name: "Restore" }));
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(
       "Machine oss is running; stop it first.",
@@ -220,9 +226,17 @@ describe("snapshots", () => {
   });
 
   it("shows cagod's objection to a note under its field", async () => {
-    const { section, user } = await open("/machines/oss");
+    const { section, user, fake } = await open("/machines/oss");
     await user.click(within(section).getByRole("button", { name: "Take snapshot" }));
     const dialog = await screen.findByRole("dialog");
+    fake.fail(
+      "snapshots.create",
+      new ApiError(
+        "control-char",
+        "Write it on one line, without tabs or invisible characters.",
+        "note",
+      ),
+    );
     await user.type(within(dialog).getByRole("textbox", { name: "Name" }), "tabbed");
     const note = within(dialog).getByRole("textbox", { name: "Note" });
     await user.type(note, "a");

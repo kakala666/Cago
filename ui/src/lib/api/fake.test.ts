@@ -2,7 +2,7 @@
 // that create them (the new-machine wizard) can be tested on it.
 import { describe, expect, it } from "vitest";
 import { createFake } from "./fake";
-import { MachineState, type ApiError, type UIEvents } from "./types";
+import { ApiError, MachineState, type UIEvents } from "./types";
 
 const newMachine = `apiVersion: cago/v1
 kind: Machine
@@ -41,19 +41,15 @@ describe("the fake creates", () => {
     ]);
   });
 
-  it("nothing from an invalid configuration", async () => {
-    const { api } = createFake({ machines: [] });
+  it("nothing when a test arranges a refusal", async () => {
+    const refusal = new ApiError("not-found", "Identity ghost does not exist.", "identity", 5);
+    const { api } = createFake({ machines: [], failures: { "machines.create": [refusal] } });
 
-    const err = await api.machines
-      .create(newMachine.replace("identity: work", "identity: ghost"))
-      .catch((e: unknown) => e as ApiError);
-
-    expect(err).toMatchObject({ code: "not-found", field: "identity", line: 5 });
+    await expect(api.machines.create(newMachine)).rejects.toBe(refusal);
     expect(await api.machines.list()).toEqual([]);
+    // Only the next call.
     await api.machines.create(newMachine);
-    await expect(api.machines.create(newMachine)).rejects.toMatchObject({
-      code: "already-exists",
-    });
+    expect((await api.machines.list()).map((m) => m.name)).toEqual(["play"]);
   });
 
   it("an Identity from its whole configuration", async () => {
@@ -73,65 +69,35 @@ describe("the fake creates", () => {
     expect(changes).toEqual([
       expect.objectContaining({ identity: "team", version: created.version }),
     ]);
-    await expect(
-      api.identities.create("apiVersion: cago/v1\nkind: Identity\nname: team\n"),
-    ).rejects.toMatchObject({ code: "already-exists" });
   });
 });
 
-describe("the fake refuses invalid configurations", () => {
-  // cagod's reason codes (config.Reason), each with the field it is about.
-  it.each([
-    ["no CPUs", "cpus: 2", "cpus: 0", "resources/cpus", "resources.cpus"],
-    ["a memory size that is none", "memory: 4GiB", "memory: lots", "size", "resources.memory"],
-    [
-      "an idle time that is none",
-      "disk: 20GiB",
-      "disk: 20GiB\nidleStop: soon",
-      "idle-stop",
-      "idleStop",
-    ],
-    [
-      "a proxy mode without a proxy",
-      "disk: 20GiB",
-      "disk: 20GiB\negress:\n  mode: proxy",
-      "egress/proxy-required",
-      "egress.proxy",
-    ],
-  ])("a Machine with %s: %s", async (_, from, to, code, field) => {
+// cagod's rules are tested in Go: the fake takes whatever it is given.
+describe("the fake checks nothing", () => {
+  it("takes any machine.yaml, keeping what it cannot read", async () => {
     const { api } = createFake({ machines: [] });
-    await expect(api.machines.create(newMachine.replace(from, to))).rejects.toMatchObject({
-      code,
-      field,
-    });
+    const odd = newMachine.replace("cpus: 2", "cpus: 0") + "idleStop: soon\nmounts: [oops\n";
+
+    await api.machines.create(odd);
+
+    const settings = await api.machines.yamlToSettings(odd);
+    expect(settings.resources.cpus).toBe(0);
+    expect(settings.idleStop).toBe("soon");
+    const back = await api.machines.settingsToYaml(odd, settings);
+    expect(back).toContain("mounts: [oops");
   });
 
-  it("a form's mount with a relative guest path", async () => {
-    const { api } = createFake({ machines: [] });
-    const settings = await api.machines.yamlToSettings(newMachine);
-    const mounts = [{ host: "C:/code", target: "code", writable: true, sync: false }];
-    await expect(
-      api.machines.settingsToYaml(newMachine, { ...settings, mounts }),
-    ).rejects.toMatchObject({ code: "guest-path/not-absolute", field: "mounts[0].target" });
-  });
-
-  it("an Identity form's SSH key that is not an absolute path", async () => {
-    const { api } = createFake({ identities: [] });
+  it("refuses the calls a test arranges, in order", async () => {
+    const { api, control } = createFake({ identities: [] });
     const yaml = "apiVersion: cago/v1\nkind: Identity\nname: team\n";
     const settings = await api.identities.yamlToSettings(yaml);
-    await expect(
-      api.identities.settingsToYaml(yaml, {
-        ...settings,
-        ssh: { ...settings.ssh, keys: ["id_ed25519"] },
-      }),
-    ).rejects.toMatchObject({ code: "host-path/not-absolute", field: "ssh.keys[0]" });
-  });
+    const first = new ApiError("host-path/not-absolute", "not absolute", "ssh.keys[0]");
+    const second = new ApiError("ssh-exclusive", "one or the other", "ssh");
+    control.fail("identities.settingsToYaml", first);
+    control.fail("identities.settingsToYaml", second);
 
-  it("a new Machine's invalid name", async () => {
-    const { api } = createFake({ machines: [] });
-    await expect(api.templates.newMachine("", "-play")).rejects.toMatchObject({
-      code: "machine-name/must-start-with-letter",
-      field: "name",
-    });
+    await expect(api.identities.settingsToYaml(yaml, settings)).rejects.toBe(first);
+    await expect(api.identities.settingsToYaml(yaml, settings)).rejects.toBe(second);
+    await expect(api.identities.settingsToYaml(yaml, settings)).resolves.toContain("name: team");
   });
 });

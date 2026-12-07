@@ -1,6 +1,12 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { MachineState, type FakeIdentity, type FakeOptions, type MachineRow } from "../../lib/api";
+import {
+  ApiError,
+  MachineState,
+  type FakeIdentity,
+  type FakeOptions,
+  type MachineRow,
+} from "../../lib/api";
 import { renderApp } from "../../test/renderApp";
 
 // jsdom cannot type into CodeMirror: a text area stands in.
@@ -35,7 +41,10 @@ const machines: MachineRow[] = [
 
 async function openIdentities(
   path = "/identities",
-  opts: Pick<FakeOptions, "lang" | "secretValues" | "noSecretStatus" | "identities"> = {},
+  opts: Pick<
+    FakeOptions,
+    "lang" | "secretValues" | "noSecretStatus" | "identities" | "failures"
+  > = {},
 ) {
   return renderApp(path, {
     machines,
@@ -141,7 +150,11 @@ describe("creating an identity", () => {
   });
 
   it("says what is wrong with the name", async () => {
-    const { user } = await openIdentities();
+    const { user } = await openIdentities("/identities", {
+      failures: {
+        "identities.create": [new ApiError("already-exists", "work already exists.", "name")],
+      },
+    });
     await user.click(await screen.findByRole("button", { name: "New identity" }));
     const dialog = await screen.findByRole("dialog", { name: "New identity" });
     await user.type(within(dialog).getByLabelText("Name"), "work");
@@ -296,7 +309,13 @@ describe("an identity's secrets", () => {
   });
 
   it("says why one cannot be added", async () => {
-    const { user } = await openIdentities("/identities/spare");
+    const { user } = await openIdentities("/identities/spare", {
+      failures: {
+        "identities.setSecret": [
+          new ApiError("env-name", 'Invalid environment variable name "not a name".'),
+        ],
+      },
+    });
     const secrets = await screen.findByRole("region", { name: "Secrets" });
     await user.click(within(secrets).getByRole("button", { name: "Add secret" }));
     const dialog = await screen.findByRole("dialog", { name: "Add a secret" });
@@ -370,19 +389,27 @@ describe("editing an identity", () => {
   });
 
   it("shows an error about the keys in the SSH section", async () => {
-    const { user } = await openEditor();
+    const { user, fake } = await openEditor();
     await user.click(screen.getByRole("switch", { name: "Use the host's ssh-agent" }));
+    fake.fail(
+      "identities.save",
+      new ApiError("ssh-exclusive", "Use either keys or hostAgent, not both.", "ssh", 6),
+    );
 
     await user.click(screen.getByRole("button", { name: "Save" }));
 
     const ssh = screen.getByRole("region", { name: "SSH" });
-    expect(await within(ssh).findByText(/use either keys or hostAgent/)).toBeVisible();
+    expect(await within(ssh).findByText(/Use either keys or hostAgent/)).toBeVisible();
   });
 
   it("shows an error about a key beside it", async () => {
-    const { user } = await openEditor();
+    const { user, fake } = await openEditor();
     await user.clear(screen.getByLabelText("Private key 1"));
     await user.type(screen.getByLabelText("Private key 1"), "id_work");
+    fake.fail(
+      "identities.save",
+      new ApiError("host-path/not-absolute", '"id_work" is not an absolute path.', "ssh.keys[0]"),
+    );
 
     await user.click(screen.getByRole("button", { name: "Save" }));
 
