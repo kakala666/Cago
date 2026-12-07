@@ -18,6 +18,10 @@ export default defineConfig({
     globals: true,
     setupFiles: ["./src/test/setup.ts"],
     maxWorkers: 4,
-    css: { modules: { classNameStrategy: "non-scoped" } },
+    css: {
+      // Processed, not blanked, so tests can read the tokens' values with ?raw.
+      include: [/kit\/tokens\.css/],
+      modules: { classNameStrategy: "non-scoped" },
+    },
   },
 });

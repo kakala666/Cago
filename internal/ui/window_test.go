@@ -75,6 +75,18 @@ func TestPlaceWindow(t *testing.T) {
 			&ui.WindowBounds{Width: 1400, Height: 900},
 		},
 		{
+			"maximised: to open maximised, over its normal bounds",
+			&ui.WindowBounds{Width: 1400, Height: 900, Position: at(100, 50), Maximised: true},
+			[]ui.Rect{laptop},
+			&ui.WindowBounds{Width: 1400, Height: 900, Position: at(100, 50), Maximised: true},
+		},
+		{
+			"maximised on a screen that is gone: maximised at the default position",
+			&ui.WindowBounds{Width: 1400, Height: 900, Position: at(-2000, -100), Maximised: true},
+			[]ui.Rect{laptop},
+			&ui.WindowBounds{Width: 1400, Height: 900, Maximised: true},
+		},
+		{
 			"never smaller than the least size",
 			&ui.WindowBounds{Width: 400, Height: 300, Position: at(100, 50)},
 			[]ui.Rect{laptop},
@@ -84,6 +96,80 @@ func TestPlaceWindow(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			assert.DeepEqual(t, ui.PlaceWindow(tc.saved, least, tc.screens), tc.want)
+		})
+	}
+}
+
+func TestWindowMemory(t *testing.T) {
+	t.Parallel()
+	at := func(x, y int) *ui.Point { return &ui.Point{X: x, Y: y} }
+	opened := ui.WindowBounds{Width: 1200, Height: 800, Position: at(100, 50)}
+	normal := func(x, y, w, h int) ui.WindowState {
+		return ui.WindowState{Bounds: ui.Rect{X: x, Y: y, Width: w, Height: h}}
+	}
+	maximised := ui.WindowState{Bounds: ui.Rect{X: -8, Y: -8, Width: 1936, Height: 1056}, Maximised: true}
+	for _, tc := range []struct {
+		name          string
+		positionKnown bool
+		seen          []ui.WindowState
+		closing       ui.WindowState
+		want          *ui.WindowBounds
+	}{
+		{
+			"closed as it is", true, nil, normal(300, 200, 1400, 900),
+			&ui.WindowBounds{Width: 1400, Height: 900, Position: at(300, 200)},
+		},
+		{
+			"Wayland: the size alone", false, nil, normal(0, 0, 1400, 900),
+			&ui.WindowBounds{Width: 1400, Height: 900},
+		},
+		{
+			"closed maximised: the bounds it opened with, to go back to", true, nil, maximised,
+			&ui.WindowBounds{Width: 1200, Height: 800, Position: at(100, 50), Maximised: true},
+		},
+		{
+			"moved and resized, then maximised: the bounds it last had", true,
+			[]ui.WindowState{normal(300, 200, 1400, 900), maximised},
+			maximised,
+			&ui.WindowBounds{Width: 1400, Height: 900, Position: at(300, 200), Maximised: true},
+		},
+		{
+			"Wayland, maximised: the size it last had", false,
+			[]ui.WindowState{normal(0, 0, 1400, 900), maximised},
+			maximised,
+			&ui.WindowBounds{Width: 1400, Height: 900, Maximised: true},
+		},
+		{
+			"maximised, then back to normal", true,
+			[]ui.WindowState{maximised, normal(100, 50, 1200, 800)},
+			normal(100, 50, 1200, 800),
+			&ui.WindowBounds{Width: 1200, Height: 800, Position: at(100, 50)},
+		},
+		{
+			"minimised: nothing to save, the saved bounds stay", true, nil,
+			ui.WindowState{Bounds: ui.Rect{X: -32000, Y: -32000, Width: 160, Height: 28}, Minimised: true},
+			nil,
+		},
+		{
+			"full screen: nothing to save", true, nil,
+			ui.WindowState{Bounds: ui.Rect{Width: 1920, Height: 1080}, Fullscreen: true},
+			nil,
+		},
+		{"no size: nothing to save", true, nil, normal(0, 0, 0, 0), nil},
+		{
+			"a minimised or empty window is not its normal bounds", true,
+			[]ui.WindowState{{Bounds: ui.Rect{X: -32000, Y: -32000, Width: 160, Height: 28}, Minimised: true}, normal(0, 0, 0, 0)},
+			maximised,
+			&ui.WindowBounds{Width: 1200, Height: 800, Position: at(100, 50), Maximised: true},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			m := ui.NewWindowMemory(opened, tc.positionKnown)
+			for _, s := range tc.seen {
+				m.Observe(s)
+			}
+			assert.DeepEqual(t, m.Closing(tc.closing), tc.want)
 		})
 	}
 }

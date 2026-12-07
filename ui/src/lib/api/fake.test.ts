@@ -78,3 +78,60 @@ describe("the fake creates", () => {
     ).rejects.toMatchObject({ code: "already-exists" });
   });
 });
+
+describe("the fake refuses invalid configurations", () => {
+  // cagod's reason codes (config.Reason), each with the field it is about.
+  it.each([
+    ["no CPUs", "cpus: 2", "cpus: 0", "resources/cpus", "resources.cpus"],
+    ["a memory size that is none", "memory: 4GiB", "memory: lots", "size", "resources.memory"],
+    [
+      "an idle time that is none",
+      "disk: 20GiB",
+      "disk: 20GiB\nidleStop: soon",
+      "idle-stop",
+      "idleStop",
+    ],
+    [
+      "a proxy mode without a proxy",
+      "disk: 20GiB",
+      "disk: 20GiB\negress:\n  mode: proxy",
+      "egress/proxy-required",
+      "egress.proxy",
+    ],
+  ])("a Machine with %s: %s", async (_, from, to, code, field) => {
+    const { api } = createFake({ machines: [] });
+    await expect(api.machines.create(newMachine.replace(from, to))).rejects.toMatchObject({
+      code,
+      field,
+    });
+  });
+
+  it("a form's mount with a relative guest path", async () => {
+    const { api } = createFake({ machines: [] });
+    const settings = await api.machines.yamlToSettings(newMachine);
+    const mounts = [{ host: "C:/code", target: "code", writable: true, sync: false }];
+    await expect(
+      api.machines.settingsToYaml(newMachine, { ...settings, mounts }),
+    ).rejects.toMatchObject({ code: "guest-path/not-absolute", field: "mounts[0].target" });
+  });
+
+  it("an Identity form's SSH key that is not an absolute path", async () => {
+    const { api } = createFake({ identities: [] });
+    const yaml = "apiVersion: cago/v1\nkind: Identity\nname: team\n";
+    const settings = await api.identities.yamlToSettings(yaml);
+    await expect(
+      api.identities.settingsToYaml(yaml, {
+        ...settings,
+        ssh: { ...settings.ssh, keys: ["id_ed25519"] },
+      }),
+    ).rejects.toMatchObject({ code: "host-path/not-absolute", field: "ssh.keys[0]" });
+  });
+
+  it("a new Machine's invalid name", async () => {
+    const { api } = createFake({ machines: [] });
+    await expect(api.templates.newMachine("", "-play")).rejects.toMatchObject({
+      code: "machine-name/must-start-with-letter",
+      field: "name",
+    });
+  });
+});

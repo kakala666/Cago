@@ -143,7 +143,7 @@ describe("starting and stopping machines", () => {
       fake.reload();
     });
     await waitFor(async () => {
-      expect(await row("new")).toHaveTextContent("not created");
+      expect(await row("new")).toHaveTextContent("never started");
     });
     expect(statusBar()).toHaveTextContent("Machines: 3");
   });

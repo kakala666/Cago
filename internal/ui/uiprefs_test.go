@@ -70,6 +70,27 @@ func TestUIPrefsFileKeepsTheRest(t *testing.T) {
 	assert.Equal(t, g.Language(), ui.LanguageSystem)
 }
 
+func TestUIPrefsFileMaximised(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "ui.yaml")
+	f := ui.NewUIPrefsFile(path)
+	// Closed maximised: its normal bounds, to go back to, and that it was maximised.
+	w := ui.WindowBounds{Width: 1400, Height: 900, Position: &ui.Point{X: 100, Y: 50}, Maximised: true}
+	assert.NilError(t, f.SetWindow(w))
+
+	assert.DeepEqual(t, ui.NewUIPrefsFile(path).Window(), &w)
+	data, err := os.ReadFile(path)
+	assert.NilError(t, err)
+	assert.Equal(t, string(data), `window:
+  width: 1400
+  height: 900
+  position:
+    x: 100
+    "y": 50
+  maximised: true
+`)
+}
+
 func TestLanguageOrder(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

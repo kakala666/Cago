@@ -94,7 +94,8 @@
   --icon-md: 16px;
   --control-height: 28px;
   --row-height: 52px;
-  --nav-width: 56px;
+  --nav-width: 80px;
+  --nav-item-width: 72px;
   --nav-item-size: 40px;
   --nav-mark-dot: 6px;
   --nav-mark-size: 14px;

@@ -306,7 +306,7 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
       return Promise.reject(new ApiError("not-found", `${machine} does not exist.`));
     }
     if (m.state !== MachineState.MachineStopped) {
-      const status = m.state === MachineState.MachineNotCreated ? "not created" : m.state;
+      const status = m.state === MachineState.MachineNotCreated ? "never started" : m.state;
       return Promise.reject(
         new ApiError(
           "machine-state",
@@ -612,7 +612,7 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
           const check = checkName(machine, [], fakeLang());
           if (check.problem !== undefined && check.problem !== "") {
             throw new ApiError(
-              "invalid-config",
+              `machine-name/${check.problem}`,
               `Invalid configuration: ${check.message ?? ""}`,
               "name",
             );
