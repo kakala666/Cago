@@ -90,7 +90,7 @@ func (b *Backend) wait(ctx context.Context) error {
 // there is none.
 func (b *Backend) client(ctx context.Context) (cagov1.CagoServiceClient, error) {
 	if err := b.wait(ctx); err != nil {
-		return nil, err
+		return nil, b.uiError(err)
 	}
 	if b.err != nil {
 		return nil, b.uiError(b.err)
