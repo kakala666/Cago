@@ -30,10 +30,10 @@ func stoppedWork(t *testing.T) *cagodtest.Cagod {
 	return d
 }
 
-func uiError(t *testing.T, err error) *ui.Error {
+func uiError(t *testing.T, err error) *ui.ServiceError {
 	t.Helper()
-	e, ok := errors.AsType[*ui.Error](err)
-	assert.Assert(t, ok, "%v is a *ui.Error", err)
+	e, ok := errors.AsType[*ui.ServiceError](err)
+	assert.Assert(t, ok, "%v is a *ui.ServiceError", err)
 	return e
 }
 
@@ -93,7 +93,7 @@ func TestSnapshots_NameErrorsAreAboutTheNameField(t *testing.T) {
 
 	assert.NilError(t, s.Create(ctx, "work", "clean"))
 	e = uiError(t, s.Create(ctx, "work", "clean"))
-	assert.DeepEqual(t, *e, ui.Error{Code: "already-exists", Message: "clean already exists.", Field: "name"})
+	assert.DeepEqual(t, *e, ui.ServiceError{Code: "already-exists", Message: "clean already exists.", Field: "name"})
 }
 
 func TestSnapshots_Missing(t *testing.T) {
@@ -103,13 +103,13 @@ func TestSnapshots_Missing(t *testing.T) {
 	s := ui.NewSnapshotService(connect(t, d, i18n.English))
 
 	e := uiError(t, s.Restore(ctx, "work", "gone"))
-	assert.DeepEqual(t, *e, ui.Error{Code: "not-found", Message: "gone does not exist."})
+	assert.DeepEqual(t, *e, ui.ServiceError{Code: "not-found", Message: "gone does not exist."})
 	e = uiError(t, s.Delete(ctx, "work", "gone"))
-	assert.DeepEqual(t, *e, ui.Error{Code: "not-found", Message: "gone does not exist."})
+	assert.DeepEqual(t, *e, ui.ServiceError{Code: "not-found", Message: "gone does not exist."})
 
 	// A Machine that is gone, for one the user did not name.
 	e = uiError(t, s.Create(ctx, "ghost", "clean"))
-	assert.DeepEqual(t, *e, ui.Error{Code: "not-found", Message: "ghost does not exist."})
+	assert.DeepEqual(t, *e, ui.ServiceError{Code: "not-found", Message: "ghost does not exist."})
 	_, err := s.List(ctx, "ghost")
-	assert.DeepEqual(t, *uiError(t, err), ui.Error{Code: "not-found", Message: "ghost does not exist."})
+	assert.DeepEqual(t, *uiError(t, err), ui.ServiceError{Code: "not-found", Message: "ghost does not exist."})
 }

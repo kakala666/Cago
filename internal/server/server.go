@@ -408,6 +408,16 @@ func (s *Server) ListTemplates(ctx context.Context, _ *cagov1.ListTemplatesReque
 	return resp, nil
 }
 
+// GetTemplateConfig returns a Template's file as written: a user's, or else
+// the built-in one.
+func (s *Server) GetTemplateConfig(ctx context.Context, req *cagov1.GetTemplateConfigRequest) (*cagov1.GetTemplateConfigResponse, error) {
+	f, err := s.svc.TemplateFile(ctx, req.GetName())
+	if err != nil {
+		return nil, toStatus(err)
+	}
+	return &cagov1.GetTemplateConfigResponse{Yaml: string(f.Data), BuiltIn: f.BuiltIn}, nil
+}
+
 // ListTools lists the Tool catalog.
 func (s *Server) ListTools(ctx context.Context, _ *cagov1.ListToolsRequest) (*cagov1.ListToolsResponse, error) {
 	list, problems, err := s.svc.ListTools(ctx)

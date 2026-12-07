@@ -225,7 +225,7 @@ func (s *MachineService) SaveConfig(ctx context.Context, name, text, version str
 	// overwrite another Machine.
 	local, localErr := config.ParseMachine([]byte(text))
 	if localErr == nil && local.Name.String() != name {
-		return "", &Error{
+		return "", &ServiceError{
 			Code: CodeRenamed, Message: s.b.p.T("error.machine-renamed", name),
 			Field: "name", Line: config.FieldLine([]byte(text), "name"),
 		}
@@ -240,7 +240,7 @@ func (s *MachineService) SaveConfig(ctx context.Context, name, text, version str
 // withLine adds to e, cagod's refusal of a configuration text, the line of
 // text it is about: where its field is written, or where the syntax breaks
 // (localErr, what config said of text).
-func withLine(e *Error, text string, localErr error) *Error {
+func withLine(e *ServiceError, text string, localErr error) *ServiceError {
 	switch {
 	case e.Field != "":
 		e.Line = config.FieldLine([]byte(text), e.Field)
@@ -254,8 +254,8 @@ func withLine(e *Error, text string, localErr error) *Error {
 
 // configError is the UI error of a configuration text that config refuses:
 // what cagod would say, with where in text.
-func (b *Backend) configError(err error, text ...string) *Error {
-	e := &Error{Code: CodeInvalidConfig, Message: b.p.T("error.invalid-config", err.Error()), Field: config.FieldOf(err)}
+func (b *Backend) configError(err error, text ...string) *ServiceError {
+	e := &ServiceError{Code: CodeInvalidConfig, Message: b.p.T("error.invalid-config", err.Error()), Field: config.FieldOf(err)}
 	if se, ok := errors.AsType[*config.SyntaxError](err); ok {
 		e.Code, e.Line = CodeConfigSyntax, se.Line
 	}

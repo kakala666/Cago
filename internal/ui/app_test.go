@@ -91,7 +91,7 @@ func TestCagod_StartFails(t *testing.T) {
 
 		// The services report it too.
 		_, err = ui.NewMachineService(b, &picker{}).List(t.Context())
-		uiErr, ok := errors.AsType[*ui.Error](err)
+		uiErr, ok := errors.AsType[*ui.ServiceError](err)
 		assert.Assert(t, ok, "%v", err)
 		assert.Equal(t, uiErr.Code, ui.CodeCagodStart)
 		assert.Assert(t, strings.Contains(uiErr.Message, log), uiErr.Message)

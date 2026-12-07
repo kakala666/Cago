@@ -49,7 +49,7 @@ type ToolPlan struct {
 	LocaleTools []string `json:"localeTools"`
 	// Problem is why the choice cannot be worked out, e.g. a version the
 	// Tool does not offer; the options stand.
-	Problem *Error `json:"problem,omitempty"`
+	Problem *ServiceError `json:"problem,omitempty"`
 }
 
 // ToolPlan returns what the Tools of settings come to: settings'
@@ -164,8 +164,8 @@ func unresolvedTool(err error) string {
 
 // toolProblem is err, about the i-th Tool chosen (-1 for none), as cagod
 // would refuse it.
-func (s *MachineService) toolProblem(err error, i int) *Error {
-	e := &Error{Code: CodeInvalidConfig, Message: s.b.p.T("error.invalid-config", err.Error())}
+func (s *MachineService) toolProblem(err error, i int) *ServiceError {
+	e := &ServiceError{Code: CodeInvalidConfig, Message: s.b.p.T("error.invalid-config", err.Error())}
 	if i >= 0 {
 		e.Field = fmt.Sprintf("tools[%d]", i)
 	}

@@ -4,6 +4,7 @@
 package builtin_test
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"unicode"
@@ -30,6 +31,26 @@ func TestTemplates_AreExamplesUsingBuiltInTools(t *testing.T) {
 		assert.Assert(t, tpl.Machine.Identity == nil, "built-in templates must not assume an Identity")
 	}
 	assert.DeepEqual(t, names, []string{"claude-code-dev", "codex-dev", "offline-analysis"})
+}
+
+// A built-in Template's file is the one shipped, not a formatted copy.
+func TestCatalog_TemplateFile(t *testing.T) {
+	t.Parallel()
+	name, err := domain.ParseTemplateName("offline-analysis")
+	assert.NilError(t, err)
+
+	tpl, data, err := builtin.Catalog{}.TemplateFile(name)
+
+	assert.NilError(t, err)
+	assert.Equal(t, tpl.Name, name)
+	assert.Equal(t, string(data), "apiVersion: cago/v1\nkind: Template\nname: offline-analysis\n"+
+		"description:\n  en: \"Example: offline analysis, with no access to external networks\"\n"+
+		"  zh: \"示例：离线分析，不能访问外部网络\"\negress:\n  mode: offline\n")
+
+	ghost, err := domain.ParseTemplateName("ghost")
+	assert.NilError(t, err)
+	_, _, err = builtin.Catalog{}.TemplateFile(ghost)
+	assert.Assert(t, errors.Is(err, domain.ErrNotFound))
 }
 
 // Built-in descriptions come in English and in Chinese, each in its own

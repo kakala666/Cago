@@ -70,6 +70,7 @@ const (
 	CagoService_GetSettings_FullMethodName         = "/cago.v1.CagoService/GetSettings"
 	CagoService_ApplySettings_FullMethodName       = "/cago.v1.CagoService/ApplySettings"
 	CagoService_ListTemplates_FullMethodName       = "/cago.v1.CagoService/ListTemplates"
+	CagoService_GetTemplateConfig_FullMethodName   = "/cago.v1.CagoService/GetTemplateConfig"
 	CagoService_ListTools_FullMethodName           = "/cago.v1.CagoService/ListTools"
 	CagoService_WatchEvents_FullMethodName         = "/cago.v1.CagoService/WatchEvents"
 )
@@ -125,6 +126,9 @@ type CagoServiceClient interface {
 	ApplySettings(ctx context.Context, in *ApplySettingsRequest, opts ...grpc.CallOption) (*ApplySettingsResponse, error)
 	// Catalogs.
 	ListTemplates(ctx context.Context, in *ListTemplatesRequest, opts ...grpc.CallOption) (*ListTemplatesResponse, error)
+	// GetTemplateConfig returns a Template's file, the one ListTemplates
+	// lists under that name: a user's replaces the built-in one.
+	GetTemplateConfig(ctx context.Context, in *GetTemplateConfigRequest, opts ...grpc.CallOption) (*GetTemplateConfigResponse, error)
 	ListTools(ctx context.Context, in *ListToolsRequest, opts ...grpc.CallOption) (*ListToolsResponse, error)
 	// WatchEvents streams what happens to Machines until the caller goes away.
 	// The response headers are sent once the subscription is in place: a
@@ -425,6 +429,16 @@ func (c *cagoServiceClient) ListTemplates(ctx context.Context, in *ListTemplates
 	return out, nil
 }
 
+func (c *cagoServiceClient) GetTemplateConfig(ctx context.Context, in *GetTemplateConfigRequest, opts ...grpc.CallOption) (*GetTemplateConfigResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetTemplateConfigResponse)
+	err := c.cc.Invoke(ctx, CagoService_GetTemplateConfig_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *cagoServiceClient) ListTools(ctx context.Context, in *ListToolsRequest, opts ...grpc.CallOption) (*ListToolsResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ListToolsResponse)
@@ -505,6 +519,9 @@ type CagoServiceServer interface {
 	ApplySettings(context.Context, *ApplySettingsRequest) (*ApplySettingsResponse, error)
 	// Catalogs.
 	ListTemplates(context.Context, *ListTemplatesRequest) (*ListTemplatesResponse, error)
+	// GetTemplateConfig returns a Template's file, the one ListTemplates
+	// lists under that name: a user's replaces the built-in one.
+	GetTemplateConfig(context.Context, *GetTemplateConfigRequest) (*GetTemplateConfigResponse, error)
 	ListTools(context.Context, *ListToolsRequest) (*ListToolsResponse, error)
 	// WatchEvents streams what happens to Machines until the caller goes away.
 	// The response headers are sent once the subscription is in place: a
@@ -605,6 +622,9 @@ func (UnimplementedCagoServiceServer) ApplySettings(context.Context, *ApplySetti
 }
 func (UnimplementedCagoServiceServer) ListTemplates(context.Context, *ListTemplatesRequest) (*ListTemplatesResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListTemplates not implemented")
+}
+func (UnimplementedCagoServiceServer) GetTemplateConfig(context.Context, *GetTemplateConfigRequest) (*GetTemplateConfigResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetTemplateConfig not implemented")
 }
 func (UnimplementedCagoServiceServer) ListTools(context.Context, *ListToolsRequest) (*ListToolsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListTools not implemented")
@@ -1126,6 +1146,24 @@ func _CagoService_ListTemplates_Handler(srv interface{}, ctx context.Context, de
 	return interceptor(ctx, in, info, handler)
 }
 
+func _CagoService_GetTemplateConfig_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetTemplateConfigRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CagoServiceServer).GetTemplateConfig(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CagoService_GetTemplateConfig_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CagoServiceServer).GetTemplateConfig(ctx, req.(*GetTemplateConfigRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _CagoService_ListTools_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ListToolsRequest)
 	if err := dec(in); err != nil {
@@ -1269,6 +1307,10 @@ var CagoService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListTemplates",
 			Handler:    _CagoService_ListTemplates_Handler,
+		},
+		{
+			MethodName: "GetTemplateConfig",
+			Handler:    _CagoService_GetTemplateConfig_Handler,
 		},
 		{
 			MethodName: "ListTools",

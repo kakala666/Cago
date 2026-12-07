@@ -131,6 +131,28 @@ func (Catalog) Templates() ([]domain.Template, error) {
 	}}, nil
 }
 
+// TemplateYAML is the file of the test Template, as TemplateFile returns it.
+const TemplateYAML = `apiVersion: cago/v1
+kind: Template
+name: claude-code-dev
+description:
+  en: Claude Code development
+  zh: Claude Code 开发环境
+tools:
+  - claude-code
+`
+
+// TemplateFile returns the test Template with its file, TemplateYAML.
+func (c Catalog) TemplateFile(name domain.TemplateName) (domain.Template, []byte, error) {
+	templates, _ := c.Templates()
+	for _, t := range templates {
+		if t.Name == name {
+			return t, []byte(TemplateYAML), nil
+		}
+	}
+	return domain.Template{}, nil, fmt.Errorf("template %s: %w", name, domain.ErrNotFound)
+}
+
 // Tools returns three default Tools, cjk-fonts, git and node (versions 24 and
 // 22), and two optional ones, bun and claude-code (which requires node and
 // has an update); all download what the image lacks.

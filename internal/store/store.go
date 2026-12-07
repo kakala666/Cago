@@ -183,9 +183,23 @@ func (s *Store) SaveTemplate(t domain.Template) error {
 
 // LoadTemplate reads a user Template.
 func (s *Store) LoadTemplate(name domain.TemplateName) (domain.Template, error) {
-	t, _, err := loadNamed(s.path("templates", name.String()+".yaml"), name.String(), config.ParseTemplate,
-		func(t domain.Template) string { return t.Name.String() })
+	t, _, err := s.LoadTemplateFile(name)
 	return t, err
+}
+
+// LoadTemplateFile reads a user Template and its file as written.
+func (s *Store) LoadTemplateFile(name domain.TemplateName) (domain.Template, []byte, error) {
+	var data []byte
+	t, _, err := loadNamed(s.path("templates", name.String()+".yaml"), name.String(),
+		func(b []byte) (domain.Template, error) {
+			data = b
+			return config.ParseTemplate(b)
+		},
+		func(t domain.Template) string { return t.Name.String() })
+	if err != nil {
+		return domain.Template{}, nil, err
+	}
+	return t, data, nil
 }
 
 // DeleteTemplate removes a user Template.

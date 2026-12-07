@@ -76,6 +76,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 			application.NewService(ui.NewIdentityService(backend)),
 			application.NewService(ui.NewSettingsService(backend, folders)),
 			application.NewService(ui.NewSnapshotService(backend)),
+			application.NewService(ui.NewTemplateService(backend)),
 		},
 		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(assets)},
 		OnShutdown: func() {

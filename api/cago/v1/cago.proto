@@ -83,6 +83,9 @@ service CagoService {
 
   // Catalogs.
   rpc ListTemplates(ListTemplatesRequest) returns (ListTemplatesResponse);
+  // GetTemplateConfig returns a Template's file, the one ListTemplates
+  // lists under that name: a user's replaces the built-in one.
+  rpc GetTemplateConfig(GetTemplateConfigRequest) returns (GetTemplateConfigResponse);
   rpc ListTools(ListToolsRequest) returns (ListToolsResponse);
 
   // WatchEvents streams what happens to Machines until the caller goes away.
@@ -491,6 +494,19 @@ message ListTemplatesRequest {}
 message ListTemplatesResponse {
   repeated TemplateSummary templates = 1;
   repeated LoadProblem problems = 2;
+}
+
+message GetTemplateConfigRequest {
+  string name = 1;
+}
+
+message GetTemplateConfigResponse {
+  // The Template's file as it is written, a template YAML document: a field
+  // it does not set is absent, not filled in with its default. Its
+  // description is as in a Tool's or Template's file, one text or
+  // "{en: ..., zh: ...}".
+  string yaml = 1;
+  bool built_in = 2;
 }
 
 message ToolSummary {

@@ -61,7 +61,7 @@ func TestSettings_InvalidMirrorNamesItsField(t *testing.T) {
 
 	_, err := s.SetImageMirrors(t.Context(), []string{"https://ok.example/", "ftp://bad.example/"}, "")
 
-	uiErr, ok := errors.AsType[*ui.Error](err)
+	uiErr, ok := errors.AsType[*ui.ServiceError](err)
 	assert.Assert(t, ok, "got %v", err)
 	assert.Equal(t, uiErr.Code, "image-mirror")
 	assert.Equal(t, uiErr.Field, "imageMirrors[1]")
@@ -95,7 +95,7 @@ func TestSettings_MoveStorageWhileMachinesRun(t *testing.T) {
 
 	_, err := s.MoveStorage(ctx, filepath.Join(t.TempDir(), "CagoData"))
 
-	uiErr, ok := errors.AsType[*ui.Error](err)
+	uiErr, ok := errors.AsType[*ui.ServiceError](err)
 	assert.Assert(t, ok, "got %v", err)
 	assert.Equal(t, uiErr.Code, "machines-running")
 	assert.Equal(t, uiErr.Message, "请先停止这些机器：play, work")
