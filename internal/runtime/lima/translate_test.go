@@ -9,7 +9,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/lima-vm/lima/v2/pkg/limatype"
@@ -22,14 +21,8 @@ import (
 	limaruntime "github.com/kakala666/cago/internal/runtime/lima"
 )
 
-// limaUnmarshalMu serializes limayaml.Unmarshal: it is not safe for concurrent
-// use (yqutil.ValidateContent replaces a global logging backend on each call).
-var limaUnmarshalMu sync.Mutex
-
 func limaUnmarshal(t *testing.T, data []byte) limatype.LimaYAML {
 	t.Helper()
-	limaUnmarshalMu.Lock()
-	defer limaUnmarshalMu.Unlock()
 	var y limatype.LimaYAML
 	assert.NilError(t, limayaml.Unmarshal(data, &y, "translated"))
 	return y
