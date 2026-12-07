@@ -34,6 +34,8 @@ type Runtime struct {
 	changed   chan struct{} // wakes Watch
 	usage     map[domain.MachineName]app.MachineUsage
 	usageErr  error
+	// snapshotErr fails restores and deletes of Snapshots.
+	snapshotErr error
 }
 
 type machineChange struct {
@@ -377,10 +379,21 @@ func (r *Runtime) CreateSnapshot(_ context.Context, name domain.MachineName, sna
 	return nil
 }
 
+// FailSnapshots makes every later restore and delete of a Snapshot fail
+// with err; nil undoes it.
+func (r *Runtime) FailSnapshots(err error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.snapshotErr = err
+}
+
 // ApplySnapshot checks that the Snapshot exists.
 func (r *Runtime) ApplySnapshot(_ context.Context, name domain.MachineName, snap domain.SnapshotName) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.snapshotErr != nil {
+		return r.snapshotErr
+	}
 	if _, err := r.snapshotIndex(name, snap); err != nil {
 		return err
 	}
@@ -391,6 +404,9 @@ func (r *Runtime) ApplySnapshot(_ context.Context, name domain.MachineName, snap
 func (r *Runtime) DeleteSnapshot(_ context.Context, name domain.MachineName, snap domain.SnapshotName) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.snapshotErr != nil {
+		return r.snapshotErr
+	}
 	i, err := r.snapshotIndex(name, snap)
 	if err != nil {
 		return err

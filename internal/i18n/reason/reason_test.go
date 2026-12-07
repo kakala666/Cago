@@ -95,6 +95,7 @@ var reasons = map[string]map[string]string{
 	"config-syntax":                       nil,
 	"config-header":                       {"apiVersion": "cago/v2", "kind": "Machine", "want-kind": "Machine"},
 	"snapshot-note":                       {"snapshot": "clean", "machine": "work"},
+	"snapshot-name-shared":                {"machine": "work", "snapshot": "twice", "count": "2", "ids": "1, 3"},
 }
 
 func TestText_EveryReasonHasAMessageInBothLanguagesWithAllItsValues(t *testing.T) {

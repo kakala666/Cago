@@ -388,6 +388,33 @@ func TestErrors_NotFoundNamesWhatIsMissing(t *testing.T) {
 	assert.Equal(t, reason.Describe(i18n.New(i18n.English), err, "work"), "Secret TOKEN does not exist.")
 }
 
+// A snapshot name that several of a Machine's snapshots share (QEMU allows
+// it, Cago never takes one so) is refused with a reason clients describe.
+func TestErrors_SnapshotNameShared(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	ctx := t.Context()
+	_, err := e.client.CreateMachine(ctx, &cagov1.CreateMachineRequest{Name: "work"})
+	assert.NilError(t, err)
+	_, err = e.client.StartMachine(ctx, &cagov1.StartMachineRequest{Name: "work"})
+	assert.NilError(t, err)
+	_, err = e.client.StopMachine(ctx, &cagov1.StopMachineRequest{Name: "work"})
+	assert.NilError(t, err)
+	work, err := domain.ParseMachineName("work")
+	assert.NilError(t, err)
+	twice, err := domain.ParseSnapshotName("twice")
+	assert.NilError(t, err)
+	e.runtime.FailSnapshots(&domain.SnapshotNameSharedError{Machine: work, Snapshot: twice, IDs: []string{"1", "3"}})
+
+	_, err = e.client.DeleteSnapshot(ctx, &cagov1.DeleteSnapshotRequest{Machine: "work", Snapshot: "twice"})
+
+	checkError(t, errorCase{code: codes.FailedPrecondition, reason: "snapshot-name-shared", metadata: map[string]string{
+		"machine": "work", "snapshot": "twice", "count": "2", "ids": "1, 3",
+	}}, err)
+	assert.Equal(t, reason.Describe(i18n.New(i18n.Chinese), err, "work"),
+		"机器 work 有 2 个名为 twice 的快照（QEMU ID 为 1, 3），无法确定要操作哪一个。请用 qemu-img snapshot -d 删掉多余的，只留一个。")
+}
+
 func TestErrors_ResourcesChange(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)

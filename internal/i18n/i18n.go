@@ -559,4 +559,10 @@ var catalog = map[string]message{
 	"error.description":       {"Write a description as one text, or as {en: ..., zh: ...} with en required.", "说明写成一段文字，或写成 {en: ..., zh: ...}（en 必填）。"},
 	"error.ssh-exclusive":     {"Use either ssh.keys or ssh.hostAgent, not both.", "ssh.keys 和 ssh.hostAgent 只能二选一。"},
 	"error.generic":           {"Error: %s", "错误：%s"},
+
+	// The fixes after the M2 review.
+	"error.snapshot-name-shared": {
+		"Machine %s has %s snapshots named %s (QEMU IDs %s), so which one is meant is unclear. Delete all but one with qemu-img snapshot -d.",
+		"机器 %s 有 %s 个名为 %s 的快照（QEMU ID 为 %s），无法确定要操作哪一个。请用 qemu-img snapshot -d 删掉多余的，只留一个。",
+	},
 }

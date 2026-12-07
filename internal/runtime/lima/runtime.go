@@ -530,8 +530,7 @@ func (r *Runtime) existingSnapshot(ctx context.Context, name domain.MachineName,
 		for i, s := range named {
 			ids[i] = s.ID
 		}
-		return nil, "", fmt.Errorf("machine %s has %d snapshots named %s (QEMU IDs %s); remove all but one with qemu-img snapshot -d",
-			name, len(named), snap, strings.Join(ids, ", "))
+		return nil, "", &domain.SnapshotNameSharedError{Machine: name, Snapshot: snap, IDs: ids}
 	case named[0].ID == "":
 		return nil, "", fmt.Errorf("snapshot %s has no QEMU ID to restore or delete it by", snap)
 	}
