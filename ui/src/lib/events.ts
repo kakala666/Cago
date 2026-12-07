@@ -7,8 +7,10 @@ import {
   MachineState,
   queryKeys,
   updateCagod,
+  updateDetail,
   updateMachine,
   type Api,
+  type PortForward,
   type UIEventName,
   type UIEvents,
 } from "./api";
@@ -33,6 +35,38 @@ const handlers: Handlers = {
     if (!known && ev.state !== MachineState.MachineDeleted) {
       void qc.invalidateQueries({ queryKey: queryKeys.machines });
     }
+    // Its details: running, it has ports and syncs; stopped, none.
+    if (ev.state !== MachineState.MachineStarting && ev.state !== MachineState.MachineStopping) {
+      void qc.invalidateQueries({ queryKey: queryKeys.machine(ev.machine) });
+    }
+    qc.setQueryData(
+      queryKeys.runningSince(ev.machine),
+      ev.state === MachineState.MachineRunning ? Date.now() : null,
+    );
+  },
+  /**
+   * The Machine's details: the Port Forward, added, changed or gone; and its
+   * row's count of ports, which only the list knows.
+   */
+  "machine:port": (qc, ev) => {
+    const p = ev.port;
+    const same = (q: PortForward) => q.protocol === p.protocol && q.guestPort === p.guestPort;
+    updateDetail(qc, ev.machine, (d) => {
+      const rest = d.ports.filter((q) => !same(q));
+      const ports = ev.removed ? rest : [...rest, p];
+      ports.sort((a, b) => a.guestPort - b.guestPort || a.protocol.localeCompare(b.protocol));
+      return { ...d, ports };
+    });
+    void qc.invalidateQueries({ queryKey: queryKeys.machines });
+  },
+  /** The Machine's details: the sync of the Mount. */
+  "machine:mount-sync": (qc, ev) => {
+    updateDetail(qc, ev.machine, (d) => ({
+      ...d,
+      mounts: d.mounts.map((m) =>
+        m.sync && m.target === ev.sync.target ? { ...m, syncStatus: ev.sync } : m,
+      ),
+    }));
   },
   /** The Machine's row: how far its start has got. */
   "machine:start-progress": (qc, ev) => {

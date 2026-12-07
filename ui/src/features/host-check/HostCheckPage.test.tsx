@@ -72,7 +72,7 @@ describe("the host check page", () => {
 
     await user.click(within(fedora).getByRole("button", { name: "Copy" }));
 
-    expect(fake.clipboard).toBe("sudo dnf install qemu-kvm");
+    expect(fake.copied).toEqual(["sudo dnf install qemu-kvm"]);
     expect(await within(fedora).findByRole("button", { name: "Copied" })).toBeInTheDocument();
   });
 

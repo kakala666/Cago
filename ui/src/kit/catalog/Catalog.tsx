@@ -2,7 +2,10 @@
 // page, to look at while working on the kit (`pnpm dev:fake`, then
 // #/catalog). Development only; its sample texts are not UI texts.
 import { useState, type ReactNode } from "react";
-import { Button } from "../Button/Button";
+import { Button, IconButton } from "../Button/Button";
+import { Facts } from "../Facts/Facts";
+import { CellGroup, CellStack, Table } from "../Table/Table";
+import { Tag } from "../Tag/Tag";
 import { DetailPage, DetailSection } from "../DetailPage/DetailPage";
 import { TextAreaField } from "../Field/Field";
 import { StatusBar } from "../Frame/Frame";
@@ -16,7 +19,9 @@ import { Segmented } from "../Segmented/Segmented";
 import { StatusBadge, type StatusTone } from "../StatusBadge/StatusBadge";
 import {
   BusyIcon,
+  CopyIcon,
   DotIcon,
+  OpenExternalIcon,
   ErrorIcon,
   MachinesIcon,
   RetryIcon,
@@ -95,6 +100,8 @@ export function Catalog() {
         <RetryIcon label="retry" />
         <SettingsIcon label="settings" />
         <FolderIcon label="folder" />
+        <CopyIcon label="copy" />
+        <OpenExternalIcon label="open externally" />
         <SearchIcon size="sm" label="small" />
       </Entry>
 
@@ -236,6 +243,81 @@ export function Catalog() {
             </DetailSection>
           </DetailPage>
         </div>
+        <div className={s.scroll}>
+          <DetailPage
+            title="work"
+            subtitle="With a section index, meta and actions; scroll it"
+            aside={<StatusBadge tone="running" label="running" />}
+            meta="Up 2 h 5 min"
+            actions={
+              <Button variant="quiet" icon={<StopIcon size="sm" />}>
+                Stop
+              </Button>
+            }
+            index={[
+              { id: "one", label: "One" },
+              { id: "two", label: "Two" },
+              { id: "three", label: "Three" },
+            ]}
+            indexLabel="Sections"
+          >
+            {["one", "two", "three"].map((id) => (
+              <DetailSection key={id} id={id} title={id}>
+                <p>Section {id}.</p>
+                <p>More text, to have something to scroll.</p>
+                <p>And more.</p>
+              </DetailSection>
+            ))}
+          </DetailPage>
+        </div>
+      </Entry>
+
+      <Entry name="Facts">
+        <div className={s.wide}>
+          <Facts
+            items={[
+              { label: "Resources", value: "4 CPUs, 8GiB of memory" },
+              { label: "A long one", value: "http://alice@proxy.example:3128/a/rather/long/path" },
+            ]}
+          />
+        </div>
+      </Entry>
+
+      <Entry name="Table, Tag, IconButton">
+        <div className={s.wide}>
+          <Table
+            label="Ports"
+            rows={[
+              { port: 3000, host: "127.0.0.1:3001", tags: ["warning", "neutral"] as const },
+              { port: 5432, host: "0.0.0.0:15432", tags: ["accent"] as const },
+            ]}
+            getKey={(r) => String(r.port)}
+            columns={[
+              { key: "port", header: "Port", mono: true, cell: (r) => r.port },
+              {
+                key: "host",
+                header: "Host",
+                grow: true,
+                cell: (r) => (
+                  <CellStack>
+                    <CellGroup>
+                      <Code>{r.host}</Code>
+                      <IconButton label="Copy" icon={<CopyIcon size="sm" />} />
+                      <IconButton label="Open" icon={<OpenExternalIcon size="sm" />} />
+                      {r.tags.map((tone) => (
+                        <Tag key={tone} tone={tone}>
+                          {tone}
+                        </Tag>
+                      ))}
+                    </CellGroup>
+                    <span>A line under it.</span>
+                  </CellStack>
+                ),
+              },
+            ]}
+          />
+        </div>
+        <IconButton label="Disabled" icon={<CopyIcon size="sm" />} disabled />
       </Entry>
 
       <Entry name="TextAreaField (plain, invalid, disabled)">

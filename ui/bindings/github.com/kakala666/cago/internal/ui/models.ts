@@ -59,6 +59,35 @@ export interface CagodStatus {
 }
 
 /**
+ * Egress is a Machine's Egress.
+ */
+export interface Egress {
+    "mode": EgressMode;
+
+    /**
+     * Proxy is the proxy's URL, its password hidden, in mode proxy.
+     */
+    "proxy"?: string;
+}
+
+/**
+ * EgressMode is how a Machine reaches the network.
+ */
+export enum EgressMode {
+    /**
+     * The Go zero value for the underlying type of the enum.
+     */
+    $zero = "",
+
+    /**
+     * The Egress modes.
+     */
+    EgressDirect = "direct",
+    EgressProxy = "proxy",
+    EgressOffline = "offline",
+};
+
+/**
  * Failure is why an operation on a Machine failed, and in which step of a
  * start, if it failed in one.
  */
@@ -137,6 +166,54 @@ export interface HostFix {
 }
 
 /**
+ * ImageKind is the Image a Machine boots from.
+ */
+export enum ImageKind {
+    /**
+     * The Go zero value for the underlying type of the enum.
+     */
+    $zero = "",
+
+    /**
+     * The Images.
+     */
+    ImageGolden = "golden",
+    ImageMinimal = "minimal",
+};
+
+/**
+ * MachineDetail is what the details of a Machine show beyond its row in the
+ * list: its configuration and, while it runs, its Port Forwards and the sync
+ * of its synced Mounts. Its state, progress and failure are the row's.
+ */
+export interface MachineDetail {
+    "name": string;
+    "display"?: string;
+    "identity"?: string;
+    "resources": Resources;
+    "image": ImageKind;
+    "egress": Egress;
+    "hostAccess": number[] | null;
+
+    /**
+     * DefaultTools is whether the default Tools are installed, besides Tools.
+     */
+    "defaultTools": boolean;
+    "tools": ToolChoice[] | null;
+
+    /**
+     * Ports are the Port Forwards by port in the Machine: those it has
+     * while it runs, and the rules of the configuration, listening or not.
+     */
+    "ports": PortForward[] | null;
+
+    /**
+     * Mounts are the Identity's and the Machine's, by target.
+     */
+    "mounts": Mount[] | null;
+}
+
+/**
  * MachineRow is one Machine in the machine list.
  */
 export interface MachineRow {
@@ -209,6 +286,68 @@ export interface MachineStateEvent {
 }
 
 /**
+ * Mount is one Mount of a Machine.
+ */
+export interface Mount {
+    "host": string;
+    "target": string;
+    "writable": boolean;
+
+    /**
+     * Sync is set for a synced Mount, unset for a shared one.
+     */
+    "sync": boolean;
+
+    /**
+     * FromIdentity is set for a Mount of the Machine's Identity.
+     */
+    "fromIdentity": boolean;
+
+    /**
+     * SyncStatus is how a synced Mount's sync goes, while the Machine runs.
+     */
+    "syncStatus"?: MountSync | null;
+}
+
+/**
+ * MountSync is how the sync of one synced Mount goes.
+ */
+export interface MountSync {
+    "target": string;
+    "phase": SyncPhase;
+
+    /**
+     * Done and Total count the files being copied, while some are.
+     */
+    "done": number;
+    "total": number;
+
+    /**
+     * Conflicts are paths changed on both sides, neither overwritten.
+     */
+    "conflicts"?: string[] | null;
+
+    /**
+     * Problems are paths that could not be read or written, with why.
+     */
+    "problems"?: string[] | null;
+
+    /**
+     * Message is why it failed, as the sync reports it.
+     */
+    "message"?: string;
+}
+
+/**
+ * MountSyncEvent says the sync of one of a running Machine's synced Mounts
+ * changed. While only its progress does, it comes at most once a second.
+ */
+export interface MountSyncEvent {
+    "machine": string;
+    "sync": MountSync;
+}
+
+/**
  * Operation is what is done to a Machine that can fail on its way.
  */
 export enum Operation {
@@ -225,11 +364,83 @@ export enum Operation {
 };
 
 /**
+ * PortChangedEvent says one of a running Machine's Port Forwards changed:
+ * it listens on the host, or failed to, or it was removed. A rule of the
+ * configuration is never removed: it shows as not listening instead.
+ */
+export interface PortChangedEvent {
+    "machine": string;
+    "port": PortForward;
+
+    /**
+     * Removed is set when the Port Forward is gone; Port then names it by
+     * its protocol and port in the Machine.
+     */
+    "removed": boolean;
+}
+
+/**
+ * PortForward is one Port Forward as the UI shows it.
+ */
+export interface PortForward {
+    /**
+     * "tcp" or "udp"
+     */
+    "protocol": string;
+    "guestPort": number;
+
+    /**
+     * Host is where it listens on the host, e.g. "127.0.0.1:3000"; empty
+     * while it does not.
+     */
+    "host"?: string;
+
+    /**
+     * Rule is set for a Port Forward the configuration asks for, which
+     * stays listed while it does not listen.
+     */
+    "rule": boolean;
+
+    /**
+     * LAN is set when it is open to the local network, not just this host.
+     */
+    "lan": boolean;
+
+    /**
+     * MovedFrom is the host port it asked for, when it listens on another
+     * because that one was taken.
+     */
+    "movedFrom"?: number;
+
+    /**
+     * Failure is why it could not listen, localized.
+     */
+    "failure"?: string;
+}
+
+/**
  * ReloadEvent says what the frontend has read of cagod may be out of date:
  * events were lost, or may have been while there was no subscription. It
  * reads everything again.
  */
 export interface ReloadEvent {
+}
+
+/**
+ * Resources are what the Machine is given of the host, as configured.
+ */
+export interface Resources {
+    "cpus": number;
+
+    /**
+     * e.g. "8GiB"
+     */
+    "memory": string;
+
+    /**
+     * the disk's size
+     */
+    "disk": string;
 }
 
 /**
@@ -292,6 +503,47 @@ export enum StartStage {
      */
     StageSyncing = "syncing",
 };
+
+/**
+ * SyncPhase is where a synced Mount's sync is.
+ */
+export enum SyncPhase {
+    /**
+     * The Go zero value for the underlying type of the enum.
+     */
+    $zero = "",
+
+    /**
+     * The phases of a sync.
+     *
+     * SyncConnecting: reaching both sides, at the start or after losing one.
+     */
+    SyncConnecting = "connecting",
+
+    /**
+     * SyncSyncing: looking for or copying changes.
+     */
+    SyncSyncing = "syncing",
+
+    /**
+     * SyncSynced: both sides agree; it watches for changes.
+     */
+    SyncSynced = "synced",
+
+    /**
+     * SyncFailed: it stopped or keeps failing; Message says why.
+     */
+    SyncFailed = "failed",
+};
+
+/**
+ * ToolChoice is a Tool the configuration asks for, with its version if it
+ * names one.
+ */
+export interface ToolChoice {
+    "name": string;
+    "version"?: string;
+}
 
 /**
  * VersionMismatch is a running cagod of another version than the UI, as

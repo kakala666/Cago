@@ -15,6 +15,13 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 import * as $models from "./models.js";
 
 /**
+ * Detail returns the named Machine's details.
+ */
+export function Detail(name: string): $CancellablePromise<$models.MachineDetail> {
+    return $Call.ByID(2262257282, name);
+}
+
+/**
  * List lists the Machines, in cagod's order.
  */
 export function List(): $CancellablePromise<$models.MachineRow[] | null> {

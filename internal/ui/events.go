@@ -5,12 +5,14 @@ package ui
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
 	cagov1 "github.com/kakala666/cago/api/gen/cago/v1"
+	"github.com/kakala666/cago/internal/domain"
 )
 
 // Event is a UI event: what the frontend learns without asking. Each kind is
@@ -32,6 +34,8 @@ type Emitter interface {
 const (
 	EventMachineState    = "machine:state"
 	EventStartProgress   = "machine:start-progress"
+	EventPortChanged     = "machine:port"
+	EventMountSync       = "machine:mount-sync"
 	EventCagodConnection = "cagod:connection"
 	EventReload          = "ui:reload"
 )
@@ -51,6 +55,24 @@ type StartProgressEvent struct {
 	Progress StartProgress `json:"progress"`
 }
 
+// PortChangedEvent says one of a running Machine's Port Forwards changed:
+// it listens on the host, or failed to, or it was removed. A rule of the
+// configuration is never removed: it shows as not listening instead.
+type PortChangedEvent struct {
+	Machine string      `json:"machine"`
+	Port    PortForward `json:"port"`
+	// Removed is set when the Port Forward is gone; Port then names it by
+	// its protocol and port in the Machine.
+	Removed bool `json:"removed"`
+}
+
+// MountSyncEvent says the sync of one of a running Machine's synced Mounts
+// changed. While only its progress does, it comes at most once a second.
+type MountSyncEvent struct {
+	Machine string    `json:"machine"`
+	Sync    MountSync `json:"sync"`
+}
+
 // CagodConnectionEvent says the connection to cagod broke, and the UI keeps
 // trying to reconnect, or it is back.
 type CagodConnectionEvent struct {
@@ -64,6 +86,8 @@ type ReloadEvent struct{}
 
 func (MachineStateEvent) EventName() string    { return EventMachineState }
 func (StartProgressEvent) EventName() string   { return EventStartProgress }
+func (PortChangedEvent) EventName() string     { return EventPortChanged }
+func (MountSyncEvent) EventName() string       { return EventMountSync }
 func (CagodConnectionEvent) EventName() string { return EventCagodConnection }
 func (ReloadEvent) EventName() string          { return EventReload }
 
@@ -143,7 +167,7 @@ func (b *Backend) Watch(ctx context.Context, e Emitter) {
 			}
 			e.Emit(ReloadEvent{})
 			retry = retryFirst
-			b.relay(stream, e)
+			b.relay(ctx, c, stream, e)
 		}
 		if ctx.Err() != nil {
 			return
@@ -161,7 +185,7 @@ func (b *Backend) Watch(ctx context.Context, e Emitter) {
 }
 
 // relay emits the stream's events until it breaks.
-func (b *Backend) relay(stream interface {
+func (b *Backend) relay(ctx context.Context, c cagov1.CagoServiceClient, stream interface {
 	Recv() (*cagov1.WatchEventsResponse, error)
 }, e Emitter,
 ) {
@@ -191,9 +215,17 @@ func (b *Backend) relay(stream interface {
 			}})
 			continue
 		}
+		if pc := ev.GetPortChanged(); pc != nil {
+			e.Emit(b.portChanged(ctx, c, machine, pc))
+			continue
+		}
+		if ms := ev.GetMountSync(); ms != nil {
+			e.Emit(MountSyncEvent{Machine: machine, Sync: mountSync(ms)})
+			continue
+		}
 		st := ev.GetMachineState()
 		if st == nil {
-			continue // ports and sync: not shown yet
+			continue
 		}
 		out := MachineStateEvent{Machine: machine, State: eventState(st.GetState())}
 		if msg := st.GetError(); msg != "" {
@@ -246,4 +278,28 @@ func eventState(s cagov1.MachineState) MachineState {
 	default:
 		return MachineUnknown
 	}
+}
+
+// portChanged translates a change of the Machine's Port Forward, which it
+// tells from a rule by the Machine's configuration. A Port Forward changes
+// seldom: reading the configuration each time keeps no state here.
+func (b *Backend) portChanged(ctx context.Context, c cagov1.CagoServiceClient, machine string, pc *cagov1.PortChanged) PortChangedEvent {
+	var rules []domain.PortForward
+	if m, err := machineConfig(ctx, c, machine); err == nil {
+		rules = m.PortForwards
+	}
+	pf := b.portForward(rules, pc.GetPort())
+	if !pc.GetRemoved() {
+		return PortChangedEvent{Machine: machine, Port: pf}
+	}
+	if pf.Rule {
+		return PortChangedEvent{Machine: machine, Port: PortForward{Protocol: pf.Protocol, GuestPort: pf.GuestPort, Rule: true, LAN: ruleLAN(rules, pf.GuestPort)}}
+	}
+	return PortChangedEvent{Machine: machine, Port: PortForward{Protocol: pf.Protocol, GuestPort: pf.GuestPort}, Removed: true}
+}
+
+// ruleLAN reports whether the rule for guest port opens it to the local network.
+func ruleLAN(rules []domain.PortForward, guest int) bool {
+	i := slices.IndexFunc(rules, func(r domain.PortForward) bool { return int(r.Guest.Number()) == guest })
+	return i >= 0 && rules[i].LAN
 }

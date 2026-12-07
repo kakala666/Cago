@@ -103,3 +103,14 @@ export function filterMachines(
     return [m.name, m.display, m.identity].some((f) => f?.toLowerCase().includes(q));
   });
 }
+
+/** How long a Machine has run, from ms milliseconds: in minutes, hours or days. */
+export function uptimeText(ms: number): Text {
+  const minutes = Math.floor(ms / 60_000);
+  if (minutes < 1) return { key: "machines.uptime.justStarted", values: {} };
+  const hours = Math.floor(minutes / 60);
+  if (hours < 1) return { key: "machines.uptime.minutes", values: { m: minutes } };
+  const days = Math.floor(hours / 24);
+  if (days < 1) return { key: "machines.uptime.hours", values: { h: hours, m: minutes % 60 } };
+  return { key: "machines.uptime.days", values: { d: days, h: hours % 24 } };
+}

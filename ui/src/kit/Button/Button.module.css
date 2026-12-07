@@ -37,3 +37,28 @@
   border-color: transparent;
   background: transparent;
 }
+
+.iconButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-height);
+  height: var(--control-height);
+  padding: 0;
+  border: var(--border-width) solid transparent;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-subtle);
+  cursor: pointer;
+  transition: var(--transition-colors);
+
+  &:hover:not([data-disabled]) {
+    background: var(--surface-alt);
+    color: var(--ink);
+  }
+
+  &[data-disabled] {
+    color: var(--text-faint);
+    cursor: default;
+  }
+}

@@ -13,24 +13,36 @@ export {
 };
 
 export {
+    EgressMode,
     HostCheckStatus,
+    ImageKind,
     MachineState,
     Operation,
-    StartStage
+    StartStage,
+    SyncPhase
 } from "./models.js";
 
 export type {
     AppInfo,
     CagodConnectionEvent,
     CagodStatus,
+    Egress,
     Failure,
     HostCheck,
     HostFix,
+    MachineDetail,
     MachineRow,
     MachineStateEvent,
+    Mount,
+    MountSync,
+    MountSyncEvent,
+    PortChangedEvent,
+    PortForward,
     ReloadEvent,
+    Resources,
     Settings,
     StartProgress,
     StartProgressEvent,
+    ToolChoice,
     VersionMismatch
 } from "./models.js";

@@ -48,7 +48,6 @@
     "loadFailed": "无法读取机器列表",
     "selectHint": "选择一台机器查看详情。",
     "notFound": "没有名为 {{name}} 的机器。",
-    "detailLater": "机器的详细信息会显示在这里。",
     "start": "启动",
     "stop": "停止",
     "retry": "重试",
@@ -71,6 +70,74 @@
       },
       "stop": "停止失败",
       "other": "操作失败"
+    },
+    "uptime": {
+      "justStarted": "已运行不到一分钟",
+      "minutes": "已运行 {{m}} 分钟",
+      "hours": "已运行 {{h}} 小时 {{m}} 分钟",
+      "days": "已运行 {{d}} 天 {{h}} 小时"
+    },
+    "detail": {
+      "indexLabel": "小节",
+      "loadFailed": "无法读取机器的详情"
+    },
+    "sections": {
+      "overview": "概览",
+      "ports": "端口转发",
+      "mounts": "挂载"
+    },
+    "overview": {
+      "separator": "、",
+      "none": "无",
+      "resources": "资源",
+      "resourcesValue": "{{cpus}} 个 CPU，{{memory}} 内存",
+      "disk": "磁盘",
+      "image": "镜像",
+      "imageGolden": "黄金镜像",
+      "imageMinimal": "最小镜像",
+      "identity": "身份",
+      "egress": "出口",
+      "egressDirect": "直连",
+      "egressProxy": "经代理 {{proxy}}",
+      "egressOffline": "离线",
+      "hostAccess": "宿主访问",
+      "hostAccessOff": "关闭",
+      "hostAccessPorts": "端口 {{ports}}",
+      "tools": "工具",
+      "toolsDefault": "默认工具",
+      "toolsDefaultAnd": "默认工具，以及 {{tools}}"
+    },
+    "portForwards": {
+      "none": "没有端口转发。机器运行时，它监听的端口会自动转发并显示在这里。",
+      "guest": "机器端口",
+      "host": "宿主上的地址",
+      "notListening": "未监听",
+      "failed": "无法监听",
+      "rule": "固定规则",
+      "lan": "对局域网开放",
+      "moved": "已换端口",
+      "movedWhy": "宿主端口 {{wanted}} 已被占用，改为监听 {{port}}。",
+      "copy": "复制 {{address}}",
+      "open": "在浏览器中打开 {{address}}"
+    },
+    "mounts": {
+      "host": "宿主目录",
+      "target": "机器内路径",
+      "how": "方式",
+      "shared": "共享",
+      "synced": "同步",
+      "readOnly": "只读",
+      "writable": "可写",
+      "fromIdentity": "来自身份",
+      "sync": {
+        "connecting": "正在连接",
+        "syncing": "正在同步",
+        "syncingOf": "正在同步：{{done}}/{{total}} 个文件",
+        "synced": "已同步",
+        "failed": "同步已停止",
+        "conflicts": "两边都改过：{{paths}}",
+        "problems": "无法读写：{{paths}}"
+      }
     }
   },
   "settings": {

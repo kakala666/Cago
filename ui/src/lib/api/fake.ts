@@ -2,15 +2,21 @@
 // `pnpm dev:fake`, in a browser without cagod or Wails.
 import {
   ApiError,
+  EgressMode,
   HostCheckStatus,
+  ImageKind,
   MachineState,
   Operation,
   StartStage,
+  SyncPhase,
   type Api,
   type CagodStatus,
   type Failure,
   type HostCheck,
+  type MachineDetail,
   type MachineRow,
+  type MountSync,
+  type PortForward,
   type StartProgress,
   type UIEventName,
   type Settings,
@@ -30,6 +36,8 @@ export interface FakeOptions {
   manual?: boolean;
   /** Machines whose start fails, on their own, and how. */
   failStarts?: Record<string, Failure>;
+  /** The Machines' details; a Machine without gets plain ones. */
+  details?: Record<string, MachineDetail>;
   settings?: Settings;
   /** What the folder dialog answers; "" is a cancel. */
   chosenFolder?: string;
@@ -53,25 +61,43 @@ export interface FakeControl {
   setMachines(machines: MachineRow[]): void;
   /** Tells the UI to read everything again. */
   reload(): void;
+  /** A running Machine's Port Forward changes, or is removed. */
+  port(name: string, port: PortForward, removed?: boolean): void;
+  /** The sync of a running Machine's synced Mount changes. */
+  sync(name: string, sync: MountSync): void;
+  /** What was put on the clipboard, in order. */
+  readonly copied: string[];
+  /** The URLs opened in the browser, in order. */
+  readonly opened: string[];
   /** The connection to cagod breaks, or is back. */
   connection(connected: boolean): void;
   /** The host changes: the Host Checks come out so from now on. */
   setHostChecks(checks: HostCheck[]): void;
-  /** What was last put on the clipboard; undefined if nothing. */
-  readonly clipboard: string | undefined;
 }
 
 type Handler = (data: never) => void;
 
 export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeControl } {
   let machines = (opts.machines ?? []).map((m) => ({ ...m }));
+  const details = new Map(Object.entries(opts.details ?? {}).map(([k, d]) => [k, copyDetail(d)]));
+  const copied: string[] = [];
+  const opened: string[] = [];
+  function detailOf(name: string): MachineDetail | undefined {
+    let d = details.get(name);
+    if (d === undefined) {
+      const m = machines.find((x) => x.name === name);
+      if (m === undefined) return undefined;
+      d = plainDetail(m);
+      details.set(name, d);
+    }
+    return d;
+  }
   const listeners = new Map<string, Set<Handler>>();
   const pending = new Map<string, { resolve: () => void; reject: (e: ApiError) => void }>();
   const calls: [string, string][] = [];
   let settings: Settings = { ...(opts.settings ?? defaultSettings) };
   const copy = (): Settings => ({ ...settings, imageMirrors: [...settings.imageMirrors] });
   let hostChecks = opts.hostChecks ?? passingHostChecks();
-  let clipboard: string | undefined;
 
   function emit<K extends UIEventName>(name: K, data: UIEvents[K]) {
     for (const h of listeners.get(name) ?? []) (h as (d: UIEvents[K]) => void)(data);
@@ -79,12 +105,50 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
 
   const control: FakeControl = {
     calls,
+    copied,
+    opened,
     state(name, state, failure) {
       machines =
         state === MachineState.MachineDeleted
           ? machines.filter((m) => m.name !== name)
           : machines.map((m) => (m.name === name ? { ...m, state } : m));
+      const d = detailOf(name);
+      if (d && state !== MachineState.MachineRunning) {
+        // Not running, it forwards nothing and syncs nothing; its rules stay.
+        details.set(name, {
+          ...d,
+          ports: d.ports
+            .filter((p) => p.rule)
+            .map((p) => ({ protocol: p.protocol, guestPort: p.guestPort, rule: true, lan: p.lan })),
+          mounts: d.mounts.map((m) => ({ ...m, syncStatus: null })),
+        });
+      }
       emit("machine:state", { machine: name, state, failure: failure ?? null });
+    },
+    port(name, port, removed = false) {
+      const d = detailOf(name);
+      if (d) {
+        const rest = d.ports.filter(
+          (p) => !(p.protocol === port.protocol && p.guestPort === port.guestPort),
+        );
+        const ports = removed ? rest : [...rest, port];
+        ports.sort((a, b) => a.guestPort - b.guestPort);
+        details.set(name, { ...d, ports });
+        machines = machines.map((m) =>
+          m.name === name ? { ...m, ports: ports.filter((p) => p.host).length } : m,
+        );
+      }
+      emit("machine:port", { machine: name, port, removed });
+    },
+    sync(name, sync) {
+      const d = detailOf(name);
+      if (d) {
+        details.set(name, {
+          ...d,
+          mounts: d.mounts.map((m) => (m.target === sync.target ? { ...m, syncStatus: sync } : m)),
+        });
+      }
+      emit("machine:mount-sync", { machine: name, sync });
     },
     progress(name, progress) {
       emit("machine:start-progress", { machine: name, progress });
@@ -106,9 +170,6 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
     },
     setHostChecks(checks) {
       hostChecks = checks;
-    },
-    get clipboard() {
-      return clipboard;
     },
   };
 
@@ -139,15 +200,27 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
     },
     machines: {
       list: () => Promise.resolve(machines.map((m) => ({ ...m }))),
+      detail: (name) => {
+        const d = detailOf(name);
+        if (d === undefined) {
+          return Promise.reject(new ApiError("not-found", `${name} does not exist.`));
+        }
+        return Promise.resolve(copyDetail(d));
+      },
       start: (name) => operation("start", name),
       stop: (name) => operation("stop", name),
     },
     hostChecks: {
       check: () => Promise.resolve(hostChecks.map((c) => ({ ...c, fixes: [...c.fixes] }))),
     },
-    clipboard: {
-      write: (text) => {
-        clipboard = text;
+    system: {
+      copyText: (text) => {
+        copied.push(text);
+        return Promise.resolve();
+      },
+      openURL: (url) => {
+        opened.push(url);
+        if (import.meta.env.MODE === "fake") window.open(url, "_blank", "noopener");
         return Promise.resolve();
       },
     },
@@ -342,6 +415,100 @@ export function sampleFailures(): Record<string, Failure> {
       operation: Operation.OperationStart,
       stage: StartStage.StageProvisioning,
       message: "Error: init script exited with status 1",
+    },
+  };
+}
+
+function copyDetail(d: MachineDetail): MachineDetail {
+  return {
+    ...d,
+    hostAccess: [...d.hostAccess],
+    tools: d.tools.map((t) => ({ ...t })),
+    ports: d.ports.map((p) => ({ ...p })),
+    mounts: d.mounts.map((m) => ({ ...m })),
+  };
+}
+
+/** The details of a Machine configured with the defaults. */
+function plainDetail(m: MachineRow): MachineDetail {
+  return {
+    name: m.name,
+    display: m.display,
+    identity: m.identity,
+    resources: { cpus: 2, memory: "4GiB", disk: "100GiB" },
+    image: ImageKind.ImageGolden,
+    egress: { mode: EgressMode.EgressDirect },
+    hostAccess: [],
+    defaultTools: true,
+    tools: [],
+    ports: [],
+    mounts: [],
+  };
+}
+
+/** Details to look at in `pnpm dev:fake`: ports and mounts in every case. */
+export function sampleDetails(): Record<string, MachineDetail> {
+  const syncing: MountSync = {
+    target: "/work/app",
+    phase: SyncPhase.SyncSyncing,
+    done: 120,
+    total: 480,
+  };
+  const ports: PortForward[] = [
+    {
+      protocol: "tcp",
+      guestPort: 3000,
+      host: "127.0.0.1:3001",
+      rule: true,
+      lan: false,
+      movedFrom: 3000,
+    },
+    { protocol: "tcp", guestPort: 5173, host: "127.0.0.1:5173", rule: false, lan: false },
+    { protocol: "tcp", guestPort: 5432, host: "0.0.0.0:15432", rule: true, lan: true },
+    {
+      protocol: "udp",
+      guestPort: 9000,
+      rule: false,
+      lan: false,
+      failure: "Error: bind: permission denied",
+    },
+  ];
+  return {
+    work: {
+      name: "work",
+      display: "Client project",
+      identity: "work",
+      resources: { cpus: 4, memory: "8GiB", disk: "100GiB" },
+      image: ImageKind.ImageGolden,
+      egress: { mode: EgressMode.EgressProxy, proxy: "http://alice@proxy.example:3128" },
+      hostAccess: [5432, 11434],
+      defaultTools: true,
+      tools: [{ name: "claude-code" }, { name: "node", version: "22" }],
+      ports,
+      mounts: [
+        {
+          host: "D:\\datasets",
+          target: "/data",
+          writable: false,
+          sync: false,
+          fromIdentity: false,
+        },
+        {
+          host: "C:\\Users\\me\\.ssh\\keys",
+          target: "/home/cago/.keys",
+          writable: false,
+          sync: false,
+          fromIdentity: true,
+        },
+        {
+          host: "D:\\code\\app",
+          target: "/work/app",
+          writable: true,
+          sync: true,
+          fromIdentity: false,
+          syncStatus: syncing,
+        },
+      ],
     },
   };
 }

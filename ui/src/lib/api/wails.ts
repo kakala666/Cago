@@ -1,7 +1,7 @@
 // The real Api, on the bindings Wails generates from internal/ui. This is the
 // only module that imports the bindings and the Wails runtime; it is loaded
 // only outside fake mode.
-import { Call, Clipboard, Events } from "@wailsio/runtime";
+import { Browser, Call, Clipboard, Events } from "@wailsio/runtime";
 // The events' types (an augmentation of @wailsio/runtime) and their names.
 import "../../../bindings/events";
 import {
@@ -54,6 +54,20 @@ export function createWailsApi(): Api {
       list: async () => (await call(MachineService.List())) ?? [],
       start: (name) => call(MachineService.Start(name)),
       stop: (name) => call(MachineService.Stop(name)),
+      detail: async (name) => {
+        const d = await call(MachineService.Detail(name));
+        return {
+          ...d,
+          hostAccess: d.hostAccess ?? [],
+          tools: d.tools ?? [],
+          ports: d.ports ?? [],
+          mounts: d.mounts ?? [],
+        };
+      },
+    },
+    system: {
+      copyText: (text) => call(Clipboard.SetText(text)),
+      openURL: (url) => call(Browser.OpenURL(url)),
     },
     hostChecks: {
       check: async () =>
@@ -61,9 +75,6 @@ export function createWailsApi(): Api {
           ...c,
           fixes: c.fixes ?? [],
         })),
-    },
-    clipboard: {
-      write: (text) => call(Clipboard.SetText(text)),
     },
     events: {
       on: (name, handler) =>

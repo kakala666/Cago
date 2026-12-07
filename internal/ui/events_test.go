@@ -6,6 +6,7 @@ package ui_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -21,6 +22,7 @@ import (
 	"github.com/kakala666/cago/internal/app"
 	"github.com/kakala666/cago/internal/cagodtest"
 	"github.com/kakala666/cago/internal/client"
+	"github.com/kakala666/cago/internal/domain"
 	"github.com/kakala666/cago/internal/i18n"
 	"github.com/kakala666/cago/internal/ui"
 )
@@ -368,4 +370,72 @@ func TestWatch_OldCagod(t *testing.T) {
 		assert.NilError(t, err)
 		assert.DeepEqual(t, st, ui.CagodStatus{Ready: true})
 	})
+}
+
+func TestWatch_Ports(t *testing.T) {
+	t.Parallel()
+	r := newDetailRig(t)
+	b := connect(t, r.d, i18n.English)
+	rec := watch(t, b)
+	work, err := domain.ParseMachineName("work")
+	assert.NilError(t, err)
+	for _, c := range []app.PortChange{
+		// The Machine listens on a port: forwarded on its own.
+		{Port: app.PortStatus{Protocol: "tcp", Guest: "0.0.0.0:8080", Host: "127.0.0.1:8080"}},
+		// A rule's port was taken on the host.
+		{Port: app.PortStatus{Protocol: "tcp", Guest: "0.0.0.0:3000", Host: "127.0.0.1:3001"}},
+		{Port: app.PortStatus{Protocol: "udp", Guest: "0.0.0.0:9000", Error: "bind: permission denied"}},
+		// It stops listening.
+		{Port: app.PortStatus{Protocol: "tcp", Guest: "0.0.0.0:8080", Host: "127.0.0.1:8080"}, Removed: true},
+		// A rule stays, not listening.
+		{Port: app.PortStatus{Protocol: "tcp", Guest: "0.0.0.0:3000", Host: "127.0.0.1:3001"}, Removed: true},
+	} {
+		r.d.Runtime.Change(work, app.MachineChange{Port: &c})
+	}
+	var got []ui.Event
+	for range 5 {
+		got = append(got, rec.next(t))
+	}
+	assert.DeepEqual(t, got, []ui.Event{
+		ui.PortChangedEvent{Machine: "work", Port: ui.PortForward{Protocol: "tcp", GuestPort: 8080, Host: "127.0.0.1:8080"}},
+		ui.PortChangedEvent{Machine: "work", Port: ui.PortForward{Protocol: "tcp", GuestPort: 3000, Host: "127.0.0.1:3001", Rule: true, MovedFrom: 3000}},
+		ui.PortChangedEvent{Machine: "work", Port: ui.PortForward{Protocol: "udp", GuestPort: 9000, Failure: "Error: bind: permission denied"}},
+		ui.PortChangedEvent{Machine: "work", Port: ui.PortForward{Protocol: "tcp", GuestPort: 8080}, Removed: true},
+		ui.PortChangedEvent{Machine: "work", Port: ui.PortForward{Protocol: "tcp", GuestPort: 3000, Rule: true}},
+	})
+}
+
+func TestWatch_MountSync(t *testing.T) {
+	t.Parallel()
+	d := cagodtest.New(t, cagodtest.Options{})
+	b := connect(t, d, i18n.English)
+	rec := watch(t, b)
+	work, err := domain.ParseMachineName("work")
+	assert.NilError(t, err)
+	cases := []struct {
+		in   app.MountSyncStatus
+		want ui.MountSync
+	}{
+		{app.MountSyncStatus{State: "starting"}, ui.MountSync{Phase: ui.SyncConnecting}},
+		{app.MountSyncStatus{State: "Connecting to beta"}, ui.MountSync{Phase: ui.SyncConnecting}},
+		{app.MountSyncStatus{State: "Scanning files"}, ui.MountSync{Phase: ui.SyncSyncing}},
+		{app.MountSyncStatus{State: "Staging files on beta", Progress: "3/10 files"}, ui.MountSync{Phase: ui.SyncSyncing, Done: 3, Total: 10}},
+		{app.MountSyncStatus{State: "Watching for changes"}, ui.MountSync{Phase: ui.SyncSynced}},
+		{
+			app.MountSyncStatus{State: "Watching for changes", Conflicts: []string{"x"}, Problems: []string{"y: denied"}},
+			ui.MountSync{Phase: ui.SyncSynced, Conflicts: []string{"x"}, Problems: []string{"y: denied"}},
+		},
+		{app.MountSyncStatus{State: "Halted due to root deletion"}, ui.MountSync{Phase: ui.SyncFailed, Message: "Halted due to root deletion"}},
+		{app.MountSyncStatus{State: "Connecting to beta", Error: "unable to connect"}, ui.MountSync{Phase: ui.SyncFailed, Message: "unable to connect"}},
+	}
+	for i, tc := range cases {
+		// One Mount each: cagod paces a Mount's changes of progress.
+		tc.in.Target = fmt.Sprintf("/m%d", i)
+		r := tc.in
+		d.Runtime.Change(work, app.MachineChange{Sync: &r})
+	}
+	for i, tc := range cases {
+		tc.want.Target = fmt.Sprintf("/m%d", i)
+		assert.DeepEqual(t, rec.next(t), ui.Event(ui.MountSyncEvent{Machine: "work", Sync: tc.want}))
+	}
 }

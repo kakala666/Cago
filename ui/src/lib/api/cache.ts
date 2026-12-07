@@ -1,7 +1,7 @@
 // The TanStack Query cache of cagod's state: its keys, and the changes that
 // events and calls make to it.
 import type { QueryClient } from "@tanstack/react-query";
-import type { CagodStatus, MachineRow } from "./types";
+import type { CagodStatus, MachineDetail, MachineRow } from "./types";
 
 /**
  * The query keys of cagod's state. Events change these entries directly;
@@ -11,9 +11,22 @@ export const queryKeys = {
   appInfo: ["appInfo"] as const,
   cagod: ["cagod"] as const,
   machines: ["machines"] as const,
+  /** A Machine's details. */
+  machine: (name: string) => ["machine", name] as const,
+  /** When the UI saw the Machine start running; cagod does not say. */
+  runningSince: (name: string) => ["runningSince", name] as const,
   settings: ["settings"] as const,
   hostChecks: ["hostChecks"] as const,
 };
+
+/** Changes the named Machine's details, once they have been read. */
+export function updateDetail(
+  qc: QueryClient,
+  name: string,
+  change: (d: MachineDetail) => MachineDetail,
+) {
+  qc.setQueryData<MachineDetail>(queryKeys.machine(name), (d) => d && change(d));
+}
 
 /**
  * Changes the named Machine's row with change, and reports whether the list

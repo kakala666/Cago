@@ -35,6 +35,27 @@ export function useMachines() {
   return useQuery({ queryKey: queryKeys.machines, queryFn: () => api.machines.list() });
 }
 
+/** A Machine's details; events keep its ports and syncs up to date. */
+export function useMachineDetail(name: string) {
+  const api = useApi();
+  return useQuery({ queryKey: queryKeys.machine(name), queryFn: () => api.machines.detail(name) });
+}
+
+/**
+ * When the Machine started running, in milliseconds since the epoch, if the
+ * UI saw it start; null otherwise. Only events set it: reading it again
+ * keeps what is known.
+ */
+export function useRunningSince(name: string): number | null {
+  const qc = useQueryClient();
+  const key = queryKeys.runningSince(name);
+  const { data } = useQuery({
+    queryKey: key,
+    queryFn: () => qc.getQueryData<number | null>(key) ?? null,
+  });
+  return data ?? null;
+}
+
 /**
  * Starting or stopping a Machine. Events show how it goes; a failure stays
  * on the Machine's row, with the step a start failed in, until it is started
@@ -88,5 +109,5 @@ export function useHostChecks() {
 /** Puts text on the system's clipboard. */
 export function useCopyToClipboard() {
   const api = useApi();
-  return useMutation({ mutationFn: (text: string) => api.clipboard.write(text) });
+  return useMutation({ mutationFn: (text: string) => api.system.copyText(text) });
 }

@@ -4,6 +4,7 @@ import {
   Check,
   Circle,
   Copy,
+  ExternalLink,
   Play,
   RotateCw,
   Square,
@@ -59,3 +60,4 @@ export const FolderIcon = preset(FolderOpen);
 export const HostCheckIcon = preset(ShieldCheck);
 export const CopyIcon = preset(Copy);
 export const DoneIcon = preset(Check);
+export const OpenExternalIcon = preset(ExternalLink);
