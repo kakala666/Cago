@@ -51,6 +51,9 @@ type MachineRow struct {
 	DiskUsed *int64 `json:"diskUsed,omitempty"`
 	// DiskSize is the size of its disk, in bytes, as configured.
 	DiskSize int64 `json:"diskSize,omitempty"`
+	// Tools are the names of the Tools it gets at start, for finding it by
+	// one; none from a cagod older than this.
+	Tools []string `json:"tools,omitempty"`
 	// Progress is how far a start has got, while starting.
 	Progress *StartProgress `json:"progress,omitempty"`
 	// Failure is why the last start or stop failed.
@@ -89,6 +92,7 @@ func (s *MachineService) List(ctx context.Context) ([]MachineRow, error) {
 			State:    stateOf(m.GetStatus()),
 			Identity: m.GetIdentity(),
 			DiskUsed: m.DiskUsed,
+			Tools:    m.GetTools(),
 		}
 		if m.StartedUnix != nil {
 			started := m.GetStartedUnix() * 1000

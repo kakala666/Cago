@@ -82,7 +82,7 @@
   "machines": {
     "title": "Machines",
     "searchLabel": "Search machines",
-    "searchPlaceholder": "Name, display name or identity",
+    "searchPlaceholder": "Name, display name, identity or tool",
     "filterLabel": "Filter by status",
     "filter": {
       "all": "All",

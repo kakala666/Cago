@@ -393,6 +393,24 @@ func TestListMachines_IncludesStatus(t *testing.T) {
 	assert.DeepEqual(t, got, []string{"alpha=not-created", "beta=running"})
 }
 
+// Each Machine is listed with the Tools it gets at start, so a client can
+// find the Machines with a Tool.
+func TestListMachines_IncludesTools(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t) // the host's language is Chinese
+	must(h.svc.CreateMachine(t.Context(), app.CreateMachineRequest{Name: "work"}))
+	assert.NilError(t, h.svc.UpdateMachine(t.Context(), "work", func(m *domain.Machine) error {
+		m.Tools = []domain.ToolSelection{{Name: must(domain.ParseToolName("claude-code"))}}
+		return nil
+	}))
+
+	list, _, err := h.svc.ListMachines(t.Context())
+
+	assert.NilError(t, err)
+	assert.Equal(t, len(list), 1)
+	assert.DeepEqual(t, list[0].Tools, []string{"cjk-fonts", "git", "node", "claude-code"})
+}
+
 // statusOf is the named Machine's status as ListMachines lists it.
 func statusOf(t *testing.T, svc *app.Service, name string) app.Status {
 	t.Helper()

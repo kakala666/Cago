@@ -553,6 +553,12 @@ export interface MachineRow {
     "diskSize"?: number;
 
     /**
+     * Tools are the names of the Tools it gets at start, for finding it by
+     * one; none from a cagod older than this.
+     */
+    "tools"?: string[] | null;
+
+    /**
      * Progress is how far a start has got, while starting.
      */
     "progress"?: StartProgress | null;

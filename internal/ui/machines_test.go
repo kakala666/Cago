@@ -78,11 +78,13 @@ func TestMachineList(t *testing.T) {
 	rows, err := ui.NewMachineService(connect(t, d, i18n.English), &picker{}).List(ctx)
 	assert.NilError(t, err)
 	disk := int64(100 << 30) // the default disk's size
+	// The default Tools, the fonts for the host's language (Chinese) among them.
+	defaults := []string{"cjk-fonts", "git", "node"}
 	assert.DeepEqual(t, rows, []ui.MachineRow{
-		{Name: "play", State: ui.MachineNotCreated, DiskUsed: new(int64(0)), DiskSize: disk},
+		{Name: "play", State: ui.MachineNotCreated, DiskUsed: new(int64(0)), DiskSize: disk, Tools: defaults},
 		{
 			Name: "work", Display: "Work", State: ui.MachineRunning, Identity: "personal", Ports: 2,
-			Started: new(started.UnixMilli()), DiskUsed: new(int64(12 << 30)), DiskSize: disk,
+			Started: new(started.UnixMilli()), DiskUsed: new(int64(12 << 30)), DiskSize: disk, Tools: defaults,
 		},
 	})
 }

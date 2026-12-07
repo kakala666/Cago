@@ -82,7 +82,7 @@
   "machines": {
     "title": "机器",
     "searchLabel": "搜索机器",
-    "searchPlaceholder": "名称、显示名或身份",
+    "searchPlaceholder": "名称、显示名、身份或工具",
     "filterLabel": "按状态筛选",
     "filter": {
       "all": "全部",

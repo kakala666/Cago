@@ -182,6 +182,10 @@ message MachineSummary {
   // a size of its own); it may exceed the disk's size. Unset when cagod
   // could not tell, and from a cagod older than this field.
   optional int64 disk_used = 10;
+  // The names of the Tools the Machine gets at start, as GetMachineTools
+  // resolves them, so that clients can find Machines by a Tool; empty if
+  // they cannot be resolved, and from a cagod older than this field.
+  repeated string tools = 11;
 }
 
 message ListMachinesRequest {}

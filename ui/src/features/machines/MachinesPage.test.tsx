@@ -9,6 +9,7 @@ const machines: MachineRow[] = [
     display: "Client project",
     state: MachineState.MachineRunning,
     identity: "acme",
+    tools: ["git", "claude-code"],
     ports: 2,
   },
   {
@@ -16,6 +17,7 @@ const machines: MachineRow[] = [
     display: "Open source",
     state: MachineState.MachineStopped,
     identity: "personal",
+    tools: ["git", "bun"],
     ports: 0,
   },
   { name: "scratch", state: MachineState.MachineNotCreated, ports: 0 },
@@ -78,6 +80,21 @@ describe("the machine list", () => {
     await user.type(search, "nothing like it");
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
     expect(screen.getByText("No machines match")).toBeInTheDocument();
+  });
+
+  it("searches the tools machines get too", async () => {
+    const { user } = await renderApp("/machines", { machines });
+    await listRows();
+    const search = screen.getByRole("searchbox", { name: "Search machines" });
+    expect(search).toHaveAttribute("placeholder", "Name, display name, identity or tool");
+
+    await user.type(search, "claude");
+    expect(names(await listRows())).toEqual(["work"]);
+
+    // Machines listed without their tools, as by an older cagod, have none.
+    await user.clear(search);
+    await user.type(search, "git");
+    expect(names(await listRows())).toEqual(["work", "oss"]);
   });
 
   it("filters by state", async () => {

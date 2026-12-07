@@ -489,6 +489,7 @@ func toMachineSummary(s app.MachineSummary) *cagov1.MachineSummary {
 		Memory:      m.Resources.Memory.String(),
 		Disk:        m.Resources.Disk.String(),
 		EgressMode:  string(m.Egress.Mode()),
+		Tools:       s.Tools,
 	}
 	if m.Identity != nil {
 		summary.Identity = m.Identity.String()

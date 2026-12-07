@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -142,6 +143,7 @@ func TestMachineLifecycle(t *testing.T) {
 	assert.Equal(t, m.GetCpus(), int32(4))
 	assert.Equal(t, m.GetMemory(), "4GiB")
 	assert.Equal(t, m.GetEgressMode(), "direct")
+	assert.Assert(t, slices.Contains(m.GetTools(), "claude-code"), "tools: %v", m.GetTools())
 
 	_, err = e.client.StopMachine(ctx, &cagov1.StopMachineRequest{Name: "work"})
 	assert.NilError(t, err)

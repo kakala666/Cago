@@ -784,7 +784,11 @@ type MachineSummary struct {
 	// Snapshots included (they share their data with the disk, so none has
 	// a size of its own); it may exceed the disk's size. Unset when cagod
 	// could not tell, and from a cagod older than this field.
-	DiskUsed      *int64 `protobuf:"varint,10,opt,name=disk_used,json=diskUsed,proto3,oneof" json:"disk_used,omitempty"`
+	DiskUsed *int64 `protobuf:"varint,10,opt,name=disk_used,json=diskUsed,proto3,oneof" json:"disk_used,omitempty"`
+	// The names of the Tools the Machine gets at start, as GetMachineTools
+	// resolves them, so that clients can find Machines by a Tool; empty if
+	// they cannot be resolved, and from a cagod older than this field.
+	Tools         []string `protobuf:"bytes,11,rep,name=tools,proto3" json:"tools,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -887,6 +891,13 @@ func (x *MachineSummary) GetDiskUsed() int64 {
 		return *x.DiskUsed
 	}
 	return 0
+}
+
+func (x *MachineSummary) GetTools() []string {
+	if x != nil {
+		return x.Tools
+	}
+	return nil
 }
 
 type ListMachinesRequest struct {
@@ -5250,7 +5261,7 @@ const file_cago_v1_cago_proto_rawDesc = "" +
 	"\acommand\x18\x02 \x01(\tR\acommand\";\n" +
 	"\vLoadProblem\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x18\n" +
-	"\amessage\x18\x02 \x01(\tR\amessage\"\xdd\x02\n" +
+	"\amessage\x18\x02 \x01(\tR\amessage\"\xf3\x02\n" +
 	"\x0eMachineSummary\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12!\n" +
 	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\x12.\n" +
@@ -5263,7 +5274,8 @@ const file_cago_v1_cago_proto_rawDesc = "" +
 	"egressMode\x12&\n" +
 	"\fstarted_unix\x18\t \x01(\x03H\x00R\vstartedUnix\x88\x01\x01\x12 \n" +
 	"\tdisk_used\x18\n" +
-	" \x01(\x03H\x01R\bdiskUsed\x88\x01\x01B\x0f\n" +
+	" \x01(\x03H\x01R\bdiskUsed\x88\x01\x01\x12\x14\n" +
+	"\x05tools\x18\v \x03(\tR\x05toolsB\x0f\n" +
 	"\r_started_unixB\f\n" +
 	"\n" +
 	"_disk_used\"\x15\n" +
