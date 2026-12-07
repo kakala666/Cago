@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"net/netip"
 	"testing"
@@ -169,6 +170,29 @@ func TestPingTheHostCannotSendIsWarned(t *testing.T) {
 	eventually(t, "the error is counted", func() bool { return n.ForwarderStatsForTest().PingErrors == 1 })
 	assert.Equal(t, len(warnings(hook)), 1)
 	assert.Equal(t, n.ForwarderStatsForTest().PingICMPErrors, int64(0))
+}
+
+// A ping the host does not let this user send (Linux's
+// net.ipv4.ping_group_range) is warned with where to look, and points to
+// cago doctor, which tells how to allow it; the Machine gets nothing.
+func TestPingNotPermittedIsWarnedWithDoctor(t *testing.T) {
+	t.Parallel()
+	log, hook := debugLogger()
+	p := &fakePinger{answer: func(context.Context, string) (string, error) {
+		return "", fmt.Errorf("%w: %w", egress.ErrPingNotPermitted, errors.New("socket: permission denied"))
+	}}
+	n, g := attachConfig(t, egress.WithForwarderOptions(egress.Config{Mode: domain.EgressDirect, Dialer: &dialRecorder{}},
+		egress.ForwarderOptions{Pinger: p, Log: log}))
+	s := openPing(t, g, "203.0.113.7")
+	s.send(t, 1, "probe")
+	eventually(t, "the error is counted", func() bool { return n.ForwarderStatsForTest().PingErrors == 1 })
+	assert.DeepEqual(t, warnings(hook), []string{
+		"egress: cannot forward the Machine's ping to 203.0.113.7; cago doctor tells how to allow it",
+	})
+	assert.Equal(t, hook.LastEntry().Data[logrus.ErrorKey].(error).Error(),
+		"this user may not send echo requests (on Linux, see net.ipv4.ping_group_range): socket: permission denied")
+	_, _, replied := s.recv(t, 100*time.Millisecond)
+	assert.Assert(t, !replied)
 }
 
 // A UDP session whose destination answered with an ICMP error ends, and the
