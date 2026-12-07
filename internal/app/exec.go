@@ -5,9 +5,47 @@ package app
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/kakala666/cago/internal/domain"
 )
+
+// MachineUnreachableError reports a running Machine whose sshd a command
+// could not reach or log in to.
+type MachineUnreachableError struct {
+	Machine string
+	Err     error
+}
+
+func (e *MachineUnreachableError) Error() string {
+	return fmt.Sprintf("cannot connect to machine %s: %v", e.Machine, e.Err)
+}
+
+func (e *MachineUnreachableError) Unwrap() error { return e.Err }
+
+// HostKeyMismatchError reports an SSH server, where a Machine's should be,
+// that does not present the host key pinned when the Machine first booted:
+// another process may have taken the Machine's port. Nothing is sent to it.
+type HostKeyMismatchError struct {
+	Machine string
+	Got     string // the presented key's fingerprint
+	Pinned  string // the pinned key's fingerprint
+}
+
+func (e *HostKeyMismatchError) Error() string {
+	return fmt.Sprintf("the SSH server of machine %s presented host key %s, not the pinned %s: refusing to connect",
+		e.Machine, e.Got, e.Pinned)
+}
+
+// SessionLostError reports a command whose session ended without an exit
+// code, e.g. because its Machine stopped.
+type SessionLostError struct {
+	Machine string
+}
+
+func (e *SessionLostError) Error() string {
+	return fmt.Sprintf("the session in machine %s ended without an exit code", e.Machine)
+}
 
 // ExecRequest runs a command in a Machine, as in `cago work claude`.
 type ExecRequest struct {

@@ -50,6 +50,9 @@ const (
 	TerminalEnded  byte = 'e'
 )
 
+// xtermTerm is the terminal type of the frontend's terminal, xterm.js.
+const xtermTerm = "xterm-256color"
+
 // TerminalSize is a terminal's size in characters.
 type TerminalSize struct {
 	Columns uint32 `json:"columns"`
@@ -109,6 +112,7 @@ func (t *Terminals) Serve(c Conn) {
 		err = exec.Send(&cagov1.ExecRequest{Msg: &cagov1.ExecRequest_Start{Start: &cagov1.ExecStart{
 			Machine: open.Machine,
 			Tty:     true,
+			Term:    xtermTerm,
 			Size:    &cagov1.TerminalSize{Columns: open.Columns, Rows: open.Rows},
 		}}})
 	}
