@@ -59,3 +59,23 @@ func TestFormatIdentity_Golden(t *testing.T) {
 	assert.NilError(t, err)
 	assert.Equal(t, string(second), string(out))
 }
+
+func TestFormatIdentity_RoundTripIsStable(t *testing.T) {
+	t.Parallel()
+	for doc, description := range map[string]string{
+		"apiVersion: cago/v1\nkind: Identity\nname: work\n":                    "",
+		"apiVersion: cago/v1\nkind: Identity\nname: work\ndescription: 公司账号\n": "公司账号",
+	} {
+		id, err := config.ParseIdentity([]byte(doc))
+		assert.NilError(t, err)
+		assert.Equal(t, id.Description, description)
+		first, err := config.FormatIdentity(id)
+		assert.NilError(t, err)
+		assert.Equal(t, string(first), doc, "a formatted file reads back as written")
+		again, err := config.ParseIdentity(first)
+		assert.NilError(t, err, "formatted output must parse: %s", first)
+		second, err := config.FormatIdentity(again)
+		assert.NilError(t, err)
+		assert.Equal(t, string(second), string(first))
+	}
+}

@@ -16,6 +16,7 @@ import (
 const fullIdentity = `apiVersion: cago/v1
 kind: Identity
 name: Work
+description: 公司账号
 git:
   userName: kakala666
   email: someone@example.com
@@ -39,6 +40,7 @@ func TestParseIdentity_FullFile(t *testing.T) {
 
 	assert.NilError(t, err)
 	assert.Equal(t, id.Name.String(), "work")
+	assert.Equal(t, id.Description, "公司账号")
 	assert.Equal(t, id.Git, domain.GitConfig{UserName: "kakala666", Email: "someone@example.com"})
 	assert.Equal(t, len(id.SSH.Keys), 1)
 	assert.Equal(t, id.SSH.Keys[0].String(), `C:\Users\me\.ssh\id_ed25519_work`)
