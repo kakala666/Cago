@@ -2,12 +2,14 @@
 // `pnpm dev:fake`, in a browser without cagod or Wails.
 import {
   ApiError,
+  HostCheckStatus,
   MachineState,
   Operation,
   StartStage,
   type Api,
   type CagodStatus,
   type Failure,
+  type HostCheck,
   type MachineRow,
   type StartProgress,
   type UIEventName,
@@ -33,6 +35,8 @@ export interface FakeOptions {
   chosenFolder?: string;
   /** How long moving the storage takes, in milliseconds. */
   moveStorageMs?: number;
+  /** The Host Checks' results; by default, every check passes. */
+  hostChecks?: HostCheck[];
 }
 
 /** What a test does as cagod would, on the fake Api. */
@@ -51,6 +55,10 @@ export interface FakeControl {
   reload(): void;
   /** The connection to cagod breaks, or is back. */
   connection(connected: boolean): void;
+  /** The host changes: the Host Checks come out so from now on. */
+  setHostChecks(checks: HostCheck[]): void;
+  /** What was last put on the clipboard; undefined if nothing. */
+  readonly clipboard: string | undefined;
 }
 
 type Handler = (data: never) => void;
@@ -62,6 +70,8 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
   const calls: [string, string][] = [];
   let settings: Settings = { ...(opts.settings ?? defaultSettings) };
   const copy = (): Settings => ({ ...settings, imageMirrors: [...settings.imageMirrors] });
+  let hostChecks = opts.hostChecks ?? passingHostChecks();
+  let clipboard: string | undefined;
 
   function emit<K extends UIEventName>(name: K, data: UIEvents[K]) {
     for (const h of listeners.get(name) ?? []) (h as (d: UIEvents[K]) => void)(data);
@@ -94,6 +104,12 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
     connection(connected) {
       emit("cagod:connection", { connected });
     },
+    setHostChecks(checks) {
+      hostChecks = checks;
+    },
+    get clipboard() {
+      return clipboard;
+    },
   };
 
   function operation(op: "start" | "stop", name: string): Promise<void> {
@@ -125,6 +141,15 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
       list: () => Promise.resolve(machines.map((m) => ({ ...m }))),
       start: (name) => operation("start", name),
       stop: (name) => operation("stop", name),
+    },
+    hostChecks: {
+      check: () => Promise.resolve(hostChecks.map((c) => ({ ...c, fixes: [...c.fixes] }))),
+    },
+    clipboard: {
+      write: (text) => {
+        clipboard = text;
+        return Promise.resolve();
+      },
     },
     events: {
       on(name, handler) {
@@ -272,6 +297,41 @@ export function sampleMachines(): MachineRow[] {
     { name: "scratch", state: MachineState.MachineNotCreated, ports: 0 },
     { name: "legacy", display: "Old VM", state: MachineState.MachineBroken, ports: 0 },
     { name: "spike", state: MachineState.MachineRunning, identity: "personal", ports: 0 },
+  ];
+}
+
+/** A Linux host that has everything Machines need. */
+export function passingHostChecks(): HostCheck[] {
+  return [
+    {
+      name: "qemu",
+      title: "QEMU",
+      status: HostCheckStatus.HostCheckPassed,
+      message: "qemu-system-x86_64 8.2.2",
+      fixes: [],
+    },
+    {
+      name: "kvm",
+      title: "KVM",
+      status: HostCheckStatus.HostCheckPassed,
+      message: "/dev/kvm is usable",
+      fixes: [],
+    },
+  ];
+}
+
+/** In `pnpm dev:fake`, a host with a warning, to look at. */
+export function sampleHostChecks(): HostCheck[] {
+  return [
+    ...passingHostChecks(),
+    {
+      name: "virtiofsd",
+      title: "virtiofsd",
+      status: HostCheckStatus.HostCheckWarning,
+      message:
+        "AppArmor keeps Cago's virtiofsd from starting its sandbox, so Mounts are shared over SSHFS, which is slower. sudo cago setup installs an AppArmor profile that allows it for Cago's virtiofsd alone; restart cagod after running it. (permission denied)",
+      fixes: [{ label: "AppArmor", command: "sudo cago setup" }],
+    },
   ];
 }
 

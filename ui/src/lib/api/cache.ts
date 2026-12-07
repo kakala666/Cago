@@ -12,6 +12,7 @@ export const queryKeys = {
   cagod: ["cagod"] as const,
   machines: ["machines"] as const,
   settings: ["settings"] as const,
+  hostChecks: ["hostChecks"] as const,
 };
 
 /**

@@ -1,4 +1,10 @@
-import { Outlet, useLocation } from "@tanstack/react-router";
+import { Outlet, useLocation, useNavigate } from "@tanstack/react-router";
+import {
+  HostCheckNotice,
+  HostCheckStatusItem,
+  hostCheckPath,
+  useHostCheckNavMark,
+} from "../features/host-check";
 import { AppFrame, Callout, Code, EmptyState, NavRail, StatusBar, StatusBadge } from "../kit";
 import { MachineState, useAppInfo, useCagodStatus, useMachines } from "../lib/api";
 import { useTranslation } from "../lib/i18n";
@@ -13,6 +19,9 @@ export function Shell() {
   const { pathname } = useLocation();
   const cagod = useCagodStatus();
   const mismatch = cagod.data?.mismatch;
+  const ready = cagod.data?.ready === true;
+  const hostCheckMark = useHostCheckNavMark();
+  const navigate = useNavigate();
 
   let page;
   if (cagod.isPending) {
@@ -47,26 +56,28 @@ export function Shell() {
             icon: e.icon,
             href: "#" + e.to,
             active: pathname === e.to || pathname.startsWith(e.to + "/"),
+            mark: e.to === hostCheckPath && ready ? hostCheckMark : undefined,
           }))}
         />
       }
       banner={
-        mismatch && (
-          <Callout tone="warning" title={t("cagod.mismatch")}>
-            {t("cagod.mismatchHint", {
-              ui: mismatch.ui,
-              cagod: mismatch.cagod,
-              pidFile: mismatch.pidFile ?? "cagod.pid",
-            })}
-          </Callout>
-        )
+        <>
+          {mismatch && (
+            <Callout tone="warning" title={t("cagod.mismatch")}>
+              {t("cagod.mismatchHint", {
+                ui: mismatch.ui,
+                cagod: mismatch.cagod,
+                pidFile: mismatch.pidFile ?? "cagod.pid",
+              })}
+            </Callout>
+          )}
+          {/* On the host check page, the page itself says it all. */}
+          {ready && pathname !== hostCheckPath && (
+            <HostCheckNotice onOpen={() => void navigate({ to: hostCheckPath })} />
+          )}
+        </>
       }
-      statusBar={
-        <Status
-          ready={cagod.data?.ready === true}
-          reconnecting={cagod.data?.reconnecting === true}
-        />
-      }
+      statusBar={<Status ready={ready} reconnecting={cagod.data?.reconnecting === true} />}
     >
       {page}
     </AppFrame>
@@ -88,6 +99,7 @@ function Status({ ready, reconnecting }: { ready: boolean; reconnecting: boolean
               <StatusBadge tone="running" label={t("cagod.connected")} />
             )}
             <MachineCount />
+            <HostCheckStatusItem />
           </>
         )
       }
