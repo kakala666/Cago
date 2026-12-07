@@ -25,6 +25,7 @@
     "search": "搜索页面、机器、身份、模板和工具",
     "newMachine": "新建机器",
     "terminals": "显示或隐藏终端面板",
+    "terminalSelected": "在选中的机器上打开终端",
     "listMove": "在列表或搜索结果里上下选择",
     "listEnds": "跳到列表的第一项或最后一项",
     "searchGo": "跳到搜索里选中的一项",

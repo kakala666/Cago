@@ -25,6 +25,7 @@
     "search": "Search pages, machines, identities, templates and tools",
     "newMachine": "New machine",
     "terminals": "Show or hide the terminals",
+    "terminalSelected": "Open a terminal on the selected machine",
     "listMove": "Choose in a list or in the search",
     "listEnds": "First or last in a list",
     "searchGo": "Go to the one chosen in the search",

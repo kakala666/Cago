@@ -198,6 +198,32 @@ describe("the terminal panel", () => {
     });
   });
 
+  it("opens on the selected machine with Ctrl+Shift+`", async () => {
+    const { user, fake } = await renderApp("/machines/spike", { machines });
+    await screen.findByRole("article", { name: "spike" });
+    await user.keyboard("{Control>}{Shift>}`{/Shift}{/Control}");
+    await waitFor(() => {
+      expect(fake.terminals.map((t) => t.machine)).toEqual(["spike"]);
+    });
+  });
+
+  it("starts the selected machine first on Ctrl+Shift+`, as the Terminal button", async () => {
+    const { user, fake } = await renderApp("/machines/oss", { machines, manual: true });
+    await screen.findByRole("article", { name: "oss" });
+    await user.keyboard("{Control>}{Shift>}`{/Shift}{/Control}");
+    await waitFor(() => {
+      expect(fake.calls).toEqual([["start", "oss"]]);
+    });
+  });
+
+  it("opens nothing on Ctrl+Shift+` with no machine selected", async () => {
+    const { user, fake } = await renderApp("/machines", { machines });
+    await row("work");
+    await user.keyboard("{Control>}{Shift>}`{/Shift}{/Control}");
+    expect(screen.queryByRole("region", { name: "Terminals" })).not.toBeInTheDocument();
+    expect(fake.terminals).toHaveLength(0);
+  });
+
   it("collapses and expands, with its button or Ctrl+`, keeping its terminals", async () => {
     const { user, fake } = await renderApp("/machines", { machines });
     await user.click(within(await row("work")).getByRole("button", { name: "Terminal" }));
