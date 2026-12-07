@@ -1,7 +1,7 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { createContext, useContext, type ReactNode } from "react";
 import { queryKeys, updateMachine } from "./cache";
-import { Operation, type ApiError, type Api } from "./types";
+import { Operation, type ApiError, type Api, type Created, type SecretChange } from "./types";
 
 const ApiContext = createContext<Api | null>(null);
 
@@ -168,8 +168,16 @@ export function useMachineConfig(name: string) {
  * another one is out of date.
  */
 export function useConfigVersion(name: string): string | undefined {
+  return useKnownVersion(queryKeys.configVersion(name));
+}
+
+/** The version an Identity's configuration was last known to be at, as useConfigVersion. */
+export function useIdentityVersion(name: string): string | undefined {
+  return useKnownVersion(queryKeys.identityVersion(name));
+}
+
+function useKnownVersion(key: readonly string[]): string | undefined {
   const qc = useQueryClient();
-  const key = queryKeys.configVersion(name);
   const { data } = useQuery({
     queryKey: key,
     queryFn: () => qc.getQueryData<string>(key) ?? null,
@@ -178,10 +186,104 @@ export function useConfigVersion(name: string): string | undefined {
   return data ?? undefined;
 }
 
-/** The Identities, to choose one from. */
+/** The Identities. */
 export function useIdentities() {
   const api = useApi();
   return useQuery({ queryKey: queryKeys.identities, queryFn: () => api.identities.list() });
+}
+
+/** An Identity's details; its events read them again. */
+export function useIdentityDetail(name: string) {
+  const api = useApi();
+  return useQuery({
+    queryKey: queryKeys.identity(name),
+    queryFn: () => api.identities.detail(name),
+  });
+}
+
+/** An Identity's configuration, to start editing from, as useMachineConfig. */
+export function useIdentityConfig(name: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useQuery({
+    queryKey: queryKeys.identityConfig(name),
+    queryFn: async () => {
+      const config = await api.identities.config(name);
+      qc.setQueryData(queryKeys.identityVersion(name), config.version);
+      return config;
+    },
+    staleTime: 0,
+    gcTime: 0,
+  });
+}
+
+/** Reads an Identity, and the list, again after it changed. */
+function refreshIdentity(qc: QueryClient, name: string) {
+  return Promise.all([
+    qc.invalidateQueries({ queryKey: queryKeys.identity(name) }),
+    qc.invalidateQueries({ queryKey: queryKeys.identities }),
+  ]);
+}
+
+/** Saving an Identity's configuration at the version it was read at. */
+export function useSaveIdentityConfig(name: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation<string, ApiError, { yaml: string; version: string }>({
+    mutationFn: ({ yaml, version }) => api.identities.save(name, yaml, version),
+    onSuccess: async (version) => {
+      qc.setQueryData(queryKeys.identityVersion(name), version);
+      await refreshIdentity(qc, name);
+    },
+  });
+}
+
+/** Creating an Identity from its whole identity.yaml. */
+export function useCreateIdentity() {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation<Created, ApiError, string>({
+    mutationFn: (yaml) => api.identities.create(yaml),
+    onSuccess: async (created) => {
+      qc.setQueryData(queryKeys.identityVersion(created.name), created.version);
+      await qc.invalidateQueries({ queryKey: queryKeys.identities });
+    },
+  });
+}
+
+/** Deleting an Identity, by name. */
+export function useDeleteIdentity() {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation<unknown, ApiError, string>({
+    mutationFn: (name) => api.identities.delete(name),
+    onSuccess: async (_, name) => {
+      qc.removeQueries({ queryKey: queryKeys.identity(name) });
+      await qc.invalidateQueries({ queryKey: queryKeys.identities });
+    },
+  });
+}
+
+/**
+ * Setting (adding or replacing) or deleting one of an Identity's Secrets.
+ * It changes the configuration: the version it returns becomes the known
+ * one, so an editor that adopts it does not take it for another's change.
+ */
+export function useIdentitySecret(identity: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation<SecretChange, ApiError, { name: string; value?: string }>({
+    mutationFn: ({ name, value }) =>
+      value === undefined
+        ? api.identities.deleteSecret(identity, name)
+        : api.identities.setSecret(identity, name, value),
+    onSuccess: async (change) => {
+      if (change.version !== "") {
+        qc.setQueryData(queryKeys.identityVersion(identity), change.version);
+      }
+      await refreshIdentity(qc, identity);
+    },
+  });
 }
 
 /**

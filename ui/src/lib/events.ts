@@ -92,11 +92,14 @@ const handlers: Handlers = {
     void qc.invalidateQueries({ queryKey: queryKeys.snapshots(ev.machine) });
   },
   /**
-   * The Identities, and the details of the Machines bound to the Identity,
-   * which show its Mounts.
+   * The Identities, the Identity's details, and the details of the Machines
+   * bound to it, which show its Mounts; an editor of it learns the version
+   * it is at.
    */
   "identity:changed": (qc, ev) => {
+    if (ev.version !== "") qc.setQueryData(queryKeys.identityVersion(ev.identity), ev.version);
     void qc.invalidateQueries({ queryKey: queryKeys.identities });
+    void qc.invalidateQueries({ queryKey: queryKeys.identity(ev.identity) });
     void qc.invalidateQueries({
       predicate: (q) =>
         q.queryKey[0] === queryKeys.machine("")[0] &&
