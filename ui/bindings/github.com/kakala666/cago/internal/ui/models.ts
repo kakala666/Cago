@@ -119,34 +119,6 @@ export enum EgressMode {
 };
 
 /**
- * Error is how a service method fails, as the frontend receives it: Wails
- * passes it, marshalled to JSON, as the cause of the rejected promise.
- */
-export interface Error {
-    /**
-     * Code is the reason code: cagod's for API errors, or one of the
-     * codes below.
-     */
-    "code": string;
-
-    /**
-     * Message is localized, ready to show.
-     */
-    "message": string;
-
-    /**
-     * Field is the path of the form field the error is about, if any.
-     */
-    "field"?: string;
-
-    /**
-     * Line is the line, from 1, of the YAML text the error is about, if it
-     * is about one: where Field is written, or where the syntax breaks.
-     */
-    "line"?: number;
-}
-
-/**
  * Failure is why an operation on a Machine failed, and in which step of a
  * start, if it failed in one.
  */
@@ -330,7 +302,7 @@ export interface MachineDetail {
      * ToolsError is why InstalledTools could not be worked out, e.g. a
      * selected Tool no longer defined; the rest of the details stand.
      */
-    "toolsError"?: Error | null;
+    "toolsError"?: ServiceError | null;
 
     /**
      * Ports are the Port Forwards by port in the Machine: those it has
@@ -614,6 +586,34 @@ export interface Resources {
      * the disk's size
      */
     "disk": string;
+}
+
+/**
+ * ServiceError is how a service method fails, as the frontend receives it: Wails
+ * passes it, marshalled to JSON, as the cause of the rejected promise.
+ */
+export interface ServiceError {
+    /**
+     * Code is the reason code: cagod's for API errors, or one of the
+     * codes below.
+     */
+    "code": string;
+
+    /**
+     * Message is localized, ready to show.
+     */
+    "message": string;
+
+    /**
+     * Field is the path of the form field the error is about, if any.
+     */
+    "field"?: string;
+
+    /**
+     * Line is the line, from 1, of the YAML text the error is about, if it
+     * is about one: where Field is written, or where the syntax breaks.
+     */
+    "line"?: number;
 }
 
 /**

@@ -39,7 +39,7 @@ type MachineDetail struct {
 	InstalledTools []InstalledTool `json:"installedTools"`
 	// ToolsError is why InstalledTools could not be worked out, e.g. a
 	// selected Tool no longer defined; the rest of the details stand.
-	ToolsError *Error `json:"toolsError,omitempty"`
+	ToolsError *ServiceError `json:"toolsError,omitempty"`
 
 	// Ports are the Port Forwards by port in the Machine: those it has
 	// while it runs, and the rules of the configuration, listening or not.
@@ -174,7 +174,7 @@ type MountSync struct {
 
 // installedTools asks cagod for the Tools the Machine gets; an error is
 // returned for the details to show, not to fail them.
-func (s *MachineService) installedTools(ctx context.Context, c cagov1.CagoServiceClient, name string) ([]InstalledTool, *Error) {
+func (s *MachineService) installedTools(ctx context.Context, c cagov1.CagoServiceClient, name string) ([]InstalledTool, *ServiceError) {
 	resp, err := c.GetMachineTools(ctx, &cagov1.GetMachineToolsRequest{Name: name})
 	if err != nil {
 		return []InstalledTool{}, s.b.uiErrorAbout(err, name)

@@ -38,7 +38,7 @@ func TestMachineConfig_SaveChecksTheVersion(t *testing.T) {
 	assert.NilError(t, err)
 	_, err = r.s.SaveConfig(ctx, "work", text, saved)
 	e := uiError(t, err)
-	assert.DeepEqual(t, *e, ui.Error{
+	assert.DeepEqual(t, *e, ui.ServiceError{
 		Code:    ui.CodeConfigChanged,
 		Message: "work was changed elsewhere after you opened it. Reload it and make your changes again.",
 	})
