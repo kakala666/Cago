@@ -83,7 +83,7 @@ Cago/
 │  ├─ cago/                命令行
 │  ├─ cagod/               常驻服务
 │  ├─ cago-supervisor/     监管进程，每台机器一个
-│  └─ cago-ui/             桌面界面（Wails v3，ADR-0005）
+│  └─ cago-ui/             桌面界面（Wails v3，ADR-0005）；launcher/ 是 Linux 上的启动脚本
 ├─ internal/
 │  ├─ domain/              机器、身份、模板、工具、挂载、出口……的模型和校验
 │  ├─ app/                 用例：创建、启动、停止、执行命令、快照……
@@ -122,12 +122,26 @@ Cago/
 
 ### 预览版发布包
 
-`.github/workflows/release.yml` 在推送标签 `v<版本>` 时（或手动运行，此时由它创建标签）构建发布包，发布为同名的 GitHub Release；版本带后缀（如 `v0.1.0-preview.1`）时是预发布。每个平台在自己的 runner 上原生运行 `hack/build`（Linux arm64 用 arm64 runner），版本号通过 `-ldflags -X` 写进 `internal/version`，`_output/bin/` 的内容加上 `LICENSE`、`NOTICE` 打包成：
+`.github/workflows/release.yml` 在推送标签 `v<版本>` 时（或手动运行，此时由它创建标签）构建发布包，发布为同名的 GitHub Release；版本带后缀（如 `v0.1.0-preview.1`）时是预发布。每个平台在自己的 runner 上原生运行 `hack/build`（Linux arm64 用 arm64 runner），版本号经环境变量 `CAGO_VERSION` 交给 `hack/build`，由它用 `-ldflags -X` 写进 `internal/version`，`_output/bin/` 的内容加上 `LICENSE`、`NOTICE` 打包成：
 
 - Windows x64：`cago-<版本>-windows-amd64.zip`，含自带的 QEMU（`qemu/`）；
 - Linux x64、arm64：`cago-<版本>-linux-<架构>.tar.gz`，含随 Cago 发布的 virtiofsd，不含 QEMU（ADR-0016）。
 
-打包后先检查必需的文件都在，再像用户那样解压并运行 `cagod -version`，确认版本号写对了。所有发布包的 SHA-256 汇总在 `SHA256SUMS` 里，也写进发布说明。
+两种发布包都含桌面界面 `cago-ui`（见下面"桌面界面的构建"）。打包后先检查必需的文件都在，再像用户那样解压并运行 `cagod -version` 和 `cago-ui -version`，确认版本号写对了。所有发布包的 SHA-256 汇总在 `SHA256SUMS` 里，也写进发布说明。
+
+### 桌面界面的构建
+
+`hack/build` 默认也构建桌面界面：先 `pnpm -C ui install --frozen-lockfile` 和 `pnpm -C ui build`（前端构建到 `ui/dist/app`），再 `go build ./cmd/cago-ui` 把它嵌入。`cago-ui` 用 `production` 标签构建（不带开发工具和开发服务器的代理）；版本号和别的命令一样来自 `CAGO_VERSION`，而且和 Windows 的 `-H windowsgui` 合在同一个 `-ldflags` 里，因为第二个 `-ldflags` 会覆盖第一个（所以版本号不再经 `GOFLAGS` 传入）。不用界面的 CI 任务（集成测试、端到端测试）运行 `hack/build -ui=skip`，不需要 Node 和 pnpm；`-ui=only` 只构建界面。`cagod`、`cago`、`cago-supervisor` 的构建方式不变。
+
+| | Windows | Linux |
+|---|---|---|
+| 构建 | `CGO_ENABLED=0`，`-H windowsgui`（不弹控制台窗口） | `CGO_ENABLED=1`，需要 C 编译器和 GTK 4、WebKitGTK 6.0 的开发包（`libgtk-4-dev libwebkitgtk-6.0-dev`） |
+| 发布包里 | `cago-ui.exe` | `cago-ui`（启动脚本）和 `cago-ui-bin`（程序），放在 `cagod` 旁边：界面在同一目录里找 `cagod` 并在后台启动它 |
+| 运行时需要 | WebView2 运行时（Windows 11 自带） | GTK 4、WebKitGTK 6.0（Debian 12、Ubuntu 24.04 及以上） |
+
+**Linux 上缺少 GTK 4 或 WebKitGTK 6.0 的提示由启动脚本给出**，不放进 `cago doctor`。cgo 构建的程序直接链接这两个库，缺少时动态链接器在程序的第一行代码之前就失败，只留下一句 `error while loading shared libraries`，程序自己没有机会解释；而 `cago doctor` 是给机器用的检查，用户打不开界面时不会想到去运行它，界面也不影响机器能否运行。所以发布包里的 `cago-ui` 是一个 sh 脚本（源码在 `cmd/cago-ui/launcher/cago-ui.sh`）：先用 `ldd` 看 `cago-ui-bin` 有没有找不到的库，有就列出缺少的库和常见发行版的安装命令（和 `cago doctor` 一样列 Debian/Ubuntu、Fedora、Arch Linux、openSUSE），以非零状态退出；没有就 `exec` 程序，参数原样传过去。`ldd` 不存在或判断不了时（例如别的 libc）照常运行程序，不因为检查本身挡住用户。提示的语言和命令行的规则相同：`CAGO_LANG`，否则 `LC_ALL`/`LANG`（§9）。没有用 Wails 的 purego 后端（运行时才加载 GTK，能自己报告缺少的库）：它在 v3.1 里还是实验性的。
+
+CI 的 `ui` 任务在 Windows 和 Linux 上：运行前端的 `pnpm -C ui check`（类型检查、ESLint 含分层规则、Stylelint、Prettier、Vitest），`go generate ./cmd/cago-ui` 重新生成绑定并与提交的比较，再用 `hack/build -ui=only` 构建界面并运行 `cago-ui -version`（Linux 上经过启动脚本）。
 
 ## 4. 与 Lima 的关系
 

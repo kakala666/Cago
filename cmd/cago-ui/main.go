@@ -10,6 +10,9 @@ package main
 
 import (
 	"context"
+	"flag"
+	"fmt"
+	"io"
 	"os"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -24,15 +27,26 @@ import (
 )
 
 func main() {
-	os.Exit(run())
+	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
 }
 
-func run() int {
+func run(args []string, stdout, stderr io.Writer) int {
+	flags := flag.NewFlagSet("cago-ui", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	showVersion := flags.Bool("version", false, "print version and exit")
+	if err := flags.Parse(args); err != nil {
+		return 2
+	}
+	if *showVersion {
+		_, _ = fmt.Fprintf(stdout, "cago-ui %s\n", version.Version)
+		return 0
+	}
+
 	assets, built := frontend.Frontend()
 	// A development build serves the frontend from Vite instead, when told
 	// where it runs.
 	if !built && os.Getenv("FRONTEND_DEVSERVER_URL") == "" {
-		_, _ = os.Stderr.WriteString("cago-ui: the frontend is not built; run pnpm -C ui build first\n")
+		_, _ = io.WriteString(stderr, "cago-ui: the frontend is not built; run pnpm -C ui build first\n")
 		return 1
 	}
 
@@ -74,7 +88,7 @@ func run() int {
 		BackgroundColour: application.NewRGB(0xFA, 0xF9, 0xF5),
 	})
 	if err := app.Run(); err != nil {
-		_, _ = os.Stderr.WriteString("cago-ui: " + err.Error() + "\n")
+		_, _ = io.WriteString(stderr, "cago-ui: "+err.Error()+"\n")
 		return 1
 	}
 	return 0
