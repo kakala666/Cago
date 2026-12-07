@@ -297,6 +297,15 @@ func (s *Service) transition(ctx context.Context, name domain.MachineName, doing
 	return nil
 }
 
+// status is the Machine's status: starting or stopping while a start or
+// stop is in progress, otherwise the Runtime's.
+func (s *Service) status(ctx context.Context, name domain.MachineName) (Status, error) {
+	if status, ok := s.busy.doing(name); ok {
+		return status, nil
+	}
+	return s.d.Runtime.Status(ctx, name)
+}
+
 // state is the Machine's state as the Runtime sees it.
 func (s *Service) state(ctx context.Context, name domain.MachineName) MachineState {
 	status, err := s.d.Runtime.Status(ctx, name)

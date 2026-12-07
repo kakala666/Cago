@@ -35,6 +35,7 @@ describe("the keyboard shortcuts", () => {
       "Ctrl+K: Search pages, machines, identities, templates and tools",
       "Ctrl+N: New machine",
       "Ctrl+`: Show or hide the terminals",
+      "Ctrl+Shift+`: Open a terminal on the selected machine",
       "Ctrl+/: Keyboard shortcuts",
       "↑ ↓: Choose in a list or in the search",
       "Home End: First or last in a list",

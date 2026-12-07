@@ -5,7 +5,7 @@ import {
   useQueryClient,
   type QueryClient,
 } from "@tanstack/react-query";
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useContext, useRef, type ReactNode } from "react";
 import { queryKeys, updateMachine } from "./cache";
 import {
   Operation,
@@ -404,12 +404,12 @@ export function useDeleteIdentity() {
 export function useIdentitySecret(identity: string) {
   const api = useApi();
   const qc = useQueryClient();
-  return useMutation<SecretChange, ApiError, { name: string; value?: string }>({
-    mutationFn: ({ name, value }) =>
-      value === undefined
-        ? api.identities.deleteSecret(identity, name)
-        : api.identities.setSecret(identity, name, value),
-    onSuccess: async (change, { name, value }) => {
+  const send = useSecretMutation<SecretChange, { name: string; set: boolean }>({
+    mutationFn: ({ name, set }, value) =>
+      set
+        ? api.identities.setSecret(identity, name, value)
+        : api.identities.deleteSecret(identity, name),
+    onSuccess: async (change, { name, set }) => {
       if (change.version !== "") {
         qc.setQueryData(queryKeys.identityVersion(identity), change.version);
       }
@@ -424,16 +424,50 @@ export function useIdentitySecret(identity: string) {
             ...st,
             secrets: change.secrets.map((n) => ({
               name: n,
-              set:
-                n === name
-                  ? value !== undefined
-                  : (st.secrets.find((s) => s.name === n)?.set ?? false),
+              set: n === name ? set : (st.secrets.find((s) => s.name === n)?.set ?? false),
             })),
           },
       );
       await refreshIdentity(qc, identity);
     },
   });
+  return {
+    /** Sets the Secret to value, or deletes it if value is undefined. */
+    mutateAsync: ({ name, value }: { name: string; value?: string }) =>
+      send({ name, set: value !== undefined }, value ?? ""),
+  };
+}
+
+/**
+ * A mutation that sends a secret value (a Secret, a proxy password) which
+ * the request cache never holds: its variables carry a token for it, and
+ * the value is handed to mutationFn and then forgotten. Nor is the
+ * mutation kept once it ends.
+ */
+function useSecretMutation<TData, TVars extends object>(options: {
+  mutationFn: (vars: TVars, secret: string) => Promise<TData>;
+  onSuccess?: (data: TData, vars: TVars) => Promise<void> | void;
+}): (vars: TVars, secret: string) => Promise<TData> {
+  const secrets = useRef(new Map<number, string>());
+  const tokens = useRef(0);
+  const { mutateAsync } = useMutation<TData, ApiError, { vars: TVars; token: number }>({
+    gcTime: 0,
+    mutationFn: ({ vars, token }) => {
+      const secret = secrets.current.get(token) ?? "";
+      secrets.current.delete(token);
+      return options.mutationFn(vars, secret);
+    },
+    onSuccess: (data, { vars }) => options.onSuccess?.(data, vars),
+  });
+  return async (vars, secret) => {
+    const token = ++tokens.current;
+    secrets.current.set(token, secret);
+    try {
+      return await mutateAsync({ vars, token });
+    } finally {
+      secrets.current.delete(token);
+    }
+  };
 }
 
 /**
@@ -480,14 +514,15 @@ export function useMachineSecretStatus(name: string) {
 export function useSetProxyPassword(name: string) {
   const api = useApi();
   const qc = useQueryClient();
-  return useMutation<unknown, ApiError, string>({
-    mutationFn: (password) => api.machines.setProxyPassword(name, password),
+  const send = useSecretMutation<unknown, object>({
+    mutationFn: (_, password) => api.machines.setProxyPassword(name, password),
     onSuccess: async () => {
       const key = queryKeys.machineSecrets(name);
       await qc.cancelQueries({ queryKey: key });
       qc.setQueryData<SecretStatus>(key, (st) => st && { ...st, proxyPassword: true });
     },
   });
+  return { mutateAsync: (password: string) => send({}, password) };
 }
 
 /** Which of an Identity's Secrets have a value: read again when it changes. */

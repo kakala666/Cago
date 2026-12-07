@@ -74,6 +74,7 @@ const (
 	CagoService_ListTools_FullMethodName           = "/cago.v1.CagoService/ListTools"
 	CagoService_WatchEvents_FullMethodName         = "/cago.v1.CagoService/WatchEvents"
 	CagoService_GetSecretStatus_FullMethodName     = "/cago.v1.CagoService/GetSecretStatus"
+	CagoService_PlanStorageMove_FullMethodName     = "/cago.v1.CagoService/PlanStorageMove"
 )
 
 // CagoServiceClient is the client API for CagoService service.
@@ -144,6 +145,14 @@ type CagoServiceClient interface {
 	// SetSecret returned. A cagod older than it answers UNIMPLEMENTED: the
 	// status is then unknown, not "not set".
 	GetSecretStatus(ctx context.Context, in *GetSecretStatusRequest, opts ...grpc.CallOption) (*GetSecretStatusResponse, error)
+	// PlanStorageMove says what MoveStorage would do with a directory,
+	// without doing it: rename the storage (the same disk) or copy it, and
+	// how much. It refuses a directory as MoveStorage does (reasons
+	// storage-same, storage-inside, storage-occupied, storage-read-only,
+	// storage-no-space). Canceling it stops the measuring. A cagod older
+	// than it answers UNIMPLEMENTED: the move is then confirmed without
+	// knowing that.
+	PlanStorageMove(ctx context.Context, in *PlanStorageMoveRequest, opts ...grpc.CallOption) (*PlanStorageMoveResponse, error)
 }
 
 type cagoServiceClient struct {
@@ -486,6 +495,16 @@ func (c *cagoServiceClient) GetSecretStatus(ctx context.Context, in *GetSecretSt
 	return out, nil
 }
 
+func (c *cagoServiceClient) PlanStorageMove(ctx context.Context, in *PlanStorageMoveRequest, opts ...grpc.CallOption) (*PlanStorageMoveResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PlanStorageMoveResponse)
+	err := c.cc.Invoke(ctx, CagoService_PlanStorageMove_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // CagoServiceServer is the server API for CagoService service.
 // All implementations must embed UnimplementedCagoServiceServer
 // for forward compatibility.
@@ -554,6 +573,14 @@ type CagoServiceServer interface {
 	// SetSecret returned. A cagod older than it answers UNIMPLEMENTED: the
 	// status is then unknown, not "not set".
 	GetSecretStatus(context.Context, *GetSecretStatusRequest) (*GetSecretStatusResponse, error)
+	// PlanStorageMove says what MoveStorage would do with a directory,
+	// without doing it: rename the storage (the same disk) or copy it, and
+	// how much. It refuses a directory as MoveStorage does (reasons
+	// storage-same, storage-inside, storage-occupied, storage-read-only,
+	// storage-no-space). Canceling it stops the measuring. A cagod older
+	// than it answers UNIMPLEMENTED: the move is then confirmed without
+	// knowing that.
+	PlanStorageMove(context.Context, *PlanStorageMoveRequest) (*PlanStorageMoveResponse, error)
 	mustEmbedUnimplementedCagoServiceServer()
 }
 
@@ -659,6 +686,9 @@ func (UnimplementedCagoServiceServer) WatchEvents(*WatchEventsRequest, grpc.Serv
 }
 func (UnimplementedCagoServiceServer) GetSecretStatus(context.Context, *GetSecretStatusRequest) (*GetSecretStatusResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetSecretStatus not implemented")
+}
+func (UnimplementedCagoServiceServer) PlanStorageMove(context.Context, *PlanStorageMoveRequest) (*PlanStorageMoveResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method PlanStorageMove not implemented")
 }
 func (UnimplementedCagoServiceServer) mustEmbedUnimplementedCagoServiceServer() {}
 func (UnimplementedCagoServiceServer) testEmbeddedByValue()                     {}
@@ -1239,6 +1269,24 @@ func _CagoService_GetSecretStatus_Handler(srv interface{}, ctx context.Context, 
 	return interceptor(ctx, in, info, handler)
 }
 
+func _CagoService_PlanStorageMove_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PlanStorageMoveRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CagoServiceServer).PlanStorageMove(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CagoService_PlanStorageMove_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CagoServiceServer).PlanStorageMove(ctx, req.(*PlanStorageMoveRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // CagoService_ServiceDesc is the grpc.ServiceDesc for CagoService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -1365,6 +1413,10 @@ var CagoService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetSecretStatus",
 			Handler:    _CagoService_GetSecretStatus_Handler,
+		},
+		{
+			MethodName: "PlanStorageMove",
+			Handler:    _CagoService_PlanStorageMove_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

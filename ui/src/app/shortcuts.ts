@@ -12,6 +12,8 @@ export interface ShortcutContext {
   openSearch: () => void;
   openShortcuts: () => void;
   toggleTerminals: () => void;
+  /** Opens a terminal on the selected machine, if any, as its Terminal button. */
+  openSelectedTerminal: () => void;
 }
 
 export interface Shortcut {
@@ -62,6 +64,15 @@ export const shortcuts: readonly Shortcut[] = [
     keys: ["Ctrl+`"],
     run: (c) => {
       c.toggleTerminals();
+    },
+    always: true,
+  },
+  {
+    id: "terminal-selected",
+    labelKey: "shortcuts.terminalSelected",
+    keys: ["Ctrl+Shift+`"],
+    run: (c) => {
+      c.openSelectedTerminal();
     },
     always: true,
   },

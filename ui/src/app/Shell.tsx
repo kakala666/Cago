@@ -1,4 +1,4 @@
-import { Outlet, useLocation, useNavigate } from "@tanstack/react-router";
+import { Outlet, useLocation, useNavigate, useParams } from "@tanstack/react-router";
 import {
   HostCheckNotice,
   HostCheckStatusItem,
@@ -17,7 +17,7 @@ import {
   StatusBadge,
 } from "../kit";
 import { MachineState, useApi, useAppInfo, useCagodStatus, useMachines } from "../lib/api";
-import { TerminalDock, useToggleTerminals } from "../features/terminal";
+import { TerminalDock, useOpenTerminal, useToggleTerminals } from "../features/terminal";
 import { useTranslation } from "../lib/i18n";
 import { navEntries } from "./nav";
 import { Search } from "./Search";
@@ -39,6 +39,9 @@ export function Shell() {
   const navigate = useNavigate();
   const { inBrowser } = useApi().app;
   const toggleTerminals = useToggleTerminals();
+  const openTerminal = useOpenTerminal();
+  const machines = useMachines();
+  const { name: selectedName } = useParams({ strict: false });
   const [over, setOver] = useState<"search" | "shortcuts" | undefined>();
 
   const ctx: ShortcutContext = {
@@ -54,6 +57,15 @@ export function Shell() {
       setOver((o) => (o === "shortcuts" ? undefined : "shortcuts"));
     },
     toggleTerminals,
+    openSelectedTerminal: () => {
+      // The machine selected on the machines page, as its Terminal button
+      // has it: one stopping cannot open one.
+      if (!pathname.startsWith("/machines/")) return;
+      const m = machines.data?.find((x) => x.name === selectedName);
+      if (m === undefined || m.state === MachineState.MachineStopping) return;
+      setOver(undefined);
+      openTerminal(m.name);
+    },
   };
   useShortcuts(ctx, inBrowser);
 

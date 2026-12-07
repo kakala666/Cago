@@ -128,6 +128,9 @@ type MachineSummary struct {
 	// Usage is what it uses of the host, Started set only while it runs;
 	// nil if the Runtime could not tell.
 	Usage *MachineUsage
+	// Tools are the names of the Tools it gets at start, as MachineTools
+	// resolves them; none if they cannot be resolved.
+	Tools []string
 }
 
 // CreateMachine stores a new Machine configuration. The VM is created on first start.
@@ -342,16 +345,17 @@ func (s *Service) saveMachine(m domain.Machine, text []byte) (string, error) {
 // usage of the host, unknown where the Runtime cannot tell.
 func (s *Service) ListMachines(ctx context.Context) ([]MachineSummary, []domain.LoadProblem, error) {
 	machines, problems := s.d.Store.ListMachines()
+	// Without a catalog, the Machines are listed without their Tools.
+	catalog, _ := s.toolCatalog()
 	list := make([]MachineSummary, 0, len(machines))
 	for _, m := range machines {
-		status, ok := s.busy.doing(m.Name)
-		if !ok {
-			var err error
-			if status, err = s.d.Runtime.Status(ctx, m.Name); err != nil {
-				return nil, nil, err
-			}
+		status, err := s.status(ctx, m.Name)
+		if err != nil {
+			return nil, nil, err
 		}
-		list = append(list, MachineSummary{Machine: m, Status: status, Usage: s.usage(ctx, m.Name, status)})
+		list = append(list, MachineSummary{
+			Machine: m, Status: status, Usage: s.usage(ctx, m.Name, status), Tools: s.toolNames(m, catalog),
+		})
 	}
 	return list, problems, nil
 }
@@ -527,16 +531,35 @@ func (s *Service) withHostLanguage(m domain.Machine) domain.Machine {
 // tools resolves the Machine's Tools in the built-in catalog merged with the
 // user's.
 func (s *Service) tools(m domain.Machine) ([]domain.ResolvedTool, error) {
+	catalog, err := s.toolCatalog()
+	if err != nil {
+		return nil, err
+	}
+	return domain.ResolveMachineTools(m, catalog)
+}
+
+// toolCatalog is the built-in catalog of Tools merged with the user's.
+func (s *Service) toolCatalog() ([]domain.ToolDefinition, error) {
 	builtin, err := s.d.Catalog.Tools()
 	if err != nil {
 		return nil, err
 	}
 	user, _ := s.d.Store.ListTools()
-	catalog, err := domain.MergeToolCatalogs(builtin, user)
+	return domain.MergeToolCatalogs(builtin, user)
+}
+
+// toolNames are the names of the Tools the Machine gets at start, as
+// MachineTools resolves them; none if they cannot be resolved.
+func (s *Service) toolNames(m domain.Machine, catalog []domain.ToolDefinition) []string {
+	tools, err := domain.ResolveMachineTools(s.withHostLanguage(m), catalog)
 	if err != nil {
-		return nil, err
+		return nil
 	}
-	return domain.ResolveMachineTools(m, catalog)
+	names := make([]string, 0, len(tools))
+	for _, t := range tools {
+		names = append(names, t.Definition.Name.String())
+	}
+	return names
 }
 
 // OfflineToolsError reports an Offline Machine whose Tools its image lacks:

@@ -79,14 +79,14 @@ func TestSetProxyPassword(t *testing.T) {
 	m := must(h.svc.CreateMachine(t.Context(), app.CreateMachineRequest{Name: "work"}))
 	withProxy(t, h, "work", "socks5://alice@proxy.example:1080")
 
-	assert.NilError(t, h.svc.SetProxyPassword(t.Context(), "work", "hunter2"))
+	assert.NilError(t, errOf(h.svc.SetSecret(t.Context(), app.ProxyScope("work"), domain.ProxyPasswordName, "hunter2")))
 
 	assert.DeepEqual(t, h.secrets.All(), map[string]string{"proxy/work/password": "hunter2"})
 	assert.Equal(t, len(must(h.store.LoadMachine(m.Name)).Layer.Secrets), 0)
 	assert.NilError(t, h.svc.StartMachine(t.Context(), "work"))
 	assert.Equal(t, len(h.runtime.LastSpec(m.Name).Secrets), 0, "not one of the Machine's Secrets")
 
-	assert.NilError(t, h.svc.DeleteProxyPassword(t.Context(), "work"))
+	assert.NilError(t, errOf(h.svc.DeleteSecret(t.Context(), app.ProxyScope("work"), domain.ProxyPasswordName)))
 	assert.Equal(t, len(h.secrets.All()), 0)
 }
 
@@ -98,10 +98,10 @@ func TestSetProxyPassword_NeedsAProxyWithAUsername(t *testing.T) {
 	withProxy(t, h, "anonymous", "http://proxy.example:3128")
 
 	var noUser *app.NoProxyUserError
-	assert.Assert(t, errors.As(h.svc.SetProxyPassword(t.Context(), "direct", "x"), &noUser))
+	assert.Assert(t, errors.As(errOf(h.svc.SetSecret(t.Context(), app.ProxyScope("direct"), domain.ProxyPasswordName, "x")), &noUser))
 	assert.Equal(t, noUser.Machine, "direct")
-	assert.Assert(t, errors.As(h.svc.SetProxyPassword(t.Context(), "anonymous", "x"), &noUser))
-	assert.Assert(t, errors.Is(h.svc.SetProxyPassword(t.Context(), "ghost", "x"), domain.ErrNotFound))
+	assert.Assert(t, errors.As(errOf(h.svc.SetSecret(t.Context(), app.ProxyScope("anonymous"), domain.ProxyPasswordName, "x")), &noUser))
+	assert.Assert(t, errors.Is(errOf(h.svc.SetSecret(t.Context(), app.ProxyScope("ghost"), domain.ProxyPasswordName, "x")), domain.ErrNotFound))
 	assert.Equal(t, len(h.secrets.All()), 0, "nothing was stored")
 }
 
@@ -110,7 +110,7 @@ func TestDeletingAMachineRemovesItsProxyPassword(t *testing.T) {
 	h := newHarness(t)
 	must(h.svc.CreateMachine(t.Context(), app.CreateMachineRequest{Name: "work"}))
 	withProxy(t, h, "work", "http://alice@proxy.example:3128")
-	assert.NilError(t, h.svc.SetProxyPassword(t.Context(), "work", "hunter2"))
+	assert.NilError(t, errOf(h.svc.SetSecret(t.Context(), app.ProxyScope("work"), domain.ProxyPasswordName, "hunter2")))
 
 	assert.NilError(t, h.svc.DeleteMachine(t.Context(), "work"))
 	assert.Equal(t, len(h.secrets.All()), 0)
@@ -167,7 +167,20 @@ func TestSecretStatus_Errors(t *testing.T) {
 	h.secrets.Fail(unreachable)
 	assert.Assert(t, errors.Is(errOf(h.svc.SecretStatus(t.Context(), app.MachineScope("work"), nil)), unreachable),
 		"a store that cannot tell is not \"not set\"")
-	assert.Assert(t, errors.Is(errOf(h.svc.ProxyPasswordSet(t.Context(), "work")), unreachable))
+	assert.Assert(t, errors.Is(errOf(proxyPasswordSet(t, h, "work")), unreachable))
+}
+
+// proxyPasswordSet is whether the Machine's proxy password has a value,
+// as the Secrets of its proxy scope say.
+func proxyPasswordSet(t *testing.T, h harness, machine string) (bool, error) {
+	t.Helper()
+	states, err := h.svc.SecretStatus(t.Context(), app.ProxyScope(machine), nil)
+	if err != nil {
+		return false, err
+	}
+	assert.DeepEqual(t, len(states), 1)
+	assert.Equal(t, states[0].Name, domain.ProxyPasswordName)
+	return states[0].Set, nil
 }
 
 func TestProxyPasswordSet(t *testing.T) {
@@ -176,10 +189,10 @@ func TestProxyPasswordSet(t *testing.T) {
 	must(h.svc.CreateMachine(t.Context(), app.CreateMachineRequest{Name: "work"}))
 	withProxy(t, h, "work", "http://alice@proxy.example:3128")
 
-	assert.Equal(t, must(h.svc.ProxyPasswordSet(t.Context(), "work")), false)
-	assert.NilError(t, h.svc.SetProxyPassword(t.Context(), "work", "hunter2"))
-	assert.Equal(t, must(h.svc.ProxyPasswordSet(t.Context(), "work")), true)
-	assert.Assert(t, errors.Is(errOf(h.svc.ProxyPasswordSet(t.Context(), "ghost")), domain.ErrNotFound))
+	assert.Equal(t, must(proxyPasswordSet(t, h, "work")), false)
+	assert.NilError(t, errOf(h.svc.SetSecret(t.Context(), app.ProxyScope("work"), domain.ProxyPasswordName, "hunter2")))
+	assert.Equal(t, must(proxyPasswordSet(t, h, "work")), true)
+	assert.Assert(t, errors.Is(errOf(proxyPasswordSet(t, h, "ghost")), domain.ErrNotFound))
 }
 
 // A saved proxy that no longer takes the password kept for it loses it:
@@ -205,7 +218,7 @@ func TestSavingAMachine_DeletesAStaleProxyPassword(t *testing.T) {
 			h := newHarness(t)
 			m := must(h.svc.CreateMachine(t.Context(), app.CreateMachineRequest{Name: "work"}))
 			withProxy(t, h, "work", "http://alice@proxy.example:3128")
-			assert.NilError(t, h.svc.SetProxyPassword(t.Context(), "work", "hunter2"))
+			assert.NilError(t, errOf(h.svc.SetSecret(t.Context(), app.ProxyScope("work"), domain.ProxyPasswordName, "hunter2")))
 			changed := must(h.store.LoadMachine(m.Name))
 			changed.Egress = tt.after(t)
 
@@ -224,7 +237,7 @@ func TestSavingAMachine_ReportsAProxyPasswordItCouldNotDelete(t *testing.T) {
 	h := newHarness(t)
 	m := must(h.svc.CreateMachine(t.Context(), app.CreateMachineRequest{Name: "work"}))
 	withProxy(t, h, "work", "http://alice@proxy.example:3128")
-	assert.NilError(t, h.svc.SetProxyPassword(t.Context(), "work", "hunter2"))
+	assert.NilError(t, errOf(h.svc.SetSecret(t.Context(), app.ProxyScope("work"), domain.ProxyPasswordName, "hunter2")))
 	unreachable := errors.New("credential store unreachable")
 	h.secrets.Fail(unreachable)
 	changed := must(h.store.LoadMachine(m.Name))
@@ -278,7 +291,7 @@ func TestSavingAMachine_OffItsProxyKeepsTheCommentsAndDeletesThePassword(t *test
 			must(h.svc.CreateMachine(t.Context(), app.CreateMachineRequest{Name: "work"}))
 			m := must(config.ParseMachine([]byte(proxied)))
 			must(h.svc.ReplaceMachine(t.Context(), m, []byte(proxied), ""))
-			assert.NilError(t, h.svc.SetProxyPassword(t.Context(), "work", "hunter2"))
+			assert.NilError(t, errOf(h.svc.SetSecret(t.Context(), app.ProxyScope("work"), domain.ProxyPasswordName, "hunter2")))
 
 			assert.NilError(t, tt.save(t, h))
 

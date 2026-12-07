@@ -3,11 +3,13 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import {
+  ApiError,
   EgressMode,
   ImageKind,
   MachineState,
   type FakeOptions,
   type MachineDetail,
+  type MachineSettings,
 } from "../../lib/api";
 import { renderApp } from "../../test/renderApp";
 
@@ -59,6 +61,10 @@ async function openEditor(opts: Partial<FakeOptions> & { yaml?: string } = {}) {
   return r;
 }
 
+/** A plan that adds the CJK fonts for a language that wants them, without the default tools. */
+const fontsWithoutDefaults = (s: MachineSettings) =>
+  !s.defaultTools && /^(zh|ja)_/.test(s.locale.language) ? { localeTools: ["cjk-fonts"] } : {};
+
 const section = (name: string) => screen.getByRole("region", { name });
 const savedYaml = (fake: { saved: [string, string][] }) => fake.saved.at(-1)?.[1] ?? "";
 
@@ -99,6 +105,14 @@ describe("editing mounts", () => {
     await user.clear(within(first).getByLabelText("Path in the machine"));
     await user.type(within(first).getByLabelText("Path in the machine"), "/home/cago");
     await user.click(within(first).getByRole("switch", { name: "Sync" }));
+    // cagod does not say which field.
+    fake.fail(
+      "machines.saveConfig",
+      new ApiError(
+        "sync-mount",
+        "Invalid configuration: mount /home/cago cannot sync: it covers the home directory, which starting a sync would empty",
+      ),
+    );
 
     await user.click(screen.getByRole("button", { name: "Save" }));
 
@@ -214,7 +228,7 @@ describe("the proxy password stored", () => {
   });
 
   it("is deleted by a save that no longer uses a proxy", async () => {
-    const { user, fake } = await openProxied();
+    const { user, fake } = await openProxied({ proxyPasswordsDropped: ["work"] });
     await user.selectOptions(within(section("Egress")).getByLabelText("Egress"), "direct");
 
     await user.click(screen.getByRole("button", { name: "Save" }));
@@ -225,7 +239,11 @@ describe("the proxy password stored", () => {
   });
 
   it("left by a save that could not delete it, says how to remove it by hand", async () => {
-    const { user, fake } = await openProxied({ lang: "zh", proxyPasswordsLeft: ["work"] });
+    const { user, fake } = await openProxied({
+      lang: "zh",
+      proxyPasswordsDropped: ["work"],
+      proxyPasswordsLeft: ["work"],
+    });
     await user.selectOptions(within(section("出口")).getByLabelText("出口"), "direct");
 
     await user.click(screen.getByRole("button", { name: "保存" }));
@@ -290,7 +308,12 @@ describe("editing the tools", () => {
   });
 
   it("brings the tools a chosen one requires, without choosing them", async () => {
-    const { user, fake } = await openEditor();
+    const { user, fake } = await openEditor({
+      toolPlan: (s) =>
+        s.tools.some((t) => t.name === "claude-code")
+          ? { dependencies: [{ name: "node", requiredBy: ["claude-code"] }] }
+          : {},
+    });
     const tools = section("Tools");
     await user.click(
       within(within(tools).getByRole("group", { name: "Default tools" })).getByRole("switch", {
@@ -333,13 +356,11 @@ describe("editing the locale", () => {
   it("says Chinese fonts come with the language only without the default tools", async () => {
     const { user, fake } = await openEditor({
       hostLocale: { language: "en_US.UTF-8", timezone: "UTC" },
+      toolPlan: fontsWithoutDefaults,
     });
     const locale = section("Locale");
     await user.type(within(locale).getByLabelText("Language"), "ja_JP.UTF-8");
     await user.type(within(locale).getByLabelText("Time zone"), "Asia/Tokyo");
-    // The default tools have the fonts.
-    await new Promise((r) => setTimeout(r, 50));
-    expect(within(locale).queryByText(/fonts selected automatically/)).toBeNull();
 
     await user.click(
       within(section("Tools")).getByRole("switch", { name: "Install the default tools" }),
@@ -355,7 +376,7 @@ describe("editing the locale", () => {
   });
 
   it("is in Chinese too", async () => {
-    const { user } = await openEditor({ lang: "zh" });
+    const { user } = await openEditor({ lang: "zh", toolPlan: fontsWithoutDefaults });
     const tools = section("工具");
     await user.click(within(tools).getByRole("switch", { name: "安装默认工具" }));
     const locale = section("区域设置");

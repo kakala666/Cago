@@ -23,6 +23,10 @@ const (
 	// StorageMoveOccupied: the folder already holds a storage's lima or
 	// images, which a move does not overwrite.
 	StorageMoveOccupied StorageMoveReason = "storage-occupied"
+	// StorageMoveReadOnly: the folder cannot be written to.
+	StorageMoveReadOnly StorageMoveReason = "storage-read-only"
+	// StorageMoveNoSpace: the copy would not fit on the folder's disk.
+	StorageMoveNoSpace StorageMoveReason = "storage-no-space"
 )
 
 // StorageMoveError reports a folder the storage cannot move to.
@@ -33,6 +37,9 @@ type StorageMoveError struct {
 	Storage, Target HostPath
 	// Occupied is what the folder already holds, for StorageMoveOccupied.
 	Occupied HostPath
+	// Needed is how many bytes a copy writes and Free how many the
+	// folder's disk has free, for StorageMoveNoSpace.
+	Needed, Free uint64
 }
 
 func (e *StorageMoveError) Error() string {
@@ -41,8 +48,27 @@ func (e *StorageMoveError) Error() string {
 		return fmt.Sprintf("the storage is already in %s", e.Storage)
 	case StorageMoveOccupied:
 		return fmt.Sprintf("%s already exists; choose a folder without lima or images in it", e.Occupied)
+	case StorageMoveReadOnly:
+		return fmt.Sprintf("%s cannot be written to; choose another folder", e.Target)
+	case StorageMoveNoSpace:
+		return fmt.Sprintf("about %s is copied, but the disk of %s has only %s free", ByteText(e.Needed), e.Target, ByteText(e.Free))
 	}
 	return fmt.Sprintf("%s is inside the storage's folder %s", e.Target, e.Storage)
+}
+
+// ByteText renders n bytes in binary units, as the CLI does: "150.0 MiB".
+func ByteText(n uint64) string {
+	if n < 1024 {
+		return fmt.Sprintf("%d B", n)
+	}
+	v := float64(n) / 1024
+	for _, unit := range []string{"KiB", "MiB", "GiB"} {
+		if v < 1024 {
+			return fmt.Sprintf("%.1f %s", v, unit)
+		}
+		v /= 1024
+	}
+	return fmt.Sprintf("%.1f TiB", v)
 }
 
 // CheckStorageMove refuses to move the storage to target where it already

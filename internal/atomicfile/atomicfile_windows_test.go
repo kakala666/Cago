@@ -7,13 +7,13 @@ package atomicfile_test
 
 import (
 	"bytes"
-	"context"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"golang.org/x/sys/windows"
@@ -43,43 +43,42 @@ func errnoOf(err error) string {
 	return err.Error()
 }
 
+// The tests run in a synctest bubble: the pauses below, and the waits of
+// Write and ReadFile between tries, take no real time. The clock moves on
+// only when every goroutine waits, so goroutines woken at the same moment
+// still meet on the real file system.
+
 // TestWrite_whileHeldOpen replaces a file that another reader keeps opening
 // with os.Open and holding for a moment, as an editor, a virus scanner or
 // the indexer would.
 func TestWrite_whileHeldOpen(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "machine.yaml")
-	assert.NilError(t, atomicfile.Write(path, version(0), 0o600))
+	synctest.Test(t, func(t *testing.T) {
+		assert.NilError(t, atomicfile.Write(path, version(0), 0o600))
 
-	ctx, cancel := context.WithCancel(t.Context())
-	var wg sync.WaitGroup
-	wg.Go(func() {
-		for ctx.Err() == nil {
+		for i := 1; i <= 50; i++ {
+			// Each write starts while the reader holds the file.
 			f, err := os.Open(path)
+			assert.NilError(t, err)
+			var wg sync.WaitGroup
+			wg.Go(func() {
+				time.Sleep(time.Duration(1+i%5) * time.Millisecond)
+				f.Close()
+			})
+			start := time.Now()
+			err = atomicfile.Write(path, version(i), 0o600)
+			wg.Wait()
+			assert.Check(t, err == nil, "write %d: %s", i, errnoOf(err))
 			if err != nil {
-				continue
+				return
 			}
-			time.Sleep(2 * time.Millisecond)
-			f.Close()
-			// A write waits for a moment when the file is not held. Held
-			// two thirds of the time (a 1ms pause), on a loaded machine a
-			// write could miss every moment for the whole second.
-			time.Sleep(5 * time.Millisecond)
+			assert.Check(t, time.Since(start) > 0, "write %d did not wait for the reader", i)
 		}
+		data, err := os.ReadFile(path)
+		assert.NilError(t, err)
+		assert.Check(t, bytes.Equal(data, version(50)))
 	})
-	defer wg.Wait()
-	defer cancel()
-
-	for i := 1; i <= 200; i++ {
-		err := atomicfile.Write(path, version(i), 0o600)
-		assert.Check(t, err == nil, "write %d: %s", i, errnoOf(err))
-		if err != nil {
-			return
-		}
-	}
-	data, err := os.ReadFile(path)
-	assert.NilError(t, err)
-	assert.Check(t, bytes.Equal(data, version(200)))
 }
 
 // TestWrite_heldOpenTooLong gives up on a file a reader does not let go of,
@@ -87,22 +86,24 @@ func TestWrite_whileHeldOpen(t *testing.T) {
 func TestWrite_heldOpenTooLong(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "machine.yaml")
-	assert.NilError(t, atomicfile.Write(path, version(0), 0o600))
-	f, err := os.Open(path)
-	assert.NilError(t, err)
-	defer f.Close()
+	synctest.Test(t, func(t *testing.T) {
+		assert.NilError(t, atomicfile.Write(path, version(0), 0o600))
+		f, err := os.Open(path)
+		assert.NilError(t, err)
+		defer f.Close()
 
-	start := time.Now()
-	err = atomicfile.Write(path, version(1), 0o600)
-	assert.ErrorIs(t, err, windows.ERROR_ACCESS_DENIED)
-	assert.Check(t, time.Since(start) < 5*time.Second, "gave up after %v", time.Since(start))
+		start := time.Now()
+		err = atomicfile.Write(path, version(1), 0o600)
+		assert.ErrorIs(t, err, windows.ERROR_ACCESS_DENIED)
+		assert.Check(t, time.Since(start) <= time.Second, "gave up after %v", time.Since(start))
 
-	data, err := os.ReadFile(path)
-	assert.NilError(t, err)
-	assert.Check(t, bytes.Equal(data, version(0)))
-	entries, err := os.ReadDir(filepath.Dir(path))
-	assert.NilError(t, err)
-	assert.Equal(t, len(entries), 1, "the temporary file is removed")
+		data, err := os.ReadFile(path)
+		assert.NilError(t, err)
+		assert.Check(t, bytes.Equal(data, version(0)))
+		entries, err := os.ReadDir(filepath.Dir(path))
+		assert.NilError(t, err)
+		assert.Equal(t, len(entries), 1, "the temporary file is removed")
+	})
 }
 
 // TestReadFile_missingWhileRenamedOver: renaming over a file is not atomic
@@ -114,16 +115,20 @@ func TestReadFile_missingWhileRenamedOver(t *testing.T) {
 	path := filepath.Join(dir, "machine.yaml")
 	tmp := filepath.Join(dir, ".machine.yaml.tmp-123")
 	assert.NilError(t, os.WriteFile(tmp, version(1), 0o600))
-	renamed := make(chan error, 1)
-	go func() {
-		time.Sleep(100 * time.Millisecond)
-		renamed <- os.Rename(tmp, path)
-	}()
+	synctest.Test(t, func(t *testing.T) {
+		renamed := make(chan error, 1)
+		go func() {
+			// The reader has found the file missing and is waiting to
+			// try again.
+			time.Sleep(100 * time.Millisecond)
+			renamed <- os.Rename(tmp, path)
+		}()
 
-	data, err := atomicfile.ReadFile(path)
-	assert.NilError(t, <-renamed)
-	assert.NilError(t, err)
-	assert.Check(t, bytes.Equal(data, version(1)))
+		data, err := atomicfile.ReadFile(path)
+		assert.NilError(t, <-renamed)
+		assert.NilError(t, err)
+		assert.Check(t, bytes.Equal(data, version(1)))
+	})
 }
 
 // TestReadFile_whileReplaced reads a file from several readers while it is
@@ -132,57 +137,55 @@ func TestReadFile_missingWhileRenamedOver(t *testing.T) {
 func TestReadFile_whileReplaced(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "machine.yaml")
-	const writes = 300
-	assert.NilError(t, atomicfile.Write(path, version(0), 0o600))
+	synctest.Test(t, func(t *testing.T) {
+		const writes = 300
+		assert.NilError(t, atomicfile.Write(path, version(0), 0o600))
 
-	done := make(chan struct{})
-	var wg sync.WaitGroup
-	readErrs := make(chan error, 4)
-	for range 4 {
-		wg.Go(func() {
-			for {
-				select {
-				case <-done:
-					return
-				default:
+		done := make(chan struct{})
+		var wg sync.WaitGroup
+		readErrs := make(chan error, 4)
+		for range 4 {
+			wg.Go(func() {
+				for {
+					select {
+					case <-done:
+						return
+					default:
+					}
+					data, err := atomicfile.ReadFile(path)
+					if err != nil {
+						readErrs <- fmt.Errorf("read: %s", errnoOf(err))
+						return
+					}
+					var n int
+					if _, err := fmt.Sscanf(string(data), "version %d\n", &n); err != nil || !bytes.Equal(data, version(n)) {
+						readErrs <- fmt.Errorf("read a partial file of %d bytes", len(data))
+						return
+					}
+					// Readers and the writer wake at the same moments, so
+					// they meet on the file; between moments none holds
+					// it, so a write is not starved.
+					time.Sleep(time.Millisecond)
 				}
-				data, err := atomicfile.ReadFile(path)
-				if err != nil {
-					readErrs <- fmt.Errorf("read: %s", errnoOf(err))
-					return
-				}
-				var n int
-				if _, err := fmt.Sscanf(string(data), "version %d\n", &n); err != nil || !bytes.Equal(data, version(n)) {
-					readErrs <- fmt.Errorf("read a partial file of %d bytes", len(data))
-					return
-				}
-				// Readers that never let go would starve the writer: a
-				// file open in os.Open's share mode cannot be renamed over,
-				// so a write waits for a moment when none of them holds it.
-				// With 1ms pauses the four kept it open so much of the time
-				// that, on a loaded machine, a write could wait out the
-				// whole second. 5ms still has the readers run into a rename
-				// (and retry) dozens of times per run, far more often than
-				// the UI reloading a configuration ever would.
-				time.Sleep(5 * time.Millisecond)
+			})
+		}
+
+		var writeErr error
+		for i := 1; i <= writes && writeErr == nil; i++ {
+			if err := atomicfile.Write(path, version(i), 0o600); err != nil {
+				writeErr = fmt.Errorf("write %d: %s", i, errnoOf(err))
 			}
-		})
-	}
-
-	var writeErr error
-	for i := 1; i <= writes && writeErr == nil; i++ {
-		if err := atomicfile.Write(path, version(i), 0o600); err != nil {
-			writeErr = fmt.Errorf("write %d: %s", i, errnoOf(err))
+			if len(readErrs) > 0 {
+				break
+			}
+			time.Sleep(time.Millisecond)
 		}
-		if len(readErrs) > 0 {
-			break
+		close(done)
+		wg.Wait()
+		close(readErrs)
+		assert.NilError(t, writeErr)
+		for err := range readErrs {
+			t.Error(err)
 		}
-	}
-	close(done)
-	wg.Wait()
-	close(readErrs)
-	assert.NilError(t, writeErr)
-	for err := range readErrs {
-		t.Error(err)
-	}
+	})
 }

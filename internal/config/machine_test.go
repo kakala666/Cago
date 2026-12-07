@@ -28,6 +28,29 @@ func TestParseMachine_MinimalFileGetsDefaults(t *testing.T) {
 	assert.Assert(t, m.Locale.Language.FollowsHost())
 }
 
+func TestParseMachineWithDefaults_FillsInWhatTheFileLeavesOut(t *testing.T) {
+	t.Parallel()
+	name, err := domain.ParseMachineName("work")
+	assert.NilError(t, err)
+	m := domain.NewMachine(name)
+	m.Resources.CPUs = 2
+	text, err := config.EditMachine(nil, m)
+	assert.NilError(t, err)
+	more, err := domain.ParseSize("16GiB")
+	assert.NilError(t, err)
+	defaults := func(n domain.MachineName) domain.Machine {
+		d := domain.NewMachine(n)
+		d.Resources.Memory = more
+		return d
+	}
+
+	read, err := config.ParseMachineWithDefaults(text, defaults)
+
+	assert.NilError(t, err)
+	assert.Equal(t, read.Resources.Memory, more, "a default left out of the file follows the defaults")
+	assert.Equal(t, read.Resources.CPUs, 2)
+}
+
 func TestParseMachine_FullFile(t *testing.T) {
 	t.Parallel()
 	data, err := os.ReadFile("testdata/machine-full.yaml")

@@ -38,6 +38,9 @@ const (
 	CodeCagodStart = "cagod-start"
 	// CodeCagodUnavailable: cagod does not answer.
 	CodeCagodUnavailable = "cagod-unavailable"
+	// CodeCagodTooOld: cagod does not know the call, being from an older
+	// Cago; the message says how to restart it.
+	CodeCagodTooOld = "cagod-too-old"
 	// CodeCanceled: the call was canceled, as the frontend does when it no
 	// longer needs the answer.
 	CodeCanceled = "canceled"
@@ -96,6 +99,13 @@ func (b *Backend) uiErrorAbout(err error, subject string) *ServiceError {
 		return &ServiceError{Code: CodeCagodUnavailable, Message: b.printer().T("error.cagod-unavailable")}
 	case codes.Canceled, codes.DeadlineExceeded:
 		return &ServiceError{Code: CodeCanceled, Message: b.printer().T("error.generic", st.Message())}
+	case codes.Unimplemented:
+		// The call is newer than the cagod.
+		pidFile := b.pidFile
+		if pidFile == "" {
+			pidFile = "cagod.pid"
+		}
+		return &ServiceError{Code: CodeCagodTooOld, Message: b.printer().T("error.cagod-too-old-ui", pidFile)}
 	}
 	code, field := reason.Code(err)
 	if code == "" {

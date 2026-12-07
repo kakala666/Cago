@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { MachineState, sampleMachines, type MachineRow } from "../../lib/api";
+import { ApiError, MachineState, sampleMachines, type MachineRow } from "../../lib/api";
 import { renderApp } from "../../test/renderApp";
 
 const machines: MachineRow[] = [
@@ -20,7 +20,9 @@ function radio(name: string | RegExp) {
 
 describe("the new-machine wizard", () => {
   it("creates a machine from a template, with its settings filled in", async () => {
-    const { user, dialog, history, fake } = await openWizard();
+    const { user, dialog, history, fake } = await openWizard("/machines", {
+      nameChecks: { MyDev: { name: "mydev" } },
+    });
     // The templates, with their descriptions; blank first.
     expect(radio(/Blank/)).toBeChecked();
     expect(radio(/claude-code-dev/)).toHaveAccessibleName(/Claude Code development/);
@@ -71,7 +73,24 @@ describe("the new-machine wizard", () => {
   });
 
   it("says what is wrong with a name, and offers one that is right", async () => {
-    const { user, dialog } = await openWizard();
+    const problem = (problem: string, message: string, suggestion?: string) => ({
+      name: "",
+      problem,
+      message,
+      ...(suggestion === undefined ? {} : { suggestion }),
+    });
+    const { user, dialog } = await openWizard("/machines", {
+      nameChecks: {
+        shell: problem(
+          "reserved",
+          '"shell" is a reserved word and cannot be used as a name.',
+          "shell-2",
+        ),
+        Work: problem("taken", "work already exists.", "work-2"),
+        "my box": problem("invalid-char", "Use only letters, digits and '-'.", "my-box"),
+        "2fast": problem("must-start-with-letter", "The name must start with a letter."),
+      },
+    });
     await user.click(within(dialog).getByRole("button", { name: "Next" }));
     const name = within(dialog).getByRole("textbox", { name: "Name" });
 
@@ -79,7 +98,6 @@ describe("the new-machine wizard", () => {
     expect(
       await within(dialog).findByText('"shell" is a reserved word and cannot be used as a name.'),
     ).toBeVisible();
-    // shell-1 is taken.
     await user.click(within(dialog).getByRole("button", { name: "Use shell-2" }));
     expect(name).toHaveValue("shell-2");
     await waitFor(() => {
@@ -106,7 +124,13 @@ describe("the new-machine wizard", () => {
   });
 
   it("shows a setting cagod refuses where it is", async () => {
-    const { user, dialog, fake } = await openWizard();
+    const { user, dialog, fake } = await openWizard("/machines", {
+      failures: {
+        "machines.create": [
+          new ApiError("size", 'Invalid size "lots": e.g. 8GiB.', "resources.disk"),
+        ],
+      },
+    });
     await user.click(within(dialog).getByRole("button", { name: "Next" }));
     await user.type(within(dialog).getByRole("textbox", { name: "Name" }), "dev");
     await user.click(within(dialog).getByRole("button", { name: "Next" }));
@@ -159,7 +183,19 @@ describe("the new-machine wizard", () => {
   });
 
   it("is in Chinese", async () => {
-    const { user } = await renderApp("/machines", { machines, manual: true, lang: "zh" });
+    const { user } = await renderApp("/machines", {
+      machines,
+      manual: true,
+      lang: "zh",
+      nameChecks: {
+        stop: {
+          name: "",
+          problem: "reserved",
+          message: "“stop”是保留字，不能用作名称。",
+          suggestion: "stop-1",
+        },
+      },
+    });
     await user.click(await screen.findByRole("button", { name: "新建机器" }));
     const dialog = await screen.findByRole("dialog", { name: "新建机器" });
     expect(within(dialog).getByRole("radio", { name: /空白/ })).toBeChecked();

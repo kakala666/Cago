@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"gotest.tools/v3/assert"
@@ -21,19 +22,23 @@ import (
 func TestUIPrefsFile_SavesWhileHeldOpen(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "ui.yaml")
-	f := ui.NewUIPrefsFile(path)
-	assert.NilError(t, f.SetTerminalHeight(200))
+	// In a synctest bubble the wait takes no real time.
+	synctest.Test(t, func(t *testing.T) {
+		f := ui.NewUIPrefsFile(path)
+		assert.NilError(t, f.SetTerminalHeight(200))
 
-	held, err := os.Open(path)
-	assert.NilError(t, err)
-	released := make(chan struct{})
-	go func() {
-		defer close(released)
-		time.Sleep(100 * time.Millisecond)
-		held.Close()
-	}()
-	defer func() { <-released }()
+		held, err := os.Open(path)
+		assert.NilError(t, err)
+		released := make(chan struct{})
+		go func() {
+			defer close(released)
+			// Saving has found the file held and is waiting to try again.
+			time.Sleep(100 * time.Millisecond)
+			held.Close()
+		}()
+		defer func() { <-released }()
 
-	assert.NilError(t, f.SetTerminalHeight(300))
-	assert.Equal(t, ui.NewUIPrefsFile(path).TerminalHeight(), 300)
+		assert.NilError(t, f.SetTerminalHeight(300))
+		assert.Equal(t, ui.NewUIPrefsFile(path).TerminalHeight(), 300)
+	})
 }

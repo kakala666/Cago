@@ -103,6 +103,10 @@ var machineErrors = []errorCase{
 		reason: "host-path/not-absolute", metadata: map[string]string{"field": "mounts[0].host", "input": "code/app"},
 	},
 	{
+		name: "no host path", yaml: machineHead + "mounts:\n  - host: \"\"\n    target: /work\n",
+		reason: "host-path/empty", metadata: map[string]string{"field": "mounts[0].host"}, partial: true,
+	},
+	{
 		name: "guest path", yaml: machineHead + "mounts:\n  - host: D:/code\n    target: work\n",
 		reason: "guest-path/not-absolute", metadata: map[string]string{"field": "mounts[0].target", "input": "work"},
 	},
@@ -179,6 +183,10 @@ var machineErrors = []errorCase{
 	{
 		name: "port", yaml: machineHead + "portForwards:\n  - guest: 0\n",
 		reason: "port", metadata: map[string]string{"field": "portForwards[0].guest", "input": "0"},
+	},
+	{
+		name: "host port", yaml: machineHead + "portForwards:\n  - guest: 3000\n    host: 70000\n",
+		reason: "port", metadata: map[string]string{"field": "portForwards[0].host", "input": "70000"},
 	},
 	{
 		name:     "port forward conflict",
@@ -376,6 +384,12 @@ func TestErrors_NotFoundNamesWhatIsMissing(t *testing.T) {
 	_, err = e.client.RestoreSnapshot(ctx, &cagov1.RestoreSnapshotRequest{Machine: "work", Snapshot: "base"})
 	checkError(t, notFound("snapshot", "base"), err)
 	assert.Equal(t, reason.Describe(i18n.New(i18n.Chinese), err, "work"), "快照 base 不存在。")
+	// A Machine never started has no snapshots at all.
+	_, err = e.client.CreateMachine(ctx, &cagov1.CreateMachineRequest{Name: "fresh"})
+	assert.NilError(t, err)
+	_, err = e.client.DeleteSnapshot(ctx, &cagov1.DeleteSnapshotRequest{Machine: "fresh", Snapshot: "base"})
+	checkError(t, notFound("snapshot", "base"), err)
+	assert.Equal(t, reason.Describe(i18n.New(i18n.Chinese), err, "fresh"), "快照 base 不存在。")
 
 	_, err = e.client.DeleteIdentity(ctx, &cagov1.DeleteIdentityRequest{Name: "ghost"})
 	checkError(t, notFound("identity", "ghost"), err)
@@ -386,6 +400,33 @@ func TestErrors_NotFoundNamesWhatIsMissing(t *testing.T) {
 	})
 	checkError(t, notFound("secret", "TOKEN"), err)
 	assert.Equal(t, reason.Describe(i18n.New(i18n.English), err, "work"), "Secret TOKEN does not exist.")
+}
+
+// A snapshot name that several of a Machine's snapshots share (QEMU allows
+// it, Cago never takes one so) is refused with a reason clients describe.
+func TestErrors_SnapshotNameShared(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	ctx := t.Context()
+	_, err := e.client.CreateMachine(ctx, &cagov1.CreateMachineRequest{Name: "work"})
+	assert.NilError(t, err)
+	_, err = e.client.StartMachine(ctx, &cagov1.StartMachineRequest{Name: "work"})
+	assert.NilError(t, err)
+	_, err = e.client.StopMachine(ctx, &cagov1.StopMachineRequest{Name: "work"})
+	assert.NilError(t, err)
+	work, err := domain.ParseMachineName("work")
+	assert.NilError(t, err)
+	twice, err := domain.ParseSnapshotName("twice")
+	assert.NilError(t, err)
+	e.runtime.FailSnapshots(&domain.SnapshotNameSharedError{Machine: work, Snapshot: twice, IDs: []string{"1", "3"}})
+
+	_, err = e.client.DeleteSnapshot(ctx, &cagov1.DeleteSnapshotRequest{Machine: "work", Snapshot: "twice"})
+
+	checkError(t, errorCase{code: codes.FailedPrecondition, reason: "snapshot-name-shared", metadata: map[string]string{
+		"machine": "work", "snapshot": "twice", "count": "2", "ids": "1, 3",
+	}}, err)
+	assert.Equal(t, reason.Describe(i18n.New(i18n.Chinese), err, "work"),
+		"机器 work 有 2 个名为 twice 的快照（QEMU ID 为 1, 3），无法确定要操作哪一个。请用 qemu-img snapshot -d 删掉多余的，只留一个。")
 }
 
 func TestErrors_ResourcesChange(t *testing.T) {

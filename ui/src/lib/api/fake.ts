@@ -35,19 +35,18 @@ import {
   type TemplateConfig,
   type TemplateMachine,
   type MachineSettings,
-  type EgressSettings,
   type SavedConfig,
+  type NameCheck,
 } from "./types";
 import { catalogApi, defaultTemplateMachine, sampleTemplates } from "./fakeCatalog";
-import { checkName } from "./fakeNames";
-import { configOf, lineOf, settingsToYaml, toCreate, toSave, yamlToSettings } from "./fakeConfig";
+import { configOf, parseMachine, settingsToYaml, yamlToSettings } from "./fakeConfig";
 import {
   identityConfigOf,
   identitySettingsToYaml,
   identityYamlToSettings,
   parseIdentity,
 } from "./fakeIdentity";
-import { planTools, sampleTools, type FakeTool } from "./fakeTools";
+import { planTools, sampleTools, type FakeTool, type FakeToolPlan } from "./fakeTools";
 
 export interface FakeOptions {
   machines?: MachineRow[];
@@ -87,6 +86,8 @@ export interface FakeOptions {
   storageSize?: number | null;
   /** How long measuring the storage takes, in milliseconds. */
   planStorageMs?: number;
+  /** cagod is too old to plan a storage move: the plan says only from where to where. */
+  noStoragePlan?: boolean;
   /** The Host Checks' results; by default, every check passes. */
   hostChecks?: HostCheck[];
   /** The Machines' Snapshots; none by default. */
@@ -133,11 +134,36 @@ export interface FakeOptions {
   /** cagod is too old to say which Secrets are set. */
   noSecretStatus?: boolean;
   /**
+   * Machines whose stored proxy password their next save no longer takes,
+   * as when it changes the proxy's host, port or user: the save deletes it,
+   * or, for those in proxyPasswordsLeft, cannot.
+   */
+  proxyPasswordsDropped?: string[];
+  /**
    * Machines whose old proxy password a save that no longer takes it
    * cannot delete, as when the credential store is locked.
    */
   proxyPasswordsLeft?: string[];
+  /**
+   * The refusals of the next calls to each Api method, in order, as
+   * "machines.saveConfig": cagod's rules are tested in Go; the fake accepts
+   * everything a test does not arrange to refuse.
+   */
+  failures?: Partial<Record<FakeCall, ApiError[]>>;
+  /** What checking a new Machine's name says, by the name typed; fine by default. */
+  nameChecks?: Record<string, NameCheck>;
+  /** What a choice of Tools comes to; nothing more than the options by default. */
+  toolPlan?: FakeToolPlan;
+  /** Moving the storage renames it on its disk; copies it to another by default. */
+  storageSameDisk?: boolean;
 }
+
+/** An Api method, as "machines.saveConfig". */
+export type FakeCall = {
+  [K in keyof Api]: Api[K] extends Record<string, unknown>
+    ? `${K & string}.${keyof Api[K] & string}`
+    : never;
+}[keyof Api];
 
 /** What a test does as cagod would, on the fake Api. */
 export interface FakeControl {
@@ -146,6 +172,8 @@ export interface FakeControl {
    * that restore a Snapshot, as ["restore-snapshot", "machine/snapshot"].
    */
   readonly calls: [string, string][];
+  /** The next call to method is refused with error, after those arranged before. */
+  fail(method: FakeCall, error: ApiError): void;
   /** A Machine reaches a state, as cagod reports it. */
   state(name: string, state: MachineState, failure?: Failure): void;
   /** A Machine's start gets further. */
@@ -203,6 +231,8 @@ export interface FakeControl {
   settings(): Settings;
   /** How many measurings of a storage move were canceled. */
   storagePlansCanceled(): number;
+  /** How many times the Machine list was read. */
+  machineReads(): number;
   /** The proxy passwords stored, by Machine. */
   readonly proxyPasswords: Readonly<Record<string, string>>;
   /** The folders the folder dialog was opened at, in order. */
@@ -309,6 +339,10 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
     version: `s${String(settingsSaves)}`,
   });
   let storagePlansCanceled = 0;
+  let machineReads = 0;
+  const failures = new Map<string, ApiError[]>(
+    Object.entries(opts.failures ?? {}).map(([k, v]) => [k, [...v]]),
+  );
   /** Refuses, as cagod does, a save at another version than the current one. */
   function checkVersion(current: string, version: string, message: string) {
     if (version !== "" && version !== current) throw new ApiError("config-changed", message);
@@ -318,10 +352,7 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
     Object.entries(opts.snapshots ?? {}).map(([k, list]) => [k, list.map((x) => ({ ...x }))]),
   );
 
-  /**
-   * Runs a Snapshot operation as cagod does: on a stopped Machine, with a
-   * valid name; and reports the change.
-   */
+  /** Runs a Snapshot operation on a Machine there is, and reports the change. */
   function snapshotOp(
     machine: string,
     name: string,
@@ -331,25 +362,6 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
     const m = machines.find((x) => x.name === machine);
     if (m === undefined) {
       return Promise.reject(new ApiError("not-found", `Machine ${machine} does not exist.`));
-    }
-    if (m.state !== MachineState.MachineStopped) {
-      return Promise.reject(
-        new ApiError(
-          "machine-state",
-          m.state === MachineState.MachineNotCreated
-            ? `Machine ${machine} has never been started, so it has no disk to snapshot yet; start it once first.`
-            : `Machine ${machine} is ${m.state}; stop it first.`,
-        ),
-      );
-    }
-    if (!/^[A-Za-z]([A-Za-z0-9-]{0,30}[A-Za-z0-9])?$/.test(name)) {
-      return Promise.reject(
-        new ApiError(
-          "snapshot-name/invalid-char",
-          `Invalid name "${name}": use 1-32 letters, digits and '-', starting with a letter and not ending with '-'.`,
-          "name",
-        ),
-      );
     }
     const list = snapshots.get(machine) ?? [];
     snapshots.set(machine, list);
@@ -406,6 +418,7 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
   const configs = new Map(Object.entries(opts.configs ?? {}));
   const saved: [string, string][] = [];
   const proxyPasswords: Record<string, string> = { ...opts.proxyPasswords };
+  const dropped = new Set(opts.proxyPasswordsDropped);
   /**
    * The status of a Machine's or an Identity's Secrets, as cagod reports it;
    * unknown from a cagod too old.
@@ -429,12 +442,11 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
    * details and row as cagod would read them back; returns its new version.
    */
   function storeConfig(name: string, yaml: string, silent = false): string {
-    const before = configText(name);
     const d = detailOf(name);
-    if (before === undefined || d === undefined) {
+    if (d === undefined) {
       throw new ApiError("not-found", `Machine ${name} does not exist.`);
     }
-    const s = toSave(name, yaml, yamlToSettings(before), identityNames());
+    const s = yamlToSettings(yaml);
     configs.set(name, yaml);
     const display = s.displayName === "" ? undefined : s.displayName;
     const identity = s.identity === "" ? undefined : s.identity;
@@ -496,6 +508,9 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
     copied,
     opened,
     terminals,
+    fail(method, error) {
+      failures.set(method, [...(failures.get(method) ?? []), error]);
+    },
     state(name, state, failure) {
       machines =
         state === MachineState.MachineDeleted
@@ -619,6 +634,7 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
     },
     settings: copy,
     storagePlansCanceled: () => storagePlansCanceled,
+    machineReads: () => machineReads,
     uiPrefs: () => ({ language: langChoice, terminalHeight }),
   };
 
@@ -648,7 +664,6 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
     templateProblems: opts.templateProblems ?? [],
     toolProblems: opts.toolProblems ?? [],
   });
-  const fakeLang = () => (language().lang === "zh" ? "zh" : "en");
 
   const api: Api = {
     ...catalog,
@@ -656,14 +671,6 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
       ...catalog.templates,
       newMachine: (template, machine) =>
         attempt(() => {
-          const check = checkName(machine, [], fakeLang());
-          if (check.problem !== undefined && check.problem !== "") {
-            throw new ApiError(
-              `machine-name/${check.problem}`,
-              `Invalid configuration: ${check.message ?? ""}`,
-              "name",
-            );
-          }
           let m = defaultTemplateMachine();
           if (template !== "") {
             const t = templates.find((x) => x.name === template);
@@ -675,7 +682,7 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
           const dropped = identity !== "" && !identityNames().includes(identity);
           const settings = newMachineSettings(m, dropped ? "" : identity);
           const yaml = settingsToYaml(
-            `apiVersion: cago/v1\nkind: Machine\nname: ${check.name}\n`,
+            `apiVersion: cago/v1\nkind: Machine\nname: ${machine}\n`,
             settings,
           );
           return { yaml, settings, ...(dropped ? { droppedIdentity: identity } : {}) };
@@ -687,7 +694,10 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
       inBrowser: opts.inBrowser ?? false,
     },
     machines: {
-      list: () => Promise.resolve(machines.map((m) => ({ ...m }))),
+      list: () => {
+        machineReads++;
+        return Promise.resolve(machines.map((m) => ({ ...m })));
+      },
       detail: (name) => {
         const d = detailOf(name);
         if (d === undefined) {
@@ -713,15 +723,11 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
             version,
             `${name} was changed elsewhere after you opened it. Reload it and make your changes again.`,
           );
-          const before = configText(name);
           const next = storeConfig(name, yaml);
           saved.push([name, yaml]);
           const result: SavedConfig = { version: next };
-          if (
-            before !== undefined &&
-            name in proxyPasswords &&
-            proxyPasswordStale(yamlToSettings(before).egress, yamlToSettings(yaml).egress)
-          ) {
+          // The test says whether the save no longer takes the password.
+          if (dropped.delete(name) && name in proxyPasswords) {
             if (opts.proxyPasswordsLeft?.includes(name) === true) {
               result.proxyPasswordLeft =
                 `The settings of machine ${name} were saved, but the old proxy password, which the new settings no longer use, ` +
@@ -746,13 +752,8 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
         }),
       setProxyPassword: (name, password) =>
         attempt(() => {
-          const text = configText(name);
-          if (text === undefined)
+          if (configText(name) === undefined)
             throw new ApiError("not-found", `Machine ${name} does not exist.`);
-          const { egress } = yamlToSettings(text);
-          if (egress.mode !== EgressMode.EgressProxy || !/\/\/[^/@]+@/.test(egress.proxy)) {
-            throw new ApiError("no-proxy-user", `Machine ${name} has no proxy with a username.`);
-          }
           if (proxyPasswordFailures > 0) {
             proxyPasswordFailures--;
             throw new ApiError(
@@ -762,7 +763,7 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
           }
           proxyPasswords[name] = password;
         }),
-      toolPlan: (s) => attempt(() => planTools(s, tools, hostLocale.language, opts.lang ?? "en")),
+      toolPlan: (s) => attempt(() => planTools(s, tools, opts.lang ?? "en", opts.toolPlan)),
       localeChoices: () =>
         Promise.resolve({
           hostLanguage: hostLocale.language,
@@ -782,11 +783,7 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
       },
       create: (yaml) =>
         attempt(() => {
-          const { name, settings: s } = toCreate(
-            yaml,
-            machines.map((m) => m.name),
-            identityNames(),
-          );
+          const { name, settings: s } = parseMachine(yaml);
           const row: MachineRow = {
             name,
             display: s.displayName === "" ? undefined : s.displayName,
@@ -794,13 +791,14 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
             state: MachineState.MachineNotCreated,
             ports: 0,
           };
-          machines = [...machines, row];
+          // One of the name there already is replaced: the fake keeps one.
+          machines = [...machines.filter((m) => m.name !== name), row];
           details.set(name, { ...plainDetail(row), resources: { ...s.resources } });
           configs.set(name, yaml);
           emit("machine:state", { machine: name, state: row.state, failure: null });
           return { name, version: configVersion(name) };
         }),
-      checkName: (name, taken) => Promise.resolve(checkName(name, taken, fakeLang())),
+      checkName: (name) => Promise.resolve(opts.nameChecks?.[name] ?? { name }),
       delete: (name) =>
         attempt(() => {
           if (!machines.some((m) => m.name === name)) {
@@ -836,9 +834,6 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
       create: (yaml) =>
         attempt(() => {
           const { name } = parseIdentity(yaml);
-          if (identityNames().includes(name)) {
-            throw new ApiError("already-exists", `${name} already exists.`);
-          }
           identities.set(name, { yaml, extras: identityDetail({ name }), saves: 0 });
           const version = identityVersion(name);
           emit("identity:changed", { identity: name, change: Change.ChangeCreated, version });
@@ -878,37 +873,16 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
             version,
             `${name} was changed elsewhere after you opened it. Reload it and make your changes again.`,
           );
-          if (parseIdentity(yaml).name !== name) {
-            throw new ApiError(
-              "identity-renamed",
-              `This is the configuration of ${name}: its name cannot change here`,
-              "name",
-              lineOf(yaml, "name"),
-            );
-          }
           return storeIdentity(name, yaml);
         }),
       delete: (name) =>
         attempt(() => {
           identityOf(name);
-          const users = machines
-            .filter((m) => m.identity === name)
-            .map((m) => m.name)
-            .sort();
-          if (users.length > 0) {
-            throw new ApiError(
-              "identity-in-use",
-              `Identity ${name} is still used by: ${users.join(",")}`,
-            );
-          }
           identities.delete(name);
           emit("identity:changed", { identity: name, change: Change.ChangeDeleted, version: "" });
         }),
       setSecret: (identity, name, value) =>
         attempt(() => {
-          if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) {
-            throw new ApiError("env-name", `Invalid environment variable name "${name}".`);
-          }
           const change = changeSecrets(identity, (names) =>
             names.includes(name) ? names : [...names, name],
           );
@@ -943,19 +917,11 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
       },
       create: async (machine, name, note) => {
         const kept = note.trim();
-        // As cagod's control-char rule: one line, nothing invisible.
-        if (/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(kept)) {
-          throw new ApiError(
-            "control-char",
-            "Write it on one line, without tabs or invisible characters.",
-            "note",
-          );
-        }
         await snapshotOp(machine, name, Change.ChangeCreated, (list, n) => {
-          if (list.some((x) => x.name === n)) {
-            throw new ApiError("already-exists", `${n} already exists.`, "name");
-          }
           const dropped = kept !== "" && opts.dropNotes === true;
+          // One of the name there already is replaced: the fake keeps one.
+          const at = list.findIndex((x) => x.name === n);
+          if (at >= 0) list.splice(at, 1);
           list.push({ name: n, created: Date.now(), ...(kept && !dropped ? { note: kept } : {}) });
         });
         if (kept !== "" && opts.dropNotes) {
@@ -1055,18 +1021,7 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
         } catch (e) {
           return Promise.reject(e instanceof Error ? e : new Error(String(e)));
         }
-        const kept = mirrors.map((m) => m.trim()).filter((m) => m !== "");
-        const bad = kept.findIndex((m) => !validMirror(m));
-        if (bad >= 0) {
-          return Promise.reject(
-            new ApiError(
-              "image-mirror",
-              `Invalid image mirror ${kept[bad] ?? ""}: use an http or https base URL, e.g. https://mirror.example/cago/`,
-              `imageMirrors[${String(bad)}]`,
-            ),
-          );
-        }
-        settings = { ...settings, imageMirrors: kept };
+        settings = { ...settings, imageMirrors: [...mirrors] };
         settingsSaves++;
         return Promise.resolve(copy().version);
       },
@@ -1085,39 +1040,22 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
           );
         });
         const from = settings.storageDir;
-        const lower = (p: string) => p.toLowerCase();
-        if (lower(dir) === lower(from)) {
-          throw new ApiError("storage-same", `The storage is already in ${from}.`);
+        if (opts.noStoragePlan === true) {
+          return { from, to: dir, planned: false, sameDisk: false, size: 0, measured: false };
         }
-        if (lower(dir).startsWith(`${lower(from)}\\`)) {
-          throw new ApiError(
-            "storage-inside",
-            `${dir} is inside the storage's folder ${from}: choose a folder outside it.`,
-          );
-        }
-        // Windows paths: a drive is a disk.
-        const sameDisk = lower(dir.slice(0, 2)) === lower(from.slice(0, 2));
+        const sameDisk = opts.storageSameDisk === true;
         const size =
           opts.storageSize === undefined ? Math.round(23.4 * 1024 ** 3) : opts.storageSize;
         return {
           from,
           to: dir,
+          planned: true,
           sameDisk,
           size: sameDisk || size === null ? 0 : size,
           measured: !sameDisk && size !== null,
         };
       },
       moveStorage: async (dir) => {
-        const running = machines
-          .filter((m) => m.state === MachineState.MachineRunning)
-          .map((m) => m.name)
-          .sort();
-        if (running.length > 0) {
-          throw new ApiError(
-            "machines-running",
-            `Stop these machines first: ${running.join(", ")}`,
-          );
-        }
         await new Promise((resolve) => setTimeout(resolve, opts.moveStorageMs ?? 0));
         settings = { ...settings, storageDir: dir };
         settingsSaves++;
@@ -1146,29 +1084,41 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
       },
     },
   };
-  return { api, control };
+  return { api: refusing(api, failures), control };
+}
+
+/**
+ * api, its methods refusing the calls failures arranges for them, each
+ * once, in order.
+ */
+function refusing(api: Api, failures: Map<string, ApiError[]>): Api {
+  const out: Record<string, unknown> = {};
+  for (const [ns, methods] of Object.entries(api)) {
+    if (typeof methods !== "object" || methods === null) {
+      out[ns] = methods;
+      continue;
+    }
+    const wrapped: Record<string, unknown> = {};
+    for (const [name, f] of Object.entries(methods as Record<string, unknown>)) {
+      if (typeof f !== "function") {
+        wrapped[name] = f;
+        continue;
+      }
+      const method = f as (...args: unknown[]) => unknown;
+      wrapped[name] = (...args: unknown[]) => {
+        const error = failures.get(`${ns}.${name}`)?.shift();
+        return error === undefined ? method(...args) : Promise.reject(error);
+      };
+    }
+    out[ns] = wrapped;
+  }
+  return out as unknown as Api;
 }
 
 const defaultSettings: Omit<Settings, "version"> = {
   imageMirrors: [],
   storageDir: "C:\\Users\\me\\.cago",
 };
-
-/** As cagod checks an image mirror: an http(s) URL with a host, no query, fragment or user. */
-function validMirror(m: string): boolean {
-  try {
-    const u = new URL(m);
-    return (
-      (u.protocol === "http:" || u.protocol === "https:") &&
-      u.host !== "" &&
-      u.search === "" &&
-      u.hash === "" &&
-      u.username === ""
-    );
-  } catch {
-    return false;
-  }
-}
 
 export function createFakeApi(opts: FakeOptions = {}): Api {
   return createFake(opts).api;
@@ -1278,6 +1228,7 @@ export function sampleMachines(): MachineRow[] {
       display: "Client project",
       state: MachineState.MachineRunning,
       identity: "work",
+      tools: ["cjk-fonts", "git", "node", "claude-code"],
       ports: 3,
       started: Date.now() - (3 * 60 + 25) * 60_000,
       diskUsed: 23.4 * gib,
@@ -1288,6 +1239,7 @@ export function sampleMachines(): MachineRow[] {
       display: "Open source",
       state: MachineState.MachineStopped,
       identity: "personal",
+      tools: ["cjk-fonts", "git", "node", "bun"],
       ports: 0,
       diskUsed: 41.7 * gib,
       diskSize: disk,
@@ -1394,26 +1346,6 @@ function newMachineSettings(m: TemplateMachine, identity: string): MachineSettin
     autoStart: false,
     idleStop: "",
   };
-}
-
-/**
- * Whether the proxy password kept for before's proxy no longer belongs to
- * after, as cagod decides: no proxy, or another host, port or username.
- */
-function proxyPasswordStale(before: EgressSettings, after: EgressSettings): boolean {
-  const endpoint = (e: EgressSettings) => {
-    if (e.mode !== EgressMode.EgressProxy || e.proxy === "") return undefined;
-    try {
-      const u = new URL(e.proxy);
-      return { host: u.hostname.toLowerCase(), port: u.port, user: u.username };
-    } catch {
-      return undefined;
-    }
-  };
-  const old = endpoint(before);
-  if (old === undefined || old.user === "") return false;
-  const now = endpoint(after);
-  return now?.host !== old.host || now.port !== old.port || now.user !== old.user;
 }
 
 function copyDetail(d: MachineDetail): MachineDetail {

@@ -39,12 +39,11 @@ export function MoveStorage(dir: string): $CancellablePromise<$models.Settings> 
 }
 
 /**
- * PlanStorageMove says what moving the storage to dir would do, without
- * doing it: whether it is renamed (the same disk) or copied, and then how
- * much is copied. It refuses dir where the storage already is, inside it,
- * holding a storage, not writable, or without the space for the copy.
- * Measuring the copy gives up on what it cannot read and after a while,
- * leaving the size unknown.
+ * PlanStorageMove says what moving the storage to dir would do, as cagod
+ * plans it without doing it: whether it is renamed (the same disk) or
+ * copied, and then how much. cagod refuses dir as it would refuse the move.
+ * Canceling ctx stops the measuring. From a cagod older than plans, the
+ * plan only says from where to where.
  */
 export function PlanStorageMove(dir: string): $CancellablePromise<$models.StorageMove> {
     return $Call.ByID(2170674318, dir);

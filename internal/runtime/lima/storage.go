@@ -11,9 +11,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-
-	"github.com/kakala666/cago/internal/domain"
-	"github.com/kakala666/cago/internal/realpath"
 )
 
 // storageDirs are what the storage directory holds (Env): the Machines'
@@ -24,10 +21,10 @@ var storageDirs = []string{"lima", "images"}
 // directory to another and points Lima at the new one. No Machine may run:
 // the caller checks; this waits for every operation on a Machine to finish
 // and holds off new ones meanwhile.
-func (r *Runtime) MoveStorage(_ context.Context, from, to string) error {
+func (r *Runtime) MoveStorage(ctx context.Context, from, to string) error {
 	r.storage.Lock()
 	defer r.storage.Unlock()
-	if err := moveStorage(from, to); err != nil {
+	if err := systemDisks().move(ctx, from, to); err != nil {
 		return err
 	}
 	for name, value := range Env(to) {
@@ -38,28 +35,14 @@ func (r *Runtime) MoveStorage(_ context.Context, from, to string) error {
 	return nil
 }
 
-// moveStorage moves from's lima/ and images/ into to, by renaming them where
-// it can (the same drive) and otherwise by copying and then removing them. It
-// never moves over what to already holds, nor into from itself, as links
-// lead (*domain.StorageMoveError).
-func moveStorage(from, to string) error {
-	fromPath, err := domain.ParseHostPath(from)
-	if err != nil {
+// move moves from's lima/ and images/ into to, by renaming them where it
+// can (the same drive) and otherwise by copying and then removing them. It
+// checks to first as plan does (*domain.StorageMoveError): never over what
+// to already holds, nor into from itself, as links lead, nor where it
+// cannot write or there is no room for the copy.
+func (d storageDisks) move(ctx context.Context, from, to string) error {
+	if _, err := d.plan(ctx, from, to); err != nil {
 		return err
-	}
-	toPath, err := domain.ParseHostPath(to)
-	if err != nil {
-		return err
-	}
-	if err := domain.CheckStorageMove(fromPath, toPath, realpath.Resolve); err != nil {
-		return err
-	}
-	for _, name := range storageDirs {
-		if _, err := os.Stat(filepath.Join(to, name)); err == nil {
-			return &domain.StorageMoveError{
-				Reason: domain.StorageMoveOccupied, Storage: fromPath, Target: toPath, Occupied: toPath.Join(name),
-			}
-		}
 	}
 	if err := os.MkdirAll(to, 0o700); err != nil {
 		return err

@@ -25,6 +25,7 @@
     "search": "Search pages, machines, identities, templates and tools",
     "newMachine": "New machine",
     "terminals": "Show or hide the terminals",
+    "terminalSelected": "Open a terminal on the selected machine",
     "listMove": "Choose in a list or in the search",
     "listEnds": "First or last in a list",
     "searchGo": "Go to the one chosen in the search",
@@ -81,7 +82,7 @@
   "machines": {
     "title": "Machines",
     "searchLabel": "Search machines",
-    "searchPlaceholder": "Name, display name or identity",
+    "searchPlaceholder": "Name, display name, identity or tool",
     "filterLabel": "Filter by status",
     "filter": {
       "all": "All",
@@ -632,6 +633,7 @@
         "rename": "Both are on the same disk: the files are renamed, which takes a moment.",
         "copy": "They are on different disks: about {{size}} is copied, which can take a while.",
         "copyUnmeasured": "They are on different disks: everything is copied, which can take a while.",
+        "unplanned": "On the same disk the files are renamed; on another they are copied, which can take a while.",
         "noStart": "No machine can start until the move is done.",
         "move": "Move",
         "cancel": "Cancel"

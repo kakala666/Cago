@@ -38,13 +38,17 @@ type Backend struct {
 
 	// reconnecting is set while Watch has lost its subscription.
 	reconnecting atomic.Bool
+
+	// pidFile is where cagod records its process ID, for the hint on
+	// restarting a cagod too old.
+	pidFile string
 }
 
 // Connect connects to the Installation's cagod in the background with
 // client.Ensure, which starts cagod when opts.Start is set and it is not
 // running. Messages are in p's language.
 func Connect(ctx context.Context, p i18n.Printer, opts client.EnsureOptions) *Backend {
-	b := &Backend{ready: make(chan struct{})}
+	b := &Backend{ready: make(chan struct{}), pidFile: opts.PIDFile}
 	b.p.Store(&p)
 	go func() {
 		defer close(b.ready)

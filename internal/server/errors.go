@@ -6,6 +6,7 @@ package server
 import (
 	"errors"
 	"maps"
+	"strconv"
 	"strings"
 
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
@@ -102,6 +103,7 @@ func classify(err error) classified {
 		hostKey         *app.HostKeyMismatchError
 		sessionLost     *app.SessionLostError
 		noteLost        *app.SnapshotNoteError
+		nameShared      *domain.SnapshotNameSharedError
 	)
 	switch {
 	case errors.As(err, &noteLost):
@@ -127,6 +129,11 @@ func classify(err error) classified {
 	case errors.As(err, &configChanged):
 		return classified{code: codes.Aborted, reason: "config-changed", metadata: map[string]string{
 			"kind": string(configChanged.Kind), "name": configChanged.Name,
+		}}
+	case errors.As(err, &nameShared):
+		return classified{code: codes.FailedPrecondition, reason: "snapshot-name-shared", metadata: map[string]string{
+			"machine": nameShared.Machine.String(), "snapshot": nameShared.Snapshot.String(),
+			"count": strconv.Itoa(len(nameShared.IDs)), "ids": strings.Join(nameShared.IDs, ", "),
 		}}
 	case errors.As(err, &stateErr):
 		return classified{
@@ -177,8 +184,12 @@ func classify(err error) classified {
 		}}
 	case errors.As(err, &storageMove):
 		metadata := map[string]string{"storage": storageMove.Storage.String(), "target": storageMove.Target.String()}
-		if storageMove.Reason == domain.StorageMoveOccupied {
+		switch storageMove.Reason {
+		case domain.StorageMoveOccupied:
 			metadata["occupied"] = storageMove.Occupied.String()
+		case domain.StorageMoveNoSpace:
+			metadata["needed"] = domain.ByteText(storageMove.Needed)
+			metadata["free"] = domain.ByteText(storageMove.Free)
 		}
 		return invalid(string(storageMove.Reason), metadata)
 	case errors.As(err, &storageChange):

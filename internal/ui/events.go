@@ -292,7 +292,7 @@ func (b *Backend) relay(ctx context.Context, c cagov1.CagoServiceClient, stream 
 		if st == nil {
 			continue
 		}
-		out := MachineStateEvent{Machine: machine, State: eventState(st.GetState())}
+		out := MachineStateEvent{Machine: machine, State: stateOf(st.GetState())}
 		if msg := st.GetError(); msg != "" {
 			out.Failure = b.failure(st, machine)
 			out.Failure.Operation, out.Failure.Stage = ops[machine], stages[machine]
@@ -351,27 +351,6 @@ func toChange(c cagov1.Change) Change {
 		return ChangeRestored
 	default:
 		return ""
-	}
-}
-
-func eventState(s cagov1.MachineState) MachineState {
-	switch s {
-	case cagov1.MachineState_MACHINE_STATE_CREATED:
-		return MachineNotCreated
-	case cagov1.MachineState_MACHINE_STATE_STARTING:
-		return MachineStarting
-	case cagov1.MachineState_MACHINE_STATE_RUNNING:
-		return MachineRunning
-	case cagov1.MachineState_MACHINE_STATE_STOPPING:
-		return MachineStopping
-	case cagov1.MachineState_MACHINE_STATE_STOPPED:
-		return MachineStopped
-	case cagov1.MachineState_MACHINE_STATE_DELETED:
-		return MachineDeleted
-	case cagov1.MachineState_MACHINE_STATE_BROKEN:
-		return MachineBroken
-	default:
-		return MachineUnknown
 	}
 }
 

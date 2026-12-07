@@ -201,6 +201,13 @@ function ImageMirrors({ saved, version }: { saved: string[]; version: string }) 
   );
 }
 
+/** The states in which a machine's disk is in use, so the storage cannot move. */
+const holdsDisk: ReadonlySet<MachineState> = new Set([
+  MachineState.MachineRunning,
+  MachineState.MachineStarting,
+  MachineState.MachineStopping,
+]);
+
 /**
  * Where the storage is, and moving it to a folder the user picks, once they
  * confirm what the move does.
@@ -211,9 +218,8 @@ function Storage({ dir }: { dir: string }) {
   const queryClient = useQueryClient();
   const machines = useMachines();
   const writesBlocked = useWritesBlocked();
-  const running = (machines.data ?? [])
-    .filter((m) => m.state === MachineState.MachineRunning)
-    .map((m) => m.name);
+  // A machine starting or stopping holds its disk as one running does.
+  const running = (machines.data ?? []).filter((m) => holdsDisk.has(m.state)).map((m) => m.name);
   // The folder moved to, once confirmed.
   const [target, setTarget] = useState<string | undefined>(undefined);
   // The folder chosen, while the move is being confirmed.
@@ -323,9 +329,11 @@ function ConfirmMove({
   if (plan.isPending) {
     what = <Note tone="busy">{t("settings.storage.confirm.measuring")}</Note>;
   } else if (plan.isSuccess) {
-    const { sameDisk, measured, size } = plan.data;
+    const { planned, sameDisk, measured, size } = plan.data;
     let text = t("settings.storage.confirm.copyUnmeasured");
-    if (sameDisk) text = t("settings.storage.confirm.rename");
+    // A cagod too old to plan the move cannot say which it does.
+    if (!planned) text = t("settings.storage.confirm.unplanned");
+    else if (sameDisk) text = t("settings.storage.confirm.rename");
     else if (measured) text = t("settings.storage.confirm.copy", { size: formatBytes(size) });
     what = <p>{text}</p>;
   }

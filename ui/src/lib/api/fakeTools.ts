@@ -1,7 +1,6 @@
-// The Tools of the fake Api, and what a choice of them comes to, as
-// internal/ui works it out with the domain's rules.
+// The Tools of the fake Api, and what a test says a choice of them comes to.
 import type { MachineSettings, ToolMachine, ToolOption, ToolPlan } from "./types";
-import { ApiError, ToolSource } from "./types";
+import { ToolSource } from "./types";
 
 /**
  * A Tool of the fake catalog, described in both languages: built-in unless
@@ -89,17 +88,21 @@ export function sampleTools(): FakeTool[] {
   ];
 }
 
-const sourceOrder = ["selected", "default", "dependency", "locale"] as const;
-type Source = (typeof sourceOrder)[number];
+/**
+ * What a test says a choice of Tools comes to: the dependencies and
+ * language Tools it adds, or a problem with it. None by default: the fake
+ * works none of it out, as cagod's rules are tested in Go.
+ */
+export type FakeToolPlan = (settings: MachineSettings) => Partial<Omit<ToolPlan, "options">>;
 
-/** What settings' Tools come to with catalog, the language following hostLanguage. */
+/** The plan of settings' Tools: catalog's options, with what arranged says. */
 export function planTools(
   settings: MachineSettings,
   catalog: FakeTool[],
-  hostLanguage: string,
   lang: "zh" | "en",
+  arranged: FakeToolPlan | undefined,
 ): ToolPlan {
-  const plan: ToolPlan = {
+  return {
     options: catalog.map((t) => ({
       name: t.name,
       description: lang === "zh" && t.descriptionZh ? t.descriptionZh : t.description,
@@ -111,56 +114,6 @@ export function planTools(
     })),
     dependencies: [],
     localeTools: [],
+    ...arranged?.(settings),
   };
-  const byName = new Map(catalog.map((t) => [t.name, t]));
-  const problem = settings.tools.findIndex((t) => {
-    const d = byName.get(t.name);
-    return (
-      d === undefined ||
-      (t.version !== "" && !d.versions.includes(t.version)) ||
-      (t.update && !d.updatable)
-    );
-  });
-  if (problem >= 0) {
-    const t = settings.tools[problem];
-    const d = t === undefined ? undefined : byName.get(t.name);
-    plan.problem = new ApiError(
-      d === undefined ? "unknown-tool" : t?.update && !d.updatable ? "tool-update" : "tool-version",
-      `Invalid configuration: tool "${t?.name ?? ""}" cannot be installed as chosen`,
-      `tools[${String(problem)}]`,
-    );
-    return plan;
-  }
-
-  const sources = new Map<string, Source[]>();
-  const order: string[] = [];
-  const add = (name: string, source: Source) => {
-    const known = sources.get(name);
-    if (known) {
-      if (!known.includes(source)) known.push(source);
-      return;
-    }
-    sources.set(name, [source]);
-    for (const req of byName.get(name)?.requires ?? []) add(req, "dependency");
-    order.push(name);
-  };
-  if (settings.defaultTools) for (const t of catalog) if (t.default) add(t.name, "default");
-  for (const t of settings.tools) add(t.name, "selected");
-  const language = settings.locale.language || hostLanguage;
-  if (/^(zh|ja|ko)_/.test(language)) add("cjk-fonts", "locale");
-
-  for (const name of order) {
-    const s = (sources.get(name) ?? []).toSorted(
-      (a, b) => sourceOrder.indexOf(a) - sourceOrder.indexOf(b),
-    );
-    if (s[0] === "dependency") {
-      plan.dependencies.push({
-        name,
-        requiredBy: order.filter((o) => byName.get(o)?.requires.includes(name)),
-      });
-    } else if (s.length === 1 && s[0] === "locale") {
-      plan.localeTools.push(name);
-    }
-  }
-  return plan;
 }

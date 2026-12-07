@@ -553,6 +553,12 @@ export interface MachineRow {
     "diskSize"?: number;
 
     /**
+     * Tools are the names of the Tools it gets at start, for finding it by
+     * one; none from a cagod older than this.
+     */
+    "tools"?: string[] | null;
+
+    /**
      * Progress is how far a start has got, while starting.
      */
     "progress"?: StartProgress | null;
@@ -1132,6 +1138,12 @@ export interface StorageMove {
      */
     "from": string;
     "to": string;
+
+    /**
+     * Planned: cagod said what the move does, in SameDisk, Size and
+     * Measured; a cagod older than that cannot.
+     */
+    "planned": boolean;
 
     /**
      * SameDisk: the storage would be renamed, which is done at once;

@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -23,6 +24,8 @@ import (
 	"github.com/kakala666/cago/internal/app/apptest"
 	"github.com/kakala666/cago/internal/cagodtest"
 	"github.com/kakala666/cago/internal/domain"
+	"github.com/kakala666/cago/internal/i18n"
+	"github.com/kakala666/cago/internal/i18n/reason"
 	"github.com/kakala666/cago/internal/runtime/fake"
 	"github.com/kakala666/cago/internal/store"
 )
@@ -142,6 +145,7 @@ func TestMachineLifecycle(t *testing.T) {
 	assert.Equal(t, m.GetCpus(), int32(4))
 	assert.Equal(t, m.GetMemory(), "4GiB")
 	assert.Equal(t, m.GetEgressMode(), "direct")
+	assert.Assert(t, slices.Contains(m.GetTools(), "claude-code"), "tools: %v", m.GetTools())
 
 	_, err = e.client.StopMachine(ctx, &cagov1.StopMachineRequest{Name: "work"})
 	assert.NilError(t, err)
@@ -260,6 +264,86 @@ func TestSettings_GetEditApply(t *testing.T) {
 	_, err = e.client.ApplySettings(ctx, &cagov1.ApplySettingsRequest{Yaml: got.GetYaml()})
 	assert.NilError(t, err)
 	assert.Equal(t, len(e.runtime.Moves()), 1)
+}
+
+func TestPlanStorageMove(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	ctx := t.Context()
+	got, err := e.client.GetSettings(ctx, &cagov1.GetSettingsRequest{})
+	assert.NilError(t, err)
+	to := filepath.Join(t.TempDir(), "CagoData")
+	e.runtime.SetStoragePlan(app.StorageMovePlan{Size: 3 << 30, Measured: true}, nil)
+
+	plan, err := e.client.PlanStorageMove(ctx, &cagov1.PlanStorageMoveRequest{Dir: to})
+
+	assert.NilError(t, err)
+	assert.Equal(t, plan.GetFrom(), got.GetStorageDir())
+	assert.Equal(t, plan.GetTo(), to)
+	assert.Assert(t, !plan.GetSameDisk())
+	assert.Equal(t, plan.GetSize(), int64(3<<30))
+	assert.Assert(t, plan.GetMeasured())
+	assert.Equal(t, len(e.runtime.Moves()), 0, "nothing moved")
+
+	// Refused as a move is, with what the message needs.
+	toPath, err := domain.ParseHostPath(to)
+	assert.NilError(t, err)
+	e.runtime.SetStoragePlan(app.StorageMovePlan{}, &domain.StorageMoveError{
+		Reason: domain.StorageMoveNoSpace, Target: toPath, Needed: 3 << 30, Free: 512 << 20,
+	})
+	_, err = e.client.PlanStorageMove(ctx, &cagov1.PlanStorageMoveRequest{Dir: to})
+	code, info := errorInfo(t, err)
+	assert.Equal(t, code, codes.InvalidArgument)
+	assert.Equal(t, info.GetReason(), "storage-no-space")
+	assert.Equal(t, info.GetMetadata()["target"], to)
+	assert.Equal(t, info.GetMetadata()["needed"], "3.0 GiB")
+	assert.Equal(t, info.GetMetadata()["free"], "512.0 MiB")
+	assert.Equal(t, reason.Describe(i18n.New(i18n.Chinese), err, ""), "要复制约 3.0 GiB，但 "+to+" 所在的盘只剩 512.0 MiB 可用空间。")
+}
+
+// Moving the storage where it is, or inside it, is refused with the
+// reason and what its message needs.
+func TestMoveStorage_WhereItIsOrInside(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	ctx := t.Context()
+	got, err := e.client.GetSettings(ctx, &cagov1.GetSettingsRequest{})
+	assert.NilError(t, err)
+	storage := got.GetStorageDir()
+	inside := filepath.Join(storage, "lima", "x")
+
+	_, err = e.client.MoveStorage(ctx, &cagov1.MoveStorageRequest{Dir: storage})
+	code, info := errorInfo(t, err)
+	assert.Equal(t, code, codes.InvalidArgument)
+	assert.Equal(t, info.GetReason(), "storage-same")
+	assert.Equal(t, info.GetMetadata()["storage"], storage)
+
+	_, err = e.client.MoveStorage(ctx, &cagov1.MoveStorageRequest{Dir: inside})
+	_, info = errorInfo(t, err)
+	assert.Equal(t, info.GetReason(), "storage-inside")
+	assert.Equal(t, info.GetMetadata()["target"], inside)
+	assert.Equal(t, info.GetMetadata()["storage"], storage)
+	assert.Equal(t, len(e.runtime.Moves()), 0)
+}
+
+// Saving a configuration that names an Identity there is not is refused at
+// the field, as creating one is.
+func TestApplyMachineConfig_UnknownIdentity(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	ctx := t.Context()
+	_, err := e.client.CreateMachine(ctx, &cagov1.CreateMachineRequest{Name: "work"})
+	assert.NilError(t, err)
+	got, err := e.client.GetMachineConfig(ctx, &cagov1.GetMachineConfigRequest{Name: "work"})
+	assert.NilError(t, err)
+
+	_, err = e.client.ApplyMachineConfig(ctx, &cagov1.ApplyMachineConfigRequest{Yaml: got.GetYaml() + "identity: ghost\n"})
+
+	code, info := errorInfo(t, err)
+	assert.Equal(t, code, codes.NotFound)
+	assert.Equal(t, info.GetReason(), "not-found")
+	assert.Equal(t, info.GetMetadata()["identity"], "ghost")
+	assert.Equal(t, info.GetMetadata()["field"], "identity")
 }
 
 func TestApplySettings_Errors(t *testing.T) {

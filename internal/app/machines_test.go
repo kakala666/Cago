@@ -393,6 +393,24 @@ func TestListMachines_IncludesStatus(t *testing.T) {
 	assert.DeepEqual(t, got, []string{"alpha=not-created", "beta=running"})
 }
 
+// Each Machine is listed with the Tools it gets at start, so a client can
+// find the Machines with a Tool.
+func TestListMachines_IncludesTools(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t) // the host's language is Chinese
+	must(h.svc.CreateMachine(t.Context(), app.CreateMachineRequest{Name: "work"}))
+	assert.NilError(t, h.svc.UpdateMachine(t.Context(), "work", func(m *domain.Machine) error {
+		m.Tools = []domain.ToolSelection{{Name: must(domain.ParseToolName("claude-code"))}}
+		return nil
+	}))
+
+	list, _, err := h.svc.ListMachines(t.Context())
+
+	assert.NilError(t, err)
+	assert.Equal(t, len(list), 1)
+	assert.DeepEqual(t, list[0].Tools, []string{"cjk-fonts", "git", "node", "claude-code"})
+}
+
 // statusOf is the named Machine's status as ListMachines lists it.
 func statusOf(t *testing.T, svc *app.Service, name string) app.Status {
 	t.Helper()
@@ -544,5 +562,26 @@ func TestMoveStorage_RefusesWhileMachinesRun(t *testing.T) {
 	var running *app.MachinesRunningError
 	assert.Assert(t, errors.As(err, &running), "got %v", err)
 	assert.DeepEqual(t, running.Machines, []string{"work"})
+	assert.Equal(t, len(h.runtime.Moves()), 0)
+}
+
+// A Machine starting or stopping holds its disk as one running does.
+func TestMoveStorage_RefusesWhileMachinesStartOrStop(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	must(h.svc.CreateMachine(t.Context(), app.CreateMachineRequest{Name: "work"}))
+	to := filepath.Join(t.TempDir(), "CagoData")
+	var errs []error
+	h.runtime.Meanwhile(func() { errs = append(errs, h.svc.MoveStorage(t.Context(), to)) })
+
+	assert.NilError(t, h.svc.StartMachine(t.Context(), "work"))
+	assert.NilError(t, h.svc.StopMachine(t.Context(), "work"))
+
+	assert.Equal(t, len(errs), 2)
+	for i, want := range []app.Status{app.StatusStarting, app.StatusStopping} {
+		busy, ok := errors.AsType[*app.MachinesRunningError](errs[i])
+		assert.Assert(t, ok, "while %s: got %v", want, errs[i])
+		assert.DeepEqual(t, busy.Machines, []string{"work"})
+	}
 	assert.Equal(t, len(h.runtime.Moves()), 0)
 }

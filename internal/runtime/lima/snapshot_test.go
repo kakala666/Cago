@@ -91,6 +91,11 @@ func TestRestoreAndDeleteSnapshot_missingOrRepeatedName(t *testing.T) {
 		assert.Assert(t, err != nil, op)
 		assert.Assert(t, !errors.Is(err, domain.ErrNotFound), "%s: got %v", op, err)
 		assert.Assert(t, strings.Contains(err.Error(), "twice") && strings.Contains(err.Error(), "1, 3"), "%s: got %v", op, err)
+		shared, ok := errors.AsType[*domain.SnapshotNameSharedError](err)
+		assert.Assert(t, ok, "%s: got %v", op, err)
+		assert.Equal(t, shared.Machine, work)
+		assert.Equal(t, shared.Snapshot, twice)
+		assert.DeepEqual(t, shared.IDs, []string{"1", "3"})
 	}
 	assert.Equal(t, len(lima.loaded)+len(lima.deleted), 0, "nothing is restored or deleted")
 }

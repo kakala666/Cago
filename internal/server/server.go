@@ -327,6 +327,17 @@ func (s *Server) MoveStorage(ctx context.Context, req *cagov1.MoveStorageRequest
 	return &cagov1.MoveStorageResponse{}, toStatus(s.svc.MoveStorage(ctx, req.GetDir()))
 }
 
+// PlanStorageMove says what MoveStorage would do with a directory.
+func (s *Server) PlanStorageMove(ctx context.Context, req *cagov1.PlanStorageMoveRequest) (*cagov1.PlanStorageMoveResponse, error) {
+	plan, err := s.svc.PlanStorageMove(ctx, req.GetDir())
+	if err != nil {
+		return nil, toStatus(err)
+	}
+	return &cagov1.PlanStorageMoveResponse{
+		From: plan.From.String(), To: plan.To.String(), SameDisk: plan.SameDisk, Size: plan.Size, Measured: plan.Measured,
+	}, nil
+}
+
 // GetSettings returns settings.yaml, as written, and the storage directory.
 func (s *Server) GetSettings(ctx context.Context, _ *cagov1.GetSettingsRequest) (*cagov1.GetSettingsResponse, error) {
 	data, storage, version, err := s.svc.SettingsFile(ctx)
@@ -373,9 +384,6 @@ func toMountSync(m app.MountSyncStatus) *cagov1.MountSync {
 
 // SetSecret stores a Secret value in the host credential store.
 func (s *Server) SetSecret(ctx context.Context, req *cagov1.SetSecretRequest) (*cagov1.SetSecretResponse, error) {
-	if machine, ok := req.GetScope().GetOwner().(*cagov1.SecretScope_Proxy); ok {
-		return &cagov1.SetSecretResponse{}, toStatus(s.svc.SetProxyPassword(ctx, machine.Proxy, req.GetValue()))
-	}
 	scope, err := toScope(req.GetScope())
 	if err != nil {
 		return nil, err
@@ -389,9 +397,6 @@ func (s *Server) SetSecret(ctx context.Context, req *cagov1.SetSecretRequest) (*
 
 // DeleteSecret removes a Secret.
 func (s *Server) DeleteSecret(ctx context.Context, req *cagov1.DeleteSecretRequest) (*cagov1.DeleteSecretResponse, error) {
-	if machine, ok := req.GetScope().GetOwner().(*cagov1.SecretScope_Proxy); ok {
-		return &cagov1.DeleteSecretResponse{}, toStatus(s.svc.DeleteProxyPassword(ctx, machine.Proxy))
-	}
 	scope, err := toScope(req.GetScope())
 	if err != nil {
 		return nil, err
@@ -405,13 +410,6 @@ func (s *Server) DeleteSecret(ctx context.Context, req *cagov1.DeleteSecretReque
 
 // GetSecretStatus reports which Secrets have a value, never the values.
 func (s *Server) GetSecretStatus(ctx context.Context, req *cagov1.GetSecretStatusRequest) (*cagov1.GetSecretStatusResponse, error) {
-	if machine, ok := req.GetScope().GetOwner().(*cagov1.SecretScope_Proxy); ok {
-		set, err := s.svc.ProxyPasswordSet(ctx, machine.Proxy)
-		if err != nil {
-			return nil, toStatus(err)
-		}
-		return &cagov1.GetSecretStatusResponse{Secrets: []*cagov1.SecretStatus{{Name: domain.ProxyPasswordName, Set: set}}}, nil
-	}
 	scope, err := toScope(req.GetScope())
 	if err != nil {
 		return nil, err
@@ -485,8 +483,10 @@ func toScope(s *cagov1.SecretScope) (app.SecretScope, error) {
 		return app.MachineScope(owner.Machine), nil
 	case *cagov1.SecretScope_Identity:
 		return app.IdentityScope(owner.Identity), nil
+	case *cagov1.SecretScope_Proxy:
+		return app.ProxyScope(owner.Proxy), nil
 	default:
-		return app.SecretScope{}, status.Error(codes.InvalidArgument, "a secret scope (machine or identity) is required")
+		return app.SecretScope{}, status.Error(codes.InvalidArgument, "a secret scope (machine, identity or proxy) is required")
 	}
 }
 
@@ -500,6 +500,7 @@ func toMachineSummary(s app.MachineSummary) *cagov1.MachineSummary {
 		Memory:      m.Resources.Memory.String(),
 		Disk:        m.Resources.Disk.String(),
 		EgressMode:  string(m.Egress.Mode()),
+		Tools:       s.Tools,
 	}
 	if m.Identity != nil {
 		summary.Identity = m.Identity.String()

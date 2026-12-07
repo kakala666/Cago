@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { LanguageChoice, MachineState, type MachineRow } from "../../lib/api";
+import { ApiError, LanguageChoice, MachineState, type MachineRow } from "../../lib/api";
 import { renderApp } from "../../test/renderApp";
 
 const stopped: MachineRow[] = [
@@ -54,7 +54,18 @@ describe("the settings page", () => {
   });
 
   it("shows cagod's objection to a mirror under the field", async () => {
-    const { user } = await renderApp("/settings", { machines: stopped });
+    const { user } = await renderApp("/settings", {
+      machines: stopped,
+      failures: {
+        "settings.setImageMirrors": [
+          new ApiError(
+            "image-mirror",
+            "Invalid image mirror ftp://bad.example/: use an http or https base URL.",
+            "imageMirrors[1]",
+          ),
+        ],
+      },
+    });
     const field = await mirrorsField();
     await user.type(field, "https://ok.example/{Enter}ftp://bad.example/");
     await user.click(screen.getByRole("button", { name: "Save" }));
@@ -108,6 +119,7 @@ describe("the settings page", () => {
       machines: stopped,
       settings: { imageMirrors: [], storageDir: "C:\\Users\\me\\.cago" },
       chosenFolder: "C:\\CagoData",
+      storageSameDisk: true,
     });
     await mirrorsField();
     await user.click(within(storageSection()).getByRole("button", { name: "Move…" }));
@@ -119,6 +131,29 @@ describe("the settings page", () => {
       ),
     ).toBeInTheDocument();
     expect(dialog).not.toHaveTextContent(/copied/);
+  });
+
+  it("asks all the same when cagod is too old to plan the move", async () => {
+    const { user, fake } = await renderApp("/settings", {
+      machines: stopped,
+      settings: { imageMirrors: [], storageDir: "C:\\Users\\me\\.cago" },
+      chosenFolder: "D:\\CagoData",
+      noStoragePlan: true,
+    });
+    await mirrorsField();
+    await user.click(within(storageSection()).getByRole("button", { name: "Move…" }));
+
+    const dialog = await screen.findByRole("alertdialog", { name: "Move the storage?" });
+    expect(
+      await within(dialog).findByText(
+        "On the same disk the files are renamed; on another they are copied, which can take a while.",
+      ),
+    ).toBeInTheDocument();
+    expect(dialog).toHaveTextContent("D:\\CagoData");
+    await user.click(within(dialog).getByRole("button", { name: "Move" }));
+    await waitFor(() => {
+      expect(fake.settings().storageDir).toBe("D:\\CagoData");
+    });
   });
 
   it("says only from where to where when the size is not known", async () => {
@@ -168,6 +203,14 @@ describe("the settings page", () => {
       machines: stopped,
       settings: { imageMirrors: [], storageDir: "C:\\Users\\me\\.cago" },
       chosenFolder: "C:\\Users\\me\\.cago\\lima",
+      failures: {
+        "settings.planStorageMove": [
+          new ApiError(
+            "storage-inside",
+            "C:\\Users\\me\\.cago\\lima is inside the storage's folder C:\\Users\\me\\.cago: choose a folder outside it.",
+          ),
+        ],
+      },
     });
     await mirrorsField();
     await user.click(within(storageSection()).getByRole("button", { name: "Move…" }));
@@ -194,6 +237,10 @@ describe("the settings page", () => {
 
     // The CLI starts one.
     fake.state("oss", MachineState.MachineRunning);
+    fake.fail(
+      "settings.moveStorage",
+      new ApiError("machines-running", "Stop these machines first: oss"),
+    );
     await user.click(within(dialog).getByRole("button", { name: "Move" }));
 
     const notice = await within(storageSection()).findByRole("alert");
@@ -221,6 +268,22 @@ describe("the settings page", () => {
     const section = storageSection();
     expect(
       await within(section).findByText("Stop these machines before moving: work, spike"),
+    ).toBeInTheDocument();
+    expect(within(section).getByRole("button", { name: "Move…" })).toBeDisabled();
+  });
+
+  it("counts machines starting or stopping among those to stop", async () => {
+    await renderApp("/settings", {
+      machines: [
+        ...stopped,
+        { name: "up", state: MachineState.MachineStarting, ports: 0 },
+        { name: "down", state: MachineState.MachineStopping, ports: 0 },
+      ],
+    });
+    await mirrorsField();
+    const section = storageSection();
+    expect(
+      await within(section).findByText("Stop these machines before moving: up, down"),
     ).toBeInTheDocument();
     expect(within(section).getByRole("button", { name: "Move…" })).toBeDisabled();
   });

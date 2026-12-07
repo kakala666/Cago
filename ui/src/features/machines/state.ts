@@ -100,7 +100,9 @@ export function filterMachines(
     const running = m.state === MachineState.MachineRunning;
     if ((filter === "running" && !running) || (filter === "notRunning" && running)) return false;
     if (q === "") return true;
-    return [m.name, m.display, m.identity].some((f) => f?.toLowerCase().includes(q));
+    return [m.name, m.display, m.identity, ...(m.tools ?? [])].some((f) =>
+      f?.toLowerCase().includes(q),
+    );
   });
 }
 

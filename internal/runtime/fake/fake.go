@@ -27,6 +27,8 @@ type Runtime struct {
 	kept      []string
 	moves     [][2]string
 	moveErr   error
+	plan      app.StorageMovePlan
+	planErr   error
 	startErr  error
 	progress  []app.StartProgress
 	meanwhile func()
@@ -34,6 +36,8 @@ type Runtime struct {
 	changed   chan struct{} // wakes Watch
 	usage     map[domain.MachineName]app.MachineUsage
 	usageErr  error
+	// snapshotErr fails restores and deletes of Snapshots.
+	snapshotErr error
 }
 
 type machineChange struct {
@@ -88,6 +92,28 @@ func (r *Runtime) MoveStorage(_ context.Context, from, to string) error {
 	}
 	r.moves = append(r.moves, [2]string{from, to})
 	return nil
+}
+
+// SetStoragePlan makes PlanStorageMove return plan, or fail with err if
+// it is not nil.
+func (r *Runtime) SetStoragePlan(plan app.StorageMovePlan, err error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.plan, r.planErr = plan, err
+}
+
+// PlanStorageMove returns what SetStoragePlan set: a rename on the same
+// disk, unless set otherwise.
+func (r *Runtime) PlanStorageMove(context.Context, string, string) (app.StorageMovePlan, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.planErr != nil {
+		return app.StorageMovePlan{}, r.planErr
+	}
+	if r.plan == (app.StorageMovePlan{}) {
+		return app.StorageMovePlan{SameDisk: true}, nil
+	}
+	return r.plan, nil
 }
 
 // FailMoveStorage makes MoveStorage fail with err; nil undoes it.
@@ -377,10 +403,21 @@ func (r *Runtime) CreateSnapshot(_ context.Context, name domain.MachineName, sna
 	return nil
 }
 
+// FailSnapshots makes every later restore and delete of a Snapshot fail
+// with err; nil undoes it.
+func (r *Runtime) FailSnapshots(err error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.snapshotErr = err
+}
+
 // ApplySnapshot checks that the Snapshot exists.
 func (r *Runtime) ApplySnapshot(_ context.Context, name domain.MachineName, snap domain.SnapshotName) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.snapshotErr != nil {
+		return r.snapshotErr
+	}
 	if _, err := r.snapshotIndex(name, snap); err != nil {
 		return err
 	}
@@ -391,6 +428,9 @@ func (r *Runtime) ApplySnapshot(_ context.Context, name domain.MachineName, snap
 func (r *Runtime) DeleteSnapshot(_ context.Context, name domain.MachineName, snap domain.SnapshotName) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.snapshotErr != nil {
+		return r.snapshotErr
+	}
 	i, err := r.snapshotIndex(name, snap)
 	if err != nil {
 		return err

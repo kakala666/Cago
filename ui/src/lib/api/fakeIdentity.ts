@@ -1,9 +1,9 @@
 // identity.yaml for the fake Api: just enough of the format to edit an
-// Identity as a form or as text, as internal/ui and cagod do. The form's
-// fields (description, git, ssh, secrets) are read and written; every other
-// top-level field is kept as it is written.
-import { lineOf } from "./fakeConfig";
-import { ApiError, type IdentityDetail, type IdentitySettings } from "./types";
+// Identity as a form or as text. The form's fields (description, git, ssh,
+// secrets) are read and written; every other top-level field, and whatever
+// the fake cannot read, is kept as it is written. The fake checks nothing:
+// cagod's rules are tested in Go.
+import type { IdentityDetail, IdentitySettings } from "./types";
 
 /** An identity.yaml text, taken apart: the name, the form's part, the rest. */
 interface Parsed {
@@ -68,36 +68,26 @@ function format(name: string, s: IdentitySettings, rest: string[]): string {
   return lines.join("\n") + "\n";
 }
 
-function syntax(i: number, what: string): ApiError {
-  return new ApiError(
-    "config-syntax",
-    `Invalid configuration: invalid configuration file: [${String(i + 1)}:1] ${what}`,
-    undefined,
-    i + 1,
-  );
-}
-
-/** Takes a text apart, failing as cagod would on what is not valid. */
+/** Takes a text apart; what the fake cannot read stays as it is written. */
 function parse(text: string): Parsed {
-  const lines = text.split("\n");
   const top: [string, string][] = [];
   const blocks = new Map<string, string[]>();
-  lines.forEach((line, i) => {
-    if (line.trim() === "" || line.trimStart().startsWith("#")) return;
-    if ((line.match(/\[/g) ?? []).length !== (line.match(/\]/g) ?? []).length) {
-      throw syntax(i, "sequence end token ']' not found");
-    }
-    if (/^\s/.test(line)) {
-      const last = top.at(-1);
-      if (!last) throw syntax(i, "unexpected key name");
+  const unread: string[] = [];
+  for (const line of text.split("\n")) {
+    if (line.trim() === "" || line.trimStart().startsWith("#")) continue;
+    const last = top.at(-1);
+    if (/^\s/.test(line) && last !== undefined) {
       blocks.get(last[0])?.push(line);
-      return;
+      continue;
     }
     const m = /^([A-Za-z]+):\s*(.*)$/.exec(line);
-    if (!m) throw syntax(i, "unexpected key name");
+    if (!m) {
+      unread.push(line);
+      continue;
+    }
     top.push([m[1] ?? "", m[2] ?? ""]);
     blocks.set(m[1] ?? "", []);
-  });
+  }
   const value = (key: string) => unquote(top.find(([k]) => k === key)?.[1] ?? "");
   const sub = (key: string, field: string) =>
     (blocks.get(key) ?? [])
@@ -117,38 +107,14 @@ function parse(text: string): Parsed {
     ssh: { keys, hostAgent: sub("ssh", "hostAgent") === "true" },
     secrets,
   };
-  check(settings, text);
   const own = new Set(["apiVersion", "kind", "name", "description", "git", "ssh", "secrets"]);
   const rest: string[] = [];
   for (const [k, v] of top) {
     if (own.has(k)) continue;
     rest.push(v === "" ? `${k}:` : `${k}: ${v}`, ...(blocks.get(k) ?? []));
   }
+  rest.push(...unread);
   return { name: value("name"), settings, rest };
-}
-
-/** Checks the form's fields as cagod would. */
-function check(s: IdentitySettings, text?: string) {
-  const at = (field: string) => (text === undefined ? undefined : lineOf(text, field));
-  if (s.ssh.keys.length > 0 && s.ssh.hostAgent) {
-    throw new ApiError(
-      "ssh-exclusive",
-      "Invalid configuration: ssh: use either keys or hostAgent, not both",
-      "ssh",
-      at("ssh"),
-    );
-  }
-  s.ssh.keys.forEach((k, i) => {
-    if (!/^([A-Za-z]:[\\/]|\/|~\/)/.test(k)) {
-      const field = `ssh.keys[${String(i)}]`;
-      throw new ApiError(
-        "host-path/not-absolute",
-        `Invalid configuration: ${field}: "${k}" is not an absolute path`,
-        field,
-        at(field),
-      );
-    }
-  });
 }
 
 /** The form's part of a text. */
@@ -159,11 +125,10 @@ export function identityYamlToSettings(text: string): IdentitySettings {
 /** The text with the form's settings written in, the rest kept. */
 export function identitySettingsToYaml(text: string, settings: IdentitySettings): string {
   const p = parse(text);
-  check(settings);
   return format(p.name, settings, p.rest);
 }
 
-/** The name and settings of a text, failing as cagod would. */
+/** The name and settings of a text. */
 export function parseIdentity(text: string): { name: string; settings: IdentitySettings } {
   const p = parse(text);
   return { name: p.name, settings: p.settings };
