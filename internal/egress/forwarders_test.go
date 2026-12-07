@@ -35,6 +35,12 @@ import (
 
 const waitLimit = 10 * time.Second
 
+// bulkLimit bounds a transfer of megabytes through both stacks. With the
+// race detector on a loaded runner (macOS has three cores, shared with the
+// other packages' tests) that takes several times longer than on a desktop,
+// and TCP's retransmission timer, which backs off, can stretch it further.
+const bulkLimit = time.Minute
+
 // eventually waits for cond, failing the test with what after waitLimit.
 func eventually(t *testing.T, what string, cond func() bool) {
 	t.Helper()
@@ -265,10 +271,14 @@ func (g *gate) hold() {
 	g.mu.Unlock()
 }
 
+// release lets frames pass again; it does nothing while they do, so a
+// cleanup can call it after the test has.
 func (g *gate) release() {
 	g.mu.Lock()
-	close(g.open)
-	g.open = nil
+	if g.open != nil {
+		close(g.open)
+		g.open = nil
+	}
 	g.mu.Unlock()
 }
 
@@ -286,6 +296,7 @@ func TestUDPToAStalledMachineDropsInsteadOfBlocking(t *testing.T) {
 	echo(t, c, "before")
 
 	qemu.hold()
+	t.Cleanup(qemu.release) // a failed check must not leave the guest's reader waiting
 	payload := bytes.Repeat([]byte("x"), 1000)
 	blast := func() {
 		for range 50 {
@@ -336,6 +347,7 @@ func TestTCPToAStalledMachineWaits(t *testing.T) {
 	}
 
 	qemu.hold()
+	t.Cleanup(qemu.release) // a failed check must not leave the guest's reader waiting
 	const size, chunk = 2 << 20, 4 << 10
 	data := bytes.Repeat([]byte("0123456789abcdef"), size/16)
 	var mu sync.Mutex
@@ -364,16 +376,22 @@ func TestTCPToAStalledMachineWaits(t *testing.T) {
 	qemu.release()
 
 	var readers sync.WaitGroup
-	for _, c := range guestEnds {
+	for i, c := range guestEnds {
 		readers.Go(func() {
 			got := make([]byte, size)
-			assert.Check(t, c.SetReadDeadline(time.Now().Add(waitLimit)))
-			_, err := io.ReadFull(c, got)
-			assert.Check(t, err)
-			assert.Check(t, bytes.Equal(got, data), "the bytes arrived changed")
+			assert.Check(t, c.SetReadDeadline(time.Now().Add(bulkLimit)))
+			read, err := io.ReadFull(c, got)
+			if assert.Check(t, err, "connection %d: %d of %d bytes arrived", i, read, size) {
+				assert.Check(t, bytes.Equal(got, data), "connection %d: the bytes arrived changed", i)
+			}
 		})
 	}
 	readers.Wait()
+	// A writer whose bytes the guest did not take all waits for the guest
+	// to read on; it has stopped, so end the writing before waiting for it.
+	for _, host := range hostEnds {
+		host.Close()
+	}
 	writers.Wait()
 	e, m := n.StackForTest().Stats(), g.Stats()
 	assert.Equal(t, e.NICs.TxPacketsDroppedNoBufferSpace.Value(), uint64(0))
@@ -500,9 +518,13 @@ func attachPinger(t *testing.T, mode domain.EgressMode, p *fakePinger, timeout t
 func TestPingRepliesMatchTheirRequests(t *testing.T) {
 	t.Parallel()
 	second := make(chan struct{})
-	p := &fakePinger{answer: func(_ context.Context, data string) (string, error) {
+	p := &fakePinger{answer: func(ctx context.Context, data string) (string, error) {
 		if data == "first" {
-			<-second // the host answers the second one first
+			select {
+			case <-second: // the host answers the second one first
+			case <-ctx.Done(): // the second never came: the network's Close must not wait on this
+				return "", ctx.Err()
+			}
 		} else {
 			defer close(second)
 		}
