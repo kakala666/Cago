@@ -24,7 +24,11 @@ import (
 // Terminal controls the caller's terminal for interactive commands.
 type Terminal interface {
 	MakeRaw() (restore func(), err error)
+	// Size is the terminal's size, from its output side (on Windows the
+	// input's console handle has none).
 	Size() (columns, rows uint32, err error)
+	// Resized signals, until ctx is done, that the size may have changed.
+	Resized(ctx context.Context) <-chan struct{}
 }
 
 // Env is everything the CLI needs from its surroundings, so it can be tested
@@ -52,6 +56,9 @@ type Env struct {
 	ReadSecret func(prompt string) (string, error)
 	// Terminal is nil when stdin is not a terminal.
 	Terminal Terminal
+	// Term is the terminal's type ($TERM), passed to an interactive
+	// command; empty for cagod's default.
+	Term string
 	// StdoutTerminal is set when Stdout is a terminal: progress is drawn in
 	// place there, and printed as plain lines of the key steps elsewhere.
 	StdoutTerminal bool

@@ -4,16 +4,21 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"io"
 	"strings"
+	"sync"
 
 	cagov1 "github.com/kakala666/cago/api/gen/cago/v1"
 )
 
 // exec runs command (a login shell if empty) in machine over the Exec stream
-// and returns the command's exit code. With a terminal, it switches to raw
-// mode so keys such as Ctrl+C reach the command in the machine.
+// and returns the command's exit code. When both stdin and stdout are a
+// terminal, the command gets a terminal of its own: the caller's is switched
+// to raw mode so keys such as Ctrl+C reach the command in the machine, and
+// its size follows the caller's. Otherwise the streams stay plain, so that
+// a pipe gets no carriage returns or colors.
 func (c *cmdCtx) exec(machine string, command []string) int {
 	client, closeConn, err := c.connect()
 	if err != nil {
@@ -26,13 +31,21 @@ func (c *cmdCtx) exec(machine string, command []string) int {
 		return exitError
 	}
 
-	stream, err := client.Exec(c.ctx)
+	ctx, cancel := context.WithCancel(c.ctx)
+	defer cancel()
+	stream, err := client.Exec(ctx)
 	if err != nil {
 		c.fail(err, machine)
 		return exitError
 	}
-	start := &cagov1.ExecStart{Machine: machine, HostCwd: c.env.Cwd, Command: command, Tty: c.env.Terminal != nil}
-	if t := c.env.Terminal; t != nil {
+	send := &execSender{stream: stream}
+	var t Terminal
+	if c.env.Terminal != nil && c.env.StdoutTerminal {
+		t = c.env.Terminal
+	}
+	start := &cagov1.ExecStart{Machine: machine, HostCwd: c.env.Cwd, Command: command, Tty: t != nil}
+	if t != nil {
+		start.Term = c.env.Term
 		if cols, rows, err := t.Size(); err == nil {
 			start.Size = &cagov1.TerminalSize{Columns: cols, Rows: rows}
 		}
@@ -40,11 +53,14 @@ func (c *cmdCtx) exec(machine string, command []string) int {
 			defer restore()
 		}
 	}
-	if err := stream.Send(&cagov1.ExecRequest{Msg: &cagov1.ExecRequest_Start{Start: start}}); err != nil {
+	if err := send.send(&cagov1.ExecRequest{Msg: &cagov1.ExecRequest_Start{Start: start}}); err != nil {
 		c.fail(err, machine)
 		return exitError
 	}
-	go c.pumpStdin(stream)
+	go c.pumpStdin(send)
+	if t != nil {
+		go forwardResizes(ctx, t, send)
+	}
 
 	for {
 		resp, err := stream.Recv()
@@ -61,6 +77,44 @@ func (c *cmdCtx) exec(machine string, command []string) int {
 			_, _ = c.env.Stderr.Write(msg.Stderr)
 		case *cagov1.ExecResponse_ExitCode:
 			return int(msg.ExitCode)
+		}
+	}
+}
+
+// execSender serializes Send calls, which gRPC does not allow concurrently:
+// input and resizes go on the same stream.
+type execSender struct {
+	mu     sync.Mutex
+	stream cagov1.CagoService_ExecClient
+}
+
+func (s *execSender) send(req *cagov1.ExecRequest) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.stream.Send(req)
+}
+
+// forwardResizes sends the terminal's size each time it changes, until ctx
+// is done.
+func forwardResizes(ctx context.Context, t Terminal, send *execSender) {
+	var last *cagov1.TerminalSize
+	if cols, rows, err := t.Size(); err == nil {
+		last = &cagov1.TerminalSize{Columns: cols, Rows: rows}
+	}
+	resized := t.Resized(ctx)
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-resized:
+		}
+		cols, rows, err := t.Size()
+		if err != nil || last != nil && last.GetColumns() == cols && last.GetRows() == rows {
+			continue
+		}
+		last = &cagov1.TerminalSize{Columns: cols, Rows: rows}
+		if send.send(&cagov1.ExecRequest{Msg: &cagov1.ExecRequest_Resize{Resize: last}}) != nil {
+			return
 		}
 	}
 }
@@ -88,17 +142,17 @@ func (c *cmdCtx) autoStart(client cagov1.CagoServiceClient, machine string) erro
 }
 
 // pumpStdin forwards the caller's input until it ends.
-func (c *cmdCtx) pumpStdin(stream cagov1.CagoService_ExecClient) {
+func (c *cmdCtx) pumpStdin(send *execSender) {
 	buf := make([]byte, 32*1024)
 	for {
 		n, err := c.env.Stdin.Read(buf)
 		if n > 0 {
-			if serr := stream.Send(&cagov1.ExecRequest{Msg: &cagov1.ExecRequest_Stdin{Stdin: append([]byte(nil), buf[:n]...)}}); serr != nil {
+			if serr := send.send(&cagov1.ExecRequest{Msg: &cagov1.ExecRequest_Stdin{Stdin: append([]byte(nil), buf[:n]...)}}); serr != nil {
 				return
 			}
 		}
 		if err != nil {
-			_ = stream.Send(&cagov1.ExecRequest{Msg: &cagov1.ExecRequest_CloseStdin{CloseStdin: true}})
+			_ = send.send(&cagov1.ExecRequest{Msg: &cagov1.ExecRequest_CloseStdin{CloseStdin: true}})
 			return
 		}
 	}
