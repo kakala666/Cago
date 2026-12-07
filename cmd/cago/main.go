@@ -50,7 +50,8 @@ func run(ctx context.Context) int {
 		Edit:         edit,
 	}
 	if fd := int(os.Stdin.Fd()); term.IsTerminal(fd) { //nolint:gosec // file descriptors fit in int
-		env.Terminal = terminal{fd: fd}
+		env.Terminal = terminal{in: fd, out: int(os.Stdout.Fd())} //nolint:gosec // file descriptors fit in int
+		env.Term = os.Getenv("TERM")
 		env.ReadSecret = func(prompt string) (string, error) {
 			_, _ = os.Stderr.WriteString(prompt)
 			b, err := term.ReadPassword(fd)
@@ -88,17 +89,19 @@ func edit(path string) error {
 	return cmd.Run()
 }
 
-type terminal struct{ fd int }
+// terminal is the caller's terminal: stdin (in) and stdout (out). Its size
+// is read from out: on Windows only a console's output handle has one.
+type terminal struct{ in, out int }
 
 func (t terminal) MakeRaw() (func(), error) {
-	state, err := term.MakeRaw(t.fd)
+	state, err := term.MakeRaw(t.in)
 	if err != nil {
 		return nil, err
 	}
-	return func() { _ = term.Restore(t.fd, state) }, nil
+	return func() { _ = term.Restore(t.in, state) }, nil
 }
 
 func (t terminal) Size() (columns, rows uint32, err error) {
-	w, h, err := term.GetSize(t.fd)
+	w, h, err := term.GetSize(t.out)
 	return uint32(w), uint32(h), err //nolint:gosec // terminal sizes are small
 }

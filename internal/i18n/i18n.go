@@ -93,7 +93,7 @@ const (
 
 var catalog = map[string]message{
 	"machines.header":     {"NAME\tSTATUS\tIDENTITY\tCPUS\tMEMORY\tDISK\tEGRESS", "名称\t状态\t身份\tCPU\t内存\t磁盘\t出口"},
-	"status.not-created":  {"not created", "未创建"},
+	"status.not-created":  {"never started", "从未启动"},
 	"status.stopped":      {"stopped", "已停止"},
 	"status.running":      {"running", "运行中"},
 	"status.broken":       {"broken", "已损坏"},
@@ -209,6 +209,18 @@ var catalog = map[string]message{
 		"cagod 版本过旧，不支持这条命令。要重启 cagod，请结束进程号记录在 %s 中的进程，下一条 cago 命令会重新启动它。",
 	},
 	"error.not-running": {"Machine %s is not running. Start it with: cago start %[1]s", "机器 %s 没有在运行。请用 cago start %[1]s 启动。"},
+	"error.machine-unreachable": {
+		"Cannot connect to machine %s: %s",
+		"连不上机器 %s：%s",
+	},
+	"error.host-key-mismatch": {
+		"The SSH server where machine %s should be presented host key %s, not the one pinned when it first booted (%s). Another program may be using its port; nothing was sent to it. Restart the machine with: cago stop %[1]s && cago start %[1]s",
+		"机器 %s 的位置上的 SSH 服务出示的主机密钥是 %s，与机器首次开机时固定的密钥（%s）不符。可能有别的程序占用了它的端口；没有向它发送任何内容。请重启机器：cago stop %[1]s && cago start %[1]s",
+	},
+	"error.session-lost": {
+		"The session in machine %s ended without an exit code (did the machine stop?)",
+		"机器 %s 里的会话没有返回退出码就断开了（机器是否已停止？）",
+	},
 	"error.offline-tools": {
 		"Machine %s is offline, but its image lacks these tools, which it would have to download: %s. Use the golden image, remove them from tools, or allow its network.",
 		"机器 %s 处于离线模式，但镜像里没有以下工具，需要联网下载：%s。请改用黄金镜像、从 tools 中去掉它们，或者放开它的网络。",

@@ -226,7 +226,11 @@ func (r *Runtime) Start(ctx context.Context, spec app.MachineSpec, report func(a
 			}
 		}
 	}
-	return injectSecrets(ctx, inst, spec.Secrets)
+	target, err := targetOf(inst)
+	if err != nil {
+		return err
+	}
+	return injectSecrets(ctx, target, spec.Secrets)
 }
 
 // writeConfig validates doc as Lima would and replaces the instance's lima.yaml.
@@ -245,32 +249,41 @@ func (r *Runtime) writeConfig(ctx context.Context, instDir string, doc []byte) e
 }
 
 // injectSecrets writes the Secret values to a tmpfs file readable only by
-// the cago user. Values travel on SSH's stdin, never in a command line.
-func injectSecrets(ctx context.Context, inst *limatype.Instance, secrets map[string]string) error {
+// the cago user. Values travel on SSH's stdin, never in a command line, and
+// only to the Machine's own sshd (its pinned host key).
+func injectSecrets(ctx context.Context, t sshTarget, secrets map[string]string) error {
 	remote := "rm -f " + secretsFile
 	if len(secrets) > 0 {
 		remote = "sudo install -d -o " + GuestUser + " -g " + GuestUser + " -m 0700 /run/cago && " +
 			"umask 077 && cat > " + secretsFile
 	}
-	cmd, err := sshCommand(ctx, inst, remote, false)
+	var out lockedBuffer // output and errors arrive at once
+	code, err := runSession(ctx, t, remote, app.ExecIO{Stdin: bytes.NewReader(secretsEnvFile(secrets)), Stdout: &out, Stderr: &out})
 	if err != nil {
-		return err
+		return fmt.Errorf("injecting secrets into %s: %w", t.Machine, err)
 	}
-	cmd.Stdin = bytes.NewReader(secretsEnvFile(secrets))
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("injecting secrets into %s: %w: %s", inst.Name, err, out)
+	if code != 0 {
+		return fmt.Errorf("injecting secrets into %s: exit code %d: %s", t.Machine, code, bytes.TrimSpace(out.b.Bytes()))
 	}
 	return nil
 }
 
-// SSHCommand builds an ssh invocation running remote, a shell command line,
-// in the instance, with Cago's own SSH options and key.
-func SSHCommand(ctx context.Context, inst *limatype.Instance, remote string) (*exec.Cmd, error) {
-	return sshCommand(ctx, inst, remote, false)
+// lockedBuffer is a bytes.Buffer that takes writes from several goroutines.
+type lockedBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
 }
 
-// sshCommand builds an ssh invocation running remote in the instance.
-func sshCommand(ctx context.Context, inst *limatype.Instance, remote string, tty bool) (*exec.Cmd, error) {
+func (l *lockedBuffer) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(p)
+}
+
+// SSHCommand builds an ssh invocation running remote, a shell command line,
+// in the instance, with Cago's own SSH options and key (for Mutagen, which
+// runs ssh itself; commands run over runSession).
+func SSHCommand(ctx context.Context, inst *limatype.Instance, remote string) (*exec.Cmd, error) {
 	sshExe, err := sshutil.NewSSHExe()
 	if err != nil {
 		return nil, err
@@ -284,34 +297,25 @@ func sshCommand(ctx context.Context, inst *limatype.Instance, remote string, tty
 	// Cygwin-based ssh clients on Windows cannot multiplex when running commands.
 	opts = sshutil.SSHOptsRemovingControlPath(opts)
 	args := slices.Concat(sshExe.Args, sshutil.SSHArgsFromOpts(opts))
-	if tty {
-		args = append(args, "-t")
-	} else {
-		args = append(args, "-T")
-	}
-	args = append(args, "-o", "LogLevel=ERROR", "-p", strconv.Itoa(inst.SSHLocalPort), inst.SSHAddress, "--", wireCommand(remote))
+	args = append(args, "-T", "-o", "LogLevel=ERROR", "-p", strconv.Itoa(inst.SSHLocalPort), inst.SSHAddress, "--", wireCommand(remote))
 	return exec.CommandContext(ctx, sshExe.Exe, args...), nil //nolint:gosec // ssh with Lima's own options
 }
 
-// Exec runs command (a login shell if empty) in workdir and returns its exit code.
+// Exec runs command (a login shell if empty) in workdir and returns its exit
+// code, as runSession does.
 func (r *Runtime) Exec(ctx context.Context, name domain.MachineName, workdir domain.GuestPath, command []string, stdio app.ExecIO) (int, error) {
 	inst, err := r.inspect(ctx, name)
 	if err != nil {
 		return 0, err
 	}
 	if inst == nil || inst.Status != limatype.StatusRunning {
-		return 0, fmt.Errorf("machine %s is not running", name)
+		return 0, &app.NotRunningError{Machine: name.String()}
 	}
-	cmd, err := sshCommand(ctx, inst, remoteScript(workdir, command), stdio.TTY)
+	target, err := targetOf(inst)
 	if err != nil {
 		return 0, err
 	}
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdio.Stdin, stdio.Stdout, stdio.Stderr
-	err = cmd.Run()
-	if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
-		return exitErr.ExitCode(), nil
-	}
-	return 0, err
+	return runSession(ctx, target, remoteScript(workdir, command), stdio)
 }
 
 // Stop shuts the VM down gracefully, or else forcibly. It fails if the VM's

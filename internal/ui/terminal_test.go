@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"strings"
 	"sync"
@@ -260,6 +261,27 @@ func TestTerminal_StartsAnInteractiveShellOfTheTerminalsSize(t *testing.T) {
 	assert.Assert(t, is.Len(start.GetCommand(), 0), "a login shell")
 	assert.Equal(t, start.GetSize().GetColumns(), uint32(120))
 	assert.Equal(t, start.GetSize().GetRows(), uint32(40))
+	assert.Equal(t, start.GetTerm(), "xterm-256color", "what xterm.js is")
+}
+
+func TestTerminal_ResizesReachTheShell(t *testing.T) {
+	t.Parallel()
+	d := cagodtest.New(t, cagodtest.Options{})
+	runningMachine(t, d, "work")
+	d.Runtime.SetExecHandler(func(_ []string, stdio app.ExecIO) int {
+		_, _ = stdio.Stdout.Write([]byte("$ "))
+		size := <-stdio.Resize
+		_, _ = fmt.Fprintf(stdio.Stdout, "%dx%d", size.Columns, size.Rows)
+		return 0
+	})
+	terms, _ := terminals(t, d)
+
+	conn := newMemConn(t)
+	serve(t, terms, conn, ui.TerminalOpen{Machine: "work", Columns: 80, Rows: 24})
+	conn.outputUntil(t, "$ ")
+	conn.pageSendJSON(t, ui.TerminalResize, ui.TerminalSize{Columns: 132, Rows: 50})
+
+	conn.outputUntil(t, "132x50")
 }
 
 func TestTerminal_Resize(t *testing.T) {

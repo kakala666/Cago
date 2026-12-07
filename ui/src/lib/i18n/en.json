@@ -92,7 +92,7 @@
     "state": {
       "running": "running",
       "stopped": "stopped",
-      "notCreated": "not created",
+      "neverStarted": "never started",
       "broken": "broken",
       "unknown": "unknown",
       "starting": "starting",

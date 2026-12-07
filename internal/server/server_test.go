@@ -341,6 +341,124 @@ func TestExec_StreamsIOAndTheExitCode(t *testing.T) {
 	assert.Equal(t, exit, int32(7))
 }
 
+func TestExec_PassesTheTerminalAndItsResizes(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	ctx := t.Context()
+	_, err := e.client.CreateMachine(ctx, &cagov1.CreateMachineRequest{Name: "work"})
+	assert.NilError(t, err)
+	got := make(chan app.ExecIO, 1)
+	e.runtime.SetExecHandler(func(_ []string, stdio app.ExecIO) int {
+		got <- stdio
+		// The command reads no input: the resize must still arrive.
+		size := <-stdio.Resize
+		_, _ = fmt.Fprintf(stdio.Stdout, "%dx%d", size.Columns, size.Rows)
+		return 0
+	})
+
+	stream, err := e.client.Exec(ctx)
+	assert.NilError(t, err)
+	assert.NilError(t, stream.Send(&cagov1.ExecRequest{Msg: &cagov1.ExecRequest_Start{Start: &cagov1.ExecStart{
+		Machine: "work", Tty: true, Term: "screen", Size: &cagov1.TerminalSize{Columns: 100, Rows: 30},
+	}}}))
+	stdio := <-got
+	assert.Assert(t, stdio.TTY)
+	assert.Equal(t, stdio.Term, "screen")
+	assert.Equal(t, stdio.Size, app.TerminalSize{Columns: 100, Rows: 30})
+	for range 3 {
+		assert.NilError(t, stream.Send(&cagov1.ExecRequest{Msg: &cagov1.ExecRequest_Stdin{Stdin: []byte("unread")}}))
+	}
+	assert.NilError(t, stream.Send(&cagov1.ExecRequest{Msg: &cagov1.ExecRequest_Resize{Resize: &cagov1.TerminalSize{Columns: 120, Rows: 40}}}))
+
+	var stdout bytes.Buffer
+	for {
+		resp, err := stream.Recv()
+		assert.NilError(t, err)
+		if out := resp.GetStdout(); out != nil {
+			stdout.Write(out)
+		}
+		if _, ok := resp.GetMsg().(*cagov1.ExecResponse_ExitCode); ok {
+			break
+		}
+	}
+	assert.Equal(t, stdout.String(), "120x40")
+}
+
+func TestExec_OnlyTheLatestResizeWaits(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	ctx := t.Context()
+	_, err := e.client.CreateMachine(ctx, &cagov1.CreateMachineRequest{Name: "work"})
+	assert.NilError(t, err)
+	e.runtime.SetExecHandler(func(_ []string, stdio app.ExecIO) int {
+		// The end of input comes after the resizes: once it is in, so are
+		// they, all sent while the command was yet to start.
+		_, _ = io.ReadAll(stdio.Stdin)
+		size := <-stdio.Resize
+		_, _ = fmt.Fprintf(stdio.Stdout, "%dx%d", size.Columns, size.Rows)
+		select {
+		case s := <-stdio.Resize:
+			_, _ = fmt.Fprintf(stdio.Stdout, " then %dx%d", s.Columns, s.Rows)
+		default:
+		}
+		return 0
+	})
+
+	stream, err := e.client.Exec(ctx)
+	assert.NilError(t, err)
+	assert.NilError(t, stream.Send(&cagov1.ExecRequest{Msg: &cagov1.ExecRequest_Start{Start: &cagov1.ExecStart{Machine: "work", Tty: true}}}))
+	for i := range uint32(5) {
+		assert.NilError(t, stream.Send(&cagov1.ExecRequest{Msg: &cagov1.ExecRequest_Resize{Resize: &cagov1.TerminalSize{Columns: 81 + i, Rows: 25}}}))
+	}
+	assert.NilError(t, stream.Send(&cagov1.ExecRequest{Msg: &cagov1.ExecRequest_CloseStdin{CloseStdin: true}}))
+
+	var stdout bytes.Buffer
+	for {
+		resp, err := stream.Recv()
+		assert.NilError(t, err)
+		if out := resp.GetStdout(); out != nil {
+			stdout.Write(out)
+		}
+		if _, ok := resp.GetMsg().(*cagov1.ExecResponse_ExitCode); ok {
+			break
+		}
+	}
+	assert.Equal(t, stdout.String(), "85x25")
+}
+
+func TestExec_ErrorsOfTheSession(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		err      error
+		reason   string
+		metadata map[string]string
+	}{
+		{
+			&app.MachineUnreachableError{Machine: "work", Err: errors.New("connection refused")},
+			"machine-unreachable",
+			map[string]string{"machine": "work", "error": "connection refused"},
+		},
+		{
+			&app.HostKeyMismatchError{Machine: "work", Got: "SHA256:abc", Pinned: "SHA256:def"},
+			"host-key-mismatch",
+			map[string]string{"machine": "work", "presented": "SHA256:abc", "pinned": "SHA256:def"},
+		},
+		{&app.SessionLostError{Machine: "work"}, "session-lost", map[string]string{"machine": "work"}},
+	} {
+		e := newEnv(t)
+		_, err := e.client.CreateMachine(t.Context(), &cagov1.CreateMachineRequest{Name: "work"})
+		assert.NilError(t, err)
+		e.runtime.FailExec(fmt.Errorf("exec: %w", tc.err))
+		stream, err := e.client.Exec(t.Context())
+		assert.NilError(t, err)
+		assert.NilError(t, stream.Send(&cagov1.ExecRequest{Msg: &cagov1.ExecRequest_Start{Start: &cagov1.ExecStart{Machine: "work"}}}))
+		_, err = stream.Recv()
+		_, info := errorInfo(t, err)
+		assert.Equal(t, info.GetReason(), tc.reason)
+		assert.DeepEqual(t, info.GetMetadata(), tc.metadata)
+	}
+}
+
 func TestExec_FirstMessageMustBeStart(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
