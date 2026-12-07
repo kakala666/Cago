@@ -9,6 +9,7 @@ import { locale } from "./Locale";
 import { mounts } from "./Mounts";
 import { portForwards } from "./PortForwards";
 import { resources } from "./Resources";
+import { secrets } from "./Secrets";
 import { tools } from "./Tools";
 import type { MachineEditSection } from "./types";
 
@@ -18,6 +19,7 @@ export const editSections: readonly MachineEditSection[] = [
   mounts,
   portForwards,
   egress,
+  secrets,
   tools,
   locale,
   lifecycle,

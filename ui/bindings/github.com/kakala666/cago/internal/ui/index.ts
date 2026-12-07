@@ -82,6 +82,7 @@ export type {
     SavedConfig,
     Script,
     SecretChange,
+    SecretState,
     SecretStatus,
     ServiceError,
     Settings,

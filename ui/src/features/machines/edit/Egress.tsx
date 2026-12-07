@@ -3,18 +3,34 @@ import { SelectField, TextField } from "../../../kit";
 import { EgressMode } from "../../../lib/api";
 import { useTranslation } from "../../../lib/i18n";
 import { errorText } from "./fieldText";
-import { hasUser } from "./proxy";
+import { proxyPasswordShown } from "../../../lib/secretState";
+import { hasUser, sameAccount } from "./proxy";
 import s from "./Edit.module.css";
 import type { EditSectionProps, MachineEditSection } from "./types";
 
 const modes = [EgressMode.EgressDirect, EgressMode.EgressProxy, EgressMode.EgressOffline] as const;
 const proxyMode: string = EgressMode.EgressProxy;
 
-function Egress({ control, proxyPassword, onProxyPasswordChange }: EditSectionProps) {
+function Egress({
+  control,
+  proxyPassword,
+  onProxyPasswordChange,
+  secretStatus,
+  savedProxy = "",
+}: EditSectionProps) {
   const { t } = useTranslation();
   const mode = useController({ control, name: "egress.mode" });
   const proxy = useController({ control, name: "egress.proxy" });
   const current = modes.find((m) => m === mode.field.value) ?? EgressMode.EgressDirect;
+  // The password stored is for the proxy saved: another account needs its own.
+  const stored = secretStatus && proxyPasswordShown(secretStatus);
+  let passwordNote: string | undefined;
+  if (secretStatus === undefined) passwordNote = undefined;
+  else if (!sameAccount(proxy.field.value, savedProxy)) {
+    passwordNote = t("machines.edit.proxyPasswordNeeded");
+  } else if (stored !== undefined) {
+    passwordNote = t("machines.edit.proxyPasswordStored", { state: t(`secretStatus.${stored}`) });
+  }
   return (
     <div className={s.body}>
       <SelectField
@@ -55,6 +71,9 @@ function Egress({ control, proxyPassword, onProxyPasswordChange }: EditSectionPr
           )}
         </div>
       )}
+      {mode.field.value === EgressMode.EgressProxy &&
+        hasUser(proxy.field.value) &&
+        passwordNote !== undefined && <p>{passwordNote}</p>}
     </div>
   );
 }

@@ -178,6 +178,98 @@ describe("editing the egress", () => {
   });
 });
 
+describe("the proxy password stored", () => {
+  const proxied: MachineDetail = {
+    ...work,
+    egress: { mode: EgressMode.EgressProxy, proxy: "http://alice@proxy.example:3128" },
+  };
+  const proxiedYaml = workYaml.replace(
+    "mode: direct",
+    "mode: proxy\n  proxy: http://alice@proxy.example:3128",
+  );
+  const openProxied = (opts: Partial<FakeOptions> = {}) =>
+    openEditor({
+      details: { work: proxied },
+      yaml: proxiedYaml,
+      proxyPasswords: { work: "hunter2" },
+      ...opts,
+    });
+
+  it("says whether there is one for the proxy saved, and that another account needs its own", async () => {
+    const { user } = await openProxied();
+    const egress = section("Egress");
+    expect(await within(egress).findByText("Stored password: Set.")).toBeVisible();
+
+    const address = within(egress).getByLabelText("Proxy address");
+    await user.clear(address);
+    await user.type(address, "http://bob@proxy.example:3128");
+
+    expect(within(egress).getByText(/^Another proxy account: enter its password\./)).toBeVisible();
+    expect(within(egress).queryByText("Stored password: Set.")).toBeNull();
+  });
+
+  it("says when there is none", async () => {
+    await openProxied({ proxyPasswords: {} });
+    expect(await within(section("Egress")).findByText("Stored password: Not set.")).toBeVisible();
+  });
+
+  it("is deleted by a save that no longer uses a proxy", async () => {
+    const { user, fake } = await openProxied();
+    await user.selectOptions(within(section("Egress")).getByLabelText("Egress"), "direct");
+
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    await screen.findByText("They take effect the next time it starts.");
+    expect(savedYaml(fake)).toContain("mode: direct");
+    expect(fake.proxyPasswords).toEqual({});
+  });
+
+  it("left by a save that could not delete it, says how to remove it by hand", async () => {
+    const { user, fake } = await openProxied({ lang: "zh", proxyPasswordsLeft: ["work"] });
+    await user.selectOptions(within(section("出口")).getByLabelText("出口"), "direct");
+
+    await user.click(screen.getByRole("button", { name: "保存" }));
+
+    const warning = await screen.findByText("已保存，但有一步没有完成");
+    const callout = warning.closest("[data-tone]") ?? warning.parentElement;
+    expect(callout).toHaveTextContent("proxy/work/");
+    expect(fake.saved).toHaveLength(1);
+    expect(fake.proxyPasswords).toEqual({ work: "hunter2" });
+    expect(screen.getByRole("button", { name: "保存" })).toBeDisabled();
+
+    await user.click(screen.getByRole("button", { name: "完成" }));
+
+    await screen.findByText("下次启动时生效。");
+    expect(screen.queryByRole("tab", { name: "表单" })).toBeNull();
+  });
+});
+
+describe("the machine's secrets", () => {
+  it("says which have a value", async () => {
+    await openEditor({
+      lang: "zh",
+      machineSecrets: { work: { GH_TOKEN: true, FORGOTTEN: false } },
+    });
+    const secrets = section("机密");
+    const row = (name: string) => within(secrets).getByRole("row", { name: new RegExp(name) });
+    await waitFor(() => {
+      expect(row("GH_TOKEN")).toHaveTextContent("已设置");
+    });
+    expect(row("FORGOTTEN")).toHaveTextContent("未设置");
+  });
+
+  it("says it cannot tell with a cagod too old to, rather than not set", async () => {
+    await openEditor({ machineSecrets: { work: { GH_TOKEN: false } }, noSecretStatus: true });
+    const secrets = section("Secrets");
+    expect(
+      await within(secrets).findByText(
+        "This version of cagod cannot tell whether a secret is set.",
+      ),
+    ).toBeVisible();
+    expect(secrets).not.toHaveTextContent("Not set");
+  });
+});
+
 describe("editing the tools", () => {
   it("shows the default tools as a group with one switch", async () => {
     const { user, fake } = await openEditor();

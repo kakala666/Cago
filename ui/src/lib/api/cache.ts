@@ -26,6 +26,10 @@ export const queryKeys = {
    * saved, or told by an event. Only these set it; reading it keeps it.
    */
   configVersion: (name: string) => ["configVersion", name] as const,
+  /** Which of a Machine's Secrets, and whether its proxy password, are set. */
+  machineSecrets: (name: string) => ["machineSecrets", name] as const,
+  /** Which of an Identity's Secrets are set. */
+  identitySecrets: (name: string) => ["identitySecrets", name] as const,
   identities: ["identities"] as const,
   /** An Identity's details. */
   identity: (name: string) => ["identity", name] as const,

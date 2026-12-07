@@ -8,12 +8,14 @@ import {
   IconButton,
   AddIcon,
   Table,
+  Tag,
   TextField,
   useToast,
   CellGroup,
 } from "../../kit";
-import { useIdentitySecret, type SecretChange } from "../../lib/api";
+import { useIdentitySecret, useIdentitySecretStatus, type SecretChange } from "../../lib/api";
 import { useTranslation } from "../../lib/i18n";
+import { secretShown, type SecretShown } from "../../lib/secretState";
 import s from "./Identities.module.css";
 
 export interface SecretsProps {
@@ -34,6 +36,13 @@ const runAlone = async (op: () => Promise<SecretChange>) => {
   await op();
 };
 
+/** Whether a Secret has a value; nothing while that is being read. */
+function SecretTag({ shown }: { shown: SecretShown | undefined }) {
+  const { t } = useTranslation();
+  if (shown === undefined) return null;
+  return <Tag tone={shown === "unset" ? "warning" : "neutral"}>{t(`secretStatus.${shown}`)}</Tag>;
+}
+
 /**
  * An Identity's Secrets by name, with adding one, replacing a value and
  * deleting one. A value is only typed: once saved, it is not shown again.
@@ -42,6 +51,7 @@ export function Secrets({ identity, names, disabled = false, run = runAlone }: S
   const { t } = useTranslation();
   const toast = useToast();
   const secret = useIdentitySecret(identity);
+  const status = useIdentitySecretStatus(identity);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [name, setName] = useState("");
   const [value, setValue] = useState("");
@@ -91,6 +101,11 @@ export function Secrets({ identity, names, disabled = false, run = runAlone }: S
               cell: (n) => n,
             },
             {
+              key: "status",
+              header: t("secretStatus.label"),
+              cell: (n) => <SecretTag shown={secretShown(status, n)} />,
+            },
+            {
               key: "actions",
               header: "",
               cell: (n) => (
@@ -118,6 +133,8 @@ export function Secrets({ identity, names, disabled = false, run = runAlone }: S
           ]}
         />
       )}
+      {names.length > 0 && status.data?.known === false && <p>{t("secretStatus.unknownHint")}</p>}
+      {names.length > 0 && status.isError && <p>{status.error.message}</p>}
       <div>
         <Button
           icon={<AddIcon size="sm" />}

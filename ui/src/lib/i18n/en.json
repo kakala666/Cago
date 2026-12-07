@@ -67,7 +67,16 @@
     "copyYaml": "Copy my YAML",
     "copied": "Your YAML is on the clipboard",
     "reload": "Reload",
-    "retry": "Retry"
+    "retry": "Retry",
+    "savedWithWarning": "Saved, with a step left undone",
+    "done": "Done"
+  },
+  "secretStatus": {
+    "label": "Value",
+    "set": "Set",
+    "unset": "Not set",
+    "unknown": "Unknown",
+    "unknownHint": "This version of cagod cannot tell whether a secret is set."
   },
   "machines": {
     "title": "Machines",
@@ -274,10 +283,16 @@
         "mounts": "Mounts",
         "portForwards": "Port forwards",
         "egress": "Egress",
+        "secrets": "Secrets",
         "tools": "Tools",
         "locale": "Locale",
         "lifecycle": "Starting and stopping"
       },
+      "secretName": "Name",
+      "secretsNone": "This machine has no secrets of its own. Its identity's are on the identity's page.",
+      "secretsHint": "Set a value with cago secret set <machine> <name>; values are never shown.",
+      "proxyPasswordStored": "Stored password: {{state}}.",
+      "proxyPasswordNeeded": "Another proxy account: enter its password. The proxy password stored before, if any, is removed when you save.",
       "mountsHint": "Host folders the machine works in. Its identity's mounts are added to these.",
       "mountN": "Mount {{n}}",
       "mountHost": "Host folder",

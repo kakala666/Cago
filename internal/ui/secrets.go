@@ -16,14 +16,19 @@ import (
 // value. Values are never read back.
 type SecretStatus struct {
 	// Known is false when cagod cannot tell, being older than the UI: no
-	// Secret is then known to be set or not.
+	// Secret is then known to be set or not, and Secrets is empty.
 	Known bool `json:"known"`
-	// Set lists the Secrets its configuration declares that have a value;
-	// one it declares and is not listed has none.
-	Set []string `json:"set"`
+	// Secrets are those its configuration declares, in order.
+	Secrets []SecretState `json:"secrets"`
 	// ProxyPassword is whether a Machine's proxy password has a value;
 	// false for an Identity.
 	ProxyPassword bool `json:"proxyPassword"`
+}
+
+// SecretState is whether a Secret has a value.
+type SecretState struct {
+	Name string `json:"name"`
+	Set  bool   `json:"set"`
 }
 
 // SecretStatus says which of the named Machine's Secrets, and whether its
@@ -38,7 +43,7 @@ func (s *MachineService) SecretStatus(ctx context.Context, name string) (SecretS
 	if err != nil {
 		return SecretStatus{}, err
 	}
-	st.ProxyPassword = len(proxy.Set) > 0
+	st.ProxyPassword = len(proxy.Secrets) > 0 && proxy.Secrets[0].Set
 	return st, nil
 }
 
@@ -55,16 +60,14 @@ func (b *Backend) secretStatus(ctx context.Context, scope *cagov1.SecretScope, s
 	}
 	resp, err := c.GetSecretStatus(ctx, &cagov1.GetSecretStatusRequest{Scope: scope})
 	if status.Code(err) == codes.Unimplemented {
-		return SecretStatus{Known: false, Set: []string{}}, nil
+		return SecretStatus{Known: false, Secrets: []SecretState{}}, nil
 	}
 	if err != nil {
 		return SecretStatus{}, b.uiErrorAbout(err, subject)
 	}
-	st := SecretStatus{Known: true, Set: []string{}}
+	st := SecretStatus{Known: true, Secrets: []SecretState{}}
 	for _, secret := range resp.GetSecrets() {
-		if secret.GetSet() {
-			st.Set = append(st.Set, secret.GetName())
-		}
+		st.Secrets = append(st.Secrets, SecretState{Name: secret.GetName(), Set: secret.GetSet()})
 	}
 	return st, nil
 }

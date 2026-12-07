@@ -148,7 +148,7 @@ func (s *Service) ProxyPasswordSet(ctx context.Context, machine string) (bool, e
 
 // declaredSecrets is the scope's owner, as its configuration names it, and
 // the Secrets it declares.
-func (s *Service) declaredSecrets(scope SecretScope) (string, []string, error) {
+func (s *Service) declaredSecrets(scope SecretScope) (owner string, declared []string, err error) {
 	if scope.origin == domain.FromIdentity {
 		n, err := domain.ParseIdentityName(scope.owner)
 		if err != nil {

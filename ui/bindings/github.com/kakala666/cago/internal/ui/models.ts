@@ -951,21 +951,28 @@ export interface SecretChange {
 }
 
 /**
+ * SecretState is whether a Secret has a value.
+ */
+export interface SecretState {
+    "name": string;
+    "set": boolean;
+}
+
+/**
  * SecretStatus says which of a Machine's or an Identity's Secrets have a
  * value. Values are never read back.
  */
 export interface SecretStatus {
     /**
      * Known is false when cagod cannot tell, being older than the UI: no
-     * Secret is then known to be set or not.
+     * Secret is then known to be set or not, and Secrets is empty.
      */
     "known": boolean;
 
     /**
-     * Set lists the Secrets its configuration declares that have a value;
-     * one it declares and is not listed has none.
+     * Secrets are those its configuration declares, in order.
      */
-    "set": string[] | null;
+    "secrets": SecretState[] | null;
 
     /**
      * ProxyPassword is whether a Machine's proxy password has a value;

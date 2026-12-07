@@ -32,15 +32,21 @@ func TestMachineSecretStatus(t *testing.T) {
 	got, err := r.s.SecretStatus(ctx, "work")
 
 	assert.NilError(t, err)
-	assert.DeepEqual(t, got, ui.SecretStatus{Known: true, Set: []string{"GH_TOKEN"}})
+	assert.DeepEqual(t, got, ui.SecretStatus{Known: true, Secrets: []ui.SecretState{{Name: "GH_TOKEN", Set: true}}})
 
-	proxied := strings.Replace(r.yamlOf(t, "work"), "mode: direct", "mode: proxy\n  proxy: http://alice@proxy.example:3128", 1)
-	_, err = r.s.SaveConfig(ctx, "work", proxied, "")
+	// Declared by hand, never set; and a proxy with its password.
+	edited := strings.Replace(r.yamlOf(t, "work"), "- GH_TOKEN", "- GH_TOKEN\n  - FORGOTTEN", 1)
+	edited = strings.Replace(edited, "mode: direct", "mode: proxy\n  proxy: http://alice@proxy.example:3128", 1)
+	_, err = r.s.SaveConfig(ctx, "work", edited, "")
 	assert.NilError(t, err)
 	assert.NilError(t, r.s.SetProxyPassword(ctx, "work", "hunter2"))
 	got, err = r.s.SecretStatus(ctx, "work")
 	assert.NilError(t, err)
-	assert.DeepEqual(t, got, ui.SecretStatus{Known: true, Set: []string{"GH_TOKEN"}, ProxyPassword: true})
+	assert.DeepEqual(t, got, ui.SecretStatus{
+		Known:         true,
+		Secrets:       []ui.SecretState{{Name: "GH_TOKEN", Set: true}, {Name: "FORGOTTEN", Set: false}},
+		ProxyPassword: true,
+	})
 
 	_, err = r.s.SecretStatus(ctx, "ghost")
 	uiErr, ok := errors.AsType[*ui.ServiceError](err)
@@ -55,13 +61,13 @@ func TestIdentitySecretStatus(t *testing.T) {
 
 	got, err := r.s.SecretStatus(ctx, "work")
 	assert.NilError(t, err)
-	assert.DeepEqual(t, got, ui.SecretStatus{Known: true, Set: []string{}})
+	assert.DeepEqual(t, got, ui.SecretStatus{Known: true, Secrets: []ui.SecretState{}})
 
 	_, err = r.s.SetSecret(ctx, "work", "API_KEY", "s3cret")
 	assert.NilError(t, err)
 	got, err = r.s.SecretStatus(ctx, "work")
 	assert.NilError(t, err)
-	assert.DeepEqual(t, got, ui.SecretStatus{Known: true, Set: []string{"API_KEY"}})
+	assert.DeepEqual(t, got, ui.SecretStatus{Known: true, Secrets: []ui.SecretState{{Name: "API_KEY", Set: true}}})
 }
 
 // oldCagod is a cagod from before GetSecretStatus.
@@ -83,10 +89,10 @@ func TestSecretStatus_FromAnOlderCagodIsUnknown(t *testing.T) {
 
 	got, err := ui.NewMachineService(b, &picker{}).SecretStatus(t.Context(), "work")
 	assert.NilError(t, err)
-	assert.DeepEqual(t, got, ui.SecretStatus{Known: false, Set: []string{}})
+	assert.DeepEqual(t, got, ui.SecretStatus{Known: false, Secrets: []ui.SecretState{}})
 	got, err = ui.NewIdentityService(b, &picker{}).SecretStatus(t.Context(), "home")
 	assert.NilError(t, err)
-	assert.DeepEqual(t, got, ui.SecretStatus{Known: false, Set: []string{}})
+	assert.DeepEqual(t, got, ui.SecretStatus{Known: false, Secrets: []ui.SecretState{}})
 }
 
 // A save that drops the proxy deletes its password; one that cannot is

@@ -67,7 +67,16 @@
     "copyYaml": "复制我的 YAML",
     "copied": "你的 YAML 已复制到剪贴板",
     "reload": "重新加载",
-    "retry": "重试"
+    "retry": "重试",
+    "savedWithWarning": "已保存，但有一步没有完成",
+    "done": "完成"
+  },
+  "secretStatus": {
+    "label": "值",
+    "set": "已设置",
+    "unset": "未设置",
+    "unknown": "未知",
+    "unknownHint": "这个版本的 cagod 无法告知机密是否已设置。"
   },
   "machines": {
     "title": "机器",
@@ -274,10 +283,16 @@
         "mounts": "挂载",
         "portForwards": "端口转发",
         "egress": "出口",
+        "secrets": "机密",
         "tools": "工具",
         "locale": "区域设置",
         "lifecycle": "启动和停止"
       },
+      "secretName": "名称",
+      "secretsNone": "这台机器没有自己的机密。身份的机密在身份页。",
+      "secretsHint": "用 cago secret set <机器> <名称> 设置值；值不会显示出来。",
+      "proxyPasswordStored": "已存的密码：{{state}}。",
+      "proxyPasswordNeeded": "这是另一个代理账号：请输入它的密码。原来存的代理密码（如有）在保存时删除。",
       "mountsHint": "机器里用到的宿主目录。身份的挂载会加在这些之外。",
       "mountN": "挂载 {{n}}",
       "mountHost": "宿主目录",
