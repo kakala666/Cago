@@ -32,6 +32,9 @@ import type {
   Settings as GoSettings,
   Snapshot,
   SnapshotEvent,
+  NewMachineConfig,
+  TemplateConfig as GoTemplateConfig,
+  TemplateMachine as GoTemplateMachine,
   ToolChoice,
   VersionMismatch,
 } from "../../../bindings/github.com/kakala666/cago/internal/ui/models";
@@ -75,6 +78,7 @@ export type {
   Snapshot,
   SnapshotEvent,
   StartProgressEvent,
+  NewMachineConfig,
   ToolChoice,
   VersionMismatch,
 };
@@ -107,6 +111,30 @@ export type MachineDetail = Omit<
   installedTools: InstalledTool[];
   ports: PortForward[];
   mounts: Mount[];
+};
+
+/**
+ * The configuration of a Machine made from a Template, shaped as a Machine's
+ * details; the Go side never sends null lists.
+ */
+export type TemplateMachine = Omit<
+  GoTemplateMachine,
+  "hostAccess" | "tools" | "ports" | "mounts"
+> & {
+  hostAccess: number[];
+  tools: ToolChoice[];
+  ports: PortForward[];
+  mounts: Mount[];
+};
+
+/**
+ * A Template's whole configuration: its file as written, the fields it sets
+ * (machine.yaml paths) and the Machine it makes; the Go side never sends
+ * null lists.
+ */
+export type TemplateConfig = Omit<GoTemplateConfig, "setFields" | "machine"> & {
+  setFields: string[];
+  machine: TemplateMachine;
 };
 
 export interface Api {
