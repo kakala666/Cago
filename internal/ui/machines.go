@@ -47,11 +47,15 @@ type MachineRow struct {
 
 // MachineService serves the Machines.
 type MachineService struct {
-	b *Backend
+	b      *Backend
+	folder FolderPicker
 }
 
-// NewMachineService returns the machine service on b.
-func NewMachineService(b *Backend) *MachineService { return &MachineService{b: b} }
+// NewMachineService returns the machine service on b, choosing folders to
+// mount with folder.
+func NewMachineService(b *Backend, folder FolderPicker) *MachineService {
+	return &MachineService{b: b, folder: folder}
+}
 
 // List lists the Machines, in cagod's order.
 func (s *MachineService) List(ctx context.Context) ([]MachineRow, error) {

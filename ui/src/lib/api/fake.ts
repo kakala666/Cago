@@ -6,6 +6,7 @@ import {
   EgressMode,
   HostCheckStatus,
   ImageKind,
+  LanguageChoice,
   MachineState,
   Operation,
   StartStage,
@@ -16,6 +17,7 @@ import {
   type Failure,
   type HostCheck,
   type IdentityDetail,
+  type Language,
   type MachineDetail,
   type MachineRow,
   type MountSync,
@@ -32,7 +34,7 @@ import {
   type LoadProblem,
   type TemplateConfig,
 } from "./types";
-import { catalogApi, sampleTemplates, sampleTools, type FakeTool } from "./fakeCatalog";
+import { catalogApi, sampleTemplates } from "./fakeCatalog";
 import { configOf, lineOf, settingsToYaml, toCreate, toSave, yamlToSettings } from "./fakeConfig";
 import {
   identityConfigOf,
@@ -40,10 +42,21 @@ import {
   identityYamlToSettings,
   parseIdentity,
 } from "./fakeIdentity";
+import { planTools, sampleTools, type FakeTool } from "./fakeTools";
 
 export interface FakeOptions {
   machines?: MachineRow[];
+  /**
+   * The system's language, which the UI is in unless langChoice is another;
+   * English by default.
+   */
   lang?: "zh" | "en";
+  /** The language chosen in ui.yaml; the system's by default. */
+  langChoice?: LanguageChoice;
+  /** Whether CAGO_LANG decides the language, which is then lang. */
+  langFromEnv?: boolean;
+  /** The terminals' panel's height kept in ui.yaml; 0, by default, if never changed. */
+  terminalHeight?: number;
   version?: string;
   /** How connecting to cagod ends; ready by default. */
   cagod?: CagodStatus;
@@ -78,10 +91,17 @@ export interface FakeOptions {
    * details.
    */
   configs?: Record<string, string>;
+  /**
+   * The Tools, in cagod's order, to choose from and for the tool page, with
+   * the Machines that get them; sampleTools() by default.
+   */
+  tools?: FakeTool[];
+  /** The host's language and time zone as cagod detected them; "" when it could not. */
+  hostLocale?: { language: string; timezone: string };
+  /** How many proxy passwords to refuse, as when the credential store cannot be reached. */
+  failProxyPasswords?: number;
   /** The Templates, in cagod's order; sample ones by default. */
   templates?: TemplateConfig[];
-  /** The Tools, in cagod's order, with the Machines that get them; sample ones by default. */
-  tools?: FakeTool[];
   /** The user's Template files that could not be read. */
   templateProblems?: LoadProblem[];
   /** The user's Tool files that could not be read. */
@@ -148,6 +168,12 @@ export interface FakeControl {
   editSettings(mirrors: string[]): void;
   /** Cago's settings as the fake has them. */
   settings(): Settings;
+  /** The proxy passwords stored, by Machine. */
+  readonly proxyPasswords: Readonly<Record<string, string>>;
+  /** The folders the folder dialog was opened at, in order. */
+  readonly folderStarts: readonly string[];
+  /** The UI's preferences as ui.yaml has them. */
+  uiPrefs(): { language: LanguageChoice; terminalHeight: number };
 }
 
 /** A terminal session on the fake, with what the UI sent it. */
@@ -225,6 +251,18 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
   const listeners = new Map<string, Set<Handler>>();
   const pending = new Map<string, { resolve: () => void; reject: (e: ApiError) => void }>();
   const calls: [string, string][] = [];
+  // The UI's preferences, as ui.yaml keeps them.
+  const systemLang = opts.lang ?? "en";
+  let langChoice = opts.langChoice ?? LanguageChoice.LanguageSystem;
+  let terminalHeight = opts.terminalHeight ?? 0;
+  const language = (): Language => ({
+    lang:
+      opts.langFromEnv === true || langChoice === LanguageChoice.LanguageSystem
+        ? systemLang
+        : langChoice,
+    choice: langChoice,
+    fromEnv: opts.langFromEnv ?? false,
+  });
   let settings: Omit<Settings, "version"> = { ...(opts.settings ?? defaultSettings) };
   // cagod's versions: a count of the saves, of the settings and of each Machine.
   let settingsSaves = 0;
@@ -330,6 +368,11 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
   }
   const configs = new Map(Object.entries(opts.configs ?? {}));
   const saved: [string, string][] = [];
+  const proxyPasswords: Record<string, string> = {};
+  const folderStarts: string[] = [];
+  let proxyPasswordFailures = opts.failProxyPasswords ?? 0;
+  const tools = opts.tools ?? sampleTools();
+  const hostLocale = opts.hostLocale ?? { language: "zh_CN.UTF-8", timezone: "Asia/Shanghai" };
   function configText(name: string): string | undefined {
     const text = configs.get(name);
     if (text !== undefined) return text;
@@ -350,7 +393,31 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
     configs.set(name, yaml);
     const display = s.displayName === "" ? undefined : s.displayName;
     const identity = s.identity === "" ? undefined : s.identity;
-    details.set(name, { ...d, display, identity, resources: { ...s.resources } });
+    details.set(name, {
+      ...d,
+      display,
+      identity,
+      resources: { ...s.resources },
+      egress: { mode: s.egress.mode, proxy: s.egress.proxy === "" ? undefined : s.egress.proxy },
+      defaultTools: s.defaultTools,
+      tools: s.tools.map((t) => ({
+        name: t.name,
+        version: t.version === "" ? undefined : t.version,
+      })),
+      mounts: [
+        ...d.mounts.filter((m) => m.fromIdentity),
+        ...s.mounts.map((m) => ({ ...m, fromIdentity: false })),
+      ],
+      ports: [
+        ...d.ports.filter((p) => !p.rule),
+        ...s.portForwards.map((p) => ({
+          protocol: "tcp",
+          guestPort: p.guest,
+          rule: true,
+          lan: p.lan,
+        })),
+      ],
+    });
     machines = machines.map((m) => (m.name === name ? { ...m, display, identity } : m));
     configSaves.set(name, (configSaves.get(name) ?? 0) + 1);
     const version = configVersion(name);
@@ -457,6 +524,8 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
       emit("cagod:connection", { connected });
     },
     saved,
+    proxyPasswords,
+    folderStarts,
     setHostChecks(checks) {
       hostChecks = checks;
     },
@@ -493,6 +562,7 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
       settingsSaves++;
     },
     settings: copy,
+    uiPrefs: () => ({ language: langChoice, terminalHeight }),
   };
 
   function operation(op: "start" | "stop", name: string): Promise<void> {
@@ -517,13 +587,12 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
   const api: Api = {
     ...catalogApi({
       templates: structuredClone(opts.templates ?? sampleTemplates()),
-      tools: structuredClone(opts.tools ?? sampleTools()),
+      tools,
       templateProblems: opts.templateProblems ?? [],
       toolProblems: opts.toolProblems ?? [],
     }),
     app: {
-      info: () =>
-        Promise.resolve({ lang: opts.lang ?? "en", version: opts.version ?? "0.0.0-fake" }),
+      info: () => Promise.resolve({ lang: language().lang, version: opts.version ?? "0.0.0-fake" }),
       cagod: () => Promise.resolve(opts.cagod ?? { ready: true }),
     },
     machines: {
@@ -556,6 +625,41 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
           saved.push([name, yaml]);
           return next;
         }),
+      setProxyPassword: (name, password) =>
+        attempt(() => {
+          const text = configText(name);
+          if (text === undefined) throw new ApiError("not-found", `${name} does not exist.`);
+          const { egress } = yamlToSettings(text);
+          if (egress.mode !== EgressMode.EgressProxy || !/\/\/[^/@]+@/.test(egress.proxy)) {
+            throw new ApiError("no-proxy-user", `Machine ${name} has no proxy with a username.`);
+          }
+          if (proxyPasswordFailures > 0) {
+            proxyPasswordFailures--;
+            throw new ApiError(
+              "secret-store",
+              "The host credential store cannot be reached: see cago doctor.",
+            );
+          }
+          proxyPasswords[name] = password;
+        }),
+      toolPlan: (s) => attempt(() => planTools(s, tools, hostLocale.language, opts.lang ?? "en")),
+      localeChoices: () =>
+        Promise.resolve({
+          hostLanguage: hostLocale.language,
+          hostTimezone: hostLocale.timezone,
+          languages: [
+            { value: "en_US.UTF-8", label: "English (United States)" },
+            { value: "zh_CN.UTF-8", label: "中文（简体）" },
+            { value: "ja_JP.UTF-8", label: "日本語" },
+            { value: "ko_KR.UTF-8", label: "한국어" },
+            { value: "de_DE.UTF-8", label: "Deutsch" },
+          ],
+          timezones: ["UTC", "Asia/Shanghai", "Asia/Tokyo", "Europe/Berlin", "America/New_York"],
+        }),
+      chooseMountFolder: (start) => {
+        folderStarts.push(start);
+        return Promise.resolve(opts.chosenFolder ?? "D:/code/app");
+      },
       create: (yaml) =>
         attempt(() => {
           const { name, settings: s } = toCreate(
@@ -813,6 +917,27 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
         settings = { ...settings, storageDir: dir };
         settingsSaves++;
         return copy();
+      },
+    },
+    prefs: {
+      get: () => Promise.resolve({ language: language(), terminalHeight }),
+      setLanguage: (choice) => {
+        if (opts.langFromEnv === true) {
+          return Promise.reject(
+            new ApiError(
+              "language-from-env",
+              "The language is set by the environment variable CAGO_LANG.",
+            ),
+          );
+        }
+        langChoice = choice;
+        // As the Go side: what it translated is read again.
+        emit("ui:reload", {});
+        return Promise.resolve(language());
+      },
+      setTerminalHeight: (height) => {
+        terminalHeight = height;
+        return Promise.resolve();
       },
     },
   };

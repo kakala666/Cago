@@ -1,0 +1,276 @@
+// Editing the rest of a Machine's settings: mounts, port forwards, egress,
+// tools and locale.
+import { screen, waitFor, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import {
+  EgressMode,
+  ImageKind,
+  MachineState,
+  type FakeOptions,
+  type MachineDetail,
+} from "../../lib/api";
+import { renderApp } from "../../test/renderApp";
+
+vi.mock("../../kit/YamlEditor/YamlEditor", async () => ({
+  YamlEditor: (await import("../../test/fakeYamlEditor")).FakeYamlEditor,
+}));
+
+const work: MachineDetail = {
+  name: "work",
+  resources: { cpus: 4, memory: "8GiB", disk: "100GiB" },
+  image: ImageKind.ImageGolden,
+  egress: { mode: EgressMode.EgressDirect },
+  hostAccess: [],
+  defaultTools: true,
+  tools: [],
+  installedTools: [],
+  ports: [],
+  mounts: [],
+};
+
+const workYaml = `apiVersion: cago/v1
+kind: Machine
+name: work
+resources:
+  cpus: 4
+  memory: 8GiB
+  disk: 100GiB
+egress:
+  mode: direct
+mounts: [{"host":"D:/data","target":"/data"}]
+portForwards: [{"guest":5432,"host":15432}]
+env:
+  EDITOR: vim
+`;
+
+async function openEditor(opts: Partial<FakeOptions> & { yaml?: string } = {}) {
+  const r = await renderApp("/machines/work", {
+    machines: [{ name: "work", state: MachineState.MachineStopped, ports: 0 }],
+    details: { work },
+    configs: { work: opts.yaml ?? workYaml },
+    manual: true,
+    ...opts,
+  });
+  const page = await screen.findByRole("article");
+  await r.user.click(
+    await within(page).findByRole("button", { name: opts.lang === "zh" ? "编辑" : "Edit" }),
+  );
+  await screen.findByRole("tab", { name: opts.lang === "zh" ? "表单" : "Form" });
+  return r;
+}
+
+const section = (name: string) => screen.getByRole("region", { name });
+const savedYaml = (fake: { saved: [string, string][] }) => fake.saved.at(-1)?.[1] ?? "";
+
+describe("editing mounts", () => {
+  it("adds a mount, browsing for its folder, and removes one", async () => {
+    const { user, fake } = await openEditor({ chosenFolder: "D:/code/app" });
+    const mounts = section("Mounts");
+    expect(within(mounts).getByRole("group", { name: "Mount 1" })).toBeVisible();
+
+    await user.click(within(mounts).getByRole("button", { name: "Add a mount" }));
+    const added = within(mounts).getByRole("group", { name: "Mount 2" });
+    await user.click(within(added).getByRole("button", { name: "Browse…" }));
+    await waitFor(() => {
+      expect(within(added).getByLabelText("Host folder")).toHaveValue("D:/code/app");
+    });
+    await user.type(within(added).getByLabelText("Path in the machine"), "/work/app");
+    await user.click(within(added).getByRole("switch", { name: "Writable" }));
+    await user.click(within(added).getByRole("switch", { name: "Sync" }));
+    await user.click(
+      within(within(mounts).getByRole("group", { name: "Mount 1" })).getByRole("button", {
+        name: "Remove this mount",
+      }),
+    );
+
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    await screen.findByText("They take effect the next time it starts.");
+    const yaml = savedYaml(fake);
+    expect(yaml).toContain('"host":"D:/code/app","target":"/work/app","writable":true,"sync":true');
+    expect(yaml).not.toContain("/data");
+    expect(yaml).toContain("EDITOR: vim");
+  });
+
+  it("shows cagod's refusal of a synced home directory at the top", async () => {
+    const { user, fake } = await openEditor();
+    const mounts = section("Mounts");
+    const first = within(mounts).getByRole("group", { name: "Mount 1" });
+    await user.clear(within(first).getByLabelText("Path in the machine"));
+    await user.type(within(first).getByLabelText("Path in the machine"), "/home/cago");
+    await user.click(within(first).getByRole("switch", { name: "Sync" }));
+
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("covers the home directory");
+    expect(fake.saved).toHaveLength(0);
+  });
+});
+
+describe("editing port forwards", () => {
+  it("adds and removes rules, which take effect at the next start", async () => {
+    const { user, fake } = await openEditor();
+    const ports = section("Port forwards");
+    await user.click(
+      within(within(ports).getByRole("group", { name: "Port forward 1" })).getByRole("button", {
+        name: "Remove this port forward",
+      }),
+    );
+    await user.click(within(ports).getByRole("button", { name: "Add a port forward" }));
+    const added = within(ports).getByRole("group", { name: "Port forward 1" });
+    await user.type(within(added).getByLabelText("Port in the machine"), "3000");
+    await user.type(within(added).getByLabelText("Port on the host"), "3001");
+    await user.click(within(added).getByRole("switch", { name: "Open to the local network" }));
+
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    await screen.findByText("They take effect the next time it starts.");
+    const yaml = savedYaml(fake);
+    expect(yaml).toContain('portForwards: [{"guest":3000,"host":3001,"lan":true}]');
+    expect(yaml).not.toContain("5432");
+  });
+});
+
+describe("editing the egress", () => {
+  it("asks for the proxy's address, and its password apart, only for a proxy", async () => {
+    const { user, fake } = await openEditor();
+    const egress = section("Egress");
+    expect(within(egress).queryByLabelText("Proxy address")).toBeNull();
+
+    await user.selectOptions(within(egress).getByLabelText("Egress"), "proxy");
+    expect(within(egress).queryByLabelText("Proxy password")).toBeNull();
+    await user.type(
+      within(egress).getByLabelText("Proxy address"),
+      "http://alice@proxy.example:3128",
+    );
+    await user.type(within(egress).getByLabelText("Proxy password"), "hunter2");
+
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    await screen.findByText("They take effect the next time it starts.");
+    const yaml = savedYaml(fake);
+    expect(yaml).toContain("mode: proxy");
+    expect(yaml).toContain("proxy: http://alice@proxy.example:3128");
+    expect(yaml).not.toContain("hunter2");
+    expect(fake.proxyPasswords).toEqual({ work: "hunter2" });
+  });
+
+  it("offers to retry a password that could not be stored, the settings saved", async () => {
+    const { user, fake } = await openEditor({ failProxyPasswords: 1 });
+    const egress = section("Egress");
+    await user.selectOptions(within(egress).getByLabelText("Egress"), "proxy");
+    await user.type(
+      within(egress).getByLabelText("Proxy address"),
+      "http://alice@proxy.example:3128",
+    );
+    await user.type(within(egress).getByLabelText("Proxy password"), "hunter2");
+
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("The settings are saved, but not the proxy password");
+    expect(alert).toHaveTextContent("credential store cannot be reached");
+    expect(fake.saved).toHaveLength(1);
+    await user.click(within(alert).getByRole("button", { name: "Retry" }));
+    await screen.findByText("They take effect the next time it starts.");
+    expect(fake.proxyPasswords).toEqual({ work: "hunter2" });
+  });
+});
+
+describe("editing the tools", () => {
+  it("shows the default tools as a group with one switch", async () => {
+    const { user, fake } = await openEditor();
+    const tools = section("Tools");
+    const defaults = within(tools).getByRole("group", { name: "Default tools" });
+    expect(within(defaults).getByText("Node.js and npm")).toBeVisible();
+    expect(within(defaults).queryByRole("switch", { name: "node" })).toBeNull();
+
+    // A default tool's version is set on its own.
+    await user.selectOptions(within(defaults).getByLabelText("node version"), "22");
+    await user.click(within(defaults).getByRole("switch", { name: "Install the default tools" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    await screen.findByText("They take effect the next time it starts.");
+    const yaml = savedYaml(fake);
+    expect(yaml).toContain("defaultTools: false");
+    expect(yaml).toContain('tools: [{"node":"22"}]');
+  });
+
+  it("brings the tools a chosen one requires, without choosing them", async () => {
+    const { user, fake } = await openEditor();
+    const tools = section("Tools");
+    await user.click(
+      within(within(tools).getByRole("group", { name: "Default tools" })).getByRole("switch", {
+        name: "Install the default tools",
+      }),
+    );
+
+    await user.click(within(tools).getByRole("switch", { name: "claude-code" }));
+
+    expect(await within(tools).findByText("Comes with claude-code")).toBeVisible();
+    await user.click(
+      within(tools).getByRole("switch", { name: "Update claude-code at every start" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByText("They take effect the next time it starts.");
+    expect(savedYaml(fake)).toContain('tools: [{"claude-code":{"update":true}}]');
+  });
+});
+
+describe("editing the locale", () => {
+  it("follows the host by default, showing the host's", async () => {
+    await openEditor({ hostLocale: { language: "de_DE.UTF-8", timezone: "Europe/Berlin" } });
+    const locale = section("Locale");
+    expect(within(locale).getByLabelText("Language")).toHaveValue("");
+    expect(
+      await within(locale).findByPlaceholderText("Follow the host: de_DE.UTF-8"),
+    ).toBeVisible();
+    expect(within(locale).getByPlaceholderText("Follow the host: Europe/Berlin")).toBeVisible();
+  });
+
+  it("says when the host's is not known", async () => {
+    await openEditor({ hostLocale: { language: "", timezone: "" } });
+    const locale = section("Locale");
+    // The language and the time zone both.
+    expect(
+      await within(locale).findAllByPlaceholderText("Follow the host: the image's default"),
+    ).toHaveLength(2);
+  });
+
+  it("says Chinese fonts come with the language only without the default tools", async () => {
+    const { user, fake } = await openEditor({
+      hostLocale: { language: "en_US.UTF-8", timezone: "UTC" },
+    });
+    const locale = section("Locale");
+    await user.type(within(locale).getByLabelText("Language"), "ja_JP.UTF-8");
+    await user.type(within(locale).getByLabelText("Time zone"), "Asia/Tokyo");
+    // The default tools have the fonts.
+    await new Promise((r) => setTimeout(r, 50));
+    expect(within(locale).queryByText(/fonts selected automatically/)).toBeNull();
+
+    await user.click(
+      within(section("Tools")).getByRole("switch", { name: "Install the default tools" }),
+    );
+
+    expect(
+      await within(locale).findByText("CJK fonts selected automatically (cjk-fonts)"),
+    ).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByText("They take effect the next time it starts.");
+    expect(savedYaml(fake)).toContain("language: ja_JP.UTF-8");
+    expect(savedYaml(fake)).toContain("timezone: Asia/Tokyo");
+  });
+
+  it("is in Chinese too", async () => {
+    const { user } = await openEditor({ lang: "zh" });
+    const tools = section("工具");
+    await user.click(within(tools).getByRole("switch", { name: "安装默认工具" }));
+    const locale = section("区域设置");
+    await user.type(within(locale).getByLabelText("语言"), "zh_CN.UTF-8");
+    expect(await within(locale).findByText("已自动选中中文字体（cjk-fonts）")).toBeVisible();
+    expect(section("挂载")).toBeVisible();
+    expect(section("端口转发")).toBeVisible();
+    expect(section("出口")).toBeVisible();
+  });
+});

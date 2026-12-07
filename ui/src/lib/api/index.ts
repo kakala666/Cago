@@ -27,6 +27,8 @@ export {
   queryKeys,
   useApi,
   useAppInfo,
+  useSetLanguage,
+  useUIPrefs,
   useCagodStatus,
   useWritesBlocked,
   useMachineDetail,
@@ -50,12 +52,14 @@ export {
   useCreateIdentity,
   useDeleteIdentity,
   useIdentitySecret,
+  useToolPlan,
+  useLocaleChoices,
   useTemplates,
   useTemplateConfig,
   useTools,
   useToolDetail,
 } from "./context";
-export { type FakeTool } from "./fakeCatalog";
+export { type FakeTool } from "./fakeTools";
 
 /**
  * The Api for this run: in fake mode (`vite --mode fake`) the fake one with

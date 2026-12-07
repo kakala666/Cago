@@ -9,6 +9,7 @@ import * as SettingsService from "./settingsservice.js";
 import * as SnapshotService from "./snapshotservice.js";
 import * as TemplateService from "./templateservice.js";
 import * as ToolService from "./toolservice.js";
+import * as UIPrefsService from "./uiprefsservice.js";
 export {
     AppService,
     HostCheckService,
@@ -17,7 +18,8 @@ export {
     SettingsService,
     SnapshotService,
     TemplateService,
-    ToolService
+    ToolService,
+    UIPrefsService
 };
 
 export {
@@ -25,6 +27,7 @@ export {
     EgressMode,
     HostCheckStatus,
     ImageKind,
+    LanguageChoice,
     MachineState,
     Operation,
     StartStage,
@@ -38,6 +41,7 @@ export type {
     CagodStatus,
     Created,
     Egress,
+    EgressSettings,
     EnvVar,
     Failure,
     GitSettings,
@@ -50,7 +54,11 @@ export type {
     IdentityRow,
     IdentitySettings,
     InstalledTool,
+    Language,
     LoadProblem,
+    LocaleChoices,
+    LocaleOption,
+    LocaleSettings,
     MachineConfig,
     MachineConfigEvent,
     MachineDetail,
@@ -58,12 +66,15 @@ export type {
     MachineSettings,
     MachineStateEvent,
     Mount,
+    MountSettings,
     MountSync,
     MountSyncEvent,
     NewMachineConfig,
     PortChangedEvent,
     PortForward,
+    PortForwardSettings,
     ReloadEvent,
+    RequiredTool,
     ResourceSettings,
     Resources,
     SSHSettings,
@@ -83,6 +94,10 @@ export type {
     ToolDetail,
     ToolList,
     ToolMachine,
+    ToolOption,
+    ToolPlan,
     ToolRow,
+    ToolSettings,
+    UIPrefs,
     VersionMismatch
 } from "./models.js";

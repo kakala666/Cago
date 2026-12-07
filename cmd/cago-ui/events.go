@@ -25,8 +25,10 @@ func init() {
 }
 
 // emitter emits internal/ui's events through Wails.
-type emitter struct{ events *application.EventManager }
+type emitter struct {
+	events *application.EventManager // set once the app exists, before it runs
+}
 
-func (e emitter) Emit(ev ui.Event) {
+func (e *emitter) Emit(ev ui.Event) {
 	e.events.Emit(ev.EventName(), ev)
 }

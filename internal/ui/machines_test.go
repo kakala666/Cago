@@ -44,7 +44,7 @@ func TestMachineList(t *testing.T) {
 		{Protocol: "tcp", Guest: "0.0.0.0:5432", Host: "127.0.0.1:15432"},
 	})
 
-	rows, err := ui.NewMachineService(connect(t, d, i18n.English)).List(ctx)
+	rows, err := ui.NewMachineService(connect(t, d, i18n.English), &picker{}).List(ctx)
 	assert.NilError(t, err)
 	assert.DeepEqual(t, rows, []ui.MachineRow{
 		{Name: "play", State: ui.MachineNotCreated},
@@ -55,7 +55,7 @@ func TestMachineList(t *testing.T) {
 func TestMachineList_None(t *testing.T) {
 	t.Parallel()
 	d := cagodtest.New(t, cagodtest.Options{})
-	rows, err := ui.NewMachineService(connect(t, d, i18n.English)).List(t.Context())
+	rows, err := ui.NewMachineService(connect(t, d, i18n.English), &picker{}).List(t.Context())
 	assert.NilError(t, err)
 	assert.Assert(t, rows != nil, "an empty list, not null, for the frontend")
 	assert.Equal(t, len(rows), 0)

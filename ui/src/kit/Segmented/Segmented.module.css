@@ -17,7 +17,7 @@
   font-size: var(--text-sm);
   cursor: pointer;
 
-  &:hover {
+  &:hover:not([data-disabled]) {
     color: var(--ink);
   }
 
@@ -25,5 +25,10 @@
     background: var(--surface-raised);
     color: var(--ink);
     font-weight: var(--weight-medium);
+  }
+
+  &[data-disabled] {
+    color: var(--text-faint);
+    cursor: default;
   }
 }

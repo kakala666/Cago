@@ -3,6 +3,7 @@
 // Machines' and Identities' editors fill with their own sections.
 export {
   ConfigEditor,
+  type AsideEdit,
   type ConfigEditorProps,
   type EditableConfig,
   type EditorBinding,

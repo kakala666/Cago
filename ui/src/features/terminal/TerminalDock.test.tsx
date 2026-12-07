@@ -237,4 +237,24 @@ describe("the terminal panel", () => {
     await user.keyboard("{ArrowUp}");
     expect(edge).toHaveAttribute("aria-valuenow", "304");
   });
+
+  it("keeps its height for the next time the UI opens", async () => {
+    const first = await renderApp("/machines", { machines });
+    await row("work");
+    await first.user.keyboard("{Control>}`{/Control}");
+    within(dock()).getByRole("separator", { name: "Height of the terminal panel" }).focus();
+    await first.user.keyboard("{ArrowUp}{ArrowUp}");
+    await waitFor(() => {
+      expect(first.fake.uiPrefs().terminalHeight).toBe(328);
+    });
+    first.unmount();
+
+    // The next run of the UI reads it from ui.yaml.
+    const next = await renderApp("/machines", { machines, terminalHeight: 328 });
+    await row("work");
+    await next.user.keyboard("{Control>}`{/Control}");
+    expect(
+      within(dock()).getByRole("separator", { name: "Height of the terminal panel" }),
+    ).toHaveAttribute("aria-valuenow", "328");
+  });
 });

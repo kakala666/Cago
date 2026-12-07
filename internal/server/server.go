@@ -36,9 +36,13 @@ func New(svc *app.Service, versions Versions) *Server {
 	return &Server{svc: svc, versions: versions}
 }
 
-// GetVersion reports the Cago and Lima versions.
+// GetVersion reports the Cago and Lima versions, and the host's locale.
 func (s *Server) GetVersion(context.Context, *cagov1.GetVersionRequest) (*cagov1.GetVersionResponse, error) {
-	return &cagov1.GetVersionResponse{Cago: s.versions.Cago, Lima: s.versions.Lima}, nil
+	locale := s.svc.HostLocale()
+	return &cagov1.GetVersionResponse{
+		Cago: s.versions.Cago, Lima: s.versions.Lima,
+		HostLanguage: locale.Language.String(), HostTimezone: locale.Timezone.String(),
+	}, nil
 }
 
 // CheckHost runs the Host Checks.

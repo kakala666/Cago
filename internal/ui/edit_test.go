@@ -32,7 +32,7 @@ func newEditRig(t *testing.T, lang i18n.Lang) editRig {
 	t.Helper()
 	d := cagodtest.New(t, cagodtest.Options{})
 	ctx := t.Context()
-	r := editRig{d: d, s: ui.NewMachineService(connect(t, d, lang)), code: filepath.Join(t.TempDir(), "code")}
+	r := editRig{d: d, s: ui.NewMachineService(connect(t, d, lang), &picker{}), code: filepath.Join(t.TempDir(), "code")}
 	for _, id := range []string{"personal", "client"} {
 		_, err := d.Client.CreateIdentity(ctx, &cagov1.CreateIdentityRequest{Name: id})
 		assert.NilError(t, err)
@@ -71,12 +71,20 @@ func (r editRig) yamlOf(t *testing.T, name string) string {
 	return resp.GetYaml()
 }
 
-var workSettings = ui.MachineSettings{
-	DisplayName: "Client project",
-	Identity:    "personal",
-	Resources:   ui.ResourceSettings{CPUs: 4, Memory: "8GiB", Disk: "100GiB"},
-	AutoStart:   true,
-	IdleStop:    "30m",
+// settings are work's settings as the form shows them.
+func (r editRig) settings() ui.MachineSettings {
+	return ui.MachineSettings{
+		DisplayName:  "Client project",
+		Identity:     "personal",
+		Resources:    ui.ResourceSettings{CPUs: 4, Memory: "8GiB", Disk: "100GiB"},
+		Mounts:       []ui.MountSettings{{Host: filepath.ToSlash(r.code), Target: "/work/app"}},
+		PortForwards: []ui.PortForwardSettings{},
+		Egress:       ui.EgressSettings{Mode: ui.EgressDirect},
+		DefaultTools: true,
+		Tools:        []ui.ToolSettings{},
+		AutoStart:    true,
+		IdleStop:     "30m",
+	}
 }
 
 func TestMachineConfig_ReadsTheYAMLAndTheForm(t *testing.T) {
@@ -87,7 +95,99 @@ func TestMachineConfig_ReadsTheYAMLAndTheForm(t *testing.T) {
 
 	assert.NilError(t, err)
 	assert.Equal(t, got.YAML, r.yamlOf(t, "work"), "the whole text, as cagod gives it")
-	assert.DeepEqual(t, got.Settings, workSettings)
+	assert.DeepEqual(t, got.Settings, r.settings())
+}
+
+func TestMachineConfig_FormEditsMountsPortsEgressToolsAndLocale(t *testing.T) {
+	t.Parallel()
+	r := newEditRig(t, i18n.English)
+	changed := r.settings()
+	changed.Mounts = append(changed.Mounts, ui.MountSettings{Host: filepath.ToSlash(filepath.Join(t.TempDir(), "notes")), Target: "/work/notes", Writable: true, Sync: true})
+	changed.PortForwards = []ui.PortForwardSettings{{Guest: 3000}, {Guest: 8080, Host: 18080, LAN: true}}
+	changed.Egress = ui.EgressSettings{Mode: ui.EgressProxy, Proxy: "http://alice@proxy.example:3128"}
+	changed.DefaultTools = false
+	changed.Tools = []ui.ToolSettings{{Name: "node", Version: "22"}, {Name: "claude-code", Update: true}, {Name: "bun"}}
+	changed.Locale = ui.LocaleSettings{Language: "zh_CN.UTF-8", Timezone: "Asia/Shanghai"}
+
+	after, err := r.s.SettingsToYAML(r.yamlOf(t, "work"), changed)
+
+	assert.NilError(t, err)
+	m, err := config.ParseMachine([]byte(after))
+	assert.NilError(t, err)
+	assert.Equal(t, len(m.Layer.Mounts), 2)
+	assert.Equal(t, m.Layer.Mounts[1].Target.String(), "/work/notes")
+	assert.Assert(t, m.Layer.Mounts[1].Writable && m.Layer.Mounts[1].Sync)
+	assert.Equal(t, len(m.PortForwards), 2)
+	assert.Equal(t, m.PortForwards[0].Host.Number(), uint16(3000), "the same port on the host when none is given")
+	assert.Equal(t, m.PortForwards[1].Host.Number(), uint16(18080))
+	assert.Assert(t, m.PortForwards[1].LAN)
+	p, ok := m.Egress.Proxy()
+	assert.Assert(t, ok)
+	assert.Equal(t, p.String(), "http://alice@proxy.example:3128")
+	assert.Assert(t, !m.DefaultTools)
+	assert.Equal(t, len(m.Tools), 3)
+	assert.Equal(t, m.Tools[0].Version, "22")
+	assert.Assert(t, m.Tools[1].Update)
+	assert.Equal(t, m.Locale.Language.String(), "zh_CN.UTF-8")
+	assert.Equal(t, m.Locale.Timezone.String(), "Asia/Shanghai")
+	assert.DeepEqual(t, m.Layer.Env, map[string]string{"EDITOR": "vim"})
+
+	back, err := r.s.YAMLToSettings(after)
+	assert.NilError(t, err)
+	assert.DeepEqual(t, back, changed)
+}
+
+func TestMachineConfig_FormRemovesListsAndGoesBackToDefaults(t *testing.T) {
+	t.Parallel()
+	r := newEditRig(t, i18n.English)
+	busy := r.settings()
+	busy.PortForwards = []ui.PortForwardSettings{{Guest: 3000}}
+	busy.Egress = ui.EgressSettings{Mode: ui.EgressProxy, Proxy: "http://proxy.example:3128"}
+	busy.DefaultTools = false
+	busy.Tools = []ui.ToolSettings{{Name: "bun"}}
+	busy.Locale = ui.LocaleSettings{Language: "ja_JP.UTF-8"}
+	text, err := r.s.SettingsToYAML(r.yamlOf(t, "work"), busy)
+	assert.NilError(t, err)
+	plain := r.settings()
+	plain.Mounts = []ui.MountSettings{}
+
+	after, err := r.s.SettingsToYAML(text, plain)
+
+	assert.NilError(t, err)
+	for _, field := range []string{"mounts", "portForwards", "proxy", "defaultTools", "tools", "locale"} {
+		assert.Assert(t, !strings.Contains(after, field+":"), "%s left in\n%s", field, after)
+	}
+	back, err := r.s.YAMLToSettings(after)
+	assert.NilError(t, err)
+	assert.DeepEqual(t, back, plain)
+}
+
+func TestMachineConfig_FormEgressAndLocaleErrorsNameTheirField(t *testing.T) {
+	t.Parallel()
+	r := newEditRig(t, i18n.English)
+	for _, tc := range []struct {
+		change func(*ui.MachineSettings)
+		field  string
+	}{
+		{func(s *ui.MachineSettings) { s.Egress = ui.EgressSettings{Mode: ui.EgressProxy} }, "egress.proxy"},
+		{func(s *ui.MachineSettings) {
+			s.Egress = ui.EgressSettings{Mode: ui.EgressProxy, Proxy: "http://alice:pw@proxy.example:3128"}
+		}, "egress.proxy"},
+		{func(s *ui.MachineSettings) { s.Locale.Language = "Chinese" }, "locale.language"},
+		{func(s *ui.MachineSettings) { s.Mounts[0].Target = "work" }, "mounts[0].target"},
+		{func(s *ui.MachineSettings) {
+			s.PortForwards = []ui.PortForwardSettings{{Guest: 3000}, {Guest: 70000}}
+		}, "portForwards[1].guest"},
+	} {
+		bad := r.settings()
+		tc.change(&bad)
+
+		_, err := r.s.SettingsToYAML(r.yamlOf(t, "work"), bad)
+
+		uiErr, ok := errors.AsType[*ui.ServiceError](err)
+		assert.Assert(t, ok, "%s: got %v", tc.field, err)
+		assert.Equal(t, uiErr.Field, tc.field)
+	}
 }
 
 func TestMachineConfig_FormDefaults(t *testing.T) {
@@ -95,7 +195,7 @@ func TestMachineConfig_FormDefaults(t *testing.T) {
 	d := cagodtest.New(t, cagodtest.Options{})
 	_, err := d.Client.CreateMachine(t.Context(), &cagov1.CreateMachineRequest{Name: "plain"})
 	assert.NilError(t, err)
-	s := ui.NewMachineService(connect(t, d, i18n.English))
+	s := ui.NewMachineService(connect(t, d, i18n.English), &picker{})
 
 	got, err := s.Config(t.Context(), "plain")
 
@@ -112,13 +212,10 @@ func TestMachineConfig_FormToYAMLKeepsWhatTheFormDoesNotCover(t *testing.T) {
 	t.Parallel()
 	r := newEditRig(t, i18n.English)
 	before := r.yamlOf(t, "work")
-	changed := ui.MachineSettings{
-		DisplayName: "Renamed",
-		Identity:    "client",
-		Resources:   ui.ResourceSettings{CPUs: 6, Memory: "12GiB", Disk: "200GiB"},
-		AutoStart:   false,
-		IdleStop:    "2h",
-	}
+	changed := r.settings()
+	changed.DisplayName, changed.Identity = "Renamed", "client"
+	changed.Resources = ui.ResourceSettings{CPUs: 6, Memory: "12GiB", Disk: "200GiB"}
+	changed.AutoStart, changed.IdleStop = false, "2h"
 
 	after, err := r.s.SettingsToYAML(before, changed)
 
@@ -148,7 +245,7 @@ func TestMachineConfig_FormToYAMLKeepsWhatTheFormDoesNotCover(t *testing.T) {
 func TestMachineConfig_FormClearsOptionalFields(t *testing.T) {
 	t.Parallel()
 	r := newEditRig(t, i18n.English)
-	cleared := workSettings
+	cleared := r.settings()
 	cleared.DisplayName, cleared.Identity, cleared.IdleStop = "", "", ""
 
 	after, err := r.s.SettingsToYAML(r.yamlOf(t, "work"), cleared)
@@ -165,7 +262,7 @@ func TestMachineConfig_FormClearsOptionalFields(t *testing.T) {
 func TestMachineConfig_InvalidFormValueNamesItsField(t *testing.T) {
 	t.Parallel()
 	r := newEditRig(t, i18n.English)
-	bad := workSettings
+	bad := r.settings()
 	bad.Resources.Memory = "lots"
 
 	_, err := r.s.SettingsToYAML(r.yamlOf(t, "work"), bad)
@@ -205,9 +302,9 @@ func TestMachineConfig_YAMLFieldErrorNamesFieldAndLine(t *testing.T) {
 func TestMachineConfig_Save(t *testing.T) {
 	t.Parallel()
 	r := newEditRig(t, i18n.English)
-	text, err := r.s.SettingsToYAML(r.yamlOf(t, "work"), ui.MachineSettings{
-		Resources: ui.ResourceSettings{CPUs: 2, Memory: "4GiB", Disk: "150GiB"},
-	})
+	want := r.settings()
+	want.Resources = ui.ResourceSettings{CPUs: 2, Memory: "4GiB", Disk: "150GiB"}
+	text, err := r.s.SettingsToYAML(r.yamlOf(t, "work"), want)
 	assert.NilError(t, err)
 
 	_, err = r.s.SaveConfig(t.Context(), "work", text, "")
@@ -215,9 +312,7 @@ func TestMachineConfig_Save(t *testing.T) {
 
 	got, err := r.s.Config(t.Context(), "work")
 	assert.NilError(t, err)
-	assert.DeepEqual(t, got.Settings, ui.MachineSettings{
-		Resources: ui.ResourceSettings{CPUs: 2, Memory: "4GiB", Disk: "150GiB"},
-	})
+	assert.DeepEqual(t, got.Settings, want)
 }
 
 func TestMachineConfig_SaveErrorNamesFieldAndLine(t *testing.T) {
@@ -292,4 +387,33 @@ func lineOf(t *testing.T, text, part string) int {
 	}
 	assert.Assert(t, false, "no line with %q in\n%s", part, text)
 	return 0
+}
+
+func TestMachineConfig_ProxyPasswordIsASecret(t *testing.T) {
+	t.Parallel()
+	r := newEditRig(t, i18n.English)
+	settings := r.settings()
+	settings.Egress = ui.EgressSettings{Mode: ui.EgressProxy, Proxy: "http://alice@proxy.example:3128"}
+	text, err := r.s.SettingsToYAML(r.yamlOf(t, "work"), settings)
+	assert.NilError(t, err)
+	_, err = r.s.SaveConfig(t.Context(), "work", text, "")
+	assert.NilError(t, err)
+
+	err = r.s.SetProxyPassword(t.Context(), "work", "hunter2")
+
+	assert.NilError(t, err)
+	assert.DeepEqual(t, r.d.Secrets.All(), map[string]string{"proxy/work/password": "hunter2"})
+	assert.Assert(t, !strings.Contains(r.yamlOf(t, "work"), "hunter2"), "not in the configuration")
+}
+
+func TestMachineConfig_ProxyPasswordNeedsAProxyUser(t *testing.T) {
+	t.Parallel()
+	r := newEditRig(t, i18n.English)
+
+	err := r.s.SetProxyPassword(t.Context(), "work", "hunter2")
+
+	uiErr, ok := errors.AsType[*ui.ServiceError](err)
+	assert.Assert(t, ok, "got %v", err)
+	assert.Equal(t, uiErr.Code, "no-proxy-user")
+	assert.Equal(t, len(r.d.Secrets.All()), 0)
 }

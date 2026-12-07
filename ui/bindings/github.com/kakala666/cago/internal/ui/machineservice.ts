@@ -15,6 +15,15 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 import * as $models from "./models.js";
 
 /**
+ * ChooseMountFolder asks the user for a host folder to mount, with the
+ * system's dialog opened at start ("" for the system's choice). It returns
+ * "" when the user cancels.
+ */
+export function ChooseMountFolder(start: string): $CancellablePromise<string> {
+    return $Call.ByID(862327043, start);
+}
+
+/**
  * Config returns the named Machine's configuration, to edit.
  */
 export function Config(name: string): $CancellablePromise<$models.MachineConfig> {
@@ -46,6 +55,14 @@ export function List(): $CancellablePromise<$models.MachineRow[] | null> {
 }
 
 /**
+ * LocaleChoices returns the languages and time zones to choose from, and
+ * the host's.
+ */
+export function LocaleChoices(): $CancellablePromise<$models.LocaleChoices> {
+    return $Call.ByID(421339871);
+}
+
+/**
  * SaveConfig replaces the named Machine's configuration with the
  * machine.yaml text, if it is still at version, the one the text was read
  * at (code config-changed if not; "" not to check), and returns the version
@@ -55,6 +72,15 @@ export function List(): $CancellablePromise<$models.MachineRow[] | null> {
  */
 export function SaveConfig(name: string, text: string, version: string): $CancellablePromise<string> {
     return $Call.ByID(1296363032, name, text, version);
+}
+
+/**
+ * SetProxyPassword stores the password of the named Machine's proxy in the
+ * credential store. It is never written in the configuration: save the
+ * proxy, with its username, first (code no-proxy-user otherwise).
+ */
+export function SetProxyPassword(name: string, password: string): $CancellablePromise<void> {
+    return $Call.ByID(4098574478, name, password);
 }
 
 /**
@@ -80,6 +106,14 @@ export function Start(name: string): $CancellablePromise<void> {
  */
 export function Stop(name: string): $CancellablePromise<void> {
     return $Call.ByID(657713467, name);
+}
+
+/**
+ * ToolPlan returns what the Tools of settings come to: settings'
+ * DefaultTools, Tools and language (the host's when it follows the host).
+ */
+export function ToolPlan(settings: $models.MachineSettings): $CancellablePromise<$models.ToolPlan> {
+    return $Call.ByID(2168780554, settings);
 }
 
 /**

@@ -22,10 +22,20 @@ import type {
   SecretChange as GoSecretChange,
   SSHSettings as GoSSHSettings,
   InstalledTool as GoInstalledTool,
-  MachineConfig,
+  EgressSettings,
+  LocaleChoices as GoLocaleChoices,
+  LocaleOption,
+  LocaleSettings,
+  MachineConfig as GoMachineConfig,
   MachineConfigEvent,
-  MachineSettings,
+  MachineSettings as GoMachineSettings,
+  MountSettings,
+  PortForwardSettings,
+  RequiredTool as GoRequiredTool,
   ResourceSettings,
+  ToolOption as GoToolOption,
+  ToolPlan as GoToolPlan,
+  ToolSettings,
   MachineDetail as GoMachineDetail,
   MachineRow,
   MachineStateEvent,
@@ -41,7 +51,7 @@ import type {
   Settings as GoSettings,
   Snapshot,
   SnapshotEvent,
-  NewMachineConfig,
+  NewMachineConfig as GoNewMachineConfig,
   TemplateConfig as GoTemplateConfig,
   TemplateMachine as GoTemplateMachine,
   TemplateRow as GoTemplateRow,
@@ -50,6 +60,9 @@ import type {
   ToolMachine as GoToolMachine,
   ToolRow as GoToolRow,
   LoadProblem,
+  Language,
+  LanguageChoice,
+  UIPrefs,
   VersionMismatch,
 } from "../../../bindings/github.com/kakala666/cago/internal/ui/models";
 
@@ -60,6 +73,7 @@ export {
   EgressMode,
   HostCheckStatus,
   ImageKind,
+  LanguageChoice,
   Operation,
   MachineState,
   StartStage,
@@ -79,10 +93,14 @@ export type {
   IdentityMount,
   IdentityRow,
   Script,
-  MachineConfig,
+  EgressSettings,
+  LocaleOption,
+  LocaleSettings,
   MachineConfigEvent,
-  MachineSettings,
+  MountSettings,
+  PortForwardSettings,
   ResourceSettings,
+  ToolSettings,
   MachineRow,
   MachineStateEvent,
   Mount,
@@ -96,9 +114,10 @@ export type {
   Snapshot,
   SnapshotEvent,
   StartProgressEvent,
-  NewMachineConfig,
   LoadProblem,
   ToolChoice,
+  Language,
+  UIPrefs,
   VersionMismatch,
 };
 
@@ -163,6 +182,40 @@ export type IdentityDetail = Omit<
  * the Secrets it declares now, and its version, to go on editing from.
  */
 export type SecretChange = Omit<GoSecretChange, "secrets"> & { secrets: string[] };
+/** The form's part of a configuration; the Go side never sends null lists. */
+export type MachineSettings = Omit<GoMachineSettings, "mounts" | "portForwards" | "tools"> & {
+  mounts: MountSettings[];
+  portForwards: PortForwardSettings[];
+  tools: ToolSettings[];
+};
+
+/** A Machine's configuration, to edit. */
+export type MachineConfig = Omit<GoMachineConfig, "settings"> & { settings: MachineSettings };
+
+/** A new Machine's configuration from a Template, ready to create it from. */
+export type NewMachineConfig = Omit<GoNewMachineConfig, "settings"> & { settings: MachineSettings };
+
+/** A Tool the settings form offers; the Go side never sends null lists. */
+export type ToolOption = Omit<GoToolOption, "versions" | "requires"> & {
+  versions: string[];
+  requires: string[];
+};
+
+/** A Tool that comes only with others. */
+export type RequiredTool = Omit<GoRequiredTool, "requiredBy"> & { requiredBy: string[] };
+
+/** What a choice of Tools comes to; the Go side never sends null lists. */
+export type ToolPlan = Omit<GoToolPlan, "options" | "dependencies" | "localeTools"> & {
+  options: ToolOption[];
+  dependencies: RequiredTool[];
+  localeTools: string[];
+};
+
+/** The languages and time zones to choose from, and the host's. */
+export type LocaleChoices = Omit<GoLocaleChoices, "languages" | "timezones"> & {
+  languages: LocaleOption[];
+  timezones: string[];
+};
 
 /**
  * The configuration of a Machine made from a Template, shaped as a Machine's
@@ -263,6 +316,22 @@ export interface Api {
      */
     saveConfig(name: string, yaml: string, version: string): Promise<string>;
     /**
+     * Stores the password of a Machine's proxy as a secret, never in its
+     * configuration: save the proxy, with its username, first (code
+     * no-proxy-user otherwise).
+     */
+    setProxyPassword(name: string, password: string): Promise<void>;
+    /**
+     * What the form's choice of Tools comes to, worked out as cagod does:
+     * the Tools to choose from, those that come only with others or for the
+     * language, and why it cannot be worked out, if it cannot.
+     */
+    toolPlan(settings: MachineSettings): Promise<ToolPlan>;
+    /** The languages and time zones to offer, and the host's. */
+    localeChoices(): Promise<LocaleChoices>;
+    /** Asks for a folder to mount with the system's dialog, opened at start; "" when canceled. */
+    chooseMountFolder(start: string): Promise<string>;
+    /**
      * Creates a Machine from its whole machine.yaml, which names it, in one
      * step: an invalid one creates nothing and fails with the field and
      * line it is about. Resolves to its name and the version to edit it
@@ -361,6 +430,18 @@ export interface Api {
     chooseStorageDir(): Promise<string>;
     /** Moves the storage to dir, while no machine runs (code machines-running). */
     moveStorage(dir: string): Promise<Settings>;
+  };
+  /** The UI's own preferences, which it keeps in ui.yaml; cagod never sees them. */
+  prefs: {
+    get(): Promise<UIPrefs>;
+    /**
+     * Chooses the UI's language, which the Go side switches to at once, and
+     * then tells the UI to read everything again ("ui:reload"); fails with
+     * code language-from-env while CAGO_LANG decides it.
+     */
+    setLanguage(choice: LanguageChoice): Promise<Language>;
+    /** Saves the terminals' panel's height, in pixels, for the next run. */
+    setTerminalHeight(height: number): Promise<void>;
   };
 }
 

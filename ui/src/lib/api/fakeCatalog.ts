@@ -1,10 +1,11 @@
-// The fake's Templates and Tools: what cagod's catalog and the user's files
-// would give, with sample ones to look at in `pnpm dev:fake`.
+// The fake's Templates and its Tools' pages: what cagod's catalog and the
+// user's files would give, with sample Templates to look at in
+// `pnpm dev:fake` (the sample Tools are fakeTools.ts's).
+import type { FakeTool } from "./fakeTools";
 import {
   ApiError,
   EgressMode,
   ImageKind,
-  ToolSource,
   type LoadProblem,
   type TemplateConfig,
   type TemplateList,
@@ -14,8 +15,19 @@ import {
   type ToolRow,
 } from "./types";
 
-/** A Tool of the fake: its row, and any of the Machines that get it. */
-export type FakeTool = ToolRow & Partial<Pick<ToolDetail, "machines" | "unresolved">>;
+function toolRow(t: FakeTool): ToolRow {
+  return {
+    name: t.name,
+    builtIn: t.builtIn ?? true,
+    description: t.description,
+    descriptionZh: t.descriptionZh ?? "",
+    default: t.default,
+    preinstalled: t.preinstalled,
+    updatable: t.updatable,
+    versions: [...t.versions],
+    requires: [...t.requires],
+  };
+}
 
 export interface FakeCatalog {
   templates: TemplateConfig[];
@@ -47,18 +59,17 @@ export function catalogApi(c: FakeCatalog) {
     tools: {
       list: (): Promise<ToolList> =>
         Promise.resolve({
-          tools: c.tools.map((tool) => {
-            const row: Partial<FakeTool> = structuredClone(tool);
-            delete row.machines;
-            delete row.unresolved;
-            return row as ToolRow;
-          }),
+          tools: c.tools.map(toolRow),
           problems: c.toolProblems.map((p) => ({ ...p })),
         }),
       detail: (name: string): Promise<ToolDetail> => {
         const t = c.tools.find((x) => x.name === name);
         if (t === undefined) return Promise.reject(notFound(name));
-        return Promise.resolve(structuredClone({ machines: [], unresolved: [], ...t }));
+        return Promise.resolve({
+          ...toolRow(t),
+          machines: structuredClone(t.machines ?? []),
+          unresolved: [...(t.unresolved ?? [])],
+        });
       },
     },
   };
@@ -109,76 +120,5 @@ export function sampleTemplates(): TemplateConfig[] {
         tools: [{ name: "node", version: "22" }],
       },
     },
-  ];
-}
-
-/** The Tools to look at: built-in ones, default or not, and a user's. */
-export function sampleTools(): FakeTool[] {
-  const row = (r: Partial<ToolRow> & { name: string }): ToolRow => ({
-    builtIn: true,
-    description: "",
-    descriptionZh: "",
-    default: false,
-    preinstalled: false,
-    updatable: false,
-    versions: [],
-    requires: [],
-    ...r,
-  });
-  return [
-    {
-      ...row({
-        name: "claude-code",
-        description: "Anthropic's coding agent",
-        descriptionZh: "Anthropic 的编程智能体",
-        updatable: true,
-        requires: ["node"],
-      }),
-      machines: [
-        { machine: "work", source: ToolSource.ToolSelected, sources: [ToolSource.ToolSelected] },
-      ],
-    },
-    {
-      ...row({
-        name: "cjk-fonts",
-        description: "Chinese, Japanese and Korean fonts",
-        descriptionZh: "中日韩字体",
-        default: true,
-        preinstalled: true,
-      }),
-      machines: [
-        {
-          machine: "oss",
-          source: ToolSource.ToolDefault,
-          sources: [ToolSource.ToolDefault, ToolSource.ToolLocale],
-        },
-        { machine: "spike", source: ToolSource.ToolLocale, sources: [ToolSource.ToolLocale] },
-      ],
-    },
-    {
-      ...row({
-        name: "node",
-        description: "Node.js",
-        default: true,
-        preinstalled: true,
-        versions: ["24", "22"],
-      }),
-      machines: [
-        {
-          machine: "oss",
-          version: "24",
-          source: ToolSource.ToolDefault,
-          sources: [ToolSource.ToolDefault],
-        },
-        {
-          machine: "work",
-          version: "22",
-          source: ToolSource.ToolSelected,
-          sources: [ToolSource.ToolSelected, ToolSource.ToolDependency],
-        },
-      ],
-      unresolved: ["legacy"],
-    },
-    row({ name: "deno", builtIn: false, description: "Deno, from my own file" }),
   ];
 }

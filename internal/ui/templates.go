@@ -108,7 +108,7 @@ type TemplateService struct {
 
 // NewTemplateService returns the template service on b.
 func NewTemplateService(b *Backend) *TemplateService {
-	return &TemplateService{b: b, machines: NewMachineService(b)}
+	return &TemplateService{b: b, machines: &MachineService{b: b}}
 }
 
 // List lists the built-in and the user's Templates, in cagod's order.
@@ -162,7 +162,7 @@ func (s *TemplateService) NewMachine(ctx context.Context, template, machine stri
 	name, err := domain.ParseMachineName(machine)
 	if err != nil {
 		return NewMachineConfig{}, &ServiceError{
-			Code: CodeInvalidConfig, Message: s.b.p.T("error.invalid-config", err.Error()), Field: "name",
+			Code: CodeInvalidConfig, Message: s.b.printer().T("error.invalid-config", err.Error()), Field: "name",
 		}
 	}
 	tpl, _, err := s.template(ctx, template)

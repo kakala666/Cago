@@ -1,7 +1,24 @@
-import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query";
 import { createContext, useContext, type ReactNode } from "react";
 import { queryKeys, updateMachine } from "./cache";
-import { Operation, type ApiError, type Api, type Created, type SecretChange } from "./types";
+import {
+  Operation,
+  type ApiError,
+  type Api,
+  type AppInfo,
+  type Created,
+  type Language,
+  type LanguageChoice,
+  type MachineSettings,
+  type SecretChange,
+  type UIPrefs,
+} from "./types";
 
 const ApiContext = createContext<Api | null>(null);
 
@@ -22,6 +39,28 @@ export { queryKeys };
 export function useAppInfo() {
   const api = useApi();
   return useQuery({ queryKey: queryKeys.appInfo, queryFn: () => api.app.info() });
+}
+
+/** The UI's own preferences: its language, and the terminals' panel's height. */
+export function useUIPrefs() {
+  const api = useApi();
+  return useQuery({ queryKey: queryKeys.uiPrefs, queryFn: () => api.prefs.get() });
+}
+
+/**
+ * Chooses the UI's language. The Go side switches at once and has
+ * everything read again; the UI's language follows its info (App.tsx).
+ */
+export function useSetLanguage() {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation<Language, ApiError, LanguageChoice>({
+    mutationFn: (choice) => api.prefs.setLanguage(choice),
+    onSuccess: (language) => {
+      qc.setQueryData<UIPrefs>(queryKeys.uiPrefs, (p) => p && { ...p, language });
+      qc.setQueryData<AppInfo>(queryKeys.appInfo, (i) => i && { ...i, lang: language.lang });
+    },
+  });
 }
 
 /** How connecting to cagod ended; pending while it starts. */
@@ -329,5 +368,30 @@ export function useSaveMachineConfig(name: string) {
         qc.invalidateQueries({ queryKey: queryKeys.machines }),
       ]);
     },
+  });
+}
+
+/**
+ * What a choice of Tools comes to, worked out by the Go side as cagod does:
+ * read again when the default Tools, the Tools or the language change, the
+ * last answer kept meanwhile.
+ */
+export function useToolPlan(settings: MachineSettings) {
+  const api = useApi();
+  const { defaultTools, tools, locale } = settings;
+  return useQuery({
+    queryKey: queryKeys.toolPlan(defaultTools, tools, locale.language),
+    queryFn: () => api.machines.toolPlan(settings),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** The languages and time zones to offer, and the host's. */
+export function useLocaleChoices() {
+  const api = useApi();
+  return useQuery({
+    queryKey: queryKeys.localeChoices,
+    queryFn: () => api.machines.localeChoices(),
+    staleTime: Infinity,
   });
 }

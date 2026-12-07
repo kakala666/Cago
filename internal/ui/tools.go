@@ -68,7 +68,7 @@ type ToolService struct {
 
 // NewToolService returns the tool service on b.
 func NewToolService(b *Backend) *ToolService {
-	return &ToolService{b: b, machines: NewMachineService(b)}
+	return &ToolService{b: b, machines: &MachineService{b: b}}
 }
 
 // List lists the Tools Machines can install, in cagod's order.
@@ -100,7 +100,7 @@ func (s *ToolService) Detail(ctx context.Context, name string) (ToolDetail, erro
 	}
 	i := slices.IndexFunc(resp.GetTools(), func(t *cagov1.ToolSummary) bool { return t.GetName() == name })
 	if i < 0 {
-		return ToolDetail{}, &ServiceError{Code: "not-found", Message: s.b.p.T("error.not-found", name)}
+		return ToolDetail{}, &ServiceError{Code: "not-found", Message: s.b.printer().T("error.not-found", name)}
 	}
 	machines, err := c.ListMachines(ctx, &cagov1.ListMachinesRequest{})
 	if err != nil {

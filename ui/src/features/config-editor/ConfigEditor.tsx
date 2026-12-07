@@ -93,6 +93,23 @@ export interface EditorTexts {
   discardText: string;
 }
 
+/**
+ * Something edited beside the configuration and kept out of it, as a
+ * Machine's proxy password, stored as a Secret once the settings are saved:
+ * editing ends when that succeeds; if it fails, it may be retried or skipped.
+ */
+export interface AsideEdit<T> {
+  /** Something is typed: editing has changes. */
+  changed: boolean;
+  /** Stores it, given the settings saved; undefined if they leave nothing to store. */
+  storeFor: (settings: T) => (() => Promise<void>) | undefined;
+  /** Forgets what is typed: editing starts over. */
+  reset: () => void;
+  /** The texts when storing it fails: the title, and the button that gives up on it. */
+  failedTitle: string;
+  skipLabel: string;
+}
+
 export interface ConfigEditorProps<T extends FieldValues, S extends { control: Control<T> }> {
   /** The configuration, read afresh when editing starts. */
   config: UseQueryResult<EditableConfig<T>>;
@@ -109,6 +126,8 @@ export interface ConfigEditorProps<T extends FieldValues, S extends { control: C
   /** What the sections are given besides the editor's binding. */
   sectionProps: Omit<S, keyof EditorBinding<T>>;
   texts: EditorTexts;
+  /** What is edited beside the configuration, if anything. */
+  aside?: AsideEdit<T>;
   start: EditStart;
   /** Editing ends: saved, or canceled. */
   onDone: () => void;
@@ -133,6 +152,7 @@ export function ConfigEditor<T extends FieldValues, S extends { control: Control
   async function reload() {
     const fresh = await config.refetch();
     if (fresh.data === undefined) return;
+    props.aside?.reset();
     setInitial(fresh.data);
     setGeneration((g) => g + 1);
   }
@@ -169,6 +189,7 @@ function Editor<T extends FieldValues, S extends { control: Control<T> }>({
   sections,
   sectionProps,
   texts,
+  aside,
   start,
   onDone,
   initial,
@@ -205,6 +226,14 @@ function Editor<T extends FieldValues, S extends { control: Control<T> }>({
   const [yamlError, setYamlError] = useState<ApiError | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
+  // An error about no field the form shows, shown above it.
+  const [topError, setTopError] = useState<{ title: string; message: string } | undefined>();
+  // The settings are saved, but storing what is edited beside them failed:
+  // why, and the step to retry.
+  const [asideFailure, setAsideFailure] = useState<
+    { message: string; retry: () => Promise<void> } | undefined
+  >();
+  const [storingAside, setStoringAside] = useState(false);
   const [focusLine] = useState(() =>
     start.focus === undefined ? undefined : lineOfKey(initial.yaml, start.focus),
   );
@@ -212,7 +241,7 @@ function Editor<T extends FieldValues, S extends { control: Control<T> }>({
   const synced = useRef({ yaml: initial.yaml, settings: initial.settings });
   const done = useRef(false);
 
-  const dirty = yaml !== base.yaml || !same(values, base.settings);
+  const dirty = yaml !== base.yaml || !same(values, base.settings) || aside?.changed === true;
   const blocker = useBlocker({
     shouldBlockFn: () => dirty && !done.current,
     enableBeforeUnload: () => dirty && !done.current,
@@ -222,7 +251,7 @@ function Editor<T extends FieldValues, S extends { control: Control<T> }>({
   const sectionOf = (path: string) =>
     sections.find((sec) => sec.fields.some((f) => isWithin(path, f)));
 
-  /** Shows err where it belongs: by its field or line, or as a toast. */
+  /** Shows err where it belongs: by its field or line, or above the form. */
   function showError(err: unknown, title: string) {
     const e = err instanceof ApiError ? err : new ApiError("internal", String(err));
     const path = e.field === undefined ? undefined : toFormPath(e.field);
@@ -236,7 +265,7 @@ function Editor<T extends FieldValues, S extends { control: Control<T> }>({
       setView("yaml");
       return;
     }
-    toast({ title, description: e.message, tone: "error" });
+    setTopError({ title, message: e.message });
   }
 
   /** The YAML with the form's changes written in; undefined if they cannot be. */
@@ -302,19 +331,49 @@ function Editor<T extends FieldValues, S extends { control: Control<T> }>({
     }
   }
 
+  /** Editing ends, the settings saved. */
+  function finish() {
+    done.current = true;
+    toast({ title: texts.saved, description: texts.savedHint });
+    onDone();
+  }
+
+  /**
+   * Stores what is edited beside the settings, once they are saved: then
+   * editing ends; if it fails, the user may try again.
+   */
+  async function storeAside(store: () => Promise<void>) {
+    setStoringAside(true);
+    try {
+      await store();
+      finish();
+    } catch (err) {
+      setAsideFailure({ message: err instanceof Error ? err.message : String(err), retry: store });
+    } finally {
+      setStoringAside(false);
+    }
+  }
+
   async function onSave() {
     setBusy(true);
+    setTopError(undefined);
     try {
       const text = view === "form" ? await currentYaml() : yaml;
       if (text === undefined) return;
       setYamlError(undefined);
+      const settings = synced.current.yaml === text ? synced.current.settings : values;
+      const store = aside?.storeFor(settings);
       save.mutate(
         { yaml: text, version: base.version },
         {
           onSuccess: () => {
+            if (store === undefined) {
+              finish();
+              return;
+            }
+            // Saved: leaving now loses only what is beside the settings.
             done.current = true;
-            toast({ title: texts.saved, description: texts.savedHint });
-            onDone();
+            void storeAside(store);
           },
           onError: (err) => {
             if (err.code === "config-changed") setRefused(true);
@@ -336,10 +395,40 @@ function Editor<T extends FieldValues, S extends { control: Control<T> }>({
   }
 
   const props = { ...sectionProps, control: form.control, applyOwnChange } as unknown as S;
-  const working = busy || save.isPending || owning;
+  const working = busy || save.isPending || owning || storingAside;
 
   return (
     <div className={s.body}>
+      {aside !== undefined && asideFailure !== undefined && (
+        <Callout
+          tone="error"
+          title={aside.failedTitle}
+          action={
+            <>
+              <Button disabled={storingAside} onClick={onDone}>
+                {aside.skipLabel}
+              </Button>
+              <Button
+                variant="primary"
+                disabled={storingAside}
+                onClick={() => {
+                  setAsideFailure(undefined);
+                  void storeAside(asideFailure.retry);
+                }}
+              >
+                {t("edit.retry")}
+              </Button>
+            </>
+          }
+        >
+          {asideFailure.message}
+        </Callout>
+      )}
+      {topError !== undefined && (
+        <Callout tone="error" title={topError.title}>
+          {topError.message}
+        </Callout>
+      )}
       {changedElsewhere && (
         <Callout
           tone={refused ? "error" : "warning"}
@@ -403,7 +492,7 @@ function Editor<T extends FieldValues, S extends { control: Control<T> }>({
         </Button>
         <Button
           variant="primary"
-          disabled={working || !dirty || changedElsewhere}
+          disabled={working || !dirty || changedElsewhere || asideFailure !== undefined}
           onClick={() => void onSave()}
         >
           {t("edit.save")}

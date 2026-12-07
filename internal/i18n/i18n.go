@@ -25,14 +25,23 @@ const (
 // the host language (a POSIX locale name such as "zh_CN.UTF-8"), English by default.
 func Detect(getenv func(string) string, hostLanguage string) Lang {
 	for _, v := range []string{getenv("CAGO_LANG"), hostLanguage} {
-		switch {
-		case strings.HasPrefix(v, "zh"):
-			return Chinese
-		case strings.HasPrefix(v, "en"):
-			return English
+		if l, ok := Parse(v); ok {
+			return l
 		}
 	}
 	return English
+}
+
+// Parse returns the language v names ("zh..." or "en...", as a POSIX locale
+// name does), and whether it names one.
+func Parse(v string) (Lang, bool) {
+	switch {
+	case strings.HasPrefix(v, "zh"):
+		return Chinese, true
+	case strings.HasPrefix(v, "en"):
+		return English, true
+	}
+	return "", false
 }
 
 // Printer formats messages in one language.
@@ -309,8 +318,13 @@ var catalog = map[string]message{
 		"The storage is in %s; to put it elsewhere, move it instead of editing the settings.",
 		"存放位置在 %s；要换到别处，请搬迁存放位置，不要直接修改设置。",
 	},
+	"error.language-from-env": {
+		"The language is set by the environment variable CAGO_LANG.",
+		"语言由环境变量 CAGO_LANG 决定。",
+	},
 	"settings.choose-storage": {"Choose where to keep images and machine disks", "选择存放镜像和机器磁盘的位置"},
 	"identity.choose-ssh-key": {"Choose an SSH private key", "选择 SSH 私钥"},
+	"machines.choose-mount":   {"Choose a folder to mount", "选择要挂载的文件夹"},
 	"error.machine-renamed": {
 		"This is the configuration of %s: its name cannot change here",
 		"这是 %s 的配置：不能在这里改名称",

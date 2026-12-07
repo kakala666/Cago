@@ -280,7 +280,7 @@ func (s *IdentityService) Save(ctx context.Context, name, text, version string) 
 	local, localErr := config.ParseIdentity([]byte(text))
 	if localErr == nil && local.Name.String() != name {
 		return "", &ServiceError{
-			Code: CodeIdentityRenamed, Message: s.b.p.T("error.machine-renamed", name),
+			Code: CodeIdentityRenamed, Message: s.b.printer().T("error.machine-renamed", name),
 			Field: "name", Line: config.FieldLine([]byte(text), "name"),
 		}
 	}
@@ -355,7 +355,7 @@ func (s *IdentityService) ChooseSSHKey(_ context.Context, current string) (strin
 			start = filepath.Join(home, ".ssh")
 		}
 	}
-	path, err := s.picker.ChooseFile(s.b.p.T("identity.choose-ssh-key"), start)
+	path, err := s.picker.ChooseFile(s.b.printer().T("identity.choose-ssh-key"), start)
 	if err != nil {
 		return "", s.b.uiError(err)
 	}
