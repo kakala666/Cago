@@ -271,6 +271,9 @@ message ExecStart {
   repeated string command = 3; // empty: an interactive login shell
   bool tty = 4;
   TerminalSize size = 5;
+  // The terminal's type for TERM in the Machine (with tty); empty means
+  // xterm-256color.
+  string term = 6;
 }
 
 message TerminalSize {

@@ -1783,12 +1783,15 @@ func (*ExecRequest_Resize) isExecRequest_Msg() {}
 func (*ExecRequest_CloseStdin) isExecRequest_Msg() {}
 
 type ExecStart struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Machine       string                 `protobuf:"bytes,1,opt,name=machine,proto3" json:"machine,omitempty"`
-	HostCwd       string                 `protobuf:"bytes,2,opt,name=host_cwd,json=hostCwd,proto3" json:"host_cwd,omitempty"` // the caller's directory on the host
-	Command       []string               `protobuf:"bytes,3,rep,name=command,proto3" json:"command,omitempty"`                // empty: an interactive login shell
-	Tty           bool                   `protobuf:"varint,4,opt,name=tty,proto3" json:"tty,omitempty"`
-	Size          *TerminalSize          `protobuf:"bytes,5,opt,name=size,proto3" json:"size,omitempty"`
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Machine string                 `protobuf:"bytes,1,opt,name=machine,proto3" json:"machine,omitempty"`
+	HostCwd string                 `protobuf:"bytes,2,opt,name=host_cwd,json=hostCwd,proto3" json:"host_cwd,omitempty"` // the caller's directory on the host
+	Command []string               `protobuf:"bytes,3,rep,name=command,proto3" json:"command,omitempty"`                // empty: an interactive login shell
+	Tty     bool                   `protobuf:"varint,4,opt,name=tty,proto3" json:"tty,omitempty"`
+	Size    *TerminalSize          `protobuf:"bytes,5,opt,name=size,proto3" json:"size,omitempty"`
+	// The terminal's type for TERM in the Machine (with tty); empty means
+	// xterm-256color.
+	Term          string `protobuf:"bytes,6,opt,name=term,proto3" json:"term,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1856,6 +1859,13 @@ func (x *ExecStart) GetSize() *TerminalSize {
 		return x.Size
 	}
 	return nil
+}
+
+func (x *ExecStart) GetTerm() string {
+	if x != nil {
+		return x.Term
+	}
+	return ""
 }
 
 type TerminalSize struct {
@@ -5009,13 +5019,14 @@ const file_cago_v1_cago_proto_rawDesc = "" +
 	"\x06resize\x18\x03 \x01(\v2\x15.cago.v1.TerminalSizeH\x00R\x06resize\x12!\n" +
 	"\vclose_stdin\x18\x04 \x01(\bH\x00R\n" +
 	"closeStdinB\x05\n" +
-	"\x03msg\"\x97\x01\n" +
+	"\x03msg\"\xab\x01\n" +
 	"\tExecStart\x12\x18\n" +
 	"\amachine\x18\x01 \x01(\tR\amachine\x12\x19\n" +
 	"\bhost_cwd\x18\x02 \x01(\tR\ahostCwd\x12\x18\n" +
 	"\acommand\x18\x03 \x03(\tR\acommand\x12\x10\n" +
 	"\x03tty\x18\x04 \x01(\bR\x03tty\x12)\n" +
-	"\x04size\x18\x05 \x01(\v2\x15.cago.v1.TerminalSizeR\x04size\"<\n" +
+	"\x04size\x18\x05 \x01(\v2\x15.cago.v1.TerminalSizeR\x04size\x12\x12\n" +
+	"\x04term\x18\x06 \x01(\tR\x04term\"<\n" +
 	"\fTerminalSize\x12\x18\n" +
 	"\acolumns\x18\x01 \x01(\rR\acolumns\x12\x12\n" +
 	"\x04rows\x18\x02 \x01(\rR\x04rows\"h\n" +
