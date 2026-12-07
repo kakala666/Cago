@@ -15,7 +15,9 @@ import {
   TextAreaField,
   TextField,
 } from "../Field/Field";
-import { ConfirmDialog, Dialog } from "../Dialog/Dialog";
+import { ConfirmDialog, Dialog, InfoDialog } from "../Dialog/Dialog";
+import { CommandPalette } from "../CommandPalette/CommandPalette";
+import { Keys, ShortcutHint, ShortcutTable } from "../Keys/Keys";
 import { EditBar } from "../EditBar/EditBar";
 import { Tabs } from "../Tabs/Tabs";
 import { YamlEditor } from "../YamlEditor/YamlEditor";
@@ -86,7 +88,9 @@ export function Catalog() {
   const [query, setQuery] = useState("");
   const [text, setText] = useState("");
   const [line, setLine] = useState("");
-  const [dialog, setDialog] = useState<"form" | "confirm" | "failed" | undefined>(undefined);
+  const [dialog, setDialog] = useState<
+    "form" | "confirm" | "failed" | "info" | "palette" | undefined
+  >(undefined);
   const [filter, setFilter] = useState<"all" | "running" | "notRunning">("all");
   const [selected, setSelected] = useState<string | undefined>("work");
   const [on, setOn] = useState(true);
@@ -482,6 +486,70 @@ export function Catalog() {
         >
           <p>What is lost, and what is kept.</p>
         </ConfirmDialog>
+      </Entry>
+
+      <Entry name="InfoDialog, CommandPalette (click to open)">
+        <Button
+          onClick={() => {
+            setDialog("info");
+          }}
+        >
+          Info dialog
+        </Button>
+        <Button
+          onClick={() => {
+            setDialog("palette");
+          }}
+        >
+          Command palette
+        </Button>
+        <InfoDialog
+          open={dialog === "info"}
+          onOpenChange={() => {
+            setDialog(undefined);
+          }}
+          title="Keyboard shortcuts"
+          closeLabel="Close"
+        >
+          <ShortcutTable
+            label="Keyboard shortcuts"
+            rows={[
+              { key: "search", chords: ["Ctrl+K"], label: "Search" },
+              { key: "move", chords: ["↑", "↓"], label: "Choose in a list" },
+            ]}
+          />
+        </InfoDialog>
+        <CommandPalette
+          open={dialog === "palette"}
+          onOpenChange={() => {
+            setDialog(undefined);
+          }}
+          label="Search"
+          placeholder="Go to…"
+          empty="Nothing matches."
+          groups={[
+            {
+              key: "pages",
+              label: "Pages",
+              items: [{ key: "machines", label: "Machines", kind: "Page" }],
+            },
+            {
+              key: "machines",
+              label: "Machines",
+              items: [
+                { key: "work", label: "work", detail: "Work", kind: "Machine" },
+                { key: "play", label: "play", kind: "Machine" },
+              ],
+            },
+          ]}
+          onChoose={() => undefined}
+        />
+      </Entry>
+
+      <Entry name="Keys, ShortcutHint">
+        <Keys chords={["Ctrl+K"]} />
+        <Keys chords={["Home", "End"]} />
+        <ShortcutHint chords={["Ctrl+/"]} label="Shortcuts" onClick={() => undefined} />
       </Entry>
 
       <Entry name="TextField, SelectField, SwitchField (plain, invalid)">

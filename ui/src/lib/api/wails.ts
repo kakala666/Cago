@@ -70,6 +70,7 @@ export function createWailsApi(): Api {
     app: {
       info: () => call(AppService.Info()),
       cagod: () => call(AppService.Cagod()),
+      inBrowser: false,
     },
     machines: {
       list: async () => (await call(MachineService.List())) ?? [],

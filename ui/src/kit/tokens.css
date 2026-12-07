@@ -117,6 +117,11 @@
   --dialog-width: 440px;
   --dialog-width-wide: 640px;
   --dialog-margin: 24px;
+  --palette-width: 560px;
+  --palette-top: 12vh;
+  --palette-list-height: 360px;
+  --key-min-width: 18px;
+  --shortcut-keys-width: 140px;
 
   /* What is behind a dialog: dimmed */
   --backdrop: #1414134d;

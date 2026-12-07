@@ -87,6 +87,8 @@ export interface FakeOptions {
    * Their Machines are those of machines bound to them.
    */
   identities?: (string | FakeIdentity)[];
+  /** Whether the UI runs in a browser, as with `pnpm dev:fake`; not by default. */
+  inBrowser?: boolean;
   /** What the file dialog answers; "" is a cancel. */
   chosenFile?: string;
   /**
@@ -634,6 +636,7 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
     app: {
       info: () => Promise.resolve({ lang: language().lang, version: opts.version ?? "0.0.0-fake" }),
       cagod: () => Promise.resolve(opts.cagod ?? { ready: true }),
+      inBrowser: opts.inBrowser ?? false,
     },
     machines: {
       list: () => Promise.resolve(machines.map((m) => ({ ...m }))),

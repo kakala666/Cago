@@ -80,6 +80,7 @@ export async function loadApi(): Promise<Api> {
       hostChecks: sampleHostChecks(),
       snapshots: sampleSnapshots(),
       moveStorageMs: 1500,
+      inBrowser: true,
       lang: lang.startsWith("zh") ? "zh" : "en",
     });
   }

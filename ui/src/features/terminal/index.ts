@@ -2,4 +2,4 @@
 // window, and opening a terminal on a Machine. Others use it only through
 // this file.
 export { TerminalDock } from "./TerminalDock";
-export { TerminalsProvider, useOpenTerminal } from "./sessions";
+export { TerminalsProvider, useOpenTerminal, useToggleTerminals } from "./sessions";
