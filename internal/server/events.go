@@ -73,9 +73,12 @@ func toEvent(ev app.Event) *cagov1.WatchEventsResponse {
 		}}
 		return resp
 	case ev.State != "":
-		resp.Event = &cagov1.WatchEventsResponse_MachineState{MachineState: &cagov1.MachineStateChanged{
-			State: toStateEnum(ev.State), Error: ev.Error,
-		}}
+		st := &cagov1.MachineStateChanged{State: toStateEnum(ev.State), Error: ev.Error}
+		if ev.Cause != nil {
+			c := describe(ev.Cause)
+			st.Reason, st.Metadata = c.reason, c.metadata
+		}
+		resp.Event = &cagov1.WatchEventsResponse_MachineState{MachineState: st}
 		return resp
 	default:
 		return nil

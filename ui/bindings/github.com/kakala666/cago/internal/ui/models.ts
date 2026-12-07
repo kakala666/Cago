@@ -155,6 +155,17 @@ export interface Failure {
      * Message is localized, ready to show.
      */
     "message": string;
+
+    /**
+     * Code is the failure's reason code, as a ServiceError's; empty from
+     * a cagod that does not send it.
+     */
+    "code"?: string;
+
+    /**
+     * Field is the path of the configuration field it is about, if any.
+     */
+    "field"?: string;
 }
 
 /**

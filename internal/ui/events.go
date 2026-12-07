@@ -13,6 +13,7 @@ import (
 
 	cagov1 "github.com/kakala666/cago/api/gen/cago/v1"
 	"github.com/kakala666/cago/internal/domain"
+	"github.com/kakala666/cago/internal/i18n/reason"
 )
 
 // Event is a UI event: what the frontend learns without asking. Each kind is
@@ -173,6 +174,11 @@ type Failure struct {
 	Stage     StartStage `json:"stage,omitempty"`
 	// Message is localized, ready to show.
 	Message string `json:"message"`
+	// Code is the failure's reason code, as a ServiceError's; empty from
+	// a cagod that does not send it.
+	Code string `json:"code,omitempty"`
+	// Field is the path of the configuration field it is about, if any.
+	Field string `json:"field,omitempty"`
 }
 
 // How long Watch waits before subscribing again, at first and at most.
@@ -288,7 +294,8 @@ func (b *Backend) relay(ctx context.Context, c cagov1.CagoServiceClient, stream 
 		}
 		out := MachineStateEvent{Machine: machine, State: eventState(st.GetState())}
 		if msg := st.GetError(); msg != "" {
-			out.Failure = &Failure{Operation: ops[machine], Stage: stages[machine], Message: b.printer().T("error.generic", msg)}
+			out.Failure = b.failure(st, machine)
+			out.Failure.Operation, out.Failure.Stage = ops[machine], stages[machine]
 		}
 		delete(stages, machine)
 		switch out.State {
@@ -301,6 +308,19 @@ func (b *Backend) relay(ctx context.Context, c cagov1.CagoServiceClient, stream 
 		}
 		e.Emit(out)
 	}
+}
+
+// failure describes the failure st reports of machine's operation: by its
+// reason code, as the error of the operation itself would be, or, from a
+// cagod that does not send one, by its own text.
+func (b *Backend) failure(st *cagov1.MachineStateChanged, machine string) *Failure {
+	p := b.printer()
+	f := &Failure{Code: st.GetReason(), Field: st.GetMetadata()["field"]}
+	f.Message = reason.Text(p, f.Code, st.GetMetadata(), st.GetError(), machine)
+	if f.Message == "" {
+		f.Message = p.T("error.generic", st.GetError())
+	}
+	return f
 }
 
 func startStage(s cagov1.StartStage) StartStage {

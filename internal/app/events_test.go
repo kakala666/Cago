@@ -11,6 +11,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/google/go-cmp/cmp/cmpopts"
 	"gotest.tools/v3/assert"
 
 	"github.com/kakala666/cago/internal/app"
@@ -60,12 +61,13 @@ func TestEvents_AFailedStartReportsWhereTheMachineIsLeft(t *testing.T) {
 	must(h.svc.CreateMachine(ctx, app.CreateMachineRequest{Name: "work"}))
 	sub := must(h.svc.Subscribe("work"))
 	defer sub.Close()
-	h.runtime.FailStart(errors.New("qemu exited"))
+	failure := errors.New("qemu exited")
+	h.runtime.FailStart(failure)
 
 	assert.ErrorContains(t, h.svc.StartMachine(ctx, "work"), "qemu exited")
 
 	assert.DeepEqual(t, next(t, sub), app.Event{Machine: "work", State: app.MachineStarting})
-	assert.DeepEqual(t, next(t, sub), app.Event{Machine: "work", State: app.MachineCreated, Error: "qemu exited"})
+	assert.DeepEqual(t, next(t, sub), app.Event{Machine: "work", State: app.MachineCreated, Error: "qemu exited", Cause: failure}, cmpopts.EquateErrors())
 }
 
 func TestEvents_AStartReportsItsProgressInOrder(t *testing.T) {
@@ -108,13 +110,14 @@ func TestEvents_AFailedStartStopsAtTheFailedStage(t *testing.T) {
 	sub := must(h.svc.Subscribe("work"))
 	defer sub.Close()
 	h.runtime.ReportOnStart(app.StartProgress{Stage: app.StageBooting})
-	h.runtime.FailStart(errors.New("qemu exited"))
+	failure := errors.New("qemu exited")
+	h.runtime.FailStart(failure)
 
 	assert.ErrorContains(t, h.svc.StartMachine(ctx, "work"), "qemu exited")
 
 	assert.DeepEqual(t, next(t, sub), app.Event{Machine: "work", State: app.MachineStarting})
 	assert.DeepEqual(t, next(t, sub), app.Event{Machine: "work", Progress: &app.StartProgress{Stage: app.StageBooting}})
-	assert.DeepEqual(t, next(t, sub), app.Event{Machine: "work", State: app.MachineCreated, Error: "qemu exited"})
+	assert.DeepEqual(t, next(t, sub), app.Event{Machine: "work", State: app.MachineCreated, Error: "qemu exited", Cause: failure}, cmpopts.EquateErrors())
 }
 
 func TestEvents_FilteredByMachine(t *testing.T) {

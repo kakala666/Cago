@@ -325,10 +325,10 @@ func TestMachineConfig_SaveErrorNamesFieldAndLine(t *testing.T) {
 
 	uiErr, ok := errors.AsType[*ui.ServiceError](err)
 	assert.Assert(t, ok, "got %v", err)
-	assert.Equal(t, uiErr.Code, "resources")
+	assert.Equal(t, uiErr.Code, "resources/disk-shrink")
 	assert.Equal(t, uiErr.Field, "resources.disk")
 	assert.Equal(t, uiErr.Line, lineOf(t, text, "disk: 50GiB"))
-	assert.Assert(t, strings.HasPrefix(uiErr.Message, "配置无效"), uiErr.Message)
+	assert.Equal(t, uiErr.Message, "磁盘只能扩大：当前是 100GiB，不能改为 50GiB。")
 }
 
 func TestMachineConfig_SaveSyntaxErrorNamesItsLine(t *testing.T) {

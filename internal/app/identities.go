@@ -39,6 +39,9 @@ func (s *Service) CreateIdentity(ctx context.Context, name string) (domain.Ident
 // if it is valid, and returns the version stored; an invalid one stores
 // nothing.
 func (s *Service) CreateIdentityFrom(_ context.Context, id domain.Identity) (string, error) {
+	if err := domain.CheckText("description", id.Description); err != nil {
+		return "", err
+	}
 	if err := id.Validate(); err != nil {
 		return "", err
 	}

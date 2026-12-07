@@ -3,13 +3,11 @@
 
 package config
 
-import (
-	"errors"
+import "github.com/kakala666/cago/internal/domain"
 
-	"github.com/kakala666/cago/internal/domain"
-)
-
-var errDescription = errors.New(`write a description as one text, or as "{en: ..., zh: ...}" with en required`)
+var errDescription = &ProblemError{
+	Reason: "description", msg: `write a description as one text, or as "{en: ..., zh: ...}" with en required`,
+}
 
 // parseDescription reads "text", kept as English, or "{en: text, zh: text}".
 func parseDescription(v any) (domain.Description, error) {

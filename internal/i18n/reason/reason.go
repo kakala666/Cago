@@ -24,21 +24,39 @@ import (
 // Code returns the reason code of an API error, and the path of the
 // configuration field it is about; each "" if it has none.
 func Code(err error) (code, field string) {
+	info := errorInfo(err)
+	return info.GetReason(), info.GetMetadata()["field"]
+}
+
+func errorInfo(err error) *errdetails.ErrorInfo {
 	st, ok := status.FromError(err)
 	if !ok {
-		return "", ""
+		return nil
 	}
+	var info *errdetails.ErrorInfo
 	for _, d := range st.Details() {
-		if info, ok := d.(*errdetails.ErrorInfo); ok {
-			code, field = info.GetReason(), info.GetMetadata()["field"]
+		if i, ok := d.(*errdetails.ErrorInfo); ok {
+			info = i
 		}
 	}
-	return code, field
+	return info
 }
 
 // Describe turns an API error into a message in p's language, using the
-// ErrorInfo reason code and, where helpful, the subject the user named.
+// ErrorInfo reason code and, where helpful, the subject the user named. A
+// message about a field of a configuration starts with the field's path,
+// as the CLI shows it.
 func Describe(p i18n.Printer, err error, subject string) string {
+	return describe(p, err, subject, true)
+}
+
+// Message is Describe without the field's path, for a client that shows
+// the message at the field.
+func Message(p i18n.Printer, err error, subject string) string {
+	return describe(p, err, subject, false)
+}
+
+func describe(p i18n.Printer, err error, subject string, withField bool) string {
 	if se, ok := errors.AsType[*client.StartError](err); ok {
 		switch se.Failure {
 		case client.StartFailed:
@@ -56,63 +74,187 @@ func Describe(p i18n.Printer, err error, subject string) string {
 	if st.Code() == codes.Unavailable {
 		return p.T("error.cagod-unavailable")
 	}
-	var info *errdetails.ErrorInfo
-	for _, d := range st.Details() {
-		if i, ok := d.(*errdetails.ErrorInfo); ok {
-			info = i
-		}
-	}
+	info := errorInfo(err)
 	if info == nil {
 		return p.T("error.generic", st.Message())
 	}
 	meta := info.GetMetadata()
-	reason := info.GetReason()
-	switch {
-	case reason == "not-found" && subject != "":
+	if text := Text(p, info.GetReason(), meta, st.Message(), subject); text != "" {
+		if field := meta["field"]; withField && field != "" && info.GetReason() != "yaml-exclusive" {
+			return p.T("error.at", field, text)
+		}
+		return text
+	}
+	if st.Code() == codes.InvalidArgument {
+		return p.T("error.invalid-config", st.Message())
+	}
+	return p.T("error.generic", st.Message())
+}
+
+// reasonArgs lists, for each reason code whose message is "error." + code,
+// the metadata the message takes in order. A missing "input" is the
+// subject, as from a cagod that did not send it.
+var reasonArgs = map[string][]string{
+	"tool-name":                    {"input"},
+	"template-name":                {"input"},
+	"yaml-exclusive":               {"field"},
+	"env-name":                     {"name"},
+	"env-conflict":                 {"name"},
+	"proxy/empty":                  nil,
+	"proxy/malformed":              nil,
+	"proxy/unsupported-scheme":     nil,
+	"proxy/missing-host":           nil,
+	"proxy/invalid-host":           nil,
+	"proxy/missing-port":           nil,
+	"proxy/invalid-port":           nil,
+	"proxy/unexpected-path":        nil,
+	"proxy/password-in-file":       nil,
+	"egress/unknown-mode":          {"mode"},
+	"egress/proxy-not-allowed":     {"mode"},
+	"egress/proxy-required":        nil,
+	"guest-path/empty":             nil,
+	"guest-path/not-absolute":      {"input"},
+	"guest-path/unsupported-tilde": {"input"},
+	"guest-path/root":              {"input"},
+	"host-path/empty":              nil,
+	"host-path/not-absolute":       {"input"},
+	"host-path/unsupported":        {"input"},
+	"mount/duplicate":              {"target"},
+	"locale/language":              {"input"},
+	"locale/timezone":              {"input"},
+	"size":                         {"input"},
+	"port":                         {"input"},
+	"port-forward-conflict":        {"port"},
+	"resources/cpus":               {"minimum"},
+	"resources/memory":             {"minimum"},
+	"resources/disk":               {"minimum"},
+	"resources/disk-shrink":        {"from", "to"},
+	"tool-duplicate":               {"tool"},
+	"tool-entry":                   nil,
+	"idle-stop":                    {"input"},
+	"unknown-tool":                 {"tool"},
+	"tool-update":                  {"tool"},
+	"tool-definition":              {"tool", "problem"},
+	"image":                        {"input"},
+	"control-char":                 nil,
+	"description":                  nil,
+	"ssh-exclusive":                nil,
+	"read-only-mount":              {"target", "machine"},
+	"not-running":                  {"machine"},
+	"offline-tools":                {"machine", "tools"},
+	"no-proxy-user":                {"machine"},
+	"identity-in-use":              {"identity", "machines"},
+	"machines-running":             {"machines"},
+	"image-mirror":                 {"mirror"},
+	"storage-change":               {"storage"},
+	"missing-secret":               {"name", "origin", "owner"},
+	"insufficient-memory":          {"machine", "needed", "available"},
+}
+
+// special are the reason codes with a message of their own that Text
+// builds otherwise.
+var special = []string{
+	"not-found", "already-exists", "machine-state", "host-check", "secret-store", "config-changed",
+	"config-syntax", "config-header", "mount/overlapping", "sync-mount", "tool-version",
+}
+
+// nameKinds are the kinds of names whose reason codes are "<kind>-name/<why>".
+var nameKinds = []string{"machine", "identity", "snapshot"}
+
+// Known reports whether code, a reason code, has a message of its own here.
+// A code that has not falls back to a general one with the error's own
+// (English) text.
+func Known(code string) bool {
+	if _, ok := reasonArgs[code]; ok || slices.Contains(special, code) {
+		return true
+	}
+	kind, why, ok := strings.Cut(code, "-name/")
+	return ok && slices.Contains(nameKinds, kind) &&
+		(why == "reserved" || slices.Contains([]string{"empty", "invalid-char", "must-start-with-letter", "ends-with-hyphen", "too-long"}, why))
+}
+
+// Text is the message of the reason code with its metadata in p's
+// language; "" if the code has no message of its own here. message is the
+// error's own text and subject what the user named, if anything. The
+// metadata are only ever arguments of a message, never part of its
+// format.
+//
+//nolint:gocyclo // a flat table of reason codes is the clearest form
+func Text(p i18n.Printer, code string, meta map[string]string, message, subject string) string {
+	arg := func(name string) any {
+		if v, ok := meta[name]; ok || name != "input" {
+			return v
+		}
+		return subject
+	}
+	if !Known(code) {
+		return ""
+	}
+	if names, ok := reasonArgs[code]; ok {
+		a := make([]any, len(names))
+		for i, n := range names {
+			a[i] = arg(n)
+		}
+		return p.T("error."+code, a...)
+	}
+	if kind, why, ok := strings.Cut(code, "-name/"); ok {
+		if why == "reserved" {
+			return p.T("error.reserved", arg("input"))
+		}
+		return p.T("error.name/"+why, p.T("name.kind."+kind), arg("input"))
+	}
+	switch code {
+	case "not-found":
+		switch {
+		case meta["identity"] != "":
+			return p.T("error.unknown-identity", meta["identity"])
+		case meta["field"] == "identity", subject == "":
+			// From a cagod that did not name the Identity, or of nothing named.
+			return p.T("error.generic", message)
+		}
 		return p.T("error.not-found", subject)
-	case reason == "already-exists" && subject != "":
+	case "already-exists":
+		if subject == "" {
+			return p.T("error.generic", message)
+		}
 		return p.T("error.already-exists", subject)
-	case strings.HasSuffix(reason, "/reserved"):
-		return p.T("error.reserved", subject)
-	case strings.HasSuffix(reason, "-name") || strings.Contains(reason, "-name/"):
-		return p.T("error.invalid-name", subject)
-	case reason == "machine-state":
+	case "machine-state":
 		return p.T("error.machine-state", meta["machine"], p.T("status."+meta["status"]))
-	case reason == "missing-secret":
-		return p.T("error.missing-secret", meta["name"], meta["origin"], meta["owner"])
-	case reason == "insufficient-memory":
-		return p.T("error.insufficient-memory", meta["machine"], meta["needed"], meta["available"])
-	case reason == "host-check" || reason == "secret-store":
+	case "host-check", "secret-store":
 		details := maps.Clone(meta)
 		delete(details, "check")
 		delete(details, "check-reason")
 		check := &cagov1.HostCheck{Name: meta["check"], Reason: meta["check-reason"], Details: details}
-		return p.T("error."+reason, CheckName(p, check.GetName()), CheckMessage(p, check))
-	case reason == "read-only-mount":
-		return p.T("error.read-only-mount", meta["target"], meta["machine"])
-	case reason == "not-running":
-		return p.T("error.not-running", meta["machine"])
-	case reason == "offline-tools":
-		return p.T("error.offline-tools", meta["machine"], meta["tools"])
-	case reason == "no-proxy-user":
-		return p.T("error.no-proxy-user", meta["machine"])
-	case reason == "identity-in-use":
-		return p.T("error.identity-in-use", meta["identity"], meta["machines"])
-	case reason == "machines-running":
-		return p.T("error.machines-running", meta["machines"])
-	case reason == "image-mirror":
-		return p.T("error.image-mirror", meta["mirror"])
-	case reason == "storage-change":
-		return p.T("error.storage-change", meta["storage"])
-	case reason == "config-changed" && meta["kind"] == "settings":
-		return p.T("error.settings-changed")
-	case reason == "config-changed":
+		return p.T("error."+code, CheckName(p, check.GetName()), CheckMessage(p, check))
+	case "config-changed":
+		if meta["kind"] == "settings" {
+			return p.T("error.settings-changed")
+		}
 		return p.T("error.config-changed", meta["name"])
-	case st.Code() == codes.InvalidArgument:
-		return p.T("error.invalid-config", st.Message())
-	default:
-		return p.T("error.generic", st.Message())
+	case "config-syntax":
+		return p.T("error.config-syntax", strings.TrimPrefix(message, "invalid configuration file: "))
+	case "config-header":
+		if meta["apiVersion"] != "cago/v1" {
+			return p.T("error.config-api-version", meta["apiVersion"])
+		}
+		return p.T("error.config-kind", meta["kind"], meta["want-kind"])
+	case "mount/overlapping":
+		if meta["other-layer"] == "identity" && meta["identity"] != "" {
+			return p.T("error.mount/overlapping-identity", meta["target"], meta["other"], meta["identity"])
+		}
+		return p.T("error.mount/overlapping", meta["target"], meta["other"])
+	case "sync-mount":
+		if meta["identity"] != "" {
+			return p.T("error.sync-mount-identity", meta["target"], meta["identity"])
+		}
+		return p.T("error.sync-mount", meta["target"])
+	case "tool-version":
+		if meta["available"] == "" {
+			return p.T("error.tool-version-none", meta["tool"])
+		}
+		return p.T("error.tool-version", meta["tool"], meta["version"], meta["available"])
 	}
+	return ""
 }
 
 // checkArgs lists, for each Host Check reason known here, the details its

@@ -45,9 +45,30 @@ const (
 // ProxyPasswordName is the name of the proxy password Secret.
 const ProxyPasswordName = "password"
 
+// Owner is whose configuration a layer is: a Machine's or an Identity's.
+type Owner string
+
+// The owners of a layer.
+const (
+	OwnedByMachine  Owner = "machine"
+	OwnedByIdentity Owner = "identity"
+)
+
+// Entry locates a value in the configuration: the Index-th entry, from 0,
+// of a list in Owner's layer. The zero value, with no Owner, locates nothing.
+type Entry struct {
+	Owner Owner
+	Index int
+}
+
+// Known reports whether the Entry locates a value.
+func (e Entry) Known() bool { return e.Owner != "" }
+
 // EnvConflictError reports a name that is both a plain variable and a Secret in one layer.
 type EnvConflictError struct {
 	Name string
+	// At is the Secret's entry in its layer's Secrets, if known.
+	At Entry
 }
 
 func (e *EnvConflictError) Error() string {
@@ -73,11 +94,17 @@ const (
 	MountOverlapping MountConflictReason = "overlapping" // one Mount is nested inside another and they disagree
 )
 
-// MountConflictError reports Mounts that cannot be combined.
+// MountConflictError reports Mounts that cannot be combined: the one at
+// Target, and the other one at Other (the same target, for MountDuplicate).
+// When only one of them is the Machine's, it is the one at Target.
 type MountConflictError struct {
 	Reason MountConflictReason
 	Target GuestPath
-	Other  GuestPath // for MountOverlapping: the target of the enclosing Mount
+	Other  GuestPath
+	// At and OtherAt are where the two are in their layers' Mounts.
+	At, OtherAt Entry
+	// Identity names the Identity, when one of the two is its Mount.
+	Identity string
 }
 
 func (e *MountConflictError) Error() string {
@@ -96,11 +123,17 @@ type Script struct {
 // Combine merges the Identity bound to a Machine (nil if none) with the
 // Machine's own configuration. The Machine takes precedence.
 func Combine(identity *Layer, machine Layer) (Combined, error) {
-	env, secrets, err := combineEnv(identity, machine)
+	return combine(identity, machine, OwnedByMachine)
+}
+
+// combine is Combine, with machine the layer of owner: the Machine's, or
+// the Identity's when it is checked on its own.
+func combine(identity *Layer, machine Layer, owner Owner) (Combined, error) {
+	env, secrets, err := combineEnv(identity, machine, owner)
 	if err != nil {
 		return Combined{}, err
 	}
-	mounts, err := combineMounts(identity, machine)
+	mounts, err := combineMounts(identity, machine, owner)
 	if err != nil {
 		return Combined{}, err
 	}
@@ -116,13 +149,17 @@ func Combine(identity *Layer, machine Layer) (Combined, error) {
 
 // combineEnv merges plain variables and Secrets; on the same name, the
 // Machine's entry (plain or Secret) replaces the Identity's.
-func combineEnv(identity *Layer, machine Layer) (env map[string]string, secrets map[string]SecretOrigin, err error) {
+func combineEnv(identity *Layer, machine Layer, owner Owner) (env map[string]string, secrets map[string]SecretOrigin, err error) {
 	env = map[string]string{}
 	secrets = map[string]SecretOrigin{}
 	apply := func(l Layer, origin SecretOrigin) error {
-		for _, name := range l.Secrets {
+		for i, name := range l.Secrets {
 			if _, ok := l.Env[name]; ok {
-				return &EnvConflictError{Name: name}
+				at := Entry{Owner: owner, Index: i}
+				if origin == FromIdentity {
+					at.Owner = OwnedByIdentity
+				}
+				return &EnvConflictError{Name: name, At: at}
 			}
 		}
 		for name, value := range l.Env {
@@ -148,31 +185,44 @@ func combineEnv(identity *Layer, machine Layer) (env map[string]string, secrets 
 
 // combineMounts returns the Machine's Mounts plus the Identity's Mounts whose
 // target the Machine does not override, sorted by target.
-func combineMounts(identity *Layer, machine Layer) ([]Mount, error) {
-	byTarget := map[string]Mount{}
+func combineMounts(identity *Layer, machine Layer, owner Owner) ([]Mount, error) {
+	byTarget := map[string]placedMount{}
 	if identity != nil {
-		if err := addMounts(byTarget, identity.Mounts); err != nil {
+		if err := addMounts(byTarget, identity.Mounts, OwnedByIdentity); err != nil {
 			return nil, err
 		}
 	}
-	if err := addMounts(byTarget, machine.Mounts); err != nil {
+	if err := addMounts(byTarget, machine.Mounts, owner); err != nil {
 		return nil, err
 	}
 	mounts := slices.Collect(maps.Values(byTarget))
-	slices.SortFunc(mounts, func(a, b Mount) int { return cmp.Compare(a.Target.String(), b.Target.String()) })
+	slices.SortFunc(mounts, func(a, b placedMount) int { return cmp.Compare(a.Target.String(), b.Target.String()) })
 	kept, err := collapseNested(mounts)
 	if err != nil {
 		return nil, err
 	}
-	return kept, checkSyncedMounts(kept)
+	if err := checkSyncedMounts(kept); err != nil {
+		return nil, err
+	}
+	out := make([]Mount, len(kept))
+	for i, m := range kept {
+		out[i] = m.Mount
+	}
+	return out, nil
+}
+
+// placedMount is a Mount and where it is written.
+type placedMount struct {
+	Mount
+	at Entry
 }
 
 // collapseNested drops a Mount nested inside another when it is redundant:
 // its host path is the matching subdirectory of the outer Mount's host path
 // and both have the same access. Any other nesting is an error, because the
 // runtime does not support overlapping Mounts. mounts must be sorted by target.
-func collapseNested(mounts []Mount) ([]Mount, error) {
-	var kept []Mount
+func collapseNested(mounts []placedMount) ([]placedMount, error) {
+	var kept []placedMount
 	for _, m := range mounts {
 		outer, rel, nested := enclosing(kept, m)
 		if !nested {
@@ -180,33 +230,41 @@ func collapseNested(mounts []Mount) ([]Mount, error) {
 			continue
 		}
 		if !m.Host.Equal(outer.Host.Join(rel)) || m.Writable != outer.Writable || m.Sync != outer.Sync {
-			return nil, &MountConflictError{Reason: MountOverlapping, Target: m.Target, Other: outer.Target}
+			if m.at.Owner == OwnedByIdentity && outer.at.Owner != OwnedByIdentity {
+				m, outer = outer, m // the Machine's first
+			}
+			return nil, &MountConflictError{
+				Reason: MountOverlapping, Target: m.Target, Other: outer.Target, At: m.at, OtherAt: outer.at,
+			}
 		}
 	}
 	return kept, nil
 }
 
 // enclosing finds the Mount in mounts whose target strictly contains m's target.
-func enclosing(mounts []Mount, m Mount) (Mount, string, bool) {
+func enclosing(mounts []placedMount, m placedMount) (placedMount, string, bool) {
 	for _, outer := range mounts {
 		if rel, ok := m.Target.relativeTo(outer.Target); ok {
 			return outer, rel, true
 		}
 	}
-	return Mount{}, "", false
+	return placedMount{}, "", false
 }
 
-// addMounts adds one layer's Mounts to byTarget, replacing Mounts from earlier
+// addMounts adds owner's Mounts to byTarget, replacing Mounts from earlier
 // layers with the same target. Two Mounts within the layer may not share a target.
-func addMounts(byTarget map[string]Mount, layer []Mount) error {
-	seen := map[string]bool{}
-	for _, m := range layer {
+func addMounts(byTarget map[string]placedMount, layer []Mount, owner Owner) error {
+	seen := map[string]int{}
+	for i, m := range layer {
 		key := m.Target.String()
-		if seen[key] {
-			return &MountConflictError{Reason: MountDuplicate, Target: m.Target}
+		if first, ok := seen[key]; ok {
+			return &MountConflictError{
+				Reason: MountDuplicate, Target: m.Target, Other: m.Target,
+				At: Entry{Owner: owner, Index: i}, OtherAt: Entry{Owner: owner, Index: first},
+			}
 		}
-		seen[key] = true
-		byTarget[key] = m
+		seen[key] = i
+		byTarget[key] = placedMount{Mount: m, at: Entry{Owner: owner, Index: i}}
 	}
 	return nil
 }

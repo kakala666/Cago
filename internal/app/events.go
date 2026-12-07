@@ -38,8 +38,10 @@ type Event struct {
 	// subscriber read too slowly.
 	Dropped int
 	State   MachineState
-	// Error is why the operation that led to State failed, if it did.
+	// Error is why the operation that led to State failed, if it did, and
+	// Cause the error itself, which the API describes with a reason code.
 	Error    string
+	Cause    error
 	Progress *StartProgress
 	Port     *PortChange
 	Sync     *MountSyncStatus
@@ -307,7 +309,7 @@ func (s *Service) state(ctx context.Context, name domain.MachineName) MachineSta
 func (s *Service) publish(name domain.MachineName, state MachineState, err error) {
 	ev := Event{Machine: name.String(), State: state}
 	if err != nil {
-		ev.Error = err.Error()
+		ev.Error, ev.Cause = err.Error(), err
 	}
 	s.events.publish(ev)
 }

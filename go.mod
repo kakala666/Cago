@@ -131,7 +131,7 @@ require (
 )
 
 require (
-	github.com/google/go-cmp v0.7.0 // indirect
+	github.com/google/go-cmp v0.7.0
 	github.com/mutagen-io/mutagen v0.18.1
 	gotest.tools/v3 v3.5.2
 )

@@ -259,6 +259,16 @@ func (e *UnknownToolError) Error() string {
 	return fmt.Sprintf("unknown tool %q", e.Name)
 }
 
+// SelectedToolError is Err, about the Index-th Tool selected, from 0.
+type SelectedToolError struct {
+	Index int
+	Err   error
+}
+
+func (e *SelectedToolError) Error() string { return e.Err.Error() }
+
+func (e *SelectedToolError) Unwrap() error { return e.Err }
+
 // ToolVersionError reports a version a Tool does not offer.
 type ToolVersionError struct {
 	Tool      string
@@ -306,15 +316,15 @@ func resolveTools(selected []ToolSelection, withDefaults bool, locale []ToolName
 		}
 	}
 	chosen := map[string]ToolSelection{}
-	for _, sel := range selected {
+	for i, sel := range selected {
 		d, ok := byName[sel.Name.value]
 		switch {
 		case !ok:
-			return nil, &UnknownToolError{Name: sel.Name.value}
+			return nil, &SelectedToolError{Index: i, Err: &UnknownToolError{Name: sel.Name.value}}
 		case sel.Version != "" && !slices.Contains(d.Versions, sel.Version):
-			return nil, &ToolVersionError{Tool: d.Name.value, Version: sel.Version, Available: d.Versions}
+			return nil, &SelectedToolError{Index: i, Err: &ToolVersionError{Tool: d.Name.value, Version: sel.Version, Available: d.Versions}}
 		case sel.Update && strings.TrimSpace(d.Update) == "":
-			return nil, &ToolUpdateError{Tool: d.Name.value}
+			return nil, &SelectedToolError{Index: i, Err: &ToolUpdateError{Tool: d.Name.value}}
 		}
 		chosen[sel.Name.value] = sel
 		wanted = append(wanted, want{sel.Name.value, ToolSelected})
@@ -371,7 +381,16 @@ func ParseImageKind(s string) (ImageKind, error) {
 	case GoldenImage, MinimalImage:
 		return k, nil
 	}
-	return "", fmt.Errorf("unknown image %q: use %q or %q", s, GoldenImage, MinimalImage)
+	return "", &ImageKindError{Input: s}
+}
+
+// ImageKindError reports an Image kind that is neither golden nor minimal.
+type ImageKindError struct {
+	Input string
+}
+
+func (e *ImageKindError) Error() string {
+	return fmt.Sprintf("unknown image %q: use %q or %q", e.Input, GoldenImage, MinimalImage)
 }
 
 // ToolsToDownload names the Tools that need the network, in order: those the

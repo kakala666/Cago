@@ -4,7 +4,6 @@
 package config
 
 import (
-	"errors"
 	"fmt"
 
 	"github.com/kakala666/cago/internal/domain"
@@ -46,7 +45,7 @@ func ParseIdentity(data []byte) (domain.Identity, error) {
 	}
 	if f.SSH != nil {
 		if len(f.SSH.Keys) > 0 && f.SSH.HostAgent {
-			return domain.Identity{}, fieldErr("ssh", errors.New("use either keys or hostAgent, not both"))
+			return domain.Identity{}, fieldErr("ssh", &ProblemError{Reason: "ssh-exclusive", msg: "use either keys or hostAgent, not both"})
 		}
 		id.SSH.HostAgent = f.SSH.HostAgent
 		for i, k := range f.SSH.Keys {

@@ -171,6 +171,9 @@ func (s *Service) NewMachine(ctx context.Context, req CreateMachineRequest) (dom
 // existing Machine, its resources are not compared with anything. The VM is
 // created on first start.
 func (s *Service) CreateMachineFrom(_ context.Context, m domain.Machine) (string, error) {
+	if err := domain.CheckText("displayName", m.DisplayName); err != nil {
+		return "", err
+	}
 	if err := s.check(m); err != nil {
 		return "", err
 	}
@@ -291,6 +294,13 @@ func (s *Service) updateMachine(_ context.Context, name, version string, change 
 	if after.Name != before.Name {
 		return "", errors.New("a Machine cannot be renamed")
 	}
+	// Refused when saved, not when read: a display name written before
+	// stays until it is changed.
+	if after.DisplayName != before.DisplayName {
+		if err := domain.CheckText("displayName", after.DisplayName); err != nil {
+			return "", err
+		}
+	}
 	if err := domain.ValidateResourceChange(before.Resources, after.Resources); err != nil {
 		return "", err
 	}
@@ -393,13 +403,29 @@ func (s *Service) resolve(m domain.Machine) (domain.Combined, []domain.ResolvedT
 	}
 	combined, err := domain.Combine(layer, m.Layer)
 	if err != nil {
-		return domain.Combined{}, nil, err
+		return domain.Combined{}, nil, namingIdentity(err, m.Identity)
 	}
 	tools, err := s.tools(m)
 	if err != nil {
 		return domain.Combined{}, nil, err
 	}
 	return combined, tools, nil
+}
+
+// namingIdentity is err, from combining a Machine with its Identity, naming
+// the Identity if err is about one of its Mounts.
+func namingIdentity(err error, identity *domain.IdentityName) error {
+	if identity == nil {
+		return err
+	}
+	if e, ok := errors.AsType[*domain.MountConflictError](err); ok &&
+		(e.At.Owner == domain.OwnedByIdentity || e.OtherAt.Owner == domain.OwnedByIdentity) {
+		e.Identity = identity.String()
+	}
+	if e, ok := errors.AsType[*domain.SyncMountError](err); ok && e.At.Owner == domain.OwnedByIdentity {
+		e.Identity = identity.String()
+	}
+	return err
 }
 
 // spec assembles the MachineSpec: combined layers, resolved Tools and

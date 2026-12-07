@@ -144,6 +144,31 @@ func TestWatch_Start(t *testing.T) {
 	})
 }
 
+// A start that fails for a reason with a code of its own, started
+// elsewhere (as from the CLI), is described in the UI's language.
+func TestWatch_AFailedStartFromElsewhereIsDescribedInTheUIsLanguage(t *testing.T) {
+	t.Parallel()
+	d := cagodtest.New(t, cagodtest.Options{})
+	ctx := t.Context()
+	_, err := d.Client.CreateMachine(ctx, &cagov1.CreateMachineRequest{Name: "work"})
+	assert.NilError(t, err)
+	d.Runtime.FailStart(&app.NotRunningError{Machine: "work"})
+	rec := watch(t, connect(t, d, i18n.Chinese))
+
+	_, err = d.Client.StartMachine(ctx, &cagov1.StartMachineRequest{Name: "work"})
+	assert.Assert(t, err != nil)
+
+	events := rec.until(t, func(e ui.Event) bool {
+		m, ok := e.(ui.MachineStateEvent)
+		return ok && m.Failure != nil
+	})
+	failed := events[len(events)-1].(ui.MachineStateEvent)
+	assert.DeepEqual(t, *failed.Failure, ui.Failure{
+		Operation: ui.OperationStart, Code: "not-running",
+		Message: "机器 work 没有在运行。请用 cago start work 启动。",
+	})
+}
+
 func TestWatch_StartFails(t *testing.T) {
 	t.Parallel()
 	d := cagodtest.New(t, cagodtest.Options{})
@@ -169,7 +194,7 @@ func TestWatch_StartFails(t *testing.T) {
 		ui.StartProgressEvent{Machine: "work", Progress: ui.StartProgress{Stage: ui.StageBooting}},
 		ui.StartProgressEvent{Machine: "work", Progress: ui.StartProgress{Stage: ui.StageProvisioning}},
 		ui.MachineStateEvent{Machine: "work", State: ui.MachineNotCreated, Failure: &ui.Failure{
-			Operation: ui.OperationStart, Stage: ui.StageProvisioning, Message: "错误：init script exited with 1",
+			Operation: ui.OperationStart, Stage: ui.StageProvisioning, Message: "错误：init script exited with 1", Code: "internal",
 		}},
 	})
 

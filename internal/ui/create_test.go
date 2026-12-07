@@ -68,11 +68,11 @@ func TestCreateMachine_ErrorsNameFieldAndLine(t *testing.T) {
 	}{
 		{
 			name: "invalid value", text: strings.Replace(wizardMachine, "disk: 20GiB", "disk: 1GiB", 1),
-			code: "resources", field: "resources.disk", line: "disk: 1GiB",
+			code: "resources/disk", field: "resources.disk", line: "disk: 1GiB", message: "At least 10GiB of disk is needed.",
 		},
 		{
 			name: "unknown identity", text: wizardMachine + "identity: ghost\n",
-			code: "not-found", field: "identity", line: "identity: ghost", message: "ghost does not exist.",
+			code: "not-found", field: "identity", line: "identity: ghost", message: "Identity ghost does not exist.",
 		},
 		{
 			name: "syntax", text: wizardMachine + "env: [\n",

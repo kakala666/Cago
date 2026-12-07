@@ -98,6 +98,6 @@ type SSHConfig struct {
 
 // Validate checks the Identity's own layer for conflicts.
 func (i Identity) Validate() error {
-	_, err := Combine(nil, i.Layer)
+	_, err := combine(nil, i.Layer, OwnedByIdentity)
 	return err
 }

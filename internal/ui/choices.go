@@ -165,11 +165,11 @@ func unresolvedTool(err error) string {
 // toolProblem is err, about the i-th Tool chosen (-1 for none), as cagod
 // would refuse it.
 func (s *MachineService) toolProblem(err error, i int) *ServiceError {
-	e := &ServiceError{Code: CodeInvalidConfig, Message: s.b.printer().T("error.invalid-config", err.Error())}
+	field := ""
 	if i >= 0 {
-		e.Field = fmt.Sprintf("tools[%d]", i)
+		field = fmt.Sprintf("tools[%d]", i)
 	}
-	return e
+	return s.b.localError(err, field)
 }
 
 // LocaleOption is a language to choose from.

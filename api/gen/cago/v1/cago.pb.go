@@ -4386,11 +4386,15 @@ func (x *WatchEventsRequest) GetMachine() string {
 }
 
 // MachineStateChanged reports a Machine reaching a state. error is set when
-// the operation that led there failed.
+// the operation that led there failed, with the reason code and metadata
+// the operation's own error has (as its ErrorInfo), so that any client can
+// describe it. A cagod from before reason sends error alone.
 type MachineStateChanged struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	State         MachineState           `protobuf:"varint,1,opt,name=state,proto3,enum=cago.v1.MachineState" json:"state,omitempty"`
 	Error         string                 `protobuf:"bytes,2,opt,name=error,proto3" json:"error,omitempty"`
+	Reason        string                 `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
+	Metadata      map[string]string      `protobuf:"bytes,4,rep,name=metadata,proto3" json:"metadata,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4437,6 +4441,20 @@ func (x *MachineStateChanged) GetError() string {
 		return x.Error
 	}
 	return ""
+}
+
+func (x *MachineStateChanged) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *MachineStateChanged) GetMetadata() map[string]string {
+	if x != nil {
+		return x.Metadata
+	}
+	return nil
 }
 
 // StartProgress reports how far a Machine's start has got. done and total
@@ -5137,10 +5155,15 @@ const file_cago_v1_cago_proto_rawDesc = "" +
 	"\x05tools\x18\x01 \x03(\v2\x14.cago.v1.ToolSummaryR\x05tools\x120\n" +
 	"\bproblems\x18\x02 \x03(\v2\x14.cago.v1.LoadProblemR\bproblems\".\n" +
 	"\x12WatchEventsRequest\x12\x18\n" +
-	"\amachine\x18\x01 \x01(\tR\amachine\"X\n" +
+	"\amachine\x18\x01 \x01(\tR\amachine\"\xf5\x01\n" +
 	"\x13MachineStateChanged\x12+\n" +
 	"\x05state\x18\x01 \x01(\x0e2\x15.cago.v1.MachineStateR\x05state\x12\x14\n" +
-	"\x05error\x18\x02 \x01(\tR\x05error\"d\n" +
+	"\x05error\x18\x02 \x01(\tR\x05error\x12\x16\n" +
+	"\x06reason\x18\x03 \x01(\tR\x06reason\x12F\n" +
+	"\bmetadata\x18\x04 \x03(\v2*.cago.v1.MachineStateChanged.MetadataEntryR\bmetadata\x1a;\n" +
+	"\rMetadataEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"d\n" +
 	"\rStartProgress\x12)\n" +
 	"\x05stage\x18\x01 \x01(\x0e2\x13.cago.v1.StartStageR\x05stage\x12\x12\n" +
 	"\x04done\x18\x02 \x01(\x03R\x04done\x12\x14\n" +
@@ -5256,7 +5279,7 @@ func file_cago_v1_cago_proto_rawDescGZIP() []byte {
 }
 
 var file_cago_v1_cago_proto_enumTypes = make([]protoimpl.EnumInfo, 6)
-var file_cago_v1_cago_proto_msgTypes = make([]protoimpl.MessageInfo, 83)
+var file_cago_v1_cago_proto_msgTypes = make([]protoimpl.MessageInfo, 84)
 var file_cago_v1_cago_proto_goTypes = []any{
 	(HostCheckStatus)(0),                // 0: cago.v1.HostCheckStatus
 	(MachineStatus)(0),                  // 1: cago.v1.MachineStatus
@@ -5347,6 +5370,7 @@ var file_cago_v1_cago_proto_goTypes = []any{
 	(*IdentityChanged)(nil),             // 86: cago.v1.IdentityChanged
 	(*WatchEventsResponse)(nil),         // 87: cago.v1.WatchEventsResponse
 	nil,                                 // 88: cago.v1.HostCheck.DetailsEntry
+	nil,                                 // 89: cago.v1.MachineStateChanged.MetadataEntry
 }
 var file_cago_v1_cago_proto_depIdxs = []int32{
 	10, // 0: cago.v1.CheckHostResponse.checks:type_name -> cago.v1.HostCheck
@@ -5374,84 +5398,85 @@ var file_cago_v1_cago_proto_depIdxs = []int32{
 	77, // 22: cago.v1.ListToolsResponse.tools:type_name -> cago.v1.ToolSummary
 	12, // 23: cago.v1.ListToolsResponse.problems:type_name -> cago.v1.LoadProblem
 	3,  // 24: cago.v1.MachineStateChanged.state:type_name -> cago.v1.MachineState
-	4,  // 25: cago.v1.StartProgress.stage:type_name -> cago.v1.StartStage
-	57, // 26: cago.v1.PortChanged.port:type_name -> cago.v1.PortStatus
-	5,  // 27: cago.v1.SnapshotChanged.change:type_name -> cago.v1.Change
-	5,  // 28: cago.v1.IdentityChanged.change:type_name -> cago.v1.Change
-	81, // 29: cago.v1.WatchEventsResponse.machine_state:type_name -> cago.v1.MachineStateChanged
-	82, // 30: cago.v1.WatchEventsResponse.start_progress:type_name -> cago.v1.StartProgress
-	83, // 31: cago.v1.WatchEventsResponse.port_changed:type_name -> cago.v1.PortChanged
-	66, // 32: cago.v1.WatchEventsResponse.mount_sync:type_name -> cago.v1.MountSync
-	84, // 33: cago.v1.WatchEventsResponse.config_changed:type_name -> cago.v1.ConfigChanged
-	85, // 34: cago.v1.WatchEventsResponse.snapshot_changed:type_name -> cago.v1.SnapshotChanged
-	86, // 35: cago.v1.WatchEventsResponse.identity_changed:type_name -> cago.v1.IdentityChanged
-	6,  // 36: cago.v1.CagoService.GetVersion:input_type -> cago.v1.GetVersionRequest
-	8,  // 37: cago.v1.CagoService.CheckHost:input_type -> cago.v1.CheckHostRequest
-	14, // 38: cago.v1.CagoService.ListMachines:input_type -> cago.v1.ListMachinesRequest
-	16, // 39: cago.v1.CagoService.CreateMachine:input_type -> cago.v1.CreateMachineRequest
-	18, // 40: cago.v1.CagoService.StartMachine:input_type -> cago.v1.StartMachineRequest
-	20, // 41: cago.v1.CagoService.StopMachine:input_type -> cago.v1.StopMachineRequest
-	22, // 42: cago.v1.CagoService.DeleteMachine:input_type -> cago.v1.DeleteMachineRequest
-	24, // 43: cago.v1.CagoService.GetMachineConfig:input_type -> cago.v1.GetMachineConfigRequest
-	26, // 44: cago.v1.CagoService.ApplyMachineConfig:input_type -> cago.v1.ApplyMachineConfigRequest
-	28, // 45: cago.v1.CagoService.GetMachineTools:input_type -> cago.v1.GetMachineToolsRequest
-	31, // 46: cago.v1.CagoService.Exec:input_type -> cago.v1.ExecRequest
-	36, // 47: cago.v1.CagoService.ListSnapshots:input_type -> cago.v1.ListSnapshotsRequest
-	38, // 48: cago.v1.CagoService.CreateSnapshot:input_type -> cago.v1.CreateSnapshotRequest
-	40, // 49: cago.v1.CagoService.RestoreSnapshot:input_type -> cago.v1.RestoreSnapshotRequest
-	42, // 50: cago.v1.CagoService.DeleteSnapshot:input_type -> cago.v1.DeleteSnapshotRequest
-	45, // 51: cago.v1.CagoService.ListIdentities:input_type -> cago.v1.ListIdentitiesRequest
-	47, // 52: cago.v1.CagoService.CreateIdentity:input_type -> cago.v1.CreateIdentityRequest
-	49, // 53: cago.v1.CagoService.DeleteIdentity:input_type -> cago.v1.DeleteIdentityRequest
-	51, // 54: cago.v1.CagoService.GetIdentityConfig:input_type -> cago.v1.GetIdentityConfigRequest
-	53, // 55: cago.v1.CagoService.ApplyIdentityConfig:input_type -> cago.v1.ApplyIdentityConfigRequest
-	55, // 56: cago.v1.CagoService.ListPorts:input_type -> cago.v1.ListPortsRequest
-	64, // 57: cago.v1.CagoService.GetMountSync:input_type -> cago.v1.GetMountSyncRequest
-	68, // 58: cago.v1.CagoService.SetSecret:input_type -> cago.v1.SetSecretRequest
-	70, // 59: cago.v1.CagoService.DeleteSecret:input_type -> cago.v1.DeleteSecretRequest
-	58, // 60: cago.v1.CagoService.MoveStorage:input_type -> cago.v1.MoveStorageRequest
-	60, // 61: cago.v1.CagoService.GetSettings:input_type -> cago.v1.GetSettingsRequest
-	62, // 62: cago.v1.CagoService.ApplySettings:input_type -> cago.v1.ApplySettingsRequest
-	73, // 63: cago.v1.CagoService.ListTemplates:input_type -> cago.v1.ListTemplatesRequest
-	75, // 64: cago.v1.CagoService.GetTemplateConfig:input_type -> cago.v1.GetTemplateConfigRequest
-	78, // 65: cago.v1.CagoService.ListTools:input_type -> cago.v1.ListToolsRequest
-	80, // 66: cago.v1.CagoService.WatchEvents:input_type -> cago.v1.WatchEventsRequest
-	7,  // 67: cago.v1.CagoService.GetVersion:output_type -> cago.v1.GetVersionResponse
-	9,  // 68: cago.v1.CagoService.CheckHost:output_type -> cago.v1.CheckHostResponse
-	15, // 69: cago.v1.CagoService.ListMachines:output_type -> cago.v1.ListMachinesResponse
-	17, // 70: cago.v1.CagoService.CreateMachine:output_type -> cago.v1.CreateMachineResponse
-	19, // 71: cago.v1.CagoService.StartMachine:output_type -> cago.v1.StartMachineResponse
-	21, // 72: cago.v1.CagoService.StopMachine:output_type -> cago.v1.StopMachineResponse
-	23, // 73: cago.v1.CagoService.DeleteMachine:output_type -> cago.v1.DeleteMachineResponse
-	25, // 74: cago.v1.CagoService.GetMachineConfig:output_type -> cago.v1.GetMachineConfigResponse
-	27, // 75: cago.v1.CagoService.ApplyMachineConfig:output_type -> cago.v1.ApplyMachineConfigResponse
-	29, // 76: cago.v1.CagoService.GetMachineTools:output_type -> cago.v1.GetMachineToolsResponse
-	34, // 77: cago.v1.CagoService.Exec:output_type -> cago.v1.ExecResponse
-	37, // 78: cago.v1.CagoService.ListSnapshots:output_type -> cago.v1.ListSnapshotsResponse
-	39, // 79: cago.v1.CagoService.CreateSnapshot:output_type -> cago.v1.CreateSnapshotResponse
-	41, // 80: cago.v1.CagoService.RestoreSnapshot:output_type -> cago.v1.RestoreSnapshotResponse
-	43, // 81: cago.v1.CagoService.DeleteSnapshot:output_type -> cago.v1.DeleteSnapshotResponse
-	46, // 82: cago.v1.CagoService.ListIdentities:output_type -> cago.v1.ListIdentitiesResponse
-	48, // 83: cago.v1.CagoService.CreateIdentity:output_type -> cago.v1.CreateIdentityResponse
-	50, // 84: cago.v1.CagoService.DeleteIdentity:output_type -> cago.v1.DeleteIdentityResponse
-	52, // 85: cago.v1.CagoService.GetIdentityConfig:output_type -> cago.v1.GetIdentityConfigResponse
-	54, // 86: cago.v1.CagoService.ApplyIdentityConfig:output_type -> cago.v1.ApplyIdentityConfigResponse
-	56, // 87: cago.v1.CagoService.ListPorts:output_type -> cago.v1.ListPortsResponse
-	65, // 88: cago.v1.CagoService.GetMountSync:output_type -> cago.v1.GetMountSyncResponse
-	69, // 89: cago.v1.CagoService.SetSecret:output_type -> cago.v1.SetSecretResponse
-	71, // 90: cago.v1.CagoService.DeleteSecret:output_type -> cago.v1.DeleteSecretResponse
-	59, // 91: cago.v1.CagoService.MoveStorage:output_type -> cago.v1.MoveStorageResponse
-	61, // 92: cago.v1.CagoService.GetSettings:output_type -> cago.v1.GetSettingsResponse
-	63, // 93: cago.v1.CagoService.ApplySettings:output_type -> cago.v1.ApplySettingsResponse
-	74, // 94: cago.v1.CagoService.ListTemplates:output_type -> cago.v1.ListTemplatesResponse
-	76, // 95: cago.v1.CagoService.GetTemplateConfig:output_type -> cago.v1.GetTemplateConfigResponse
-	79, // 96: cago.v1.CagoService.ListTools:output_type -> cago.v1.ListToolsResponse
-	87, // 97: cago.v1.CagoService.WatchEvents:output_type -> cago.v1.WatchEventsResponse
-	67, // [67:98] is the sub-list for method output_type
-	36, // [36:67] is the sub-list for method input_type
-	36, // [36:36] is the sub-list for extension type_name
-	36, // [36:36] is the sub-list for extension extendee
-	0,  // [0:36] is the sub-list for field type_name
+	89, // 25: cago.v1.MachineStateChanged.metadata:type_name -> cago.v1.MachineStateChanged.MetadataEntry
+	4,  // 26: cago.v1.StartProgress.stage:type_name -> cago.v1.StartStage
+	57, // 27: cago.v1.PortChanged.port:type_name -> cago.v1.PortStatus
+	5,  // 28: cago.v1.SnapshotChanged.change:type_name -> cago.v1.Change
+	5,  // 29: cago.v1.IdentityChanged.change:type_name -> cago.v1.Change
+	81, // 30: cago.v1.WatchEventsResponse.machine_state:type_name -> cago.v1.MachineStateChanged
+	82, // 31: cago.v1.WatchEventsResponse.start_progress:type_name -> cago.v1.StartProgress
+	83, // 32: cago.v1.WatchEventsResponse.port_changed:type_name -> cago.v1.PortChanged
+	66, // 33: cago.v1.WatchEventsResponse.mount_sync:type_name -> cago.v1.MountSync
+	84, // 34: cago.v1.WatchEventsResponse.config_changed:type_name -> cago.v1.ConfigChanged
+	85, // 35: cago.v1.WatchEventsResponse.snapshot_changed:type_name -> cago.v1.SnapshotChanged
+	86, // 36: cago.v1.WatchEventsResponse.identity_changed:type_name -> cago.v1.IdentityChanged
+	6,  // 37: cago.v1.CagoService.GetVersion:input_type -> cago.v1.GetVersionRequest
+	8,  // 38: cago.v1.CagoService.CheckHost:input_type -> cago.v1.CheckHostRequest
+	14, // 39: cago.v1.CagoService.ListMachines:input_type -> cago.v1.ListMachinesRequest
+	16, // 40: cago.v1.CagoService.CreateMachine:input_type -> cago.v1.CreateMachineRequest
+	18, // 41: cago.v1.CagoService.StartMachine:input_type -> cago.v1.StartMachineRequest
+	20, // 42: cago.v1.CagoService.StopMachine:input_type -> cago.v1.StopMachineRequest
+	22, // 43: cago.v1.CagoService.DeleteMachine:input_type -> cago.v1.DeleteMachineRequest
+	24, // 44: cago.v1.CagoService.GetMachineConfig:input_type -> cago.v1.GetMachineConfigRequest
+	26, // 45: cago.v1.CagoService.ApplyMachineConfig:input_type -> cago.v1.ApplyMachineConfigRequest
+	28, // 46: cago.v1.CagoService.GetMachineTools:input_type -> cago.v1.GetMachineToolsRequest
+	31, // 47: cago.v1.CagoService.Exec:input_type -> cago.v1.ExecRequest
+	36, // 48: cago.v1.CagoService.ListSnapshots:input_type -> cago.v1.ListSnapshotsRequest
+	38, // 49: cago.v1.CagoService.CreateSnapshot:input_type -> cago.v1.CreateSnapshotRequest
+	40, // 50: cago.v1.CagoService.RestoreSnapshot:input_type -> cago.v1.RestoreSnapshotRequest
+	42, // 51: cago.v1.CagoService.DeleteSnapshot:input_type -> cago.v1.DeleteSnapshotRequest
+	45, // 52: cago.v1.CagoService.ListIdentities:input_type -> cago.v1.ListIdentitiesRequest
+	47, // 53: cago.v1.CagoService.CreateIdentity:input_type -> cago.v1.CreateIdentityRequest
+	49, // 54: cago.v1.CagoService.DeleteIdentity:input_type -> cago.v1.DeleteIdentityRequest
+	51, // 55: cago.v1.CagoService.GetIdentityConfig:input_type -> cago.v1.GetIdentityConfigRequest
+	53, // 56: cago.v1.CagoService.ApplyIdentityConfig:input_type -> cago.v1.ApplyIdentityConfigRequest
+	55, // 57: cago.v1.CagoService.ListPorts:input_type -> cago.v1.ListPortsRequest
+	64, // 58: cago.v1.CagoService.GetMountSync:input_type -> cago.v1.GetMountSyncRequest
+	68, // 59: cago.v1.CagoService.SetSecret:input_type -> cago.v1.SetSecretRequest
+	70, // 60: cago.v1.CagoService.DeleteSecret:input_type -> cago.v1.DeleteSecretRequest
+	58, // 61: cago.v1.CagoService.MoveStorage:input_type -> cago.v1.MoveStorageRequest
+	60, // 62: cago.v1.CagoService.GetSettings:input_type -> cago.v1.GetSettingsRequest
+	62, // 63: cago.v1.CagoService.ApplySettings:input_type -> cago.v1.ApplySettingsRequest
+	73, // 64: cago.v1.CagoService.ListTemplates:input_type -> cago.v1.ListTemplatesRequest
+	75, // 65: cago.v1.CagoService.GetTemplateConfig:input_type -> cago.v1.GetTemplateConfigRequest
+	78, // 66: cago.v1.CagoService.ListTools:input_type -> cago.v1.ListToolsRequest
+	80, // 67: cago.v1.CagoService.WatchEvents:input_type -> cago.v1.WatchEventsRequest
+	7,  // 68: cago.v1.CagoService.GetVersion:output_type -> cago.v1.GetVersionResponse
+	9,  // 69: cago.v1.CagoService.CheckHost:output_type -> cago.v1.CheckHostResponse
+	15, // 70: cago.v1.CagoService.ListMachines:output_type -> cago.v1.ListMachinesResponse
+	17, // 71: cago.v1.CagoService.CreateMachine:output_type -> cago.v1.CreateMachineResponse
+	19, // 72: cago.v1.CagoService.StartMachine:output_type -> cago.v1.StartMachineResponse
+	21, // 73: cago.v1.CagoService.StopMachine:output_type -> cago.v1.StopMachineResponse
+	23, // 74: cago.v1.CagoService.DeleteMachine:output_type -> cago.v1.DeleteMachineResponse
+	25, // 75: cago.v1.CagoService.GetMachineConfig:output_type -> cago.v1.GetMachineConfigResponse
+	27, // 76: cago.v1.CagoService.ApplyMachineConfig:output_type -> cago.v1.ApplyMachineConfigResponse
+	29, // 77: cago.v1.CagoService.GetMachineTools:output_type -> cago.v1.GetMachineToolsResponse
+	34, // 78: cago.v1.CagoService.Exec:output_type -> cago.v1.ExecResponse
+	37, // 79: cago.v1.CagoService.ListSnapshots:output_type -> cago.v1.ListSnapshotsResponse
+	39, // 80: cago.v1.CagoService.CreateSnapshot:output_type -> cago.v1.CreateSnapshotResponse
+	41, // 81: cago.v1.CagoService.RestoreSnapshot:output_type -> cago.v1.RestoreSnapshotResponse
+	43, // 82: cago.v1.CagoService.DeleteSnapshot:output_type -> cago.v1.DeleteSnapshotResponse
+	46, // 83: cago.v1.CagoService.ListIdentities:output_type -> cago.v1.ListIdentitiesResponse
+	48, // 84: cago.v1.CagoService.CreateIdentity:output_type -> cago.v1.CreateIdentityResponse
+	50, // 85: cago.v1.CagoService.DeleteIdentity:output_type -> cago.v1.DeleteIdentityResponse
+	52, // 86: cago.v1.CagoService.GetIdentityConfig:output_type -> cago.v1.GetIdentityConfigResponse
+	54, // 87: cago.v1.CagoService.ApplyIdentityConfig:output_type -> cago.v1.ApplyIdentityConfigResponse
+	56, // 88: cago.v1.CagoService.ListPorts:output_type -> cago.v1.ListPortsResponse
+	65, // 89: cago.v1.CagoService.GetMountSync:output_type -> cago.v1.GetMountSyncResponse
+	69, // 90: cago.v1.CagoService.SetSecret:output_type -> cago.v1.SetSecretResponse
+	71, // 91: cago.v1.CagoService.DeleteSecret:output_type -> cago.v1.DeleteSecretResponse
+	59, // 92: cago.v1.CagoService.MoveStorage:output_type -> cago.v1.MoveStorageResponse
+	61, // 93: cago.v1.CagoService.GetSettings:output_type -> cago.v1.GetSettingsResponse
+	63, // 94: cago.v1.CagoService.ApplySettings:output_type -> cago.v1.ApplySettingsResponse
+	74, // 95: cago.v1.CagoService.ListTemplates:output_type -> cago.v1.ListTemplatesResponse
+	76, // 96: cago.v1.CagoService.GetTemplateConfig:output_type -> cago.v1.GetTemplateConfigResponse
+	79, // 97: cago.v1.CagoService.ListTools:output_type -> cago.v1.ListToolsResponse
+	87, // 98: cago.v1.CagoService.WatchEvents:output_type -> cago.v1.WatchEventsResponse
+	68, // [68:99] is the sub-list for method output_type
+	37, // [37:68] is the sub-list for method input_type
+	37, // [37:37] is the sub-list for extension type_name
+	37, // [37:37] is the sub-list for extension extendee
+	0,  // [0:37] is the sub-list for field type_name
 }
 
 func init() { file_cago_v1_cago_proto_init() }
@@ -5490,7 +5515,7 @@ func file_cago_v1_cago_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_cago_v1_cago_proto_rawDesc), len(file_cago_v1_cago_proto_rawDesc)),
 			NumEnums:      6,
-			NumMessages:   83,
+			NumMessages:   84,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
