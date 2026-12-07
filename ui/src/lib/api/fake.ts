@@ -31,7 +31,10 @@ import {
   type Settings,
   type Snapshot,
   type UIEvents,
+  type LoadProblem,
+  type TemplateConfig,
 } from "./types";
+import { catalogApi, sampleTemplates } from "./fakeCatalog";
 import { configOf, lineOf, settingsToYaml, toCreate, toSave, yamlToSettings } from "./fakeConfig";
 import {
   identityConfigOf,
@@ -88,12 +91,21 @@ export interface FakeOptions {
    * details.
    */
   configs?: Record<string, string>;
-  /** The Tools to choose from; sampleTools() by default. */
+  /**
+   * The Tools, in cagod's order, to choose from and for the tool page, with
+   * the Machines that get them; sampleTools() by default.
+   */
   tools?: FakeTool[];
   /** The host's language and time zone as cagod detected them; "" when it could not. */
   hostLocale?: { language: string; timezone: string };
   /** How many proxy passwords to refuse, as when the credential store cannot be reached. */
   failProxyPasswords?: number;
+  /** The Templates, in cagod's order; sample ones by default. */
+  templates?: TemplateConfig[];
+  /** The user's Template files that could not be read. */
+  templateProblems?: LoadProblem[];
+  /** The user's Tool files that could not be read. */
+  toolProblems?: LoadProblem[];
 }
 
 /** What a test does as cagod would, on the fake Api. */
@@ -573,6 +585,12 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
   }
 
   const api: Api = {
+    ...catalogApi({
+      templates: structuredClone(opts.templates ?? sampleTemplates()),
+      tools,
+      templateProblems: opts.templateProblems ?? [],
+      toolProblems: opts.toolProblems ?? [],
+    }),
     app: {
       info: () => Promise.resolve({ lang: language().lang, version: opts.version ?? "0.0.0-fake" }),
       cagod: () => Promise.resolve(opts.cagod ?? { ready: true }),

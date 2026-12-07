@@ -1168,6 +1168,83 @@ export interface ToolChoice {
 }
 
 /**
+ * ToolDetail is a Tool as its page shows it: its row, and the Machines that
+ * get it when they next start.
+ */
+export interface ToolDetail {
+    "name": string;
+    "builtIn": boolean;
+
+    /**
+     * Description is in English, or the only text a user's file has;
+     * DescriptionZh is in Chinese, "" when there is none (then show
+     * Description).
+     */
+    "description": string;
+    "descriptionZh": string;
+
+    /**
+     * Default is set for a Tool installed unless the Machine opts out.
+     */
+    "default": boolean;
+
+    /**
+     * Preinstalled is set for a Tool the Golden Image has, at its default
+     * version.
+     */
+    "preinstalled": boolean;
+
+    /**
+     * Updatable is set for a Tool updated at every start.
+     */
+    "updatable": boolean;
+
+    /**
+     * Versions are those to choose from, the default first; none for a Tool
+     * without versions.
+     */
+    "versions": string[] | null;
+
+    /**
+     * Requires are the Tools it needs, which come with it.
+     */
+    "requires": string[] | null;
+
+    /**
+     * Machines are the Machines that get it, by name.
+     */
+    "machines": ToolMachine[] | null;
+
+    /**
+     * Unresolved are the Machines whose Tools could not be worked out, as
+     * one selecting a Tool no longer defined, by name.
+     */
+    "unresolved": string[] | null;
+}
+
+/**
+ * ToolList is the Tools, and the files that could not be read as one.
+ */
+export interface ToolList {
+    "tools": ToolRow[] | null;
+    "problems": LoadProblem[] | null;
+}
+
+/**
+ * ToolMachine is a Machine that gets a Tool, the version it gets and why.
+ */
+export interface ToolMachine {
+    "machine": string;
+    "version"?: string;
+
+    /**
+     * Source is the main reason, the first of Sources.
+     */
+    "source": ToolSource;
+    "sources": ToolSource[] | null;
+}
+
+/**
  * ToolOption is a Tool the settings form offers.
  */
 export interface ToolOption {
@@ -1228,6 +1305,49 @@ export interface ToolPlan {
      * Tool does not offer; the options stand.
      */
     "problem"?: ServiceError | null;
+}
+
+/**
+ * ToolRow is one Tool in the list of them.
+ */
+export interface ToolRow {
+    "name": string;
+    "builtIn": boolean;
+
+    /**
+     * Description is in English, or the only text a user's file has;
+     * DescriptionZh is in Chinese, "" when there is none (then show
+     * Description).
+     */
+    "description": string;
+    "descriptionZh": string;
+
+    /**
+     * Default is set for a Tool installed unless the Machine opts out.
+     */
+    "default": boolean;
+
+    /**
+     * Preinstalled is set for a Tool the Golden Image has, at its default
+     * version.
+     */
+    "preinstalled": boolean;
+
+    /**
+     * Updatable is set for a Tool updated at every start.
+     */
+    "updatable": boolean;
+
+    /**
+     * Versions are those to choose from, the default first; none for a Tool
+     * without versions.
+     */
+    "versions": string[] | null;
+
+    /**
+     * Requires are the Tools it needs, which come with it.
+     */
+    "requires": string[] | null;
 }
 
 /**

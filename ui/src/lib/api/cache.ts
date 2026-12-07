@@ -39,6 +39,13 @@ export const queryKeys = {
   localeChoices: ["localeChoices"] as const,
   /** The UI's own preferences, from ui.yaml. */
   uiPrefs: ["uiPrefs"] as const,
+  /** The Templates; no event tells of changes to their files. */
+  templates: ["templates"] as const,
+  /** A Template's whole configuration. */
+  template: (name: string) => ["template", name] as const,
+  tools: ["tools"] as const,
+  /** A Tool and the Machines that get it; Machines' changes read it again. */
+  tool: (name: string) => ["tool", name] as const,
 };
 
 /** Changes the named Machine's details, once they have been read. */

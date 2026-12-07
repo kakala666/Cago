@@ -30,6 +30,7 @@ var services = []any{
 	&ui.SettingsService{},
 	&ui.SnapshotService{},
 	&ui.TemplateService{},
+	&ui.ToolService{},
 	&ui.UIPrefsService{},
 }
 
