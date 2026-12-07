@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/lima-vm/lima/v2/pkg/downloader"
+	"github.com/lima-vm/lima/v2/pkg/driver"
 	"github.com/lima-vm/lima/v2/pkg/instance"
 	"github.com/lima-vm/lima/v2/pkg/limatype"
 	"github.com/lima-vm/lima/v2/pkg/limatype/filenames"
@@ -63,6 +64,42 @@ type Runtime struct {
 	limaYAML sync.RWMutex
 	// beingCreated are the Machines whose VM instance.Create is creating.
 	beingCreated map[domain.MachineName]struct{}
+	// snapshotter is Lima's snapshot package; nil means the real one.
+	snapshotter limaSnapshots
+}
+
+// limaSnapshots is Lima's snapshot package. Save takes the snapshot's tag
+// (its name), Load and Del its QEMU ID.
+type limaSnapshots interface {
+	List(ctx context.Context, inst *limatype.Instance) ([]driver.Snapshot, error)
+	Save(ctx context.Context, inst *limatype.Instance, tag string) error
+	Load(ctx context.Context, inst *limatype.Instance, id string) error
+	Del(ctx context.Context, inst *limatype.Instance, id string) error
+}
+
+type limaSnapshotPackage struct{}
+
+func (limaSnapshotPackage) List(ctx context.Context, inst *limatype.Instance) ([]driver.Snapshot, error) {
+	return snapshot.List(ctx, inst)
+}
+
+func (limaSnapshotPackage) Save(ctx context.Context, inst *limatype.Instance, tag string) error {
+	return snapshot.Save(ctx, inst, tag)
+}
+
+func (limaSnapshotPackage) Load(ctx context.Context, inst *limatype.Instance, id string) error {
+	return snapshot.Load(ctx, inst, id)
+}
+
+func (limaSnapshotPackage) Del(ctx context.Context, inst *limatype.Instance, id string) error {
+	return snapshot.Del(ctx, inst, id)
+}
+
+func (r *Runtime) limaSnapshots() limaSnapshots {
+	if r.snapshotter == nil {
+		return limaSnapshotPackage{}
+	}
+	return r.snapshotter
 }
 
 var _ app.Runtime = (*Runtime)(nil)
@@ -385,23 +422,23 @@ func (r *Runtime) Delete(ctx context.Context, name domain.MachineName) error {
 
 // CreateSnapshot saves the stopped VM's disk under snap.
 func (r *Runtime) CreateSnapshot(ctx context.Context, name domain.MachineName, snap domain.SnapshotName) error {
-	inst, snaps, err := r.snapshots(ctx, name)
+	inst, list, err := r.snapshots(ctx, name)
 	if err != nil {
 		return err
 	}
-	if slices.ContainsFunc(snaps, func(s domain.Snapshot) bool { return s.Name == snap }) {
+	if len(withName(list, snap)) > 0 {
 		return fmt.Errorf("snapshot %s: %w", snap, domain.ErrExists)
 	}
-	return snapshot.Save(ctx, inst, snap.String())
+	return r.limaSnapshots().Save(ctx, inst, snap.String())
 }
 
 // ApplySnapshot restores the stopped VM's disk from snap.
 func (r *Runtime) ApplySnapshot(ctx context.Context, name domain.MachineName, snap domain.SnapshotName) error {
-	inst, err := r.existingSnapshot(ctx, name, snap)
+	inst, id, err := r.existingSnapshot(ctx, name, snap)
 	if err != nil {
 		return err
 	}
-	if err := snapshot.Load(ctx, inst, snap.String()); err != nil {
+	if err := r.limaSnapshots().Load(ctx, inst, id); err != nil {
 		return err
 	}
 	// The synced Mounts' copies in the Machine went back in time with the disk;
@@ -411,11 +448,11 @@ func (r *Runtime) ApplySnapshot(ctx context.Context, name domain.MachineName, sn
 
 // DeleteSnapshot removes snap.
 func (r *Runtime) DeleteSnapshot(ctx context.Context, name domain.MachineName, snap domain.SnapshotName) error {
-	inst, err := r.existingSnapshot(ctx, name, snap)
+	inst, id, err := r.existingSnapshot(ctx, name, snap)
 	if err != nil {
 		return err
 	}
-	return snapshot.Del(ctx, inst, snap.String())
+	return r.limaSnapshots().Del(ctx, inst, id)
 }
 
 // ListSnapshots lists the VM's Snapshots: none for a Machine never started,
@@ -428,30 +465,7 @@ func (r *Runtime) ListSnapshots(ctx context.Context, name domain.MachineName) ([
 	if err := r.needCagosQEMU(); err != nil {
 		return nil, err
 	}
-	return snapshotsOf(ctx, inst)
-}
-
-// snapshots lists the VM's Snapshots with qemu-img, so it too needs Cago's
-// QEMU where Machines run with it.
-func (r *Runtime) snapshots(ctx context.Context, name domain.MachineName) (*limatype.Instance, []domain.Snapshot, error) {
-	if err := r.needCagosQEMU(); err != nil {
-		return nil, nil, err
-	}
-	inst, err := r.inspect(ctx, name)
-	if err != nil {
-		return nil, nil, err
-	}
-	if inst == nil {
-		return nil, nil, fmt.Errorf("machine %s has no VM yet: %w", name, domain.ErrNotFound)
-	}
-	snaps, err := snapshotsOf(ctx, inst)
-	return inst, snaps, err
-}
-
-// snapshotsOf lists the Snapshots of the VM inst; the caller has checked
-// Cago's QEMU.
-func snapshotsOf(ctx context.Context, inst *limatype.Instance) ([]domain.Snapshot, error) {
-	list, err := snapshot.List(ctx, inst)
+	list, err := r.limaSnapshots().List(ctx, inst)
 	if err != nil {
 		return nil, err
 	}
@@ -470,13 +484,56 @@ func snapshotsOf(ctx context.Context, inst *limatype.Instance) ([]domain.Snapsho
 	return out, nil
 }
 
-func (r *Runtime) existingSnapshot(ctx context.Context, name domain.MachineName, snap domain.SnapshotName) (*limatype.Instance, error) {
-	inst, snaps, err := r.snapshots(ctx, name)
+// snapshots lists the VM's snapshots with qemu-img, so it too needs Cago's
+// QEMU where Machines run with it.
+func (r *Runtime) snapshots(ctx context.Context, name domain.MachineName) (*limatype.Instance, []driver.Snapshot, error) {
+	if err := r.needCagosQEMU(); err != nil {
+		return nil, nil, err
+	}
+	inst, err := r.inspect(ctx, name)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	if !slices.ContainsFunc(snaps, func(s domain.Snapshot) bool { return s.Name == snap }) {
-		return nil, fmt.Errorf("snapshot %s: %w", snap, domain.ErrNotFound)
+	if inst == nil {
+		return nil, nil, fmt.Errorf("machine %s has no VM yet: %w", name, domain.ErrNotFound)
 	}
-	return inst, nil
+	list, err := r.limaSnapshots().List(ctx, inst)
+	return inst, list, err
+}
+
+// withName returns the snapshots in list named snap.
+func withName(list []driver.Snapshot, snap domain.SnapshotName) []driver.Snapshot {
+	var out []driver.Snapshot
+	for _, s := range list {
+		if n, err := domain.ParseSnapshotName(s.Tag); err == nil && n == snap {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// existingSnapshot returns the VM and the QEMU ID of its snapshot snap,
+// which Lima loads and deletes snapshots by. QEMU lets several snapshots
+// share a name (Cago never takes one so): which one is meant is not
+// guessed.
+func (r *Runtime) existingSnapshot(ctx context.Context, name domain.MachineName, snap domain.SnapshotName) (*limatype.Instance, string, error) {
+	inst, list, err := r.snapshots(ctx, name)
+	if err != nil {
+		return nil, "", err
+	}
+	named := withName(list, snap)
+	switch {
+	case len(named) == 0:
+		return nil, "", fmt.Errorf("snapshot %s: %w", snap, domain.ErrNotFound)
+	case len(named) > 1:
+		ids := make([]string, len(named))
+		for i, s := range named {
+			ids[i] = s.ID
+		}
+		return nil, "", fmt.Errorf("machine %s has %d snapshots named %s (QEMU IDs %s); remove all but one with qemu-img snapshot -d",
+			name, len(named), snap, strings.Join(ids, ", "))
+	case named[0].ID == "":
+		return nil, "", fmt.Errorf("snapshot %s has no QEMU ID to restore or delete it by", snap)
+	}
+	return inst, named[0].ID, nil
 }
