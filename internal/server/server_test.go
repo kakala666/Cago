@@ -5,28 +5,22 @@ package server_test
 
 import (
 	"bytes"
-	"context"
 	"errors"
 	"io"
-	"net"
 	"strings"
 	"testing"
 
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
-	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/status"
-	"google.golang.org/grpc/test/bufconn"
 	"gotest.tools/v3/assert"
 
 	cagov1 "github.com/kakala666/cago/api/gen/cago/v1"
 	"github.com/kakala666/cago/internal/app"
 	"github.com/kakala666/cago/internal/app/apptest"
+	"github.com/kakala666/cago/internal/cagodtest"
 	"github.com/kakala666/cago/internal/domain"
 	"github.com/kakala666/cago/internal/runtime/fake"
-	"github.com/kakala666/cago/internal/server"
-	"github.com/kakala666/cago/internal/store"
 )
 
 type env struct {
@@ -42,37 +36,8 @@ func newEnv(t *testing.T) env {
 
 func newEnvOn(t *testing.T, host apptest.Host) env {
 	t.Helper()
-	st, err := store.Open(t.TempDir())
-	assert.NilError(t, err)
-	rt := fake.New()
-	secrets := apptest.NewSecrets()
-	svc := app.New(app.Deps{
-		Store: st, Runtime: rt, Secrets: secrets, Images: apptest.Image{}, Host: host, Catalog: apptest.Catalog{},
-	})
-
-	ctx, cancel := context.WithCancel(t.Context())
-	watched := make(chan struct{})
-	go func() {
-		defer close(watched)
-		_ = svc.WatchMachines(ctx)
-	}()
-	t.Cleanup(func() {
-		cancel()
-		<-watched
-	})
-
-	lis := bufconn.Listen(1 << 20)
-	srv := grpc.NewServer()
-	cagov1.RegisterCagoServiceServer(srv, server.New(svc, server.Versions{Cago: "1.2.3", Lima: "2.0.0"}))
-	go func() { _ = srv.Serve(lis) }()
-	t.Cleanup(srv.Stop)
-
-	conn, err := grpc.NewClient("passthrough:///bufconn",
-		grpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) { return lis.DialContext(ctx) }),
-		grpc.WithTransportCredentials(insecure.NewCredentials()))
-	assert.NilError(t, err)
-	t.Cleanup(func() { conn.Close() })
-	return env{client: cagov1.NewCagoServiceClient(conn), runtime: rt, secrets: secrets}
+	d := cagodtest.New(t, cagodtest.Options{Host: host})
+	return env{client: d.Client, runtime: d.Runtime, secrets: d.Secrets}
 }
 
 // errorInfo returns the status code and ErrorInfo of a gRPC error.

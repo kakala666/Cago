@@ -50,6 +50,15 @@ linters:
           deny:
           - pkg: github.com/kakala666/cago/internal/client/autostart
             desc: only the entry points in cmd/ start cagod (docs/ARCHITECTURE.md §2)
+        # 进程内的测试用 cagod 只给测试用。
+        cagodtest-in-tests:
+          files:
+          - $all
+          - "!$test"
+          - "!**/internal/cagodtest/**"
+          deny:
+          - pkg: github.com/kakala666/cago/internal/cagodtest
+            desc: internal/cagodtest is for tests only (docs/TESTING.md)
         # 领域层只依赖标准库（测试文件除外）。
         domain-pure:
           files:
