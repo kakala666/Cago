@@ -12,7 +12,6 @@ import (
 	"net"
 	"strconv"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -275,19 +274,34 @@ func TestUDPOnlyInTheDirectMode(t *testing.T) {
 	} {
 		t.Run(string(mode), func(t *testing.T) {
 			t.Parallel()
-			port, arrived := udpEchoServer(t)
-			_, g := attachConfig(t, egress.Config{Mode: mode, Dialer: &dialRecorder{}, HostPorts: []uint16{port}})
+			port, host := udpEchoServer(t)
+			n, g := attachConfig(t, egress.Config{Mode: mode, Dialer: &dialRecorder{}, HostPorts: []uint16{port}})
 			echoed, how := udpEchoes(t, g, port)
-			assert.Equal(t, echoed, wantReply, "%s; %d reached the host", how, arrived())
+			assert.Equal(t, echoed, wantReply, "%s; %s; %s", how, host(), pathStats(n, g))
 		})
 	}
 	t.Run("a host port not given", func(t *testing.T) {
 		t.Parallel()
-		port, arrived := udpEchoServer(t)
-		_, g := attachConfig(t, egress.Config{Mode: domain.EgressDirect, Dialer: &dialRecorder{}})
+		port, host := udpEchoServer(t)
+		n, g := attachConfig(t, egress.Config{Mode: domain.EgressDirect, Dialer: &dialRecorder{}})
 		echoed, how := udpEchoes(t, g, port)
-		assert.Assert(t, !echoed, "%s; %d reached the host", how, arrived())
+		assert.Assert(t, !echoed, "%s; %s; %s", how, host(), pathStats(n, g))
 	})
+}
+
+// pathStats describes where datagrams went between the network and the
+// guest, so that a lost echo says where it was lost.
+func pathStats(n *egress.Network, g *stack.Stack) string {
+	e, m := n.StackForTest().Stats(), g.Stats()
+	return fmt.Sprintf("network: udp received %d, ip sent %d send errors %d, frames sent %d, arp requests sent %d replies received %d, "+
+		"unreachable neighbor lookups %d; "+
+		"guest: udp received %d unknown port %d checksum errors %d buffer errors %d malformed %d, ip received %d invalid destination %d, arp replies sent %d",
+		e.UDP.PacketsReceived.Value(), e.IP.PacketsSent.Value(), e.IP.OutgoingPacketErrors.Value(), e.NICs.Tx.Packets.Value(),
+		e.ARP.OutgoingRequestsSent.Value(), e.ARP.RepliesReceived.Value(),
+		e.NICs.Neighbor.UnreachableEntryLookups.Value(),
+		m.UDP.PacketsReceived.Value(), m.UDP.UnknownPortErrors.Value(), m.UDP.ChecksumErrors.Value(), m.UDP.ReceiveBufferErrors.Value(),
+		m.UDP.MalformedPacketsReceived.Value(), m.IP.PacketsReceived.Value(), m.IP.InvalidDestinationAddressesReceived.Value(),
+		m.ARP.OutgoingRepliesSent.Value())
 }
 
 // udpEchoes sends datagrams to the host's port for 2 seconds and says whether
@@ -320,14 +334,19 @@ var fakeRange = func() *net.IPNet {
 	return n
 }()
 
-// udpEchoServer echoes datagrams on a host port, and counts those that arrive.
-func udpEchoServer(t *testing.T) (port uint16, arrived func() int64) {
+// udpEchoServer echoes datagrams on a host port. host describes what it saw:
+// how many datagrams arrived, from how many addresses (one per forwarding
+// socket the network opened), and how many echoes it sent.
+func udpEchoServer(t *testing.T) (port uint16, host func() string) {
 	t.Helper()
 	var lc net.ListenConfig
 	pc, err := lc.ListenPacket(t.Context(), "udp", "127.0.0.1:0")
 	assert.NilError(t, err)
 	t.Cleanup(func() { pc.Close() })
-	var count atomic.Int64
+	var mu sync.Mutex
+	var arrived, echoed int
+	from := map[string]bool{}
+	var writeErr error
 	go func() {
 		buf := make([]byte, 1500)
 		for {
@@ -335,11 +354,23 @@ func udpEchoServer(t *testing.T) (port uint16, arrived func() int64) {
 			if err != nil {
 				return
 			}
-			count.Add(1)
-			_, _ = pc.WriteTo(buf[:n], addr)
+			_, err = pc.WriteTo(buf[:n], addr)
+			mu.Lock()
+			arrived++
+			from[addr.String()] = true
+			if err == nil {
+				echoed++
+			} else {
+				writeErr = err
+			}
+			mu.Unlock()
 		}
 	}()
-	return uint16(pc.LocalAddr().(*net.UDPAddr).Port), count.Load
+	return uint16(pc.LocalAddr().(*net.UDPAddr).Port), func() string {
+		mu.Lock()
+		defer mu.Unlock()
+		return fmt.Sprintf("%d reached the host from %d addresses, %d echoed (last error %v)", arrived, len(from), echoed, writeErr)
+	}
 }
 
 func query(t *testing.T, g *stack.Stack, name string, qtype uint16) *dns.Msg {
