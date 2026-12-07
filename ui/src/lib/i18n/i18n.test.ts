@@ -21,6 +21,17 @@ describe("UI texts", () => {
     expect(Object.fromEntries(messages(en))).toEqual(Object.fromEntries(messages(zh)));
   });
 
+  it("has no Chinese left in the English messages", () => {
+    // A language is named in itself, as a choice of language.
+    const ownNames = new Set(["settings.language.zh"]);
+    const chinese = [...messages(en).keys()].filter((key) => {
+      if (ownNames.has(key)) return false;
+      const text = key.split(".").reduce<unknown>((t, k) => (t as Record<string, unknown>)[k], en);
+      return /\p{Script=Han}/u.test(text as string);
+    });
+    expect(chinese).toEqual([]);
+  });
+
   it("has no empty message", () => {
     const blank = (tree: object): boolean =>
       Object.values(tree).some((v) =>
