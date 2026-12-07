@@ -141,18 +141,18 @@ func (s *Service) CreateMachine(ctx context.Context, req CreateMachineRequest) (
 // NewMachine is the configuration CreateMachine would store for req,
 // without storing it: the Template's, with the name, display name and
 // Identity of req.
-func (s *Service) NewMachine(_ context.Context, req CreateMachineRequest) (domain.Machine, error) {
+func (s *Service) NewMachine(ctx context.Context, req CreateMachineRequest) (domain.Machine, error) {
 	name, err := domain.ParseMachineName(req.Name)
 	if err != nil {
 		return domain.Machine{}, err
 	}
 	m := domain.NewMachine(name)
 	if req.Template != "" {
-		tpl, err := s.template(req.Template)
+		tpl, err := s.TemplateFile(ctx, req.Template)
 		if err != nil {
 			return domain.Machine{}, err
 		}
-		m = tpl.Instantiate(name)
+		m = tpl.Template.Instantiate(name)
 	}
 	m.DisplayName = req.DisplayName
 	if req.Identity != "" {
@@ -334,26 +334,30 @@ func (s *Service) load(name string) (domain.Machine, error) {
 	return s.d.Store.LoadMachine(n)
 }
 
-// template finds a user Template first, then a built-in one.
-func (s *Service) template(name string) (domain.Template, error) {
+// TemplateFile is a Template with its file as written, which leaves out
+// what the Template does not set.
+type TemplateFile struct {
+	Template domain.Template
+	Data     []byte
+	BuiltIn  bool
+}
+
+// TemplateFile reads the named Template and its file: a user's first, then
+// a built-in one, as ListTemplates lists them.
+func (s *Service) TemplateFile(_ context.Context, name string) (TemplateFile, error) {
 	n, err := domain.ParseTemplateName(name)
 	if err != nil {
-		return domain.Template{}, err
+		return TemplateFile{}, err
 	}
-	tpl, err := s.d.Store.LoadTemplate(n)
+	tpl, data, err := s.d.Store.LoadTemplateFile(n)
 	if !errors.Is(err, domain.ErrNotFound) {
-		return tpl, err
+		return TemplateFile{Template: tpl, Data: data}, err
 	}
-	builtins, err := s.d.Catalog.Templates()
+	tpl, data, err = s.d.Catalog.TemplateFile(n)
 	if err != nil {
-		return domain.Template{}, err
+		return TemplateFile{}, err
 	}
-	for _, t := range builtins {
-		if t.Name == n {
-			return t, nil
-		}
-	}
-	return domain.Template{}, fmt.Errorf("template %s: %w", name, domain.ErrNotFound)
+	return TemplateFile{Template: tpl, Data: data, BuiltIn: true}, nil
 }
 
 // identityLayer loads the Machine's Identity layer, or nil if none is bound.

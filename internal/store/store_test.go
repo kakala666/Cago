@@ -194,6 +194,29 @@ func TestTemplatesAndTools(t *testing.T) {
 	assert.Equal(t, tools[0].Name.String(), "aider")
 }
 
+// A Template's file comes back as written, leaving out what it does not set.
+func TestLoadTemplateFile(t *testing.T) {
+	t.Parallel()
+	s, root := newStore(t)
+	text := "apiVersion: cago/v1\nkind: Template\nname: offline\n# no network\negress:\n  mode: offline\n"
+	dir := filepath.Join(root, "templates")
+	assert.NilError(t, os.MkdirAll(dir, 0o755))
+	assert.NilError(t, os.WriteFile(filepath.Join(dir, "offline.yaml"), []byte(text), 0o644))
+	name, err := domain.ParseTemplateName("offline")
+	assert.NilError(t, err)
+
+	tpl, data, err := s.LoadTemplateFile(name)
+
+	assert.NilError(t, err)
+	assert.Equal(t, string(data), text)
+	assert.Equal(t, tpl.Machine.Egress.Mode(), domain.EgressOffline)
+
+	ghost, err := domain.ParseTemplateName("ghost")
+	assert.NilError(t, err)
+	_, _, err = s.LoadTemplateFile(ghost)
+	assert.Assert(t, errors.Is(err, store.ErrNotFound))
+}
+
 func TestOpen_RequiresAnAbsoluteRoot(t *testing.T) {
 	t.Parallel()
 	_, err := store.Open("relative/dir")

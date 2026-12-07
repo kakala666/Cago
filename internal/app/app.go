@@ -159,6 +159,8 @@ type Store interface {
 	DeleteIdentity(name domain.IdentityName) error
 	ListIdentities() ([]domain.Identity, []domain.LoadProblem)
 	LoadTemplate(name domain.TemplateName) (domain.Template, error)
+	// LoadTemplateFile reads a user Template and its file as written.
+	LoadTemplateFile(name domain.TemplateName) (domain.Template, []byte, error)
 	ListTemplates() ([]domain.Template, []domain.LoadProblem)
 	// LoadSettings reads Cago's own settings, the defaults if there are none.
 	LoadSettings() (domain.Settings, error)
@@ -200,6 +202,9 @@ type Host interface {
 // Catalog provides the built-in Templates and Tools.
 type Catalog interface {
 	Templates() ([]domain.Template, error)
+	// TemplateFile reads a built-in Template and its file as written;
+	// domain.ErrNotFound if there is none of that name.
+	TemplateFile(name domain.TemplateName) (domain.Template, []byte, error)
 	Tools() ([]domain.ToolDefinition, error)
 }
 
