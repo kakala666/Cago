@@ -16,6 +16,7 @@ import (
 
 	cagov1 "github.com/kakala666/cago/api/gen/cago/v1"
 	"github.com/kakala666/cago/internal/cagodtest"
+	"github.com/kakala666/cago/internal/client"
 	"github.com/kakala666/cago/internal/i18n"
 	"github.com/kakala666/cago/internal/ui"
 )
@@ -93,6 +94,39 @@ func TestSecretStatus_FromAnOlderCagodIsUnknown(t *testing.T) {
 	got, err = ui.NewIdentityService(b, &picker{}).SecretStatus(t.Context(), "home")
 	assert.NilError(t, err)
 	assert.DeepEqual(t, got, ui.SecretStatus{Known: false, Secrets: []ui.SecretState{}})
+}
+
+// noListCagod is a cagod from before ListMachines, standing for any RPC
+// newer than the cagod.
+type noListCagod struct {
+	cagov1.CagoServiceClient
+}
+
+func (noListCagod) ListMachines(context.Context, *cagov1.ListMachinesRequest, ...grpc.CallOption) (*cagov1.ListMachinesResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "unknown method ListMachines")
+}
+
+// An RPC the cagod does not know says it is too old and how to restart it,
+// as the CLI does.
+func TestErrors_AnOlderCagodIsTooOld(t *testing.T) {
+	t.Parallel()
+	d := cagodtest.New(t, cagodtest.Options{})
+	const pidFile = `C:\Users\me\.cago\cagod.pid`
+	b := ui.Connect(t.Context(), i18n.New(i18n.Chinese), client.EnsureOptions{
+		Connect: func(context.Context) (cagov1.CagoServiceClient, func(), error) {
+			return noListCagod{d.Client}, func() {}, nil
+		},
+		PIDFile: pidFile,
+	})
+	t.Cleanup(b.Close)
+
+	_, err := ui.NewMachineService(b, &picker{}).List(t.Context())
+
+	uiErr, ok := errors.AsType[*ui.ServiceError](err)
+	assert.Assert(t, ok, "got %v", err)
+	assert.Equal(t, uiErr.Code, ui.CodeCagodTooOld)
+	assert.Equal(t, uiErr.Message,
+		`cagod 版本过旧，不支持这项操作。要重启 cagod，请结束进程号记录在 C:\Users\me\.cago\cagod.pid 中的进程，再重新打开界面。`)
 }
 
 // A save that drops the proxy deletes its password; one that cannot is

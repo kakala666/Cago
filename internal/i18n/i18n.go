@@ -561,6 +561,10 @@ var catalog = map[string]message{
 	"error.generic":           {"Error: %s", "错误：%s"},
 
 	// The fixes after the M2 review.
+	"error.cagod-too-old-ui": {
+		"This cagod is too old for this: it is from an older Cago. To restart cagod, stop the process whose ID is in %s, then open the UI again.",
+		"cagod 版本过旧，不支持这项操作。要重启 cagod，请结束进程号记录在 %s 中的进程，再重新打开界面。",
+	},
 	"error.snapshot-name-shared": {
 		"Machine %s has %s snapshots named %s (QEMU IDs %s), so which one is meant is unclear. Delete all but one with qemu-img snapshot -d.",
 		"机器 %s 有 %s 个名为 %s 的快照（QEMU ID 为 %s），无法确定要操作哪一个。请用 qemu-img snapshot -d 删掉多余的，只留一个。",
