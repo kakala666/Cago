@@ -150,6 +150,8 @@ var reasonArgs = map[string][]string{
 	"machines-running":             {"machines"},
 	"image-mirror":                 {"mirror"},
 	"storage-change":               {"storage"},
+	"storage-same":                 {"storage"},
+	"storage-inside":               {"target", "storage"},
 	"missing-secret":               {"name", "origin", "owner"},
 	"insufficient-memory":          {"machine", "needed", "available"},
 }

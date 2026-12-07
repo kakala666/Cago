@@ -4,11 +4,14 @@
 package lima
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"gotest.tools/v3/assert"
+
+	"github.com/kakala666/cago/internal/domain"
 )
 
 func writeFile(t *testing.T, path, content string) {
@@ -65,4 +68,26 @@ func TestMoveStorage(t *testing.T) {
 	writeFile(t, filepath.Join(to, "lima", "work", "disk"), "disk data")
 	assert.ErrorContains(t, moveStorage(to, taken), "already")
 	assert.Equal(t, readFile(t, filepath.Join(to, "lima", "work", "disk")), "disk data", "nothing moved")
+}
+
+// A folder that is the storage's, or inside it, through a link: the copy
+// would go into what it copies.
+func TestMoveStorage_RefusesThroughLinks(t *testing.T) {
+	t.Parallel()
+	from := t.TempDir()
+	writeFile(t, filepath.Join(from, "lima", "work", "disk"), "disk data")
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(from, link); err != nil {
+		t.Skipf("no symbolic links here: %v", err)
+	}
+
+	for _, to := range []string{link, filepath.Join(link, "lima", "new")} {
+		err := moveStorage(from, to)
+		var moveErr *domain.StorageMoveError
+		assert.Assert(t, errors.As(err, &moveErr), "%s: got %v", to, err)
+		assert.Equal(t, moveErr.Target.String(), to)
+	}
+	assert.Equal(t, readFile(t, filepath.Join(from, "lima", "work", "disk")), "disk data", "nothing moved")
+	_, err := os.Stat(filepath.Join(from, "lima", "new"))
+	assert.Assert(t, os.IsNotExist(err), "nothing made")
 }

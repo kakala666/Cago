@@ -11,6 +11,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+
+	"github.com/kakala666/cago/internal/domain"
 )
 
 // storageDirs are what the storage directory holds (Env): the Machines'
@@ -37,8 +39,20 @@ func (r *Runtime) MoveStorage(_ context.Context, from, to string) error {
 
 // moveStorage moves from's lima/ and images/ into to, by renaming them where
 // it can (the same drive) and otherwise by copying and then removing them. It
-// never moves over what to already holds.
+// never moves over what to already holds, nor into from itself, as links
+// lead (*domain.StorageMoveError).
 func moveStorage(from, to string) error {
+	fromPath, err := domain.ParseHostPath(from)
+	if err != nil {
+		return err
+	}
+	toPath, err := domain.ParseHostPath(to)
+	if err != nil {
+		return err
+	}
+	if err := domain.CheckStorageMove(fromPath, toPath, filepath.EvalSymlinks); err != nil {
+		return err
+	}
 	for _, name := range storageDirs {
 		if _, err := os.Stat(filepath.Join(to, name)); err == nil {
 			return fmt.Errorf("%s already exists; choose an empty directory", filepath.Join(to, name))

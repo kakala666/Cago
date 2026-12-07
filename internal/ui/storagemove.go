@@ -34,10 +34,11 @@ type StorageMove struct {
 
 // Reasons PlanStorageMove refuses a folder.
 const (
-	// CodeStorageSame: the storage is already there.
-	CodeStorageSame = "storage-same"
-	// CodeStorageInside: the folder is inside the storage's.
-	CodeStorageInside = "storage-inside"
+	// CodeStorageSame: the storage is already there; cagod's code too.
+	CodeStorageSame = string(domain.StorageMoveSame)
+	// CodeStorageInside: the folder is inside the storage's; cagod's code
+	// too.
+	CodeStorageInside = string(domain.StorageMoveInside)
 	// CodeStorageOccupied: the folder already holds a storage's lima or
 	// images, which a move does not overwrite.
 	CodeStorageOccupied = "storage-occupied"
@@ -107,10 +108,11 @@ func (d storageDisks) plan(ctx context.Context, fromDir, toDir string) (StorageM
 		return StorageMove{}, err
 	}
 	plan := StorageMove{From: from.String(), To: to.String()}
-	if to.Equal(from) {
-		return plan, &storageProblem{CodeStorageSame, []any{plan.From}}
-	}
-	if inside(plan.To, plan.From) {
+	// As cagod checks it.
+	if moveErr, ok := errors.AsType[*domain.StorageMoveError](domain.CheckStorageMove(from, to, filepath.EvalSymlinks)); ok {
+		if moveErr.Reason == domain.StorageMoveSame {
+			return plan, &storageProblem{CodeStorageSame, []any{plan.From}}
+		}
 		return plan, &storageProblem{CodeStorageInside, []any{plan.To, plan.From}}
 	}
 	for _, name := range storageEntries {
@@ -142,39 +144,6 @@ func (d storageDisks) plan(ctx context.Context, fromDir, toDir string) (StorageM
 		return plan, &storageProblem{CodeStorageNoSpace, []any{sizeText(uint64(plan.Size)), plan.To, sizeText(free)}}
 	}
 	return plan, nil
-}
-
-// inside reports whether path is in dir, or in what dir links to.
-func inside(path, dir string) bool {
-	return within(path, dir) || within(resolved(path), resolved(dir))
-}
-
-// resolved is path with the links on the way to it followed, as far as it
-// exists.
-func resolved(path string) string {
-	parent := existingParent(path)
-	target, err := filepath.EvalSymlinks(parent)
-	if err != nil {
-		return path
-	}
-	rest, err := filepath.Rel(parent, path)
-	if err != nil {
-		return path
-	}
-	return filepath.Join(target, rest)
-}
-
-func within(path, dir string) bool {
-	p, err := domain.ParseHostPath(path)
-	if err != nil {
-		return false
-	}
-	d, err := domain.ParseHostPath(dir)
-	if err != nil {
-		return false
-	}
-	_, ok := p.RelativeTo(d)
-	return ok
 }
 
 // existingParent is path or the nearest folder above it that exists.
