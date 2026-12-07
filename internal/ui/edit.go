@@ -41,10 +41,12 @@ type ResourceSettings struct {
 }
 
 // MachineConfig is a Machine's configuration, to edit: the whole
-// machine.yaml, and the form's part of it.
+// machine.yaml, the form's part of it, and the version it is at, to save
+// with. Version is "" from a cagod that has none: saves are not checked.
 type MachineConfig struct {
 	YAML     string          `json:"yaml"`
 	Settings MachineSettings `json:"settings"`
+	Version  string          `json:"version"`
 }
 
 // Config returns the named Machine's configuration, to edit.
@@ -61,7 +63,7 @@ func (s *MachineService) Config(ctx context.Context, name string) (MachineConfig
 	if err != nil {
 		return MachineConfig{}, err
 	}
-	return MachineConfig{YAML: resp.GetYaml(), Settings: settings}, nil
+	return MachineConfig{YAML: resp.GetYaml(), Settings: settings, Version: resp.GetVersion()}, nil
 }
 
 // YAMLToSettings reads the form's part of a machine.yaml text, as the form
@@ -120,36 +122,45 @@ func (s *MachineService) SettingsToYAML(text string, settings MachineSettings) (
 }
 
 // SaveConfig replaces the named Machine's configuration with the
-// machine.yaml text; it takes effect at the next start. An error about a
-// field or a line of the text says which (Field, Line). The text must name
-// the Machine (code machine-renamed).
-func (s *MachineService) SaveConfig(ctx context.Context, name, text string) error {
+// machine.yaml text, if it is still at version, the one the text was read
+// at (code config-changed if not; "" not to check), and returns the version
+// it is at now. It takes effect at the next start. An error about a field
+// or a line of the text says which (Field, Line). The text must name the
+// Machine (code machine-renamed).
+func (s *MachineService) SaveConfig(ctx context.Context, name, text, version string) (string, error) {
 	c, err := s.b.client(ctx)
 	if err != nil {
-		return err
+		return "", err
 	}
 	// The API replaces the Machine the text names: another name would
 	// overwrite another Machine.
 	local, localErr := config.ParseMachine([]byte(text))
 	if localErr == nil && local.Name.String() != name {
-		return &Error{
+		return "", &Error{
 			Code: CodeRenamed, Message: s.b.p.T("error.machine-renamed", name),
 			Field: "name", Line: config.FieldLine([]byte(text), "name"),
 		}
 	}
-	if _, err := c.ApplyMachineConfig(ctx, &cagov1.ApplyMachineConfigRequest{Yaml: text}); err != nil {
-		e := s.b.uiErrorAbout(err, name)
-		switch {
-		case e.Field != "":
-			e.Line = config.FieldLine([]byte(text), e.Field)
-		case e.Code == CodeConfigSyntax:
-			if se, ok := errors.AsType[*config.SyntaxError](localErr); ok {
-				e.Line = se.Line
-			}
-		}
-		return e
+	resp, err := c.ApplyMachineConfig(ctx, &cagov1.ApplyMachineConfigRequest{Yaml: text, Version: version})
+	if err != nil {
+		return "", withLine(s.b.uiErrorAbout(err, name), text, localErr)
 	}
-	return nil
+	return resp.GetVersion(), nil
+}
+
+// withLine adds to e, cagod's refusal of a configuration text, the line of
+// text it is about: where its field is written, or where the syntax breaks
+// (localErr, what config said of text).
+func withLine(e *Error, text string, localErr error) *Error {
+	switch {
+	case e.Field != "":
+		e.Line = config.FieldLine([]byte(text), e.Field)
+	case e.Code == CodeConfigSyntax:
+		if se, ok := errors.AsType[*config.SyntaxError](localErr); ok {
+			e.Line = se.Line
+		}
+	}
+	return e
 }
 
 // configError is the UI error of a configuration text that config refuses:

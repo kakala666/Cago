@@ -27,6 +27,7 @@ export {
   useApi,
   useAppInfo,
   useCagodStatus,
+  useWritesBlocked,
   useMachineDetail,
   useMachines,
   useRunningSince,
@@ -39,6 +40,7 @@ export {
   useCopyToClipboard,
   useIdentities,
   useMachineConfig,
+  useConfigVersion,
   useSaveMachineConfig,
 } from "./context";
 

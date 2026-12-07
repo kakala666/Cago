@@ -27,8 +27,11 @@ const (
 )
 
 // Event is something that happened to a Machine: it reached State, or, when
-// one of Progress, Port or Sync is set, its start got that far, one of its
-// Port Forwards changed, or the sync of one of its synced Mounts did.
+// one of Progress, Port, Sync, Config or Snapshot is set, its start got that
+// far, one of its Port Forwards changed, the sync of one of its synced Mounts
+// did, its configuration did, or one of its Snapshots did. An event with
+// Identity set is about that Identity, and Machine is empty: it does not
+// reach the subscribers to one Machine.
 type Event struct {
 	Machine string
 	// Dropped counts the events dropped just before this one because the
@@ -40,6 +43,41 @@ type Event struct {
 	Progress *StartProgress
 	Port     *PortChange
 	Sync     *MountSyncStatus
+	Config   *ConfigChange
+	Snapshot *SnapshotChange
+	Identity *IdentityChange
+}
+
+// Change is what happened to a configuration or a Snapshot.
+type Change string
+
+// The changes.
+const (
+	ChangeCreated  Change = "created"
+	ChangeModified Change = "modified"
+	ChangeDeleted  Change = "deleted"
+	ChangeRestored Change = "restored" // a Snapshot the Machine was rolled back to
+)
+
+// ConfigChange says a Machine's configuration was saved, now at Version.
+// Its creation and deletion are State events.
+type ConfigChange struct {
+	Version string
+}
+
+// SnapshotChange says a Snapshot of the Machine was created, restored or
+// deleted.
+type SnapshotChange struct {
+	Name   string
+	Change Change
+}
+
+// IdentityChange says an Identity was created, modified or deleted. Version
+// is the version it is at now, "" once deleted.
+type IdentityChange struct {
+	Name    string
+	Change  Change
+	Version string
 }
 
 // WatchMachines publishes the changes of the running Machines' Port Forwards

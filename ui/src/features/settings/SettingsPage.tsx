@@ -18,6 +18,7 @@ import {
   useApi,
   useMachines,
   useSettings,
+  useWritesBlocked,
   type Settings,
 } from "../../lib/api";
 import { isWithin, toFormPath } from "../../lib/fieldPath";
@@ -41,7 +42,7 @@ export function SettingsPage() {
   } else {
     body = (
       <>
-        <ImageMirrors saved={settings.data.imageMirrors} />
+        <ImageMirrors saved={settings.data.imageMirrors} version={settings.data.version} />
         <Storage dir={settings.data.storageDir} />
       </>
     );
@@ -55,22 +56,34 @@ export function SettingsPage() {
 
 const lines = (text: string) => text.split("\n");
 
-/** The image mirrors, edited as lines of text and saved as a whole. */
-function ImageMirrors({ saved }: { saved: string[] }) {
+/**
+ * The image mirrors, edited as lines of text and saved as a whole, at the
+ * version of the settings they were read at.
+ */
+function ImageMirrors({ saved, version }: { saved: string[]; version: string }) {
   const { t } = useTranslation();
   const api = useApi();
   const queryClient = useQueryClient();
   const savedText = saved.join("\n");
+  const writesBlocked = useWritesBlocked();
   // The text being edited; undefined while it is what is saved.
   const [draft, setDraft] = useState<string | undefined>(undefined);
-  const save = useMutation({
-    mutationFn: (text: string) => api.settings.setImageMirrors(lines(text)),
+  const save = useMutation<string, ApiError, string>({
+    mutationFn: (text) => api.settings.setImageMirrors(lines(text), version),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.settings });
       setDraft(undefined);
     },
   });
+  // Read the settings again, keeping the text, which can then be saved.
+  const reload = useMutation({
+    mutationFn: () => queryClient.invalidateQueries({ queryKey: queryKeys.settings }),
+    onSuccess: () => {
+      save.reset();
+    },
+  });
   const text = draft ?? savedText;
+  const changedElsewhere = save.error?.code === "config-changed";
   const fieldError =
     save.error instanceof ApiError &&
     save.error.field !== undefined &&
@@ -92,7 +105,25 @@ function ImageMirrors({ saved }: { saved: string[] }) {
         error={fieldError}
         disabled={save.isPending}
       />
-      {save.isError && fieldError === undefined && (
+      {changedElsewhere && (
+        <Callout
+          tone="error"
+          title={t("settings.mirrors.conflictTitle")}
+          action={
+            <Button
+              disabled={reload.isPending}
+              onClick={() => {
+                reload.mutate();
+              }}
+            >
+              {t("settings.mirrors.reload")}
+            </Button>
+          }
+        >
+          {t("settings.mirrors.conflictText")}
+        </Callout>
+      )}
+      {save.isError && fieldError === undefined && !changedElsewhere && (
         <Callout tone="error" title={t("settings.mirrors.saveFailed")}>
           {save.error.message}
         </Callout>
@@ -100,7 +131,13 @@ function ImageMirrors({ saved }: { saved: string[] }) {
       <div className={s.actions}>
         <Button
           variant="primary"
-          disabled={draft === undefined || draft === savedText || save.isPending}
+          disabled={
+            draft === undefined ||
+            draft === savedText ||
+            save.isPending ||
+            changedElsewhere ||
+            writesBlocked
+          }
           onClick={() => {
             save.mutate(text);
           }}
@@ -119,6 +156,7 @@ function Storage({ dir }: { dir: string }) {
   const api = useApi();
   const queryClient = useQueryClient();
   const machines = useMachines();
+  const writesBlocked = useWritesBlocked();
   const running = (machines.data ?? [])
     .filter((m) => m.state === MachineState.MachineRunning)
     .map((m) => m.name);
@@ -146,7 +184,7 @@ function Storage({ dir }: { dir: string }) {
       aside={
         <Button
           icon={<FolderIcon size="sm" />}
-          disabled={busy || running.length > 0 || !machines.isSuccess}
+          disabled={busy || running.length > 0 || !machines.isSuccess || writesBlocked}
           onClick={() => {
             move.reset();
             choose.mutate();

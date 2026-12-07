@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import {
   EgressMode,
@@ -272,3 +272,75 @@ describe("editing a machine's settings", () => {
     expect(screen.getByRole("button", { name: "保存" })).toBeDisabled();
   });
 });
+
+describe("editing a machine changed elsewhere", () => {
+  const fromCli = workYaml.replace("cpus: 4", "cpus: 2");
+
+  it("says so when the CLI saves it meanwhile, and reloads it on request", async () => {
+    const { user, fake } = await openEditor();
+    await retype(user, "Display name", "Renamed");
+
+    act(() => {
+      fake.editConfig("work", fromCli);
+    });
+
+    const notice = await conflictNotice("These settings were changed elsewhere");
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    // The edits are not lost: they can be copied first.
+    await user.click(within(notice).getByRole("button", { name: "Copy my YAML" }));
+    expect(fake.copied.at(-1)).toContain("displayName: Renamed");
+    expect(input("Display name")).toHaveValue("Renamed");
+
+    await user.click(within(notice).getByRole("button", { name: "Reload" }));
+
+    await waitFor(() => {
+      expect(input("CPUs")).toHaveValue("2");
+    });
+    expect(input("Display name")).toHaveValue("Client project");
+    expect(screen.queryByText("These settings were changed elsewhere")).not.toBeInTheDocument();
+    await retype(user, "Memory", "16GiB");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByText("They take effect the next time it starts.");
+    expect(fake.saved.at(-1)?.[1]).toContain("cpus: 2");
+  });
+
+  it("refuses to save over a change it was not told of", async () => {
+    const { user, fake } = await openEditor();
+    await retype(user, "Display name", "Renamed");
+    // The CLI saves, and the event is lost.
+    fake.editConfig("work", fromCli, { silent: true });
+
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    const notice = await conflictNotice("These settings were changed elsewhere");
+    expect(within(notice).getByRole("button", { name: "Reload" })).toBeEnabled();
+    expect(fake.saved).toHaveLength(0);
+    expect(input("Display name")).toHaveValue("Renamed");
+  });
+
+  it("does not take its own save for another's", async () => {
+    const { user, fake } = await openEditor({});
+    await retype(user, "Memory", "16GiB");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByText("They take effect the next time it starts.");
+    expect(fake.saved).toHaveLength(1);
+    expect(screen.queryByText("These settings were changed elsewhere")).not.toBeInTheDocument();
+  });
+
+  it("says so in Chinese too", async () => {
+    const { fake } = await openEditor({ lang: "zh" });
+    act(() => {
+      fake.editConfig("work", fromCli);
+    });
+    await conflictNotice("这些设置已在别处被修改");
+    expect(screen.getByRole("button", { name: "重新加载" })).toBeEnabled();
+  });
+});
+
+/** The notice that the settings changed elsewhere, found by its title. */
+async function conflictNotice(title: string): Promise<HTMLElement> {
+  const heading = await screen.findByText(title);
+  const notice = heading.closest<HTMLElement>("[data-tone]");
+  if (notice === null) throw new Error("no notice");
+  return notice;
+}

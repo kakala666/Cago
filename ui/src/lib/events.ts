@@ -10,6 +10,7 @@ import {
   updateDetail,
   updateMachine,
   type Api,
+  type MachineDetail,
   type PortForward,
   type UIEventName,
   type UIEvents,
@@ -76,6 +77,31 @@ const handlers: Handlers = {
       progress: ev.progress,
       failure: null,
     }));
+  },
+  /**
+   * The Machine's configuration was saved, here or elsewhere: its row and
+   * details are read again, and an editor of it learns the version it is at.
+   */
+  "machine:config": (qc, ev) => {
+    qc.setQueryData(queryKeys.configVersion(ev.machine), ev.version);
+    void qc.invalidateQueries({ queryKey: queryKeys.machine(ev.machine) });
+    void qc.invalidateQueries({ queryKey: queryKeys.machines });
+  },
+  /** The Machine's Snapshots: read again. */
+  "machine:snapshot": (qc, ev) => {
+    void qc.invalidateQueries({ queryKey: queryKeys.snapshots(ev.machine) });
+  },
+  /**
+   * The Identities, and the details of the Machines bound to the Identity,
+   * which show its Mounts.
+   */
+  "identity:changed": (qc, ev) => {
+    void qc.invalidateQueries({ queryKey: queryKeys.identities });
+    void qc.invalidateQueries({
+      predicate: (q) =>
+        q.queryKey[0] === queryKeys.machine("")[0] &&
+        (q.state.data as MachineDetail | undefined)?.identity === ev.identity,
+    });
   },
   /** cagod's status: whether the UI is reconnecting to it. */
   "cagod:connection": (qc, ev) => {

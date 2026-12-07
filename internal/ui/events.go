@@ -36,9 +36,48 @@ const (
 	EventStartProgress   = "machine:start-progress"
 	EventPortChanged     = "machine:port"
 	EventMountSync       = "machine:mount-sync"
+	EventMachineConfig   = "machine:config"
+	EventSnapshot        = "machine:snapshot"
+	EventIdentity        = "identity:changed"
 	EventCagodConnection = "cagod:connection"
 	EventReload          = "ui:reload"
 )
+
+// Change is what happened to a configuration or a Snapshot.
+type Change string
+
+// The changes.
+const (
+	ChangeCreated  Change = "created"
+	ChangeModified Change = "modified"
+	ChangeDeleted  Change = "deleted"
+	ChangeRestored Change = "restored" // a Snapshot the Machine was rolled back to
+)
+
+// MachineConfigEvent says a Machine's configuration was saved, from the UI
+// or the CLI, and is now at Version. A form that saved it itself got that
+// version from the save, and so tells its own save from another's.
+type MachineConfigEvent struct {
+	Machine string `json:"machine"`
+	Version string `json:"version"`
+}
+
+// SnapshotEvent says a Snapshot of a Machine was created, restored or
+// deleted.
+type SnapshotEvent struct {
+	Machine  string `json:"machine"`
+	Snapshot string `json:"snapshot"`
+	Change   Change `json:"change"`
+}
+
+// IdentityEvent says an Identity was created, modified or deleted; Version
+// is the one it is at now, "" once deleted. The Machines bound to it show
+// it, so their details change too.
+type IdentityEvent struct {
+	Identity string `json:"identity"`
+	Change   Change `json:"change"`
+	Version  string `json:"version"`
+}
 
 // MachineStateEvent says a Machine reached a state, from the UI, the CLI or
 // cagod itself.
@@ -88,6 +127,9 @@ func (MachineStateEvent) EventName() string    { return EventMachineState }
 func (StartProgressEvent) EventName() string   { return EventStartProgress }
 func (PortChangedEvent) EventName() string     { return EventPortChanged }
 func (MountSyncEvent) EventName() string       { return EventMountSync }
+func (MachineConfigEvent) EventName() string   { return EventMachineConfig }
+func (SnapshotEvent) EventName() string        { return EventSnapshot }
+func (IdentityEvent) EventName() string        { return EventIdentity }
 func (CagodConnectionEvent) EventName() string { return EventCagodConnection }
 func (ReloadEvent) EventName() string          { return EventReload }
 
@@ -223,6 +265,22 @@ func (b *Backend) relay(ctx context.Context, c cagov1.CagoServiceClient, stream 
 			e.Emit(MountSyncEvent{Machine: machine, Sync: mountSync(ms)})
 			continue
 		}
+		if cc := ev.GetConfigChanged(); cc != nil {
+			e.Emit(MachineConfigEvent{Machine: machine, Version: cc.GetVersion()})
+			continue
+		}
+		if sc := ev.GetSnapshotChanged(); sc != nil {
+			if change := toChange(sc.GetChange()); change != "" {
+				e.Emit(SnapshotEvent{Machine: machine, Snapshot: sc.GetSnapshot(), Change: change})
+			}
+			continue
+		}
+		if ic := ev.GetIdentityChanged(); ic != nil {
+			if change := toChange(ic.GetChange()); change != "" {
+				e.Emit(IdentityEvent{Identity: ic.GetIdentity(), Change: change, Version: ic.GetVersion()})
+			}
+			continue
+		}
 		st := ev.GetMachineState()
 		if st == nil {
 			continue
@@ -254,6 +312,22 @@ func startStage(s cagov1.StartStage) StartStage {
 		return StageProvisioning
 	case cagov1.StartStage_START_STAGE_SYNCING:
 		return StageSyncing
+	default:
+		return ""
+	}
+}
+
+// toChange is c as the UI names it, "" for one not known here.
+func toChange(c cagov1.Change) Change {
+	switch c {
+	case cagov1.Change_CHANGE_CREATED:
+		return ChangeCreated
+	case cagov1.Change_CHANGE_MODIFIED:
+		return ChangeModified
+	case cagov1.Change_CHANGE_DELETED:
+		return ChangeDeleted
+	case cagov1.Change_CHANGE_RESTORED:
+		return ChangeRestored
 	default:
 		return ""
 	}

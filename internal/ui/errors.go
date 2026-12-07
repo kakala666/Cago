@@ -50,6 +50,10 @@ const (
 	CodeConfigSyntax = "config-syntax"
 	// CodeRenamed: a Machine's configuration edited to name another.
 	CodeRenamed = "machine-renamed"
+	// CodeConfigChanged: a save refused because the configuration changed
+	// since it was read, at the version saved with; cagod's code. The user
+	// reloads it and makes the change again.
+	CodeConfigChanged = "config-changed"
 )
 
 // uiError turns err into an *Error with a message in b's language.

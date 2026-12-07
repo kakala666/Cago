@@ -17,6 +17,7 @@ export {
 };
 
 export {
+    Change,
     EgressMode,
     HostCheckStatus,
     ImageKind,
@@ -31,14 +32,17 @@ export type {
     AppInfo,
     CagodConnectionEvent,
     CagodStatus,
+    Created,
     Egress,
     Error,
     Failure,
     HostCheck,
     HostFix,
+    IdentityEvent,
     IdentityRow,
     InstalledTool,
     MachineConfig,
+    MachineConfigEvent,
     MachineDetail,
     MachineRow,
     MachineSettings,
@@ -53,6 +57,7 @@ export type {
     Resources,
     Settings,
     Snapshot,
+    SnapshotEvent,
     StartProgress,
     StartProgressEvent,
     ToolChoice,

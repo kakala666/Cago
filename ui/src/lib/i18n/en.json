@@ -12,6 +12,7 @@
     "log": "Log:",
     "mismatch": "The UI and cagod are of different versions",
     "mismatchHint": "The UI is version {{ui}}; the running cagod is {{cagod}}. To restart cagod, stop the process whose ID is in {{pidFile}}, then open the UI again.",
+    "mismatchWrites": "Creating and editing are off until the versions match: this cagod could drop what the UI sends without a word.",
     "connected": "cagod connected",
     "reconnecting": "Reconnecting to cagod…"
   },
@@ -207,7 +208,12 @@
       "autoStart": "Start with Cago",
       "autoStartHint": "Starts when Cago's background service starts.",
       "idleStop": "Stop when idle",
-      "idleStopHint": "Stops after idling this long, for example 30m or 2h. Empty: never."
+      "idleStopHint": "Stops after idling this long, for example 30m or 2h. Empty: never.",
+      "conflictTitle": "These settings were changed elsewhere",
+      "conflictText": "They were saved elsewhere, for example with the CLI, after you opened them here, and saving yours would overwrite that. Reload to edit them as they are now; to keep your changes, copy your YAML first.",
+      "copyYaml": "Copy my YAML",
+      "copied": "Your YAML is on the clipboard",
+      "reload": "Reload"
     }
   },
   "terminal": {
@@ -237,7 +243,10 @@
       "placeholder": "https://mirror.example/cago/",
       "save": "Save",
       "saved": "Saved.",
-      "saveFailed": "Could not save the image mirrors"
+      "saveFailed": "Could not save the image mirrors",
+      "conflictTitle": "The settings were changed elsewhere",
+      "conflictText": "They were saved elsewhere, for example with the CLI, after this page read them. Reload them; your text here stays, to change or save again.",
+      "reload": "Reload"
     },
     "storage": {
       "title": "Storage",

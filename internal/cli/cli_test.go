@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
@@ -31,6 +32,8 @@ type rig struct {
 	secrets *apptest.Secrets
 	tty     bool // stdout is a terminal
 	errTTY  bool // stderr is a terminal
+	// whileEditing, if set, runs while the editor has the file open.
+	whileEditing func(path string)
 }
 
 func newRig(t *testing.T) rig {
@@ -66,6 +69,9 @@ func (r rig) run(t *testing.T, stdin string, lang i18n.Lang, args ...string) res
 			return r.client, func() {}, nil
 		},
 		Edit: func(path string) error {
+			if r.whileEditing != nil {
+				r.whileEditing(path)
+			}
 			data, err := os.ReadFile(path)
 			if err != nil {
 				return err
@@ -293,6 +299,29 @@ func TestProxyPassword(t *testing.T) {
 	assert.Equal(t, res.code, 2, "--proxy and --identity exclude each other: %s", res.stderr)
 }
 
+func TestIdentityList_ShowsTheDescription(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	assert.Equal(t, r.run(t, "", i18n.English, "identity", "create", "work").code, 0)
+	assert.Equal(t, r.run(t, "", i18n.English, "identity", "create", "home").code, 0)
+	_, err := r.client.ApplyIdentityConfig(t.Context(), &cagov1.ApplyIdentityConfigRequest{
+		Yaml: "apiVersion: cago/v1\nkind: Identity\nname: work\ndescription: Company account\nsecrets: [GH_TOKEN]\n",
+	})
+	assert.NilError(t, err)
+
+	res := r.run(t, "", i18n.English, "identity", "ls")
+
+	assert.Equal(t, res.code, 0, res.stderr)
+	assert.Equal(t, res.stdout, ""+
+		"NAME  DESCRIPTION      SECRETS   MOUNTS\n"+
+		"home  -                -         0\n"+
+		"work  Company account  GH_TOKEN  0\n")
+
+	res = r.run(t, "", i18n.Chinese, "identity", "ls")
+	header, _, _ := strings.Cut(res.stdout, "\n")
+	assert.DeepEqual(t, strings.Fields(header), []string{"名称", "说明", "机密", "挂载"})
+}
+
 func TestSecretValueComesFromStdinOnly(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
@@ -341,6 +370,65 @@ func TestEdit(t *testing.T) {
 	cfg, err := r.client.GetMachineConfig(t.Context(), &cagov1.GetMachineConfigRequest{Name: "work"})
 	assert.NilError(t, err)
 	assert.Assert(t, strings.Contains(cfg.GetYaml(), "cpus: 2"), cfg.GetYaml())
+}
+
+// keptFile finds the path of the file `cago edit` keeps the edits in.
+var keptFile = regexp.MustCompile(`\S+cago-\S+?\.yaml`)
+
+func TestEdit_RefusesToOverwriteAChangeMadeMeanwhile(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		lang  i18n.Lang
+		args  []string
+		scope *cagov1.SecretScope
+		want  string
+	}{
+		{
+			lang: i18n.English, args: []string{"edit", "work"},
+			scope: &cagov1.SecretScope{Owner: &cagov1.SecretScope_Machine{Machine: "work"}},
+			want:  "work was changed elsewhere while you edited it",
+		},
+		{
+			lang: i18n.Chinese, args: []string{"edit", "--identity", "team"},
+			scope: &cagov1.SecretScope{Owner: &cagov1.SecretScope_Identity{Identity: "team"}},
+			want:  "在你编辑期间，team 在别处被修改过",
+		},
+	} {
+		r := newRig(t)
+		assert.Equal(t, r.run(t, "", i18n.English, "create", "work").code, 0)
+		_, err := r.client.CreateIdentity(t.Context(), &cagov1.CreateIdentityRequest{Name: "team"})
+		assert.NilError(t, err)
+		r.whileEditing = func(path string) {
+			set, err := r.client.SetSecret(t.Context(), &cagov1.SetSecretRequest{Scope: tc.scope, Name: "TOKEN", Value: "v"})
+			assert.NilError(t, err)
+			assert.DeepEqual(t, set.GetSecrets(), []string{"TOKEN"})
+			f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
+			assert.NilError(t, err)
+			_, err = f.WriteString("# my edit\n")
+			assert.NilError(t, err)
+			assert.NilError(t, f.Close())
+		}
+
+		res := r.run(t, "", tc.lang, tc.args...)
+
+		assert.Equal(t, res.code, 1)
+		assert.Assert(t, strings.Contains(res.stderr, tc.want), res.stderr)
+		path := keptFile.FindString(res.stdout)
+		assert.Assert(t, path != "", res.stdout)
+		kept, err := os.ReadFile(path)
+		assert.NilError(t, err, "the edits are kept: %s", res.stdout)
+		t.Cleanup(func() { _ = os.Remove(path) })
+		assert.Assert(t, strings.Contains(string(kept), "# my edit"))
+		if tc.scope.GetMachine() != "" {
+			cfg, err := r.client.GetMachineConfig(t.Context(), &cagov1.GetMachineConfigRequest{Name: "work"})
+			assert.NilError(t, err)
+			assert.Assert(t, strings.Contains(cfg.GetYaml(), "TOKEN"), "the Secret stays: %s", cfg.GetYaml())
+		} else {
+			cfg, err := r.client.GetIdentityConfig(t.Context(), &cagov1.GetIdentityConfigRequest{Name: "team"})
+			assert.NilError(t, err)
+			assert.Assert(t, strings.Contains(cfg.GetYaml(), "TOKEN"), "the Secret stays: %s", cfg.GetYaml())
+		}
+	}
 }
 
 func TestEverySubcommandIsAReservedMachineName(t *testing.T) {

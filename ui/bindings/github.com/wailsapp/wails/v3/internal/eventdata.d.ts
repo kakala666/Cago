@@ -13,8 +13,11 @@ declare module "@wailsio/runtime" {
     namespace Events {
         interface CustomEvents {
             "cagod:connection": ui$0.CagodConnectionEvent;
+            "identity:changed": ui$0.IdentityEvent;
+            "machine:config": ui$0.MachineConfigEvent;
             "machine:mount-sync": ui$0.MountSyncEvent;
             "machine:port": ui$0.PortChangedEvent;
+            "machine:snapshot": ui$0.SnapshotEvent;
             "machine:start-progress": ui$0.StartProgressEvent;
             "machine:state": ui$0.MachineStateEvent;
             "ui:reload": ui$0.ReloadEvent;

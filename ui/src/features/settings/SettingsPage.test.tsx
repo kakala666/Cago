@@ -107,11 +107,55 @@ describe("the settings page", () => {
     expect(within(section).getByRole("button", { name: "Move…" })).toBeDisabled();
   });
 
+  it("saves nothing while cagod is of another version", async () => {
+    const { user } = await renderApp("/settings", {
+      machines: stopped,
+      cagod: { ready: true, mismatch: { ui: "0.2.0", cagod: "0.1.0" } },
+      chosenFolder: "D:\\CagoData",
+    });
+    const field = await mirrorsField();
+    await user.type(field, "https://a.example/cago/");
+
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    expect(within(storageSection()).getByRole("button", { name: "Move…" })).toBeDisabled();
+  });
+
   it("is in Chinese when the Go side says so", async () => {
     await renderApp("/settings", { machines: running, lang: "zh" });
     expect(await screen.findByRole("textbox", { name: "镜像站" })).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "存放位置" })).toHaveTextContent(
       "请先停止这些机器再搬迁：work, spike",
     );
+  });
+});
+
+describe("image mirrors changed elsewhere", () => {
+  it("refuses to save over them, keeps the text and saves it after a reload", async () => {
+    const { user, fake } = await renderApp("/settings", {
+      machines: stopped,
+      settings: { imageMirrors: ["https://old.example/cago/"], storageDir: "C:\\Users\\me\\.cago" },
+    });
+    const field = await mirrorsField();
+    await user.clear(field);
+    await user.type(field, "https://mine.example/");
+    // The CLI, or another window, saves the settings meanwhile.
+    fake.editSettings(["https://cli.example/"]);
+
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    const notice = await screen.findByRole("alert");
+    expect(notice).toHaveTextContent("The settings were changed elsewhere");
+    expect(fake.settings().imageMirrors).toEqual(["https://cli.example/"]);
+    expect(field).toHaveValue("https://mine.example/");
+
+    await user.click(within(notice).getByRole("button", { name: "Reload" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    });
+    expect(field).toHaveValue("https://mine.example/");
+
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Saved.")).toBeInTheDocument();
+    expect(fake.settings().imageMirrors).toEqual(["https://mine.example/"]);
   });
 });

@@ -21,23 +21,23 @@ func TestReplaceSettings_KeepsTheStorage(t *testing.T) {
 	configDir := must(domain.ParseHostPath(h.dataDir))
 
 	// Naming the configuration directory is leaving the default.
-	assert.NilError(t, h.svc.ReplaceSettings(ctx, domain.Settings{
+	assert.NilError(t, errOf(h.svc.ReplaceSettings(ctx, domain.Settings{
 		ImageMirrors: []string{"https://mirror.example/"}, Storage: configDir,
-	}))
-	settings, storage, err := h.svc.Settings(ctx)
+	}, "")))
+	settings, storage, _, err := h.svc.Settings(ctx)
 	assert.NilError(t, err)
 	assert.DeepEqual(t, settings.ImageMirrors, []string{"https://mirror.example/"})
 	assert.Equal(t, settings.Storage, domain.HostPath{}, "stays unset")
 	assert.Assert(t, storage.Equal(configDir))
 
 	elsewhere := must(domain.ParseHostPath(filepath.Join(t.TempDir(), "CagoData")))
-	err = h.svc.ReplaceSettings(ctx, domain.Settings{Storage: elsewhere})
+	_, err = h.svc.ReplaceSettings(ctx, domain.Settings{Storage: elsewhere}, "")
 	var change *app.StorageChangeError
 	assert.Assert(t, errors.As(err, &change), "got %v", err)
 	assert.Assert(t, change.Storage.Equal(configDir))
 	assert.Assert(t, change.Asked.Equal(elsewhere))
 	assert.Equal(t, len(h.runtime.Moves()), 0)
-	settings, _, err = h.svc.Settings(ctx)
+	settings, _, _, err = h.svc.Settings(ctx)
 	assert.NilError(t, err)
 	assert.DeepEqual(t, settings.ImageMirrors, []string{"https://mirror.example/"})
 }

@@ -6,12 +6,15 @@ import type {
   AppInfo,
   CagodConnectionEvent,
   CagodStatus,
+  Created,
   Failure,
   HostCheck as GoHostCheck,
   HostFix,
+  IdentityEvent,
   IdentityRow,
   InstalledTool as GoInstalledTool,
   MachineConfig,
+  MachineConfigEvent,
   MachineSettings,
   ResourceSettings,
   MachineDetail as GoMachineDetail,
@@ -28,6 +31,7 @@ import type {
   StartProgressEvent,
   Settings as GoSettings,
   Snapshot,
+  SnapshotEvent,
   ToolChoice,
   VersionMismatch,
 } from "../../../bindings/github.com/kakala666/cago/internal/ui/models";
@@ -35,6 +39,7 @@ import type {
 // MachineState, StartStage, Operation and HostCheckStatus are values (enums);
 // their module imports nothing, so the fake does not load the Wails runtime.
 export {
+  Change,
   EgressMode,
   HostCheckStatus,
   ImageKind,
@@ -48,10 +53,13 @@ export type {
   AppInfo,
   CagodConnectionEvent,
   CagodStatus,
+  Created,
   Failure,
   HostFix,
+  IdentityEvent,
   IdentityRow,
   MachineConfig,
+  MachineConfigEvent,
   MachineSettings,
   ResourceSettings,
   MachineRow,
@@ -65,6 +73,7 @@ export type {
   Resources,
   StartProgress,
   Snapshot,
+  SnapshotEvent,
   StartProgressEvent,
   ToolChoice,
   VersionMismatch,
@@ -115,7 +124,10 @@ export interface Api {
     start(name: string): Promise<void>;
     /** Stops a Machine; resolves once it has stopped. */
     stop(name: string): Promise<void>;
-    /** A Machine's configuration, to edit: its whole YAML and the form's part of it. */
+    /**
+     * A Machine's configuration, to edit: its whole YAML, the form's part of
+     * it, and the version it is at, to save with ("" from an older cagod).
+     */
     config(name: string): Promise<MachineConfig>;
     /**
      * The form's part of a YAML text; fails, with the field and line, on a
@@ -128,13 +140,27 @@ export interface Api {
      */
     settingsToYaml(yaml: string, settings: MachineSettings): Promise<string>;
     /**
-     * Saves a Machine's configuration, which takes effect at its next start;
-     * fails with the field and line it is about, if any.
+     * Saves a Machine's configuration, which takes effect at its next start,
+     * if it is still at version, the one it was read at ("" not to check);
+     * resolves to the version it is at now. Fails with code config-changed
+     * if it changed since, and with the field and line an error is about.
      */
-    saveConfig(name: string, yaml: string): Promise<void>;
+    saveConfig(name: string, yaml: string, version: string): Promise<string>;
+    /**
+     * Creates a Machine from its whole machine.yaml, which names it, in one
+     * step: an invalid one creates nothing and fails with the field and
+     * line it is about. Resolves to its name and the version to edit it
+     * from. Secrets and the proxy password are set afterwards.
+     */
+    create(yaml: string): Promise<Created>;
   };
   identities: {
     list(): Promise<IdentityRow[]>;
+    /**
+     * Creates an Identity from its whole identity.yaml, in one step, as
+     * machines.create does. Secrets are set afterwards.
+     */
+    create(yaml: string): Promise<Created>;
   };
   snapshots: {
     /** A Machine's Snapshots, in cagod's order. */
@@ -173,8 +199,12 @@ export interface Api {
   };
   settings: {
     get(): Promise<Settings>;
-    /** Replaces the image mirrors; an invalid one fails with field imageMirrors[i]. */
-    setImageMirrors(mirrors: string[]): Promise<void>;
+    /**
+     * Replaces the image mirrors, if the settings are still at version, the
+     * one they were read at (code config-changed if not); resolves to the
+     * version they are at now. An invalid one fails with field imageMirrors[i].
+     */
+    setImageMirrors(mirrors: string[], version: string): Promise<string>;
     /** Asks for a folder with the system's dialog; "" when canceled. */
     chooseStorageDir(): Promise<string>;
     /** Moves the storage to dir, while no machine runs (code machines-running). */

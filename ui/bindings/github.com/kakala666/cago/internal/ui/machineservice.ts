@@ -22,6 +22,16 @@ export function Config(name: string): $CancellablePromise<$models.MachineConfig>
 }
 
 /**
+ * Create creates a Machine from its whole configuration, the machine.yaml
+ * text the new-machine wizard filled in, in one step: an invalid one
+ * creates nothing, and fails with the field and the line it is about, as
+ * SaveConfig does. Its Secrets and proxy password are set afterwards.
+ */
+export function Create(text: string): $CancellablePromise<$models.Created> {
+    return $Call.ByID(4181260611, text);
+}
+
+/**
  * Detail returns the named Machine's details.
  */
 export function Detail(name: string): $CancellablePromise<$models.MachineDetail> {
@@ -37,12 +47,14 @@ export function List(): $CancellablePromise<$models.MachineRow[] | null> {
 
 /**
  * SaveConfig replaces the named Machine's configuration with the
- * machine.yaml text; it takes effect at the next start. An error about a
- * field or a line of the text says which (Field, Line). The text must name
- * the Machine (code machine-renamed).
+ * machine.yaml text, if it is still at version, the one the text was read
+ * at (code config-changed if not; "" not to check), and returns the version
+ * it is at now. It takes effect at the next start. An error about a field
+ * or a line of the text says which (Field, Line). The text must name the
+ * Machine (code machine-renamed).
  */
-export function SaveConfig(name: string, text: string): $CancellablePromise<void> {
-    return $Call.ByID(1296363032, name, text);
+export function SaveConfig(name: string, text: string, version: string): $CancellablePromise<string> {
+    return $Call.ByID(1296363032, name, text, version);
 }
 
 /**

@@ -11,12 +11,13 @@ import (
 )
 
 type identityFile struct {
-	APIVersion string   `yaml:"apiVersion"`
-	Kind       string   `yaml:"kind"`
-	Name       string   `yaml:"name"`
-	Git        *gitFile `yaml:"git,omitempty"`
-	SSH        *sshFile `yaml:"ssh,omitempty"`
-	LayerFile  `yaml:",inline"`
+	APIVersion  string   `yaml:"apiVersion"`
+	Kind        string   `yaml:"kind"`
+	Name        string   `yaml:"name"`
+	Description string   `yaml:"description,omitempty"`
+	Git         *gitFile `yaml:"git,omitempty"`
+	SSH         *sshFile `yaml:"ssh,omitempty"`
+	LayerFile   `yaml:",inline"`
 }
 
 type gitFile struct {
@@ -39,7 +40,7 @@ func ParseIdentity(data []byte) (domain.Identity, error) {
 	if err != nil {
 		return domain.Identity{}, fieldErr("name", err)
 	}
-	id := domain.Identity{Name: name}
+	id := domain.Identity{Name: name, Description: f.Description}
 	if f.Git != nil {
 		id.Git = domain.GitConfig{UserName: f.Git.UserName, Email: f.Git.Email}
 	}

@@ -25,6 +25,9 @@ func newStore(t *testing.T) (s *store.Store, root string) {
 	return s, root
 }
 
+// created is the error of a Create method, without the version.
+func created(_ string, err error) error { return err }
+
 func machine(t *testing.T, name string) domain.Machine {
 	t.Helper()
 	n, err := domain.ParseMachineName(name)
@@ -46,7 +49,7 @@ func TestMachines_CreateLoadSaveDelete(t *testing.T) {
 	s, root := newStore(t)
 	m := machine(t, "work")
 
-	assert.NilError(t, s.CreateMachine(m))
+	assert.NilError(t, created(s.CreateMachine(m)))
 	_, err := os.Stat(filepath.Join(root, "machines", "work", "machine.yaml"))
 	assert.NilError(t, err, "machines/<name>/machine.yaml")
 
@@ -55,7 +58,8 @@ func TestMachines_CreateLoadSaveDelete(t *testing.T) {
 	assert.Equal(t, formatted(t, loaded), formatted(t, m))
 
 	m.DisplayName = "changed"
-	assert.NilError(t, s.SaveMachine(m))
+	_, err = s.SaveMachine(m)
+	assert.NilError(t, err)
 	loaded, err = s.LoadMachine(m.Name)
 	assert.NilError(t, err)
 	assert.Equal(t, loaded.DisplayName, "changed")
@@ -68,8 +72,8 @@ func TestMachines_CreateLoadSaveDelete(t *testing.T) {
 func TestMachines_CreateFailsIfItExists(t *testing.T) {
 	t.Parallel()
 	s, _ := newStore(t)
-	assert.NilError(t, s.CreateMachine(machine(t, "work")))
-	err := s.CreateMachine(machine(t, "work"))
+	assert.NilError(t, created(s.CreateMachine(machine(t, "work"))))
+	_, err := s.CreateMachine(machine(t, "work"))
 	assert.Assert(t, errors.Is(err, store.ErrExists), "got %v", err)
 }
 
@@ -79,7 +83,8 @@ func TestMachines_MissingOnesAreNotFound(t *testing.T) {
 	name := machine(t, "ghost").Name
 	_, err := s.LoadMachine(name)
 	assert.Assert(t, errors.Is(err, store.ErrNotFound), "load: %v", err)
-	assert.Assert(t, errors.Is(s.SaveMachine(machine(t, "ghost")), store.ErrNotFound), "save must not create")
+	_, err = s.SaveMachine(machine(t, "ghost"))
+	assert.Assert(t, errors.Is(err, store.ErrNotFound), "save must not create")
 	assert.Assert(t, errors.Is(s.DeleteMachine(name), store.ErrNotFound), "delete")
 }
 
@@ -87,7 +92,7 @@ func TestMachines_ListSkipsBrokenFilesButReportsThem(t *testing.T) {
 	t.Parallel()
 	s, root := newStore(t)
 	for _, n := range []string{"zeta", "alpha"} {
-		assert.NilError(t, s.CreateMachine(machine(t, n)))
+		assert.NilError(t, created(s.CreateMachine(machine(t, n))))
 	}
 	broken := filepath.Join(root, "machines", "broken")
 	assert.NilError(t, os.MkdirAll(broken, 0o755))
@@ -124,8 +129,9 @@ func TestMachines_SaveLeavesNoTemporaryFiles(t *testing.T) {
 	t.Parallel()
 	s, root := newStore(t)
 	m := machine(t, "work")
-	assert.NilError(t, s.CreateMachine(m))
-	assert.NilError(t, s.SaveMachine(m))
+	assert.NilError(t, created(s.CreateMachine(m)))
+	_, err := s.SaveMachine(m)
+	assert.NilError(t, err)
 
 	entries, err := os.ReadDir(filepath.Join(root, "machines", "work"))
 	assert.NilError(t, err)
@@ -142,9 +148,9 @@ func identity(t *testing.T, name string) domain.Identity {
 func TestIdentities_CreateLoadListDelete(t *testing.T) {
 	t.Parallel()
 	s, _ := newStore(t)
-	assert.NilError(t, s.CreateIdentity(identity(t, "work")))
-	assert.NilError(t, s.CreateIdentity(identity(t, "personal")))
-	assert.Assert(t, errors.Is(s.CreateIdentity(identity(t, "work")), store.ErrExists))
+	assert.NilError(t, created(s.CreateIdentity(identity(t, "work"))))
+	assert.NilError(t, created(s.CreateIdentity(identity(t, "personal"))))
+	assert.Assert(t, errors.Is(created(s.CreateIdentity(identity(t, "work"))), store.ErrExists))
 
 	loaded, err := s.LoadIdentity(identity(t, "work").Name)
 	assert.NilError(t, err)
@@ -219,4 +225,57 @@ func TestSettings(t *testing.T) {
 	assert.NilError(t, os.WriteFile(filepath.Join(root, "settings.yaml"), []byte("kind: Nonsense\n"), 0o644))
 	_, err = s.LoadSettings()
 	assert.ErrorContains(t, err, "settings.yaml")
+}
+
+func TestVersions_ChangeWithTheFile(t *testing.T) {
+	t.Parallel()
+	s, root := newStore(t)
+	m := machine(t, "work")
+	v0, err := s.CreateMachine(m)
+	assert.NilError(t, err)
+
+	_, v1, err := s.LoadMachineVersion(m.Name)
+	assert.NilError(t, err)
+	assert.Assert(t, v1 != "")
+	assert.Equal(t, v1, v0, "Create returns the version of what it wrote")
+	_, again, err := s.LoadMachineVersion(m.Name)
+	assert.NilError(t, err)
+	assert.Equal(t, again, v1, "the same file, the same version")
+
+	m.DisplayName = "changed"
+	saved, err := s.SaveMachine(m)
+	assert.NilError(t, err)
+	assert.Assert(t, saved != v1)
+	_, loaded, err := s.LoadMachineVersion(m.Name)
+	assert.NilError(t, err)
+	assert.Equal(t, loaded, saved, "Save returns the version of what it wrote")
+
+	path := filepath.Join(root, "machines", "work", "machine.yaml")
+	data, err := os.ReadFile(path)
+	assert.NilError(t, err)
+	assert.NilError(t, os.WriteFile(path, append(data, "# edited by hand\n"...), 0o644))
+	_, edited, err := s.LoadMachineVersion(m.Name)
+	assert.NilError(t, err)
+	assert.Assert(t, edited != saved, "an edit by hand changes it too")
+
+	id := identity(t, "team")
+	icreated, err := s.CreateIdentity(id)
+	assert.NilError(t, err)
+	_, iv, err := s.LoadIdentityVersion(id.Name)
+	assert.NilError(t, err)
+	assert.Equal(t, iv, icreated)
+	id.Git.Email = "a@example.com"
+	isaved, err := s.SaveIdentity(id)
+	assert.NilError(t, err)
+	assert.Assert(t, isaved != iv)
+
+	_, sv, err := s.LoadSettingsVersion()
+	assert.NilError(t, err)
+	assert.Assert(t, sv != "", "no settings.yaml has a version too")
+	ssaved, err := s.SaveSettings(domain.Settings{ImageMirrors: []string{"https://mirror.example/cago/"}})
+	assert.NilError(t, err)
+	assert.Assert(t, ssaved != sv)
+	_, sloaded, err := s.LoadSettingsVersion()
+	assert.NilError(t, err)
+	assert.Equal(t, sloaded, ssaved)
 }

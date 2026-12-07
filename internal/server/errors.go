@@ -20,6 +20,10 @@ import (
 // errorDomain is the ErrorInfo domain of every Cago error.
 const errorDomain = "cago.v1"
 
+// errYAMLExclusive refuses a create request that gives a field besides the
+// whole configuration as YAML, which names the Machine or Identity itself.
+var errYAMLExclusive = errors.New("must be empty when the whole configuration is given as YAML")
+
 // classified is how an error is reported over the API.
 type classified struct {
 	code     codes.Code
@@ -104,12 +108,19 @@ func classify(err error) classified {
 		toolDef         *domain.ToolDefinitionError
 		imageMirror     *domain.ImageMirrorError
 		storageChange   *app.StorageChangeError
+		configChanged   *app.ConfigChangedError
 	)
 	switch {
+	case errors.Is(err, errYAMLExclusive):
+		return invalid("yaml-exclusive", nil)
 	case errors.Is(err, domain.ErrNotFound):
 		return classified{code: codes.NotFound, reason: "not-found"}
 	case errors.Is(err, domain.ErrExists):
 		return classified{code: codes.AlreadyExists, reason: "already-exists"}
+	case errors.As(err, &configChanged):
+		return classified{code: codes.Aborted, reason: "config-changed", metadata: map[string]string{
+			"kind": string(configChanged.Kind), "name": configChanged.Name,
+		}}
 	case errors.As(err, &stateErr):
 		return classified{
 			code: codes.FailedPrecondition, reason: "machine-state",
