@@ -14,6 +14,16 @@ import "../github.com/wailsapp/wails/v3/internal/eventcreate.js";
 export const CagodConnection = "cagod:connection";
 
 /**
+ * Name of the custom event "machine:mount-sync".
+ */
+export const MachineMountSync = "machine:mount-sync";
+
+/**
+ * Name of the custom event "machine:port".
+ */
+export const MachinePort = "machine:port";
+
+/**
  * Name of the custom event "machine:start-progress".
  */
 export const MachineStartProgress = "machine:start-progress";

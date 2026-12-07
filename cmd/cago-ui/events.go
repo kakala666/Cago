@@ -15,6 +15,8 @@ import (
 func init() {
 	application.RegisterEvent[ui.MachineStateEvent](ui.EventMachineState)
 	application.RegisterEvent[ui.StartProgressEvent](ui.EventStartProgress)
+	application.RegisterEvent[ui.PortChangedEvent](ui.EventPortChanged)
+	application.RegisterEvent[ui.MountSyncEvent](ui.EventMountSync)
 	application.RegisterEvent[ui.CagodConnectionEvent](ui.EventCagodConnection)
 	application.RegisterEvent[ui.ReloadEvent](ui.EventReload)
 }
