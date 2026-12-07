@@ -50,8 +50,11 @@ func TestIdentitiesQueriesAndReplace(t *testing.T) {
 
 	id := must(h.svc.GetIdentity(t.Context(), "work"))
 	id.Git = domain.GitConfig{UserName: "kakala666", Email: "a@example.com"}
+	id.Description = "公司账号"
 	assert.NilError(t, h.svc.ReplaceIdentity(t.Context(), id))
 	assert.Equal(t, must(h.svc.GetIdentity(t.Context(), "work")).Git.UserName, "kakala666")
+	ids, _ = h.svc.ListIdentities(t.Context())
+	assert.Equal(t, ids[1].Description, "公司账号", "ListIdentities returns the description")
 
 	ghost := domain.Identity{Name: must(domain.ParseIdentityName("ghost"))}
 	assert.Assert(t, errors.Is(h.svc.ReplaceIdentity(t.Context(), ghost), domain.ErrNotFound))

@@ -38,10 +38,11 @@ func (n IdentityName) String() string { return n.value }
 // Identity is a named set of configuration and credentials brought into the
 // Machines bound to it (see GLOSSARY.md).
 type Identity struct {
-	Name  IdentityName
-	Layer Layer
-	Git   GitConfig
-	SSH   SSHConfig
+	Name        IdentityName
+	Description string // free text for people, such as "公司账号"; optional
+	Layer       Layer
+	Git         GitConfig
+	SSH         SSHConfig
 }
 
 // GitConfig is the git user configured inside the Machine. It is a shortcut

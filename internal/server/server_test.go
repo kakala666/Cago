@@ -329,7 +329,7 @@ func TestSecretsAndIdentities(t *testing.T) {
 	ctx := t.Context()
 	_, err := e.client.CreateIdentity(ctx, &cagov1.CreateIdentityRequest{Name: "team"})
 	assert.NilError(t, err)
-	_, err = e.client.ApplyIdentityConfig(ctx, &cagov1.ApplyIdentityConfigRequest{Yaml: "apiVersion: cago/v1\nkind: Identity\nname: team\n" +
+	_, err = e.client.ApplyIdentityConfig(ctx, &cagov1.ApplyIdentityConfigRequest{Yaml: "apiVersion: cago/v1\nkind: Identity\nname: team\ndescription: 公司账号\n" +
 		"mounts:\n  - host: C:/Users/me/.claude\n    target: ~/.claude\n    writable: true\n"})
 	assert.NilError(t, err)
 	_, err = e.client.SetSecret(ctx, &cagov1.SetSecretRequest{
@@ -342,6 +342,7 @@ func TestSecretsAndIdentities(t *testing.T) {
 	ids, err := e.client.ListIdentities(ctx, &cagov1.ListIdentitiesRequest{})
 	assert.NilError(t, err)
 	assert.Equal(t, len(ids.GetIdentities()), 1)
+	assert.Equal(t, ids.GetIdentities()[0].GetDescription(), "公司账号")
 	assert.DeepEqual(t, ids.GetIdentities()[0].GetSecrets(), []string{"ANTHROPIC_API_KEY"})
 	assert.Equal(t, ids.GetIdentities()[0].GetMounts(), int32(1))
 

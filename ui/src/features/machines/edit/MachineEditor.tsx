@@ -17,6 +17,7 @@ import {
   useIdentities,
   useMachineConfig,
   useSaveMachineConfig,
+  type IdentityRow,
   type MachineConfig,
   type MachineDetail,
   type MachineRow,
@@ -87,7 +88,7 @@ function Editor({
   onDone,
   initial,
   identities,
-}: MachineEditorProps & { initial: MachineConfig; identities: { name: string }[] }) {
+}: MachineEditorProps & { initial: MachineConfig; identities: IdentityRow[] }) {
   const { t } = useTranslation();
   const api = useApi();
   const toast = useToast();

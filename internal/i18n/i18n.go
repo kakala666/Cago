@@ -102,7 +102,7 @@ var catalog = map[string]message{
 	"progress.bytes":      {"%s / %s (%d%%)", "%s / %s（%d%%）"},
 	"progress.files":      {"%d/%d files", "%d/%d 个文件"},
 
-	"identities.header": {"NAME\tSECRETS\tMOUNTS", "名称\t机密\t挂载"},
+	"identities.header": {"NAME\tDESCRIPTION\tSECRETS\tMOUNTS", "名称\t说明\t机密\t挂载"},
 	"templates.header":  {"NAME\tSOURCE\tTOOLS\tDESCRIPTION", "名称\t来源\t工具\t说明"},
 	"tools.header":      {"NAME (* default)\tSOURCE\tVERSIONS\tREQUIRES\tDESCRIPTION", "名称（* 为默认）\t来源\t版本\t依赖\t说明"},
 	"snapshots.header":  {"NAME\tCREATED", "名称\t创建时间"},
