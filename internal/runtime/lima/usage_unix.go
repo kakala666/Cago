@@ -12,7 +12,10 @@ import (
 )
 
 // fileID identifies a file, whatever the path to it: hard links share one.
-type fileID struct{ dev, ino uint64 }
+type fileID struct {
+	dev any // Stat_t.Dev's type differs between systems
+	ino uint64
+}
 
 // allocated is the space the file system has allocated to the file at path.
 func allocated(path string) (int64, fileID, error) {
@@ -24,5 +27,5 @@ func allocated(path string) (int64, fileID, error) {
 	if !ok {
 		return 0, fileID{}, fmt.Errorf("%s: no file system information", path)
 	}
-	return st.Blocks * 512, fileID{dev: uint64(st.Dev), ino: st.Ino}, nil //nolint:unconvert,gosec // Dev's type differs between systems
+	return st.Blocks * 512, fileID{dev: st.Dev, ino: st.Ino}, nil
 }

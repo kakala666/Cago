@@ -44,8 +44,8 @@ func (r *Runtime) Usage(_ context.Context, name domain.MachineName) (app.Machine
 // diffdisk) or its backing file elsewhere, counting each file once. Files
 // that go away meanwhile, and a dir that does not exist, count as nothing.
 func dirUsage(dir string) (int64, error) {
-	if real, err := filepath.EvalSymlinks(dir); err == nil {
-		dir = real
+	if resolved, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = resolved
 	} else if errors.Is(err, fs.ErrNotExist) {
 		return 0, nil
 	}

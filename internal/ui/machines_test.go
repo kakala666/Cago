@@ -53,15 +53,13 @@ func TestMachineList(t *testing.T) {
 	assert.NilError(t, err)
 	disk := int64(100 << 30) // the default disk's size
 	assert.DeepEqual(t, rows, []ui.MachineRow{
-		{Name: "play", State: ui.MachineNotCreated, DiskUsed: ptr(int64(0)), DiskSize: disk},
+		{Name: "play", State: ui.MachineNotCreated, DiskUsed: new(int64(0)), DiskSize: disk},
 		{
 			Name: "work", Display: "Work", State: ui.MachineRunning, Identity: "personal", Ports: 2,
-			Started: ptr(started.UnixMilli()), DiskUsed: ptr(int64(12 << 30)), DiskSize: disk,
+			Started: new(started.UnixMilli()), DiskUsed: new(int64(12 << 30)), DiskSize: disk,
 		},
 	})
 }
-
-func ptr[T any](v T) *T { return &v }
 
 // What cagod cannot tell, or does not know of, is unknown: not 0.
 func TestMachineList_UsageUnknown(t *testing.T) {
