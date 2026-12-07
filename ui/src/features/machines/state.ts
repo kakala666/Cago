@@ -10,7 +10,7 @@ import {
 import { formatBytes } from "../../lib/format";
 
 type StateKey =
-  "running" | "stopped" | "notCreated" | "broken" | "starting" | "stopping" | "unknown";
+  "running" | "stopped" | "neverStarted" | "broken" | "starting" | "stopping" | "unknown";
 
 /** How a Machine's state shows: the kit's tone (shape and colour) and its words. */
 export function stateView(state: MachineState): {
@@ -23,7 +23,7 @@ export function stateView(state: MachineState): {
     case MachineState.MachineStopped:
       return { tone: "stopped", key: "machines.state.stopped" };
     case MachineState.MachineNotCreated:
-      return { tone: "stopped", key: "machines.state.notCreated" };
+      return { tone: "stopped", key: "machines.state.neverStarted" };
     case MachineState.MachineBroken:
       return { tone: "error", key: "machines.state.broken" };
     case MachineState.MachineStarting:

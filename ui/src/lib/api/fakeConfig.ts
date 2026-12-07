@@ -123,9 +123,10 @@ function format(name: string, s: MachineSettings, rest: string[]): string {
   return lines.join("\n") + "\n";
 }
 
-function invalid(message: string, field: string, text?: string): ApiError {
+/** A configuration error, with cagod's reason code (config.Reason). */
+function invalid(code: string, message: string, field: string, text?: string): ApiError {
   return new ApiError(
-    "invalid-config",
+    code,
     `Invalid configuration: ${message}`,
     field,
     text === undefined ? undefined : lineOf(text, field),
@@ -284,17 +285,28 @@ function validPort(n: number): boolean {
 /** Checks the form's fields as cagod would. */
 function check(s: MachineSettings, text?: string) {
   if (!Number.isInteger(s.resources.cpus) || s.resources.cpus < 1) {
-    throw invalid("invalid resources: at least 1 CPU is required", "resources.cpus", text);
+    throw invalid(
+      "resources/cpus",
+      "invalid resources: at least 1 CPU is required",
+      "resources.cpus",
+      text,
+    );
   }
   for (const k of ["memory", "disk"] as const) {
     const v = s.resources[k];
     if (v !== "" && !sizePattern.test(v)) {
-      throw invalid(`resources.${k}: invalid size "${v}", e.g. 8GiB`, `resources.${k}`, text);
+      throw invalid(
+        "size",
+        `resources.${k}: invalid size "${v}", e.g. 8GiB`,
+        `resources.${k}`,
+        text,
+      );
     }
   }
   s.mounts.forEach((m, i) => {
     if (m.host.trim() === "") {
       throw invalid(
+        "host-path/empty",
         `mounts[${String(i)}].host: a host directory is required`,
         `mounts[${String(i)}].host`,
         text,
@@ -302,6 +314,7 @@ function check(s: MachineSettings, text?: string) {
     }
     if (!m.target.startsWith("/")) {
       throw invalid(
+        "guest-path/not-absolute",
         `mounts[${String(i)}].target: invalid guest path "${m.target}": it must be absolute`,
         `mounts[${String(i)}].target`,
         text,
@@ -311,6 +324,7 @@ function check(s: MachineSettings, text?: string) {
   s.portForwards.forEach((p, i) => {
     if (!validPort(p.guest)) {
       throw invalid(
+        "port",
         `portForwards[${String(i)}].guest: invalid port ${String(p.guest)}`,
         `portForwards[${String(i)}].guest`,
         text,
@@ -318,6 +332,7 @@ function check(s: MachineSettings, text?: string) {
     }
     if (p.host !== 0 && !validPort(p.host)) {
       throw invalid(
+        "port",
         `portForwards[${String(i)}].host: invalid port ${String(p.host)}`,
         `portForwards[${String(i)}].host`,
         text,
@@ -326,13 +341,24 @@ function check(s: MachineSettings, text?: string) {
   });
   const proxy = s.egress.mode === EgressMode.EgressProxy;
   if (proxy && s.egress.proxy === "") {
-    throw invalid('egress.proxy: mode "proxy" requires a proxy', "egress.proxy", text);
+    throw invalid(
+      "egress/proxy-required",
+      'egress.proxy: mode "proxy" requires a proxy',
+      "egress.proxy",
+      text,
+    );
   }
   if (!proxy && s.egress.proxy !== "") {
-    throw invalid('egress.proxy: a proxy is only allowed with mode "proxy"', "egress.proxy", text);
+    throw invalid(
+      "egress/proxy-not-allowed",
+      'egress.proxy: a proxy is only allowed with mode "proxy"',
+      "egress.proxy",
+      text,
+    );
   }
   if (proxy && /\/\/[^/@]*:[^/@]*@/.test(s.egress.proxy)) {
     throw invalid(
+      "proxy/password-in-file",
       "egress.proxy: the proxy password must not be written in the file; store it as a secret",
       "egress.proxy",
       text,
@@ -340,6 +366,7 @@ function check(s: MachineSettings, text?: string) {
   }
   if (s.locale.language !== "" && !languagePattern.test(s.locale.language)) {
     throw invalid(
+      "locale/language",
       `locale.language: invalid language "${s.locale.language}"`,
       "locale.language",
       text,
@@ -347,13 +374,19 @@ function check(s: MachineSettings, text?: string) {
   }
   if (s.locale.timezone !== "" && !timezonePattern.test(s.locale.timezone)) {
     throw invalid(
+      "locale/timezone",
       `locale.timezone: invalid timezone "${s.locale.timezone}"`,
       "locale.timezone",
       text,
     );
   }
   if (s.idleStop !== "" && !durationPattern.test(s.idleStop)) {
-    throw invalid(`idleStop: invalid duration "${s.idleStop}", e.g. 30m or 2h`, "idleStop", text);
+    throw invalid(
+      "idle-stop",
+      `idleStop: invalid duration "${s.idleStop}", e.g. 30m or 2h`,
+      "idleStop",
+      text,
+    );
   }
 }
 
@@ -367,7 +400,7 @@ function checkMachine(s: MachineSettings) {
     const covers = target === "/" || guestHome === target || guestHome.startsWith(`${target}/`);
     if (m.sync && covers) {
       throw new ApiError(
-        "invalid-config",
+        "sync-mount",
         `Invalid configuration: mount ${m.target} cannot sync: it covers the home directory, which starting a sync would empty`,
       );
     }

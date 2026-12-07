@@ -93,7 +93,7 @@ const (
 
 var catalog = map[string]message{
 	"machines.header":     {"NAME\tSTATUS\tIDENTITY\tCPUS\tMEMORY\tDISK\tEGRESS", "名称\t状态\t身份\tCPU\t内存\t磁盘\t出口"},
-	"status.not-created":  {"not created", "未创建"},
+	"status.not-created":  {"never started", "从未启动"},
 	"status.stopped":      {"stopped", "已停止"},
 	"status.running":      {"running", "运行中"},
 	"status.broken":       {"broken", "已损坏"},

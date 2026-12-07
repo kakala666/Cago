@@ -48,7 +48,7 @@ describe("the machine list", () => {
     expect(rows[0]).toHaveTextContent("Ports: 2");
     expect(rows[1]).toHaveTextContent("stopped");
     expect(rows[1]).not.toHaveTextContent("Ports");
-    expect(rows[2]).toHaveTextContent("not created");
+    expect(rows[2]).toHaveTextContent("never started");
     expect(rows[3]).toHaveTextContent("broken");
     expect(screen.getByRole("contentinfo")).toHaveTextContent("Machines: 4, running: 1");
   });
@@ -59,7 +59,7 @@ describe("the machine list", () => {
     const rows = within(list).getAllByRole("option");
     expect(rows[0]).toHaveTextContent("运行中");
     expect(rows[0]).toHaveTextContent("身份：acme");
-    expect(rows[2]).toHaveTextContent("未创建");
+    expect(rows[2]).toHaveTextContent("从未启动");
   });
 
   it("searches names, display names and identities", async () => {

@@ -16,7 +16,7 @@
   gap: var(--space-0);
   align-items: center;
   justify-content: center;
-  width: var(--nav-item-size);
+  width: var(--nav-item-width);
   min-height: var(--nav-item-size);
   padding: var(--space-1) 0;
   border-radius: var(--radius-md);
@@ -36,6 +36,7 @@
 .label {
   font-size: var(--text-xs);
   line-height: var(--leading-tight);
+  white-space: nowrap;
 }
 
 .iconWrap {

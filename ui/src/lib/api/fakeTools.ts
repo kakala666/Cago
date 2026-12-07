@@ -123,8 +123,9 @@ export function planTools(
   });
   if (problem >= 0) {
     const t = settings.tools[problem];
+    const d = t === undefined ? undefined : byName.get(t.name);
     plan.problem = new ApiError(
-      "invalid-config",
+      d === undefined ? "unknown-tool" : t?.update && !d.updatable ? "tool-update" : "tool-version",
       `Invalid configuration: tool "${t?.name ?? ""}" cannot be installed as chosen`,
       `tools[${String(problem)}]`,
     );

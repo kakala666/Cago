@@ -132,7 +132,7 @@ function check(s: IdentitySettings, text?: string) {
   const at = (field: string) => (text === undefined ? undefined : lineOf(text, field));
   if (s.ssh.keys.length > 0 && s.ssh.hostAgent) {
     throw new ApiError(
-      "invalid-config",
+      "ssh-exclusive",
       "Invalid configuration: ssh: use either keys or hostAgent, not both",
       "ssh",
       at("ssh"),
@@ -142,7 +142,7 @@ function check(s: IdentitySettings, text?: string) {
     if (!/^([A-Za-z]:[\\/]|\/|~\/)/.test(k)) {
       const field = `ssh.keys[${String(i)}]`;
       throw new ApiError(
-        "invalid-config",
+        "host-path/not-absolute",
         `Invalid configuration: ${field}: "${k}" is not an absolute path`,
         field,
         at(field),
