@@ -323,6 +323,7 @@ var catalog = map[string]message{
 		"语言由环境变量 CAGO_LANG 决定。",
 	},
 	"settings.choose-storage": {"Choose where to keep images and machine disks", "选择存放镜像和机器磁盘的位置"},
+	"identity.choose-ssh-key": {"Choose an SSH private key", "选择 SSH 私钥"},
 	"error.machine-renamed": {
 		"This is the configuration of %s: its name cannot change here",
 		"这是 %s 的配置：不能在这里改名称",

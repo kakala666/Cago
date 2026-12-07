@@ -16,7 +16,7 @@ import { StatusBar } from "../Frame/Frame";
 import { List, ListRow } from "../List/List";
 import { ListPane } from "../ListPane/ListPane";
 import { NavRail } from "../NavRail/NavRail";
-import { Callout, Code, EmptyState, Note } from "../Notice/Notice";
+import { Callout, Code, CodeBlock, EmptyState, Note } from "../Notice/Notice";
 import { CommandList } from "../CommandList/CommandList";
 import { SearchField } from "../SearchField/SearchField";
 import { Segmented } from "../Segmented/Segmented";
@@ -40,6 +40,9 @@ import {
   CloseIcon,
   CollapseIcon,
   ExpandIcon,
+  IdentitiesIcon,
+  AddIcon,
+  DeleteIcon,
 } from "../icons";
 import { Dock, DockPanel } from "../Dock/Dock";
 import { Terminal } from "../Terminal/Terminal";
@@ -120,6 +123,9 @@ export function Catalog() {
         <CopyIcon label="copy" />
         <OpenExternalIcon label="open externally" />
         <TerminalIcon label="terminal" />
+        <IdentitiesIcon label="identities" />
+        <AddIcon label="add" />
+        <DeleteIcon label="delete" />
         <CloseIcon label="close" />
         <CollapseIcon label="collapse" />
         <ExpandIcon label="expand" />
@@ -364,9 +370,10 @@ export function Catalog() {
         </div>
       </Entry>
 
-      <Entry name="TextField (plain, mono, invalid, disabled)">
+      <Entry name="TextField (plain, mono, secret, invalid, disabled)">
         <TextField label="Name" description="What to call it." value={line} onChange={setLine} />
         <TextField label="Mono" value="before-upgrade" onChange={() => undefined} mono />
+        <TextField label="Secret" value="s3cret" onChange={() => undefined} secret />
         <TextField
           label="Invalid"
           value="not ok"
@@ -374,6 +381,10 @@ export function Catalog() {
           error="What is wrong with it."
         />
         <TextField label="Disabled" value="saving…" onChange={() => undefined} disabled />
+      </Entry>
+
+      <Entry name="CodeBlock">
+        <CodeBlock label="Script">{"apt-get update\napt-get install -y jq"}</CodeBlock>
       </Entry>
 
       <Entry name="Dialog, ConfirmDialog (click to open)">

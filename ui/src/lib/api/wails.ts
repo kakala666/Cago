@@ -12,10 +12,20 @@ import {
   SettingsService,
   SnapshotService,
   UIPrefsService,
+  type IdentitySettings as GoIdentitySettings,
+  type SecretChange as GoSecretChange,
   type Settings as GoSettings,
+  type SSHSettings as GoSSHSettings,
 } from "../../../bindings/github.com/kakala666/cago/internal/ui";
 import { openTerminal } from "./terminal";
-import { ApiError, type Api, type Settings } from "./types";
+import {
+  ApiError,
+  type Api,
+  type IdentitySettings,
+  type SecretChange,
+  type Settings,
+  type SSHSettings,
+} from "./types";
 
 interface GoError {
   code: string;
@@ -79,6 +89,33 @@ export function createWailsApi(): Api {
     identities: {
       list: async () => (await call(IdentityService.List())) ?? [],
       create: (yaml) => call(IdentityService.Create(yaml)),
+      detail: async (name) => {
+        const d = await call(IdentityService.Detail(name));
+        return {
+          ...d,
+          ssh: withKeys(d.ssh),
+          env: d.env ?? [],
+          secrets: d.secrets ?? [],
+          mounts: d.mounts ?? [],
+          provisionScripts: d.provisionScripts ?? [],
+          startupScripts: d.startupScripts ?? [],
+          machines: d.machines ?? [],
+        };
+      },
+      config: async (name) => {
+        const c = await call(IdentityService.Config(name));
+        return { ...c, settings: identitySettings(c.settings) };
+      },
+      yamlToSettings: async (yaml) =>
+        identitySettings(await call(IdentityService.YAMLToSettings(yaml))),
+      settingsToYaml: (yaml, settings) => call(IdentityService.SettingsToYAML(yaml, settings)),
+      save: (name, yaml, version) => call(IdentityService.Save(name, yaml, version)),
+      delete: (name) => call(IdentityService.Delete(name)),
+      setSecret: async (identity, name, value) =>
+        withSecrets(await call(IdentityService.SetSecret(identity, name, value))),
+      deleteSecret: async (identity, name) =>
+        withSecrets(await call(IdentityService.DeleteSecret(identity, name))),
+      chooseSshKey: (current) => call(IdentityService.ChooseSSHKey(current)),
     },
     snapshots: {
       list: async (machine) => (await call(SnapshotService.List(machine))) ?? [],
@@ -121,4 +158,16 @@ export function createWailsApi(): Api {
 
 function withMirrors(s: GoSettings): Settings {
   return { ...s, imageMirrors: s.imageMirrors ?? [] };
+}
+
+function withKeys(s: GoSSHSettings): SSHSettings {
+  return { ...s, keys: s.keys ?? [] };
+}
+
+function identitySettings(s: GoIdentitySettings): IdentitySettings {
+  return { ...s, ssh: withKeys(s.ssh), secrets: s.secrets ?? [] };
+}
+
+function withSecrets(c: GoSecretChange): SecretChange {
+  return { ...c, secrets: c.secrets ?? [] };
 }

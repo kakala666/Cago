@@ -471,14 +471,14 @@ cagod              业务全在这里
 - **按资源划分服务，不按页面**：机器、快照、身份、模板、工具、宿主检查、全局设置、界面偏好（读写 `ui.yaml`）、终端；资源稳定，页面会变。`cmd/cago-ui` 只做组装：确保 cagod 在运行并连接（`client.Ensure` 加 `client/autostart`，和命令行共用，见 §2）、决定语言、注册服务、开窗口。
 - **给前端的数据结构单独定义**，不直接返回 proto 类型：proto 的 oneof 和内部字段生成到 TS 里很难用，界面要的形状（例如列表的一行合并了状态、启动进度和失败原因）也和 API 不同，隔一层后 API 演进时前端不必跟着改。导出方法的签名里不能出现 `api/gen` 的类型，由测试检查。
 - **只依赖** `client`、`api`、`i18n`、`config`（见 §2）和 `domain` 的纯类型，不碰 `app`、`store`、`runtime` 等适配层，也不启动进程（depguard 的 `ui-layer` 规则）。
-- **不 import Wails**：服务是普通的 Go 结构体，由 `cmd/cago-ui` 注册给 Wails；要发事件、弹系统对话框，也经 `internal/ui` 自己定义的小接口，由 `cmd/cago-ui` 注入 Wails 的实现（例如选文件夹的 `FolderPicker`：全局设置服务用它让用户选择新的存放位置，标题由 Go 侧翻译，测试里换成假实现）。这样 `internal/ui` 在任何平台上编译和测试都不需要 GTK（Linux 上只有编译 `cmd/cago-ui` 才需要 GTK 4 和 WebKitGTK 6.0 的开发包）。
+- **不 import Wails**：服务是普通的 Go 结构体，由 `cmd/cago-ui` 注册给 Wails；要发事件、弹系统对话框，也经 `internal/ui` 自己定义的小接口，由 `cmd/cago-ui` 注入 Wails 的实现（例如选文件夹和文件的 `FolderPicker`：全局设置服务用它让用户选择新的存放位置，身份服务用它选 SSH 私钥，标题由 Go 侧翻译，测试里换成假实现）。这样 `internal/ui` 在任何平台上编译和测试都不需要 GTK（Linux 上只有编译 `cmd/cago-ui` 才需要 GTK 4 和 WebKitGTK 6.0 的开发包）。
 - **连接 cagod 在后台进行**：窗口立即打开，服务的方法等连接结束；前端先问语言和版本，再等 cagod 的状态，期间显示"正在连接"，失败时显示原因和日志位置。
 - **不保存业务状态**，只有连接状态：
   - **事件**：只订阅一次 WatchEvents，翻译成带类型的界面事件（机器状态、启动进度、端口变化、同步状态、机器配置已保存、快照变化、身份变化、与 cagod 的连接；端口变化按机器的配置标出固定规则、对局域网开放和因宿主端口被占用而换了号，固定规则停止监听时仍列出，显示"未监听"），经 `internal/ui` 的 `Emitter` 接口发出，由 `cmd/cago-ui` 用 Wails 实现并逐个登记（`RegisterEvent`），生成的绑定因此带有每种事件的 TS 类型。失败的状态事件带上失败的操作（启动、停止）和启动失败在哪一步。订阅断开后带退避地重新订阅（gRPC 连接自己重连），期间状态栏显示"正在重新连接"。每次订阅建立（包括第一次：前端最初的读取可能早于订阅）和 cagod 报告丢弃了事件（`dropped`）后，发出"需要重新加载"，前端作废全部缓存后重新读取，所以最后总与 cagod 一致。
   - **终端**：每个终端会话是一条 Wails 的 Stream（`app.HandleStream`），前端拿到的是和 WebSocket 同样接口的对象：机器的输出作为二进制帧推给前端，键盘输入和窗口大小发回 Go，再经一次交互式的 `Exec` 转给机器。终端数据**不走事件**：事件经 webview 的 `evaluateJavaScript` 送达，大块、高频时会大量占用内存，从主线程发出时还会乱序；Stream 走资源服务器（Go → 前端是挂起的长轮询，前端 → Go 是 POST），二进制、有上限的缓冲和背压、保证顺序，页面重载或窗口关闭时自动结束。**也不开本地端口跑 WebSocket**：资源服务器经自定义 URL scheme 提供内容，无法升级成 WebSocket；另开一个本机端口，本机的其他进程和浏览器里的网页都能连上它，而它背后是"在机器里执行命令"，和 cagod 不开 localhost TCP 是同一个理由。同类桌面应用也都用进程内的通道传终端数据（Electron 的 IPC、Tauri 的 Channel）。Stream 是 Wails v3 新加的，万一不可用，退路是把输出切成不超过 8 KB 的小块经事件发送，仍不开端口。
 - **错误**统一转成 `{原因代码, 已翻译的文案, 字段路径, 行号}`：字段路径按 machine.yaml 的写法（`resources.disk`、`mounts[1].host`），前端在 `lib/fieldPath` 一处转成表单的写法（`mounts.1.host`）；有字段路径的在对应表单项下提示，关于 YAML 文本的（字段路径或语法错误）带上行号，在 YAML 编辑器里标出；其余弹出提示。
 - **机器详情**（`MachineDetail`）带上实际安装的工具（`InstalledTools`，每个有全部来源和主来源）；`GetMachineTools` 失败时把错误放进 `ToolsError`，详情的其余部分照常返回。
-- **编辑配置**：机器的设置表单是 `MachineSettings`，字段按 machine.yaml 命名和嵌套，所以错误的字段路径也是表单的字段；`internal/ui` 用 `config` 在 YAML 和它之间转换（`YAMLToSettings`、`SettingsToYAML`），表单没覆盖的字段原样保留，结果按 cagod 的格式输出。保存（`SaveConfig`）前先确认文本里的名称没变，因为 API 按文本里的名称替换机器。
+- **编辑配置**：机器的设置表单是 `MachineSettings`，字段按 machine.yaml 命名和嵌套，所以错误的字段路径也是表单的字段；`internal/ui` 用 `config` 在 YAML 和它之间转换（`YAMLToSettings`、`SettingsToYAML`），表单没覆盖的字段原样保留，结果按 cagod 的格式输出。保存（`SaveConfig`）前先确认文本里的名称没变，因为 API 按文本里的名称替换机器。身份同样有 `IdentitySettings`（说明、git、SSH、机密的名称）和同名的转换、保存方法；机密不随表单保存，添加、替换、删除立即生效，返回声明后的机密名称和新版本（`SecretChange`），值只能写入，读不回来。
 - **新建**：机器服务和身份服务的 `Create` 接收向导填好的完整 YAML，一步建好（见 §7"新建"），返回名称和版本（`Created`）；错误和 `SaveConfig` 一样带字段路径和行号，身份不存在时文案里是身份的名称。
 - **模板**：模板服务（`TemplateService`）的 `Config` 给模板页模板的完整配置（`TemplateConfig`）：文件原样的 YAML、两种语言的说明、模板写了的字段（`SetFields`，按 machine.yaml 的路径，如 `resources.cpus`、`egress.mode`、`tools`）和由它建出的机器的配置（`TemplateMachine`，形状同机器详情，没写的是默认值）。`NewMachine` 给新建向导预填用的机器配置（`NewMachineConfig`）：完整的 machine.yaml（`kind: Machine`，带名称，转换方式与 `Template.Instantiate` 相同，可以直接交给 `Create`）和其中表单的部分；模板建议的身份在本机不存在时去掉它，`DroppedIdentity` 写明去掉的名称，由向导提示。
 - **生成的绑定不与全局同名**：绑定里的类型按 Go 类型命名，前端导入后会遮住同名的全局（例如错误类型叫 `ServiceError` 而不是 `Error`）；`internal/ui` 的测试检查绑定里没有 `Error`、`Map`、`Set` 这类名字。
@@ -516,8 +516,10 @@ ui/
    │  ├─ i18n/            界面自己的文案（zh.json、en.json）
    │  └─ format.ts        字节、时长、相对时间
    └─ features/           一个功能一个目录，对外只暴露 index.ts
-      ├─ machines/        列表、详情（sections/ 下每节一个组件加注册表）、编辑（表单、YAML）、新建向导
-      ├─ terminal/  identities/  templates/  tools/  host-check/  settings/
+      ├─ config-editor/   编辑框架：表单和 YAML 两个标签、按版本保存、别处的修改，由机器和身份的编辑器填入各自的小节
+      ├─ machines/        列表、详情（sections/ 下每节一个组件加注册表）、编辑的小节、新建向导
+      ├─ identities/      列表、详情、新建、编辑的小节、删除、机密
+      ├─ terminal/  templates/  tools/  host-check/  settings/
 ```
 
 - 地址在 hash 里（`#/machines/work`）：Wails 的资源服务器不会把未知路径回退到 `index.html`。
@@ -570,7 +572,7 @@ ui/
 
 - **新页面**（例如镜像）：API 缺能力就先加 RPC（同命令行）；在 `internal/ui` 加服务和数据结构，在 `cmd/cago-ui` 注册并重新生成绑定；新建 `features/<名称>/`，用 `kit` 的列表栏和详情栏拼出页面；在导航注册表和路由表各加一项（导航和 Ctrl+K 都从注册表生成）；补中英文文案和假数据。
 - **机器详情的新一节**：在 `features/machines/sections/` 加组件（拿到列表行和详情两份数据，都由事件保持最新），在同目录 `index.ts` 的注册表加一项（`id`、标题的文案键、组件、可选的"何时显示"），小节和小节索引自动出现；数据不够时在 `internal/ui` 的 `MachineDetail` 加字段。
-- **新配置字段**：不做任何事，YAML 里就能改；要进表单，就在 `internal/ui` 的 `MachineSettings` 按 machine.yaml 的名称加字段，在 `features/machines/edit/` 的对应小节加控件（新小节是一个组件加 `registry.ts` 的一项：`id`、标题的文案键、它编辑的字段、组件；字段决定保存错误显示在哪一节）。
+- **新配置字段**：不做任何事，YAML 里就能改；要进表单，就在 `internal/ui` 的 `MachineSettings` 按 machine.yaml 的名称加字段，在 `features/machines/edit/` 的对应小节加控件（新小节是一个组件加 `registry.ts` 的一项：`id`、标题的文案键、它编辑的字段、组件；字段决定保存错误显示在哪一节）。身份的表单同理：`IdentitySettings` 加字段，`features/identities/edit/sections.tsx` 加控件。小节要立即保存的操作（例如机密）经编辑框架的 `applyOwnChange` 执行，编辑器接过它带回的版本，不会当成别处的修改。
 - **新事件**：`internal/ui` 加一种界面事件（类型、名称常量、`EventName` 方法），在 `cmd/cago-ui/events.go` 登记一行（漏登记由 `internal/ui` 的测试发现）并重新生成绑定，`lib/events.ts` 加一个处理函数，写明它改缓存的哪一块（漏写由类型检查发现）。
 - **新错误原因**：只在 `internal/i18n` 加文案，命令行和界面同时生效。
 - **新快捷键**：在快捷键注册表里登记，快捷键说明自动出现。

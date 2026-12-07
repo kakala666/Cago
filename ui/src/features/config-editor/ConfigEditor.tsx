@@ -1,0 +1,434 @@
+import type { UseMutationResult, UseQueryResult } from "@tanstack/react-query";
+import { useBlocker } from "@tanstack/react-router";
+import type { ParseKeys } from "i18next";
+import { useRef, useState, type ComponentType } from "react";
+import {
+  useForm,
+  useWatch,
+  type Control,
+  type DefaultValues,
+  type FieldValues,
+  type Path,
+  type PathValue,
+} from "react-hook-form";
+import {
+  Button,
+  Callout,
+  ConfirmDialog,
+  DetailSection,
+  EditBar,
+  Tabs,
+  YamlEditor,
+  useToast,
+} from "../../kit";
+import { ApiError, useApi } from "../../lib/api";
+import { isWithin, toFormPath } from "../../lib/fieldPath";
+import { useTranslation } from "../../lib/i18n";
+import s from "./ConfigEditor.module.css";
+
+type View = "form" | "yaml";
+
+/** How editing starts: in which view, and where. */
+export interface EditStart {
+  view: View;
+  /** A top-level field of the YAML to put the cursor on, in the YAML view. */
+  focus?: string;
+}
+
+/** A configuration to edit: its whole YAML, the form's part of it, its version. */
+export interface EditableConfig<T> {
+  yaml: string;
+  settings: T;
+  /** "" from a cagod that has no versions: saves are not checked. */
+  version: string;
+}
+
+/**
+ * A change the editor's own section made and cagod has already saved, as
+ * setting a Secret: the form's fields it changed, and the version the
+ * configuration is at with it.
+ */
+export interface OwnChange<T> {
+  patch: Partial<T>;
+  version: string;
+}
+
+/** What the editor gives every section of its form, besides its own props. */
+export interface EditorBinding<T extends FieldValues> {
+  /** The form's control: a section's fields bind to it with Controller. */
+  control: Control<T>;
+  /**
+   * Runs op, a change saved at once (not with the form), and takes it in:
+   * the form, the YAML and what counts as unchanged get its patch, and the
+   * editor goes on from its version, which is then not another's change.
+   * Rejects as op does.
+   */
+  applyOwnChange: (op: () => Promise<OwnChange<T>>) => Promise<void>;
+}
+
+/** A section of a configuration's form, as a registry lists it. */
+export interface EditorSection<P> {
+  /** Stable: the section index uses it. */
+  id: string;
+  /** The text key of its title. */
+  title: ParseKeys;
+  /**
+   * The fields it edits, as form paths ("git", "ssh.keys"): an error about
+   * one of them, or a field inside one, shows in this section.
+   */
+  fields: readonly string[];
+  Component: ComponentType<P>;
+}
+
+/** The texts about what is edited; the rest are the editor's own. */
+export interface EditorTexts {
+  /** The YAML editor's label, the file's name ("machine.yaml"). */
+  yamlLabel: string;
+  /** The toast once saved, and its description if any. */
+  saved: string;
+  savedHint?: string;
+  conflictTitle: string;
+  conflictText: string;
+  /** Asking whether to discard the changes. */
+  discardText: string;
+}
+
+export interface ConfigEditorProps<T extends FieldValues, S extends { control: Control<T> }> {
+  /** The configuration, read afresh when editing starts. */
+  config: UseQueryResult<EditableConfig<T>>;
+  /** The version the configuration was last known to be at, by reads, saves and events. */
+  latestVersion: string | undefined;
+  /** Saves a YAML text at a version; resolves to the new version. */
+  save: UseMutationResult<string, ApiError, { yaml: string; version: string }>;
+  /** The form's part of a YAML text. */
+  fromYaml: (yaml: string) => Promise<T>;
+  /** The YAML text with the form's settings written in. */
+  toYaml: (yaml: string, settings: T) => Promise<string>;
+  /** The form's sections; each is given sectionProps and the editor's binding. */
+  sections: readonly EditorSection<S>[];
+  /** What the sections are given besides the editor's binding. */
+  sectionProps: Omit<S, keyof EditorBinding<T>>;
+  texts: EditorTexts;
+  start: EditStart;
+  /** Editing ends: saved, or canceled. */
+  onDone: () => void;
+}
+
+/**
+ * A configuration being edited, as a form or as YAML, both views of the
+ * same text; save and cancel stay in reach at the bottom. Machines and
+ * Identities are edited with it, each with its own sections.
+ */
+export function ConfigEditor<T extends FieldValues, S extends { control: Control<T> }>(
+  props: ConfigEditorProps<T, S>,
+) {
+  const { t } = useTranslation();
+  const { config } = props;
+  // Read once: a later read, as after the UI reloads everything, does not
+  // undo the edit. Only reloading on request, which discards it, starts over.
+  const [initial, setInitial] = useState<EditableConfig<T> | undefined>(undefined);
+  const [generation, setGeneration] = useState(0);
+  if (initial === undefined && config.isSuccess) setInitial(config.data);
+
+  async function reload() {
+    const fresh = await config.refetch();
+    if (fresh.data === undefined) return;
+    setInitial(fresh.data);
+    setGeneration((g) => g + 1);
+  }
+
+  if (config.isError && initial === undefined) {
+    return (
+      <Callout
+        tone="error"
+        title={t("edit.loadFailed")}
+        action={<Button onClick={props.onDone}>{t("edit.cancel")}</Button>}
+      >
+        {config.error.message}
+      </Callout>
+    );
+  }
+  if (initial === undefined) return null;
+  return <Editor key={generation} {...props} initial={initial} onReload={reload} />;
+}
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/** The line of a top-level field of a YAML text, from 1; the last line if it has none. */
+function lineOfKey(text: string, key: string): number {
+  const lines = text.split("\n");
+  const i = lines.findIndex((l) => l.startsWith(`${key}:`));
+  return i >= 0 ? i + 1 : Math.max(1, lines.length - (lines.at(-1) === "" ? 1 : 0));
+}
+
+function Editor<T extends FieldValues, S extends { control: Control<T> }>({
+  latestVersion: latest,
+  save,
+  fromYaml,
+  toYaml,
+  sections,
+  sectionProps,
+  texts,
+  start,
+  onDone,
+  initial,
+  onReload,
+}: ConfigEditorProps<T, S> & {
+  initial: EditableConfig<T>;
+  /** Reads the configuration again and starts over from it. */
+  onReload: () => Promise<void>;
+}) {
+  const { t } = useTranslation();
+  const api = useApi();
+  const toast = useToast();
+  // What counts as unchanged, and the version saves go at: as read, and
+  // then with the editor's own changes saved at once.
+  const [base, setBase] = useState(initial);
+  // cagod refused the save: the configuration changed since it was read.
+  const [refused, setRefused] = useState(false);
+  // An own change is being saved: the version it brings is not another's.
+  const [owning, setOwning] = useState(false);
+  // Or an event says so first. A version of its own save is not another's;
+  // an older cagod has no versions, and does not check.
+  const changedElsewhere =
+    refused ||
+    (base.version !== "" &&
+      latest !== undefined &&
+      latest !== base.version &&
+      latest !== save.data &&
+      !save.isPending &&
+      !owning);
+  const form = useForm<T>({ defaultValues: initial.settings as DefaultValues<T> });
+  const values = useWatch({ control: form.control }) as T;
+  const [view, setView] = useState<View>(start.view);
+  const [yaml, setYaml] = useState(initial.yaml);
+  const [yamlError, setYamlError] = useState<ApiError | undefined>(undefined);
+  const [busy, setBusy] = useState(false);
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const [focusLine] = useState(() =>
+    start.focus === undefined ? undefined : lineOfKey(initial.yaml, start.focus),
+  );
+  // The YAML and the form's settings last made to agree.
+  const synced = useRef({ yaml: initial.yaml, settings: initial.settings });
+  const done = useRef(false);
+
+  const dirty = yaml !== base.yaml || !same(values, base.settings);
+  const blocker = useBlocker({
+    shouldBlockFn: () => dirty && !done.current,
+    enableBeforeUnload: () => dirty && !done.current,
+    withResolver: true,
+  });
+
+  const sectionOf = (path: string) =>
+    sections.find((sec) => sec.fields.some((f) => isWithin(path, f)));
+
+  /** Shows err where it belongs: by its field or line, or as a toast. */
+  function showError(err: unknown, title: string) {
+    const e = err instanceof ApiError ? err : new ApiError("internal", String(err));
+    const path = e.field === undefined ? undefined : toFormPath(e.field);
+    if (view === "form" && path !== undefined && sectionOf(path) !== undefined) {
+      form.setError(path as Path<T>, { message: e.message }, { shouldFocus: true });
+      return;
+    }
+    if (e.field !== undefined || e.line !== undefined) {
+      // About the YAML, or a field the form does not cover: shown in the YAML.
+      setYamlError(e);
+      setView("yaml");
+      return;
+    }
+    toast({ title, description: e.message, tone: "error" });
+  }
+
+  /** The YAML with the form's changes written in; undefined if they cannot be. */
+  async function currentYaml(): Promise<string | undefined> {
+    const settings = form.getValues();
+    if (same(settings, synced.current.settings)) return yaml;
+    form.clearErrors();
+    try {
+      const next = await toYaml(yaml, settings);
+      synced.current = { yaml: next, settings };
+      setYaml(next);
+      return next;
+    } catch (err) {
+      showError(err, t("edit.convertFailed"));
+      return undefined;
+    }
+  }
+
+  /** Reads the YAML's changes into the form; false if they cannot be. */
+  async function readYaml(): Promise<boolean> {
+    if (yaml === synced.current.yaml) return true;
+    try {
+      const settings = await fromYaml(yaml);
+      synced.current = { yaml, settings };
+      form.reset(settings);
+      setYamlError(undefined);
+      return true;
+    } catch (err) {
+      showError(err, t("edit.convertFailed"));
+      return false;
+    }
+  }
+
+  async function switchTo(next: View) {
+    setBusy(true);
+    try {
+      const ok = next === "yaml" ? (await currentYaml()) !== undefined : await readYaml();
+      if (ok) setView(next);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function applyOwnChange(op: () => Promise<OwnChange<T>>) {
+    // Changed elsewhere already: that stays to be dealt with first.
+    const adopt = !changedElsewhere;
+    setOwning(true);
+    try {
+      const { patch, version } = await op();
+      if (!adopt) return;
+      const baseSettings = { ...base.settings, ...patch };
+      const baseYaml = await toYaml(base.yaml, baseSettings);
+      const settings = { ...synced.current.settings, ...patch };
+      const next = await toYaml(synced.current.yaml, settings);
+      synced.current = { yaml: next, settings };
+      setYaml(next);
+      setBase({ yaml: baseYaml, settings: baseSettings, version });
+      for (const [k, v] of Object.entries(patch)) {
+        form.setValue(k as Path<T>, v as PathValue<T, Path<T>>);
+      }
+    } finally {
+      setOwning(false);
+    }
+  }
+
+  async function onSave() {
+    setBusy(true);
+    try {
+      const text = view === "form" ? await currentYaml() : yaml;
+      if (text === undefined) return;
+      setYamlError(undefined);
+      save.mutate(
+        { yaml: text, version: base.version },
+        {
+          onSuccess: () => {
+            done.current = true;
+            toast({ title: texts.saved, description: texts.savedHint });
+            onDone();
+          },
+          onError: (err) => {
+            if (err.code === "config-changed") setRefused(true);
+            else showError(err, t("edit.saveFailed"));
+          },
+        },
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** Puts the YAML, with the form's changes, on the clipboard, to keep them. */
+  async function copyYaml() {
+    const text = view === "form" ? await currentYaml() : yaml;
+    if (text === undefined) return;
+    await api.system.copyText(text);
+    toast({ title: t("edit.copied") });
+  }
+
+  const props = { ...sectionProps, control: form.control, applyOwnChange } as unknown as S;
+  const working = busy || save.isPending || owning;
+
+  return (
+    <div className={s.body}>
+      {changedElsewhere && (
+        <Callout
+          tone={refused ? "error" : "warning"}
+          title={texts.conflictTitle}
+          action={
+            <>
+              <Button disabled={working} onClick={() => void copyYaml()}>
+                {t("edit.copyYaml")}
+              </Button>
+              <Button variant="primary" disabled={working} onClick={() => void onReload()}>
+                {t("edit.reload")}
+              </Button>
+            </>
+          }
+        >
+          {texts.conflictText}
+        </Callout>
+      )}
+      <Tabs
+        label={t("edit.tabsLabel")}
+        value={view}
+        onChange={(next) => void switchTo(next)}
+        tabs={[
+          {
+            value: "form",
+            label: t("edit.form"),
+            content: sections.map((sec) => (
+              <DetailSection key={sec.id} id={sec.id} title={t(sec.title)}>
+                <sec.Component {...props} />
+              </DetailSection>
+            )),
+          },
+          {
+            value: "yaml",
+            label: t("edit.yaml"),
+            content: (
+              <YamlEditor
+                label={texts.yamlLabel}
+                value={yaml}
+                onChange={(next) => {
+                  setYaml(next);
+                  setYamlError(undefined);
+                }}
+                error={yamlError && { message: yamlError.message, line: yamlError.line }}
+                focusLine={focusLine}
+                lineLabel={(line) => t("edit.line", { line })}
+              />
+            ),
+          },
+        ]}
+      />
+      <EditBar label={t("edit.barLabel")} status={dirty ? t("edit.unsaved") : t("edit.noChanges")}>
+        <Button
+          disabled={working}
+          onClick={() => {
+            if (dirty) setConfirmCancel(true);
+            else onDone();
+          }}
+        >
+          {t("edit.cancel")}
+        </Button>
+        <Button
+          variant="primary"
+          disabled={working || !dirty || changedElsewhere}
+          onClick={() => void onSave()}
+        >
+          {t("edit.save")}
+        </Button>
+      </EditBar>
+      <ConfirmDialog
+        open={confirmCancel || blocker.status === "blocked"}
+        title={t("edit.discardTitle")}
+        confirmLabel={t("edit.discard")}
+        cancelLabel={t("edit.keepEditing")}
+        tone="default"
+        onConfirm={() => {
+          done.current = true;
+          setConfirmCancel(false);
+          if (blocker.status === "blocked") blocker.proceed();
+          else onDone();
+        }}
+        onOpenChange={(open) => {
+          if (open) return;
+          setConfirmCancel(false);
+          if (blocker.status === "blocked") blocker.reset();
+        }}
+      >
+        <p>{texts.discardText}</p>
+      </ConfirmDialog>
+    </div>
+  );
+}

@@ -11,6 +11,7 @@ export { Segmented, type SegmentedOption, type SegmentedProps } from "./Segmente
 export {
   Callout,
   Code,
+  CodeBlock,
   EmptyState,
   Note,
   type CalloutProps,

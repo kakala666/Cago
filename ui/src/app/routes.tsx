@@ -13,6 +13,7 @@ import {
   type RouterHistory,
 } from "@tanstack/react-router";
 import { HostCheckPage } from "../features/host-check";
+import { IdentitiesPage } from "../features/identities";
 import { MachinesPage } from "../features/machines";
 import { SettingsPage } from "../features/settings";
 import { useOpenTerminal } from "../features/terminal";
@@ -55,6 +56,33 @@ function MachinesRoute() {
   );
 }
 
+const identitiesRoute = createRoute({
+  getParentRoute: () => shellRoute,
+  path: "identities",
+  component: IdentitiesRoute,
+});
+
+/** The selected Identity; identitiesRoute shows it. */
+const identityRoute = createRoute({ getParentRoute: () => identitiesRoute, path: "$name" });
+
+function IdentitiesRoute() {
+  const { name } = useParams({ strict: false });
+  const navigate = useNavigate();
+  return (
+    <IdentitiesPage
+      selected={name}
+      onSelect={(next) =>
+        void (next === undefined
+          ? navigate({ to: "/identities" })
+          : navigate({ to: "/identities/$name", params: { name: next } }))
+      }
+      onOpenMachine={(machine) =>
+        void navigate({ to: "/machines/$name", params: { name: machine } })
+      }
+    />
+  );
+}
+
 const settingsRoute = createRoute({
   getParentRoute: () => shellRoute,
   path: "settings",
@@ -78,6 +106,7 @@ const routeTree = rootRoute.addChildren([
   shellRoute.addChildren([
     indexRoute,
     machinesRoute.addChildren([machineRoute]),
+    identitiesRoute.addChildren([identityRoute]),
     hostCheckRoute,
     settingsRoute,
   ]),

@@ -27,6 +27,12 @@ export const queryKeys = {
    */
   configVersion: (name: string) => ["configVersion", name] as const,
   identities: ["identities"] as const,
+  /** An Identity's details. */
+  identity: (name: string) => ["identity", name] as const,
+  /** An Identity's configuration, as editing starts from it. */
+  identityConfig: (name: string) => ["identityConfig", name] as const,
+  /** The version an Identity's configuration was last known to be at, as configVersion. */
+  identityVersion: (name: string) => ["identityVersion", name] as const,
   /** The UI's own preferences, from ui.yaml. */
   uiPrefs: ["uiPrefs"] as const,
 };

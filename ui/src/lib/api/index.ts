@@ -19,6 +19,7 @@ export {
   sampleMachines,
   type FakeControl,
   type FakeOptions,
+  type FakeIdentity,
   type FakeTerminal,
 } from "./fake";
 export {
@@ -44,6 +45,13 @@ export {
   useMachineConfig,
   useConfigVersion,
   useSaveMachineConfig,
+  useIdentityDetail,
+  useIdentityConfig,
+  useIdentityVersion,
+  useSaveIdentityConfig,
+  useCreateIdentity,
+  useDeleteIdentity,
+  useIdentitySecret,
 } from "./context";
 
 /**

@@ -22,11 +22,12 @@ type Settings struct {
 	Version string `json:"version"`
 }
 
-// FolderPicker asks the user for a folder with the system's dialog, titled
-// title and opened at start. It returns "" when the user cancels. cmd/cago-ui
-// implements it with Wails.
+// FolderPicker asks the user for a folder, or a file, with the system's
+// dialog, titled title and opened at start. It returns "" when the user
+// cancels. cmd/cago-ui implements it with Wails.
 type FolderPicker interface {
 	ChooseFolder(title, start string) (string, error)
+	ChooseFile(title, start string) (string, error)
 }
 
 // SettingsService serves Cago's own settings.

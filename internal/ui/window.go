@@ -41,10 +41,10 @@ func PlaceWindow(saved *WindowBounds, least WindowBounds, screens []Rect) *Windo
 }
 
 // overlap returns the width and height of where a and b overlap.
-func overlap(a, b Rect) (int, int) {
-	w := min(a.X+a.Width, b.X+b.Width) - max(a.X, b.X)
-	h := min(a.Y+a.Height, b.Y+b.Height) - max(a.Y, b.Y)
-	return max(w, 0), max(h, 0)
+func overlap(a, b Rect) (width, height int) {
+	width = min(a.X+a.Width, b.X+b.Width) - max(a.X, b.X)
+	height = min(a.Y+a.Height, b.Y+b.Height) - max(a.Y, b.Y)
+	return max(width, 0), max(height, 0)
 }
 
 // WindowPositionKnown reports whether the UI can read and set its window's

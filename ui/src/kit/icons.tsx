@@ -14,6 +14,9 @@ import {
   X,
   CircleAlert,
   FolderOpen,
+  IdCard,
+  Plus,
+  Trash2,
   LoaderCircle,
   Monitor,
   Pencil,
@@ -71,3 +74,6 @@ export const CopyIcon = preset(Copy);
 export const DoneIcon = preset(Check);
 export const OpenExternalIcon = preset(ExternalLink);
 export const EditIcon = preset(Pencil);
+export const IdentitiesIcon = preset(IdCard);
+export const AddIcon = preset(Plus);
+export const DeleteIcon = preset(Trash2);

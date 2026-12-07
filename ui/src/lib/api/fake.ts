@@ -16,7 +16,7 @@ import {
   type CagodStatus,
   type Failure,
   type HostCheck,
-  type IdentityRow,
+  type IdentityDetail,
   type Language,
   type MachineDetail,
   type MachineRow,
@@ -32,7 +32,13 @@ import {
   type Snapshot,
   type UIEvents,
 } from "./types";
-import { configOf, settingsToYaml, toCreate, toSave, yamlToSettings } from "./fakeConfig";
+import { configOf, lineOf, settingsToYaml, toCreate, toSave, yamlToSettings } from "./fakeConfig";
+import {
+  identityConfigOf,
+  identitySettingsToYaml,
+  identityYamlToSettings,
+  parseIdentity,
+} from "./fakeIdentity";
 
 export interface FakeOptions {
   machines?: MachineRow[];
@@ -69,8 +75,13 @@ export interface FakeOptions {
   hostChecks?: HostCheck[];
   /** The Machines' Snapshots; none by default. */
   snapshots?: Record<string, Snapshot[]>;
-  /** The Identities; by default, personal and work. */
-  identities?: string[];
+  /**
+   * The Identities, by name or with details; by default, personal and work.
+   * Their Machines are those of machines bound to them.
+   */
+  identities?: (string | FakeIdentity)[];
+  /** What the file dialog answers; "" is a cancel. */
+  chosenFile?: string;
   /**
    * The Machines' machine.yaml texts; a Machine without gets one from its
    * details.
@@ -124,6 +135,14 @@ export interface FakeControl {
   setDetail(name: string, detail: MachineDetail): void;
   /** An Identity is created, modified or deleted, as cagod reports it. */
   identity(name: string, change: Change): void;
+  /**
+   * Another client saves an Identity's configuration; cagod reports it.
+   */
+  editIdentity(name: string, yaml: string): void;
+  /** An Identity's configuration as the fake has it. */
+  identityYaml(name: string): string | undefined;
+  /** The Secret values stored, by "identity/<identity>/<name>". */
+  secrets(): Record<string, string>;
   /** A Snapshot of a Machine is created, restored or deleted, as cagod reports it. */
   snapshot(machine: string, name: string, change: Change): void;
   /** Another client saves Cago's image mirrors; no event tells of it. */
@@ -145,6 +164,45 @@ export interface FakeTerminal {
   readonly closed: boolean;
   /** How it ended, if it did. */
   readonly ended: TerminalEnd | undefined;
+}
+
+/** An Identity of the fake: its name, and any of its details. */
+export type FakeIdentity = Partial<IdentityDetail> & { name: string };
+
+interface FakeIdentityState {
+  yaml: string;
+  /** What the fake does not read from the YAML: env, mounts, scripts. */
+  extras: IdentityDetail;
+  saves: number;
+}
+
+/** The whole details of an Identity, the rest empty. */
+function identityDetail(init: FakeIdentity): IdentityDetail {
+  return {
+    git: { userName: "", email: "" },
+    ssh: { keys: [], hostAgent: false },
+    env: [],
+    secrets: [],
+    mounts: [],
+    provisionScripts: [],
+    startupScripts: [],
+    machines: [],
+    ...init,
+  };
+}
+
+function copyIdentity(d: IdentityDetail): IdentityDetail {
+  return {
+    ...d,
+    git: { ...d.git },
+    ssh: { ...d.ssh, keys: [...d.ssh.keys] },
+    env: d.env.map((e) => ({ ...e })),
+    secrets: [...d.secrets],
+    mounts: d.mounts.map((m) => ({ ...m })),
+    provisionScripts: d.provisionScripts.map((s) => ({ ...s })),
+    startupScripts: d.startupScripts.map((s) => ({ ...s })),
+    machines: [...d.machines],
+  };
 }
 
 /** The end of a shell whose Machine stopped under it, as ssh reports it. */
@@ -250,11 +308,41 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
     return i;
   }
 
-  const identities: IdentityRow[] = (opts.identities ?? ["personal", "work"]).map((name) => ({
-    name,
-    description: "",
-  }));
-  const identityNames = () => identities.map((i) => i.name);
+  // Each Identity: its configuration as written, the details the fake does
+  // not read from it (env, mounts, scripts), and its count of saves.
+  const identities = new Map<string, FakeIdentityState>();
+  for (const init of opts.identities ?? ["personal", "work"]) {
+    const d = identityDetail(typeof init === "string" ? { name: init } : init);
+    identities.set(d.name, { yaml: identityConfigOf(d), extras: d, saves: 0 });
+  }
+  const identityNames = () => [...identities.keys()];
+  const identityVersion = (name: string) => `iv${String(identities.get(name)?.saves ?? 0)}-${name}`;
+  const secretValues = new Map<string, string>();
+  function identityOf(name: string): FakeIdentityState {
+    const id = identities.get(name);
+    if (id === undefined) throw new ApiError("not-found", `${name} does not exist.`);
+    return id;
+  }
+  /** Stores an Identity's configuration and reports it; returns its new version. */
+  function storeIdentity(name: string, yaml: string): string {
+    const id = identityOf(name);
+    id.yaml = yaml;
+    id.saves++;
+    const version = identityVersion(name);
+    emit("identity:changed", { identity: name, change: Change.ChangeModified, version });
+    return version;
+  }
+  /** Changes an Identity's Secrets, as cagod declares them in its configuration. */
+  function changeSecrets(identity: string, change: (names: string[]) => string[]) {
+    const id = identityOf(identity);
+    const settings = identityYamlToSettings(id.yaml);
+    const secrets = change(settings.secrets);
+    const version = storeIdentity(
+      identity,
+      identitySettingsToYaml(id.yaml, { ...settings, secrets }),
+    );
+    return { secrets, version };
+  }
   const configs = new Map(Object.entries(opts.configs ?? {}));
   const saved: [string, string][] = [];
   function configText(name: string): string | undefined {
@@ -400,6 +488,11 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
         version: change === Change.ChangeDeleted ? "" : `i-${name}-${String(Date.now())}`,
       });
     },
+    editIdentity(name, yaml) {
+      storeIdentity(name, yaml);
+    },
+    identityYaml: (name) => identities.get(name)?.yaml,
+    secrets: () => Object.fromEntries(secretValues),
     snapshot(machine, name, change) {
       const list = snapshots.get(machine) ?? [];
       snapshots.set(machine, list);
@@ -494,19 +587,105 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
         }),
     },
     identities: {
-      list: () => Promise.resolve(identities.map((i) => ({ ...i }))),
+      list: () =>
+        Promise.resolve(
+          [...identities.entries()].map(([name, id]) => ({
+            name,
+            description: identityYamlToSettings(id.yaml).description,
+          })),
+        ),
       create: (yaml) =>
         attempt(() => {
-          const name = /^name:\s*(\S+)\s*$/m.exec(yaml)?.[1] ?? "";
+          const { name } = parseIdentity(yaml);
           if (identityNames().includes(name)) {
             throw new ApiError("already-exists", `${name} already exists.`);
           }
-          const description = /^description:\s*(.*?)\s*$/m.exec(yaml)?.[1] ?? "";
-          identities.push({ name, description });
-          const version = `i-${name}-0`;
+          identities.set(name, { yaml, extras: identityDetail({ name }), saves: 0 });
+          const version = identityVersion(name);
           emit("identity:changed", { identity: name, change: Change.ChangeCreated, version });
           return { name, version };
         }),
+      detail: (name) =>
+        attempt(() => {
+          const id = identityOf(name);
+          const s = identityYamlToSettings(id.yaml);
+          return {
+            ...copyIdentity(id.extras),
+            description: s.description === "" ? undefined : s.description,
+            git: s.git,
+            ssh: s.ssh,
+            secrets: s.secrets,
+            machines: machines
+              .filter((m) => m.identity === name)
+              .map((m) => m.name)
+              .sort(),
+          };
+        }),
+      config: (name) =>
+        attempt(() => {
+          const id = identityOf(name);
+          return {
+            yaml: id.yaml,
+            settings: identityYamlToSettings(id.yaml),
+            version: identityVersion(name),
+          };
+        }),
+      yamlToSettings: (yaml) => attempt(() => identityYamlToSettings(yaml)),
+      settingsToYaml: (yaml, s) => attempt(() => identitySettingsToYaml(yaml, s)),
+      save: (name, yaml, version) =>
+        attempt(() => {
+          checkVersion(
+            identityVersion(name),
+            version,
+            `${name} was changed elsewhere after you opened it. Reload it and make your changes again.`,
+          );
+          if (parseIdentity(yaml).name !== name) {
+            throw new ApiError(
+              "identity-renamed",
+              `This is the configuration of ${name}: its name cannot change here`,
+              "name",
+              lineOf(yaml, "name"),
+            );
+          }
+          return storeIdentity(name, yaml);
+        }),
+      delete: (name) =>
+        attempt(() => {
+          identityOf(name);
+          const users = machines
+            .filter((m) => m.identity === name)
+            .map((m) => m.name)
+            .sort();
+          if (users.length > 0) {
+            throw new ApiError(
+              "identity-in-use",
+              `Identity ${name} is still used by: ${users.join(",")}`,
+            );
+          }
+          identities.delete(name);
+          emit("identity:changed", { identity: name, change: Change.ChangeDeleted, version: "" });
+        }),
+      setSecret: (identity, name, value) =>
+        attempt(() => {
+          if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) {
+            throw new ApiError("env-name", `Invalid environment variable name "${name}".`);
+          }
+          const change = changeSecrets(identity, (names) =>
+            names.includes(name) ? names : [...names, name],
+          );
+          secretValues.set(`identity/${identity}/${name}`, value);
+          return change;
+        }),
+      deleteSecret: (identity, name) =>
+        attempt(() => {
+          const change = changeSecrets(identity, (names) => {
+            if (!names.includes(name)) throw new ApiError("not-found", `${name} does not exist.`);
+            return names.filter((n) => n !== name);
+          });
+          secretValues.delete(`identity/${identity}/${name}`);
+          return change;
+        }),
+      chooseSshKey: () => Promise.resolve(opts.chosenFile ?? "C:/Users/me/.ssh/id_ed25519"),
     },
     snapshots: {
       list: (machine) => {
