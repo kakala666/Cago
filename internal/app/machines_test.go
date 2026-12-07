@@ -403,7 +403,7 @@ func statusOf(t *testing.T, svc *app.Service, name string) app.Status {
 			return s.Status
 		}
 	}
-	t.Fatalf("%s is not listed", name)
+	assert.Assert(t, false, "%s is not listed", name)
 	return ""
 }
 

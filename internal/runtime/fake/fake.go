@@ -17,19 +17,19 @@ import (
 
 // Runtime is an in-memory app.Runtime. It is safe for concurrent use.
 type Runtime struct {
-	mu       sync.Mutex
-	machines map[domain.MachineName]*instance
-	exitCode int
-	handler  ExecHandler
-	ports    map[domain.MachineName][]app.PortStatus
-	syncs    map[domain.MachineName][]app.MountSyncStatus
-	kept     []string
-	moves    [][2]string
-	startErr error
-	progress []app.StartProgress
+	mu        sync.Mutex
+	machines  map[domain.MachineName]*instance
+	exitCode  int
+	handler   ExecHandler
+	ports     map[domain.MachineName][]app.PortStatus
+	syncs     map[domain.MachineName][]app.MountSyncStatus
+	kept      []string
+	moves     [][2]string
+	startErr  error
+	progress  []app.StartProgress
 	meanwhile func()
-	changes  []machineChange
-	changed  chan struct{} // wakes Watch
+	changes   []machineChange
+	changed   chan struct{} // wakes Watch
 }
 
 type machineChange struct {
