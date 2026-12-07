@@ -95,7 +95,10 @@ func playDaemon(dir string) int {
 	if err != nil {
 		res = err.Error()
 	}
-	if os.WriteFile(filepath.Join(dir, "result"), []byte(res), 0o600) != nil || err != nil {
+	// The test polls for the result: it must appear whole, not created empty
+	// and written after.
+	tmp := filepath.Join(dir, "result.tmp")
+	if os.WriteFile(tmp, []byte(res), 0o600) != nil || os.Rename(tmp, filepath.Join(dir, "result")) != nil || err != nil {
 		return 1
 	}
 	return 0
