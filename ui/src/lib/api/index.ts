@@ -1,10 +1,26 @@
 // lib/api: the only way to the UI's Go services (docs/ARCHITECTURE.md §10).
-import { createFakeApi, sampleMachines } from "./fake";
+import { createFakeApi, sampleFailures, sampleMachines } from "./fake";
 import type { Api } from "./types";
 
 export * from "./types";
-export { createFakeApi, sampleMachines, type FakeOptions } from "./fake";
-export { ApiProvider, queryKeys, useApi, useAppInfo, useCagodStatus, useMachines } from "./context";
+export { updateCagod, updateMachine } from "./cache";
+export {
+  createFake,
+  createFakeApi,
+  sampleMachines,
+  type FakeControl,
+  type FakeOptions,
+} from "./fake";
+export {
+  ApiProvider,
+  queryKeys,
+  useApi,
+  useAppInfo,
+  useCagodStatus,
+  useMachines,
+  useStartMachine,
+  useStopMachine,
+} from "./context";
 
 /**
  * The Api for this run: in fake mode (`vite --mode fake`) the fake one with
@@ -17,6 +33,7 @@ export async function loadApi(): Promise<Api> {
       new URLSearchParams(window.location.search).get("lang") ?? window.navigator.language;
     return createFakeApi({
       machines: sampleMachines(),
+      failStarts: sampleFailures(),
       lang: lang.startsWith("zh") ? "zh" : "en",
     });
   }

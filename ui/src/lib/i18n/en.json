@@ -10,7 +10,8 @@
     "log": "Log:",
     "mismatch": "The UI and cagod are of different versions",
     "mismatchHint": "The UI is version {{ui}}; the running cagod is {{cagod}}. To restart cagod, stop the process whose ID is in {{pidFile}}, then open the UI again.",
-    "running": "cagod running"
+    "connected": "cagod connected",
+    "reconnecting": "Reconnecting to cagod…"
   },
   "status": {
     "machines": "Machines: {{count}}, running: {{running}}",
@@ -32,7 +33,9 @@
       "stopped": "stopped",
       "notCreated": "not created",
       "broken": "broken",
-      "unknown": "unknown"
+      "unknown": "unknown",
+      "starting": "starting",
+      "stopping": "stopping"
     },
     "identity": "Identity: {{identity}}",
     "ports": "Ports: {{count}}",
@@ -43,6 +46,29 @@
     "loadFailed": "Could not read the machine list",
     "selectHint": "Select a machine to see its details.",
     "notFound": "There is no machine named {{name}}.",
-    "detailLater": "The machine's details will show here."
+    "detailLater": "The machine's details will show here.",
+    "start": "Start",
+    "stop": "Stop",
+    "retry": "Retry",
+    "progress": {
+      "downloading": "Downloading the image",
+      "downloadingOf": "Downloading the image: {{done}} / {{total}} ({{percent}}%)",
+      "downloadingSoFar": "Downloading the image: {{done}}",
+      "booting": "Booting",
+      "provisioning": "Running the init scripts",
+      "syncing": "First sync",
+      "syncingOf": "First sync: {{done}}/{{total}} files"
+    },
+    "failure": {
+      "start": "Start failed",
+      "startWhile": {
+        "downloading": "Start failed while downloading the image",
+        "booting": "Start failed while booting",
+        "provisioning": "Start failed while running the init scripts",
+        "syncing": "Start failed during the first sync"
+      },
+      "stop": "Stop failed",
+      "other": "Failed"
+    }
   }
 }

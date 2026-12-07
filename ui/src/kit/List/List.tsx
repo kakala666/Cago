@@ -93,26 +93,51 @@ export interface ListRowProps {
   aside?: ReactNode;
   /** The second line, in smaller, quieter text; empty and false items are left out. */
   details?: ReactNode[];
+  /** Below the details, as a Note of progress or of a failure. */
+  footer?: ReactNode;
+  /** Buttons at the row's end; using them does not select the row. */
+  actions?: ReactNode;
 }
 
-/** The content of a list row: a title line and a line of details. */
-export function ListRow({ title, aside, details = [] }: ListRowProps) {
+/** The content of a list row: a title line, a line of details, and actions at its end. */
+export function ListRow({ title, aside, details = [], footer, actions }: ListRowProps) {
   const shown = details.filter((d) => d !== undefined && d !== null && d !== false && d !== "");
   return (
-    <div className={s.content}>
-      <div className={s.titleLine}>
-        <span className={s.title}>{title}</span>
-        {aside}
-      </div>
-      {shown.length > 0 && (
-        <div className={s.details}>
-          {shown.map((d, i) => (
-            <span key={i} className={s.detail}>
-              {d}
-            </span>
-          ))}
+    <div className={s.rowContent}>
+      <div className={s.content}>
+        <div className={s.titleLine}>
+          <span className={s.title}>{title}</span>
+          {aside}
         </div>
-      )}
+        {shown.length > 0 && (
+          <div className={s.details}>
+            {shown.map((d, i) => (
+              <span key={i} className={s.detail}>
+                {d}
+              </span>
+            ))}
+          </div>
+        )}
+        {footer && <Controls>{footer}</Controls>}
+      </div>
+      {actions && <Controls className={s.actions}>{actions}</Controls>}
+    </div>
+  );
+}
+
+/** Holds controls inside a row: clicking or typing in them is theirs, not the row's. */
+function Controls({ className, children }: { className?: string; children: ReactNode }) {
+  return (
+    <div
+      className={className}
+      onClick={(e) => {
+        e.stopPropagation();
+      }}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+      }}
+    >
+      {children}
     </div>
   );
 }

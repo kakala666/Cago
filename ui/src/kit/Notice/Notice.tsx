@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ErrorIcon, WarningIcon } from "../icons";
+import { BusyIcon, ErrorIcon, WarningIcon } from "../icons";
 import s from "./Notice.module.css";
 
 export interface CalloutProps {
@@ -20,6 +20,33 @@ export function Callout({ tone, title, children }: CalloutProps) {
         <p className={s.title}>{title}</p>
         {children && <div className={s.text}>{children}</div>}
       </div>
+    </div>
+  );
+}
+
+export interface NoteProps {
+  /** busy: something under way; error: something failed. */
+  tone: "busy" | "error";
+  /** For an error, what failed; shown before the text. */
+  title?: string;
+  children: ReactNode;
+  /** A control to do something about it, such as retrying. */
+  action?: ReactNode;
+}
+
+/** A short line inside a row or panel: progress under way, or what failed and why. */
+export function Note({ tone, title, children, action }: NoteProps) {
+  const Icon = tone === "error" ? ErrorIcon : BusyIcon;
+  return (
+    <div className={s.note} data-tone={tone} role={tone === "error" ? "alert" : "status"}>
+      <span className={s.noteIcon}>
+        <Icon size="sm" />
+      </span>
+      <span className={s.noteText}>
+        {title && <span className={s.noteTitle}>{title}</span>}
+        {children}
+      </span>
+      {action}
     </div>
   );
 }

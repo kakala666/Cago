@@ -1,7 +1,9 @@
 // The real Api, on the bindings Wails generates from internal/ui. This is the
 // only module that imports the bindings and the Wails runtime; it is loaded
 // only outside fake mode.
-import { Call } from "@wailsio/runtime";
+import { Call, Events } from "@wailsio/runtime";
+// The events' types (an augmentation of @wailsio/runtime) and their names.
+import "../../../bindings/events";
 import {
   AppService,
   MachineService,
@@ -47,6 +49,14 @@ export function createWailsApi(): Api {
     },
     machines: {
       list: async () => (await call(MachineService.List())) ?? [],
+      start: (name) => call(MachineService.Start(name)),
+      stop: (name) => call(MachineService.Stop(name)),
+    },
+    events: {
+      on: (name, handler) =>
+        Events.On(name, (ev) => {
+          handler(ev.data);
+        }),
     },
   };
 }

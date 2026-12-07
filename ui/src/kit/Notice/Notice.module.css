@@ -68,3 +68,34 @@
   font-family: var(--font-mono);
   font-size: var(--text-sm);
 }
+
+.note {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+  min-width: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.noteIcon {
+  display: inline-flex;
+  flex: none;
+  color: var(--state-busy);
+
+  .note[data-tone="error"] & {
+    color: var(--state-error);
+  }
+}
+
+.noteText {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.noteTitle {
+  margin-right: var(--space-1);
+  color: var(--ink);
+  font-weight: var(--weight-medium);
+}

@@ -61,14 +61,20 @@ export function Shell() {
           </Callout>
         )
       }
-      statusBar={<Status ready={cagod.data?.ready === true} />}
+      statusBar={
+        <Status
+          ready={cagod.data?.ready === true}
+          reconnecting={cagod.data?.reconnecting === true}
+        />
+      }
     >
       {page}
     </AppFrame>
   );
 }
 
-function Status({ ready }: { ready: boolean }) {
+/** cagod's connection, the Machines, the version. */
+function Status({ ready, reconnecting }: { ready: boolean; reconnecting: boolean }) {
   const { t } = useTranslation();
   const info = useAppInfo();
   return (
@@ -76,7 +82,11 @@ function Status({ ready }: { ready: boolean }) {
       start={
         ready && (
           <>
-            <StatusBadge tone="running" label={t("cagod.running")} />
+            {reconnecting ? (
+              <StatusBadge tone="busy" label={t("cagod.reconnecting")} />
+            ) : (
+              <StatusBadge tone="running" label={t("cagod.connected")} />
+            )}
             <MachineCount />
           </>
         )

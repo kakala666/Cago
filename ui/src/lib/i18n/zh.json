@@ -10,7 +10,8 @@
     "log": "日志：",
     "mismatch": "界面和 cagod 的版本不一致",
     "mismatchHint": "界面的版本是 {{ui}}，正在运行的 cagod 是 {{cagod}}。要重启 cagod，请结束进程号记录在 {{pidFile}} 中的进程，然后重新打开界面。",
-    "running": "cagod 运行中"
+    "connected": "cagod 已连接",
+    "reconnecting": "正在重新连接 cagod……"
   },
   "status": {
     "machines": "机器 {{count}} 台，运行中 {{running}} 台",
@@ -32,7 +33,9 @@
       "stopped": "已停止",
       "notCreated": "未创建",
       "broken": "已损坏",
-      "unknown": "未知"
+      "unknown": "未知",
+      "starting": "启动中",
+      "stopping": "停止中"
     },
     "identity": "身份：{{identity}}",
     "ports": "端口：{{count}}",
@@ -43,6 +46,29 @@
     "loadFailed": "无法读取机器列表",
     "selectHint": "选择一台机器查看详情。",
     "notFound": "没有名为 {{name}} 的机器。",
-    "detailLater": "机器的详细信息会显示在这里。"
+    "detailLater": "机器的详细信息会显示在这里。",
+    "start": "启动",
+    "stop": "停止",
+    "retry": "重试",
+    "progress": {
+      "downloading": "下载镜像",
+      "downloadingOf": "下载镜像：{{done}} / {{total}}（{{percent}}%）",
+      "downloadingSoFar": "下载镜像：{{done}}",
+      "booting": "开机",
+      "provisioning": "执行初始化脚本",
+      "syncing": "首次同步",
+      "syncingOf": "首次同步：{{done}}/{{total}} 个文件"
+    },
+    "failure": {
+      "start": "启动失败",
+      "startWhile": {
+        "downloading": "启动失败：下载镜像时出错",
+        "booting": "启动失败：开机时出错",
+        "provisioning": "启动失败：执行初始化脚本时出错",
+        "syncing": "启动失败：首次同步时出错"
+      },
+      "stop": "停止失败",
+      "other": "操作失败"
+    }
   }
 }
