@@ -256,6 +256,33 @@ export function useIdentityConfig(name: string) {
   });
 }
 
+/** The Templates, and the user's files that could not be read. */
+export function useTemplates() {
+  const api = useApi();
+  return useQuery({ queryKey: queryKeys.templates, queryFn: () => api.templates.list() });
+}
+
+/** A Template's whole configuration. */
+export function useTemplateConfig(name: string) {
+  const api = useApi();
+  return useQuery({
+    queryKey: queryKeys.template(name),
+    queryFn: () => api.templates.config(name),
+  });
+}
+
+/** The Tools, and the user's files that could not be read. */
+export function useTools() {
+  const api = useApi();
+  return useQuery({ queryKey: queryKeys.tools, queryFn: () => api.tools.list() });
+}
+
+/** A Tool, and the Machines that get it. */
+export function useToolDetail(name: string) {
+  const api = useApi();
+  return useQuery({ queryKey: queryKeys.tool(name), queryFn: () => api.tools.detail(name) });
+}
+
 /** Reads an Identity, and the list, again after it changed. */
 function refreshIdentity(qc: QueryClient, name: string) {
   return Promise.all([

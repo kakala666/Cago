@@ -1,12 +1,20 @@
 // The Tools of the fake Api, and what a choice of them comes to, as
 // internal/ui works it out with the domain's rules.
-import type { MachineSettings, ToolOption, ToolPlan } from "./types";
-import { ApiError } from "./types";
+import type { MachineSettings, ToolMachine, ToolOption, ToolPlan } from "./types";
+import { ApiError, ToolSource } from "./types";
 
-/** A Tool of the fake catalog, described in both languages. */
+/**
+ * A Tool of the fake catalog, described in both languages: built-in unless
+ * said otherwise, and with the Machines the tool page says get it (none by
+ * default).
+ */
 export interface FakeTool extends Omit<ToolOption, "description"> {
   description: string;
   descriptionZh?: string;
+  builtIn?: boolean;
+  machines?: ToolMachine[];
+  /** Machines whose Tools could not be worked out. */
+  unresolved?: string[];
 }
 
 /** The Tools to choose from in fake mode: Cago's built-in ones, more or less. */
@@ -61,6 +69,22 @@ export function sampleTools(): FakeTool[] {
       default: true,
       preinstalled: true,
       versions: ["24", "22", "20"],
+      // As sampleMachines() would get it, for the tool page.
+      machines: [
+        {
+          machine: "oss",
+          version: "24",
+          source: ToolSource.ToolDefault,
+          sources: [ToolSource.ToolDefault],
+        },
+        {
+          machine: "work",
+          version: "22",
+          source: ToolSource.ToolSelected,
+          sources: [ToolSource.ToolSelected, ToolSource.ToolDependency],
+        },
+      ],
+      unresolved: ["legacy"],
     }),
   ];
 }

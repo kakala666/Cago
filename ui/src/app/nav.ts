@@ -1,7 +1,15 @@
 // The navigation registry: one entry per page in the navigation rail (and,
 // later, Ctrl+K). A new page adds an entry here and a route in routes.tsx.
 import type { ParseKeys } from "i18next";
-import { HostCheckIcon, IdentitiesIcon, MachinesIcon, SettingsIcon, type Icon } from "../kit";
+import {
+  HostCheckIcon,
+  IdentitiesIcon,
+  MachinesIcon,
+  SettingsIcon,
+  TemplatesIcon,
+  ToolsIcon,
+  type Icon,
+} from "../kit";
 
 export interface NavEntry {
   id: string;
@@ -15,6 +23,8 @@ export interface NavEntry {
 export const navEntries: readonly NavEntry[] = [
   { id: "machines", labelKey: "nav.machines", icon: MachinesIcon, to: "/machines" },
   { id: "identities", labelKey: "nav.identities", icon: IdentitiesIcon, to: "/identities" },
+  { id: "templates", labelKey: "nav.templates", icon: TemplatesIcon, to: "/templates" },
+  { id: "tools", labelKey: "nav.tools", icon: ToolsIcon, to: "/tools" },
   { id: "host-check", labelKey: "nav.hostCheck", icon: HostCheckIcon, to: "/host-check" },
   { id: "settings", labelKey: "nav.settings", icon: SettingsIcon, to: "/settings" },
 ];

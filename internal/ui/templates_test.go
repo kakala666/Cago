@@ -47,6 +47,29 @@ func writeTemplate(t *testing.T, d *cagodtest.Cagod, name, text string) {
 	assert.NilError(t, os.WriteFile(filepath.Join(dir, name+".yaml"), []byte(text), 0o600))
 }
 
+func TestTemplateList(t *testing.T) {
+	t.Parallel()
+	d := cagodtest.New(t, cagodtest.Options{})
+	s := ui.NewTemplateService(connect(t, d, i18n.English))
+	writeTemplate(t, d, "team-dev", fmt.Sprintf(teamTemplate, filepath.ToSlash(t.TempDir())))
+	writeTemplate(t, d, "broken", "apiVersion: cago/v1\nkind: Template\nname: broken\nnope: 1\n")
+
+	got, err := s.List(t.Context())
+
+	assert.NilError(t, err)
+	assert.DeepEqual(t, got.Templates, []ui.TemplateRow{
+		{
+			Name: "claude-code-dev", BuiltIn: true, Tools: []string{"claude-code"},
+			Description: "Claude Code development", DescriptionZh: "Claude Code 开发环境",
+		},
+		{Name: "team-dev", Description: "Team development", Tools: []string{"node"}},
+	})
+	// A file that cannot be read is not a Template, and said so.
+	assert.Equal(t, len(got.Problems), 1)
+	assert.Equal(t, got.Problems[0].Name, "broken")
+	assert.Assert(t, got.Problems[0].Message != "")
+}
+
 func TestTemplateConfig(t *testing.T) {
 	t.Parallel()
 	d := cagodtest.New(t, cagodtest.Options{})

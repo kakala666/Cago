@@ -54,7 +54,12 @@ import type {
   NewMachineConfig as GoNewMachineConfig,
   TemplateConfig as GoTemplateConfig,
   TemplateMachine as GoTemplateMachine,
+  TemplateRow as GoTemplateRow,
   ToolChoice,
+  ToolDetail as GoToolDetail,
+  ToolMachine as GoToolMachine,
+  ToolRow as GoToolRow,
+  LoadProblem,
   Language,
   LanguageChoice,
   UIPrefs,
@@ -109,6 +114,7 @@ export type {
   Snapshot,
   SnapshotEvent,
   StartProgressEvent,
+  LoadProblem,
   ToolChoice,
   Language,
   UIPrefs,
@@ -235,6 +241,43 @@ export type TemplateConfig = Omit<GoTemplateConfig, "setFields" | "machine"> & {
   machine: TemplateMachine;
 };
 
+/** A Template in the list of them; the Go side never sends null tools. */
+export type TemplateRow = Omit<GoTemplateRow, "tools"> & { tools: string[] };
+
+/** The Templates, and the user's files that could not be read as one. */
+export interface TemplateList {
+  templates: TemplateRow[];
+  problems: LoadProblem[];
+}
+
+/** A Tool in the list of them; the Go side never sends null lists. */
+export type ToolRow = Omit<GoToolRow, "versions" | "requires"> & {
+  versions: string[];
+  requires: string[];
+};
+
+/** The Tools, and the user's files that could not be read as one. */
+export interface ToolList {
+  tools: ToolRow[];
+  problems: LoadProblem[];
+}
+
+/** A Machine that gets a Tool, and why; the Go side never sends null sources. */
+export type ToolMachine = Omit<GoToolMachine, "sources"> & {
+  sources: GoToolMachine["source"][];
+};
+
+/**
+ * A Tool, and the Machines that get it when they next start: the selected,
+ * default, required and language-needed ones alike. Unresolved are those
+ * whose Tools could not be worked out.
+ */
+export type ToolDetail = Omit<GoToolDetail, "versions" | "requires" | "machines" | "unresolved"> &
+  ToolRow & {
+    machines: ToolMachine[];
+    unresolved: string[];
+  };
+
 export interface Api {
   app: {
     /** The UI's language and version. */
@@ -327,6 +370,18 @@ export interface Api {
      * current is; "" when canceled.
      */
     chooseSshKey(current: string): Promise<string>;
+  };
+  templates: {
+    /** The built-in and the user's Templates, in cagod's order. */
+    list(): Promise<TemplateList>;
+    /** A Template's whole configuration: a user's, or else the built-in one. */
+    config(name: string): Promise<TemplateConfig>;
+  };
+  tools: {
+    /** The Tools Machines can install, in cagod's order. */
+    list(): Promise<ToolList>;
+    /** A Tool, and the Machines that get it. */
+    detail(name: string): Promise<ToolDetail>;
   };
   snapshots: {
     /** A Machine's Snapshots, in cagod's order. */

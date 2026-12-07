@@ -8,6 +8,7 @@ import * as MachineService from "./machineservice.js";
 import * as SettingsService from "./settingsservice.js";
 import * as SnapshotService from "./snapshotservice.js";
 import * as TemplateService from "./templateservice.js";
+import * as ToolService from "./toolservice.js";
 import * as UIPrefsService from "./uiprefsservice.js";
 export {
     AppService,
@@ -17,6 +18,7 @@ export {
     SettingsService,
     SnapshotService,
     TemplateService,
+    ToolService,
     UIPrefsService
 };
 
@@ -53,6 +55,7 @@ export type {
     IdentitySettings,
     InstalledTool,
     Language,
+    LoadProblem,
     LocaleChoices,
     LocaleOption,
     LocaleSettings,
@@ -84,10 +87,16 @@ export type {
     StartProgress,
     StartProgressEvent,
     TemplateConfig,
+    TemplateList,
     TemplateMachine,
+    TemplateRow,
     ToolChoice,
+    ToolDetail,
+    ToolList,
+    ToolMachine,
     ToolOption,
     ToolPlan,
+    ToolRow,
     ToolSettings,
     UIPrefs,
     VersionMismatch

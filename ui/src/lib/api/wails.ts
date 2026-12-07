@@ -11,9 +11,12 @@ import {
   MachineService,
   SettingsService,
   SnapshotService,
+  TemplateService,
+  ToolService,
   UIPrefsService,
   type IdentitySettings as GoIdentitySettings,
   type MachineSettings as GoMachineSettings,
+  type ToolRow as GoToolRow,
   type SecretChange as GoSecretChange,
   type Settings as GoSettings,
   type SSHSettings as GoSSHSettings,
@@ -27,6 +30,7 @@ import {
   type SecretChange,
   type Settings,
   type SSHSettings,
+  type ToolRow,
 } from "./types";
 
 interface GoError {
@@ -144,6 +148,45 @@ export function createWailsApi(): Api {
         withSecrets(await call(IdentityService.DeleteSecret(identity, name))),
       chooseSshKey: (current) => call(IdentityService.ChooseSSHKey(current)),
     },
+    templates: {
+      list: async () => {
+        const l = await call(TemplateService.List());
+        return {
+          templates: (l.templates ?? []).map((t) => ({ ...t, tools: t.tools ?? [] })),
+          problems: l.problems ?? [],
+        };
+      },
+      config: async (name) => {
+        const c = await call(TemplateService.Config(name));
+        const m = c.machine;
+        return {
+          ...c,
+          setFields: c.setFields ?? [],
+          machine: {
+            ...m,
+            hostAccess: m.hostAccess ?? [],
+            tools: m.tools ?? [],
+            ports: m.ports ?? [],
+            mounts: m.mounts ?? [],
+          },
+        };
+      },
+    },
+    tools: {
+      list: async () => {
+        const l = await call(ToolService.List());
+        return { tools: (l.tools ?? []).map(toolRow), problems: l.problems ?? [] };
+      },
+      detail: async (name) => {
+        const d = await call(ToolService.Detail(name));
+        return {
+          ...d,
+          ...toolRow(d),
+          machines: (d.machines ?? []).map((m) => ({ ...m, sources: m.sources ?? [] })),
+          unresolved: d.unresolved ?? [],
+        };
+      },
+    },
     snapshots: {
       list: async (machine) => (await call(SnapshotService.List(machine))) ?? [],
       create: (machine, name) => call(SnapshotService.Create(machine, name)),
@@ -190,6 +233,10 @@ function withLists(s: GoMachineSettings): MachineSettings {
     portForwards: s.portForwards ?? [],
     tools: s.tools ?? [],
   };
+}
+
+function toolRow<T extends GoToolRow>(t: T): T & ToolRow {
+  return { ...t, versions: t.versions ?? [], requires: t.requires ?? [] };
 }
 
 function withMirrors(s: GoSettings): Settings {

@@ -16,6 +16,8 @@ import { HostCheckPage } from "../features/host-check";
 import { IdentitiesPage } from "../features/identities";
 import { MachinesPage } from "../features/machines";
 import { SettingsPage } from "../features/settings";
+import { TemplatesPage } from "../features/templates";
+import { ToolsPage } from "../features/tools";
 import { useOpenTerminal } from "../features/terminal";
 import { Catalog } from "../kit/catalog/Catalog";
 import { Shell } from "./Shell";
@@ -34,10 +36,20 @@ const indexRoute = createRoute({
   },
 });
 
+/**
+ * The machines page's search: newMachine opens the new-machine wizard with
+ * that Template chosen ("" for none).
+ */
+interface MachinesSearch {
+  newMachine?: string;
+}
+
 const machinesRoute = createRoute({
   getParentRoute: () => shellRoute,
   path: "machines",
   component: MachinesRoute,
+  validateSearch: (search: Record<string, unknown>): MachinesSearch =>
+    typeof search.newMachine === "string" ? { newMachine: search.newMachine } : {},
 });
 
 /** The selected Machine; machinesRoute shows it, so the list keeps its search and filter. */
@@ -83,6 +95,53 @@ function IdentitiesRoute() {
   );
 }
 
+const templatesRoute = createRoute({
+  getParentRoute: () => shellRoute,
+  path: "templates",
+  component: TemplatesRoute,
+});
+
+/** The selected Template; templatesRoute shows it. */
+const templateRoute = createRoute({ getParentRoute: () => templatesRoute, path: "$name" });
+
+function TemplatesRoute() {
+  const { name } = useParams({ strict: false });
+  const navigate = useNavigate();
+  return (
+    <TemplatesPage
+      selected={name}
+      onSelect={(next) => void navigate({ to: "/templates/$name", params: { name: next } })}
+      // The wizard (#30) opens on the machines page from this search.
+      onNewMachine={(template) =>
+        void navigate({ to: "/machines", search: { newMachine: template } })
+      }
+    />
+  );
+}
+
+const toolsRoute = createRoute({
+  getParentRoute: () => shellRoute,
+  path: "tools",
+  component: ToolsRoute,
+});
+
+/** The selected Tool; toolsRoute shows it. */
+const toolRoute = createRoute({ getParentRoute: () => toolsRoute, path: "$name" });
+
+function ToolsRoute() {
+  const { name } = useParams({ strict: false });
+  const navigate = useNavigate();
+  return (
+    <ToolsPage
+      selected={name}
+      onSelect={(next) => void navigate({ to: "/tools/$name", params: { name: next } })}
+      onOpenMachine={(machine) =>
+        void navigate({ to: "/machines/$name", params: { name: machine } })
+      }
+    />
+  );
+}
+
 const settingsRoute = createRoute({
   getParentRoute: () => shellRoute,
   path: "settings",
@@ -107,6 +166,8 @@ const routeTree = rootRoute.addChildren([
     indexRoute,
     machinesRoute.addChildren([machineRoute]),
     identitiesRoute.addChildren([identityRoute]),
+    templatesRoute.addChildren([templateRoute]),
+    toolsRoute.addChildren([toolRoute]),
     hostCheckRoute,
     settingsRoute,
   ]),
