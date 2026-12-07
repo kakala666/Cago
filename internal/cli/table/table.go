@@ -17,6 +17,8 @@ import (
 	"strings"
 
 	"github.com/mattn/go-runewidth"
+
+	"github.com/kakala666/cago/internal/controlchar"
 )
 
 // padding is the space between two columns.
@@ -40,11 +42,13 @@ type Table struct {
 func New(w io.Writer) *Table { return &Table{w: w} }
 
 // Row adds a row. Control characters in a cell (a tab, a line break, an
-// invisible character) show as spaces, so that a cell stays in its column.
+// invisible character; package controlchar) show as spaces, so that a cell
+// stays in its column. Texts saved before Cago refused them, or written
+// outside Cago, may still hold them.
 func (t *Table) Row(cells ...string) {
 	row := make([]string, len(cells))
 	for i, c := range cells {
-		row[i] = displayText(c)
+		row[i] = controlchar.ToSpaces(c)
 	}
 	t.rows = append(t.rows, row)
 }
@@ -92,34 +96,4 @@ func (t *Table) Flush() error {
 	}
 	_, err := t.w.Write(b.Bytes())
 	return err
-}
-
-// displayText is s with each control character replaced by a space: C0, DEL,
-// C1, the line and paragraph separators, zero-width characters and
-// bidirectional controls, the characters Cago refuses in descriptions and
-// display names. Texts saved before, or outside Cago, may still hold them.
-func displayText(s string) string {
-	if !strings.ContainsFunc(s, isControlChar) {
-		return s
-	}
-	return strings.Map(func(r rune) rune {
-		if isControlChar(r) {
-			return ' '
-		}
-		return r
-	}, s)
-}
-
-func isControlChar(r rune) bool {
-	switch {
-	case r < 0x20, r == 0x7f, r >= 0x80 && r <= 0x9f: // C0, DEL, C1
-		return true
-	case r == 0x2028, r == 0x2029: // line and paragraph separators
-		return true
-	case r >= 0x200b && r <= 0x200f, r == 0x2060, r == 0xfeff: // zero-width; LRM, RLM
-		return true
-	case r >= 0x202a && r <= 0x202e, r >= 0x2066 && r <= 0x2069, r == 0x061c: // bidirectional controls
-		return true
-	}
-	return false
 }

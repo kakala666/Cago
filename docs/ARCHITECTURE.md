@@ -44,7 +44,7 @@
 
 | 包 | 允许依赖 |
 |---|---|
-| `internal/domain` | 只用标准库 |
+| `internal/domain` | 只用标准库，以及 `controlchar` |
 | `internal/app` | `domain`，以及自己定义的接口 |
 | `internal/runtime/lima`、`internal/supervisor` | `domain`、Lima |
 | `internal/server` | `app`、`api`、`domain`（用例的参数和返回值）；例外：`config`，见下 |
@@ -107,6 +107,7 @@ Cago/
 │  ├─ cli/                 命令行的命令定义（薄层：只调用 client）
 │  ├─ ui/                  桌面界面的 Go 服务，供前端调用（薄层：只调用 client）
 │  ├─ i18n/                中英文文案
+│  ├─ controlchar/         说明和显示名里控制字符的规则（只用标准库，各层共用）
 │  └─ platform/            平台差异（构建标签）
 ├─ ui/                     桌面界面的前端：src/，以及 Wails 从 internal/ui 生成的 bindings/（见 §10）
 ├─ images/debian13/        镜像的构建脚本
@@ -351,7 +352,7 @@ API 的每个错误都带 `google.rpc.ErrorInfo`：稳定的原因代码，加�
 - **字段路径**：解析阶段的错误按出错的字段；组合校验的错误按机器配置里的位置：挂载冲突是 `mounts[i]`（metadata 的 `target`、`other` 是两个挂载的目标，`other-layer` 说明另一方在 `machine` 还是 `identity`，在同一份配置里时有 `other-field`；涉及身份时 `identity` 是身份的名称，两方只有一方是机器的时，`target` 是机器的那个），同步覆盖主目录是 `mounts[i]`（`layer`），环境变量与机密同名是 `secrets[i]`（`layer`），端口转发冲突是 `portForwards[i]`（`port` 是冲突的宿主端口，`other-field` 是另一条），工具的问题是 `tools[i]`。错误只涉及身份的挂载时（启动时才发现），没有字段路径，由 `identity` 说明。单独保存身份时，路径是 identity.yaml 里的。
 - **绑定的身份不存在**：仍是 `not-found`，字段 `identity`（旧客户端据此识别），metadata 的 `identity` 是身份名，文案说"身份 X 不存在"。
 - **兼容**：新增或细分原因代码不改 gRPC 状态码。客户端不认识的代码（来自更新的 cagod），以及旧 cagod 的笼统代码（如 `resources`），退回"配置无效"加英文原文；旧 cagod 不带 `input` 时，名称的文案用用户给的名称。
-- **说明和显示名里的控制字符**：身份的 `description`、机器的 `displayName` 不能含换行、制表符、其他 C0/C1 控制字符、DEL、U+2028/2029、零宽字符和双向控制字符，否则表格和列表会被打乱。**保存时拒绝**（`control-char`，字段路径是这个字段；修改配置时只查改过的值），**读取时容忍**：已有文件照常读，API 返回列表和摘要时把这些字符换成空格（`domain.DisplayText`），模板和用户工具的说明（两种语言）也这样显示，它们没有保存入口。完整的 YAML（`Get*Config`）原样返回。
+- **说明和显示名里的控制字符**：身份的 `description`、机器的 `displayName` 不能含换行、制表符、其他 C0/C1 控制字符、DEL、U+2028/2029、零宽字符和双向控制字符，否则表格和列表会被打乱。**保存时拒绝**（`control-char`，字段路径是这个字段；修改配置时只查改过的值），**读取时容忍**：已有文件照常读，API 返回列表和摘要时把这些字符换成空格（`internal/controlchar` 的 `ToSpaces`，命令行的表格同样处理），模板和用户工具的说明（两种语言）也这样显示，它们没有保存入口。完整的 YAML（`Get*Config`）原样返回。
 
 ### 快捷设置（ADR-0015）
 
