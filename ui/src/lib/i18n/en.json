@@ -12,6 +12,7 @@
     "log": "Log:",
     "mismatch": "The UI and cagod are of different versions",
     "mismatchHint": "The UI is version {{ui}}; the running cagod is {{cagod}}. To restart cagod, stop the process whose ID is in {{pidFile}}, then open the UI again.",
+    "mismatchWrites": "Creating and editing are off until the versions match: this cagod could drop what the UI sends without a word.",
     "connected": "cagod connected",
     "reconnecting": "Reconnecting to cagod…"
   },

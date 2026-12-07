@@ -107,6 +107,19 @@ describe("the settings page", () => {
     expect(within(section).getByRole("button", { name: "Move…" })).toBeDisabled();
   });
 
+  it("saves nothing while cagod is of another version", async () => {
+    const { user } = await renderApp("/settings", {
+      machines: stopped,
+      cagod: { ready: true, mismatch: { ui: "0.2.0", cagod: "0.1.0" } },
+      chosenFolder: "D:\\CagoData",
+    });
+    const field = await mirrorsField();
+    await user.type(field, "https://a.example/cago/");
+
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    expect(within(storageSection()).getByRole("button", { name: "Move…" })).toBeDisabled();
+  });
+
   it("is in Chinese when the Go side says so", async () => {
     await renderApp("/settings", { machines: running, lang: "zh" });
     expect(await screen.findByRole("textbox", { name: "镜像站" })).toBeInTheDocument();

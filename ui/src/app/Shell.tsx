@@ -65,11 +65,14 @@ export function Shell() {
         <>
           {mismatch && (
             <Callout tone="warning" title={t("cagod.mismatch")}>
-              {t("cagod.mismatchHint", {
-                ui: mismatch.ui,
-                cagod: mismatch.cagod,
-                pidFile: mismatch.pidFile ?? "cagod.pid",
-              })}
+              <p>
+                {t("cagod.mismatchHint", {
+                  ui: mismatch.ui,
+                  cagod: mismatch.cagod,
+                  pidFile: mismatch.pidFile ?? "cagod.pid",
+                })}
+              </p>
+              <p>{t("cagod.mismatchWrites")}</p>
             </Callout>
           )}
           {/* On the host check page, the page itself says it all. */}

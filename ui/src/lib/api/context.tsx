@@ -30,6 +30,15 @@ export function useCagodStatus() {
   return useQuery({ queryKey: queryKeys.cagod, queryFn: () => api.app.cagod() });
 }
 
+/**
+ * Whether creating and editing are off: while cagod is of another version
+ * than the UI, which may send what that cagod does not know and would
+ * silently drop (the shell's banner says why).
+ */
+export function useWritesBlocked(): boolean {
+  return useCagodStatus().data?.mismatch != null;
+}
+
 export function useMachines() {
   const api = useApi();
   return useQuery({ queryKey: queryKeys.machines, queryFn: () => api.machines.list() });

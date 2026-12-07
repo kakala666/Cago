@@ -18,6 +18,7 @@ import {
   useApi,
   useMachines,
   useSettings,
+  useWritesBlocked,
   type Settings,
 } from "../../lib/api";
 import { isWithin, toFormPath } from "../../lib/fieldPath";
@@ -64,6 +65,7 @@ function ImageMirrors({ saved, version }: { saved: string[]; version: string }) 
   const api = useApi();
   const queryClient = useQueryClient();
   const savedText = saved.join("\n");
+  const writesBlocked = useWritesBlocked();
   // The text being edited; undefined while it is what is saved.
   const [draft, setDraft] = useState<string | undefined>(undefined);
   const save = useMutation<string, ApiError, string>({
@@ -130,7 +132,11 @@ function ImageMirrors({ saved, version }: { saved: string[]; version: string }) 
         <Button
           variant="primary"
           disabled={
-            draft === undefined || draft === savedText || save.isPending || changedElsewhere
+            draft === undefined ||
+            draft === savedText ||
+            save.isPending ||
+            changedElsewhere ||
+            writesBlocked
           }
           onClick={() => {
             save.mutate(text);
@@ -150,6 +156,7 @@ function Storage({ dir }: { dir: string }) {
   const api = useApi();
   const queryClient = useQueryClient();
   const machines = useMachines();
+  const writesBlocked = useWritesBlocked();
   const running = (machines.data ?? [])
     .filter((m) => m.state === MachineState.MachineRunning)
     .map((m) => m.name);
@@ -177,7 +184,7 @@ function Storage({ dir }: { dir: string }) {
       aside={
         <Button
           icon={<FolderIcon size="sm" />}
-          disabled={busy || running.length > 0 || !machines.isSuccess}
+          disabled={busy || running.length > 0 || !machines.isSuccess || writesBlocked}
           onClick={() => {
             move.reset();
             choose.mutate();
