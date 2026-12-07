@@ -146,8 +146,8 @@ var catalog = map[string]message{
 		"The note was not saved: this cagod is from an older Cago, without notes.",
 		"备注没有保存：这个 cagod 来自旧版 Cago，不支持备注。",
 	},
-	"snapshot.deleted":  {"Deleted snapshot %s.", "已删除快照 %s。"},
-	"version":           {"cago %s (lima %s)", "cago %s（lima %s）"},
+	"snapshot.deleted": {"Deleted snapshot %s.", "已删除快照 %s。"},
+	"version":          {"cago %s (lima %s)", "cago %s（lima %s）"},
 
 	"cagod.starting": {"cagod is not running; starting it in the background...", "cagod 没有在运行，正在后台启动……"},
 	"cagod.version-mismatch": {
@@ -359,6 +359,10 @@ var catalog = map[string]message{
 	"settings.choose-storage": {"Choose where to keep images and machine disks", "选择存放镜像和机器磁盘的位置"},
 	"identity.choose-ssh-key": {"Choose an SSH private key", "选择 SSH 私钥"},
 	"machines.choose-mount":   {"Choose a folder to mount", "选择要挂载的文件夹"},
+	"error.note-not-saved": {
+		"The snapshot %s was taken, but cagod is from an older Cago and did not keep its note.",
+		"已创建快照 %s，但 cagod 来自旧版 Cago，没有保存备注。",
+	},
 	"error.machine-renamed": {
 		"This is the configuration of %s: its name cannot change here",
 		"这是 %s 的配置：不能在这里改名称",

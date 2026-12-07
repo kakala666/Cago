@@ -4,7 +4,9 @@
 package ui_test
 
 import (
+	"errors"
 	"testing"
+	"time"
 
 	"gotest.tools/v3/assert"
 
@@ -44,12 +46,38 @@ func TestMachineList(t *testing.T) {
 		{Protocol: "tcp", Guest: "0.0.0.0:5432", Host: "127.0.0.1:15432"},
 	})
 
+	started := time.Date(2026, 12, 7, 9, 30, 0, 0, time.UTC)
+	d.Runtime.SetUsage(work, app.MachineUsage{Started: started, Disk: 12 << 30})
+
 	rows, err := ui.NewMachineService(connect(t, d, i18n.English), &picker{}).List(ctx)
 	assert.NilError(t, err)
+	disk := int64(100 << 30) // the default disk's size
 	assert.DeepEqual(t, rows, []ui.MachineRow{
-		{Name: "play", State: ui.MachineNotCreated},
-		{Name: "work", Display: "Work", State: ui.MachineRunning, Identity: "personal", Ports: 2},
+		{Name: "play", State: ui.MachineNotCreated, DiskUsed: ptr(int64(0)), DiskSize: disk},
+		{
+			Name: "work", Display: "Work", State: ui.MachineRunning, Identity: "personal", Ports: 2,
+			Started: ptr(started.UnixMilli()), DiskUsed: ptr(int64(12 << 30)), DiskSize: disk,
+		},
 	})
+}
+
+func ptr[T any](v T) *T { return &v }
+
+// What cagod cannot tell, or does not know of, is unknown: not 0.
+func TestMachineList_UsageUnknown(t *testing.T) {
+	t.Parallel()
+	d := cagodtest.New(t, cagodtest.Options{})
+	ctx := t.Context()
+	_, err := d.Client.CreateMachine(ctx, &cagov1.CreateMachineRequest{Name: "work"})
+	assert.NilError(t, err)
+	_, err = d.Client.StartMachine(ctx, &cagov1.StartMachineRequest{Name: "work"})
+	assert.NilError(t, err)
+	d.Runtime.FailUsage(errors.New("permission denied"))
+
+	rows, err := ui.NewMachineService(connect(t, d, i18n.English), &picker{}).List(ctx)
+
+	assert.NilError(t, err)
+	assert.Assert(t, rows[0].Started == nil && rows[0].DiskUsed == nil, "%+v", rows[0])
 }
 
 func TestMachineList_StartingAndStopping(t *testing.T) {

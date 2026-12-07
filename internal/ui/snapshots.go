@@ -17,6 +17,8 @@ type Snapshot struct {
 	// Created is when it was taken, in milliseconds since the epoch; 0 when
 	// the runtime does not say.
 	Created int64 `json:"created"`
+	// Note is what the user wrote about it, one line; unset if nothing.
+	Note string `json:"note,omitempty"`
 }
 
 // SnapshotService serves the Snapshots of Machines. cagod takes, restores
@@ -41,26 +43,38 @@ func (s *SnapshotService) List(ctx context.Context, machine string) ([]Snapshot,
 	}
 	out := make([]Snapshot, 0, len(resp.GetSnapshots()))
 	for _, sn := range resp.GetSnapshots() {
-		out = append(out, Snapshot{Name: sn.GetName(), Created: sn.GetCreatedUnix() * 1000})
+		out = append(out, Snapshot{Name: sn.GetName(), Created: sn.GetCreatedUnix() * 1000, Note: sn.GetNote()})
 	}
 	return out, nil
 }
 
-// Create takes a Snapshot of the named Machine's disk. An invalid or taken
-// name fails with field "name".
-func (s *SnapshotService) Create(ctx context.Context, machine, name string) error {
+// Create takes a Snapshot of the named Machine's disk, with a note about it
+// (empty for none). An invalid or taken name fails with field "name", a
+// note on more than one line with field "note". When the Snapshot is taken
+// but its note is not kept, it fails with code snapshot-note (cagod could
+// not save it) or CodeNoteNotSaved (an older cagod).
+func (s *SnapshotService) Create(ctx context.Context, machine, name, note string) error {
 	c, err := s.b.client(ctx)
 	if err != nil {
 		return err
 	}
-	_, err = c.CreateSnapshot(context.WithoutCancel(ctx), &cagov1.CreateSnapshotRequest{Machine: machine, Snapshot: name})
+	resp, err := c.CreateSnapshot(context.WithoutCancel(ctx),
+		&cagov1.CreateSnapshotRequest{Machine: machine, Snapshot: name, Note: note})
 	if err == nil {
+		if strings.TrimSpace(note) != "" && resp.GetSnapshot() == nil {
+			return &ServiceError{Code: CodeNoteNotSaved, Message: s.b.printer().T("error.note-not-saved", name)}
+		}
 		return nil
 	}
-	code, _ := reason.Code(err)
-	if code == "already-exists" || strings.HasPrefix(code, "snapshot-name/") {
+	code, field := reason.Code(err)
+	switch {
+	case code == "already-exists" || strings.HasPrefix(code, "snapshot-name/"):
 		e := s.b.uiErrorAbout(err, name)
 		e.Field = "name"
+		return e
+	case field == "note":
+		e := s.b.uiErrorAbout(err, name)
+		e.Field = "note"
 		return e
 	}
 	return s.b.uiErrorAbout(err, machine)
