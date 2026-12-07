@@ -7,10 +7,12 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -268,41 +270,49 @@ func TestDNSOutsideDirectModeNeverAsksTheHost(t *testing.T) {
 // UDP follows Host Access like TCP.
 func TestUDPOnlyInTheDirectMode(t *testing.T) {
 	t.Parallel()
-	port := udpEchoServer(t)
 	for mode, wantReply := range map[domain.EgressMode]bool{
 		domain.EgressDirect: true, domain.EgressProxy: false, domain.EgressOffline: false,
 	} {
 		t.Run(string(mode), func(t *testing.T) {
 			t.Parallel()
+			port, arrived := udpEchoServer(t)
 			_, g := attachConfig(t, egress.Config{Mode: mode, Dialer: &dialRecorder{}, HostPorts: []uint16{port}})
-			assert.Equal(t, udpEchoes(t, g, port), wantReply)
+			echoed, how := udpEchoes(t, g, port)
+			assert.Equal(t, echoed, wantReply, "%s; %d reached the host", how, arrived())
 		})
 	}
 	t.Run("a host port not given", func(t *testing.T) {
 		t.Parallel()
+		port, arrived := udpEchoServer(t)
 		_, g := attachConfig(t, egress.Config{Mode: domain.EgressDirect, Dialer: &dialRecorder{}})
-		assert.Assert(t, !udpEchoes(t, g, port))
+		echoed, how := udpEchoes(t, g, port)
+		assert.Assert(t, !echoed, "%s; %d reached the host", how, arrived())
 	})
 }
 
 // udpEchoes sends datagrams to the host's port for 2 seconds and says whether
-// one came back. It sends more than one: UDP may drop a datagram, as the first
-// one can be while a slow runner sets the forwarding up.
-func udpEchoes(t *testing.T, g *stack.Stack, port uint16) bool {
+// one came back, and how it ended. It sends more than one: UDP may drop a
+// datagram, as the first one can be while a slow runner sets the forwarding
+// up.
+func udpEchoes(t *testing.T, g *stack.Stack, port uint16) (echoed bool, how string) {
 	t.Helper()
 	c, err := gonet.DialUDP(g, nil, &tcpip.FullAddress{NIC: 1, Addr: tcpip.AddrFrom4Slice(net.ParseIP(egress.GatewayIP).To4()), Port: port}, ipv4.ProtocolNumber)
 	assert.NilError(t, err)
 	defer c.Close()
-	for end := time.Now().Add(2 * time.Second); time.Now().Before(end); {
+	start := time.Now()
+	sent := 0
+	for end := start.Add(2 * time.Second); time.Now().Before(end); {
 		if _, err = c.Write([]byte("ping")); err != nil {
-			return false // refused: the stack answered an earlier datagram with port unreachable
+			// The stack answered an earlier datagram with port unreachable.
+			return false, fmt.Sprintf("refused after %d sent in %v: %v", sent, time.Since(start), err)
 		}
+		sent++
 		assert.NilError(t, c.SetReadDeadline(time.Now().Add(250*time.Millisecond)))
 		if _, err = c.Read(make([]byte, 16)); err == nil {
-			return true
+			return true, fmt.Sprintf("echoed after %d sent in %v", sent, time.Since(start))
 		}
 	}
-	return false
+	return false, fmt.Sprintf("no echo to %d sent in %v", sent, time.Since(start))
 }
 
 var fakeRange = func() *net.IPNet {
@@ -310,12 +320,14 @@ var fakeRange = func() *net.IPNet {
 	return n
 }()
 
-func udpEchoServer(t *testing.T) uint16 {
+// udpEchoServer echoes datagrams on a host port, and counts those that arrive.
+func udpEchoServer(t *testing.T) (port uint16, arrived func() int64) {
 	t.Helper()
 	var lc net.ListenConfig
 	pc, err := lc.ListenPacket(t.Context(), "udp", "127.0.0.1:0")
 	assert.NilError(t, err)
 	t.Cleanup(func() { pc.Close() })
+	var count atomic.Int64
 	go func() {
 		buf := make([]byte, 1500)
 		for {
@@ -323,10 +335,11 @@ func udpEchoServer(t *testing.T) uint16 {
 			if err != nil {
 				return
 			}
+			count.Add(1)
 			_, _ = pc.WriteTo(buf[:n], addr)
 		}
 	}()
-	return uint16(pc.LocalAddr().(*net.UDPAddr).Port)
+	return uint16(pc.LocalAddr().(*net.UDPAddr).Port), count.Load
 }
 
 func query(t *testing.T, g *stack.Stack, name string, qtype uint16) *dns.Msg {
