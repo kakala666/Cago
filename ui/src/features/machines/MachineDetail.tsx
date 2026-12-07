@@ -1,8 +1,25 @@
 import { useEffect, useState } from "react";
-import { Callout, DetailPage, DetailSection, EmptyState, Note, StatusBadge } from "../../kit";
-import { MachineState, useMachineDetail, useRunningSince, type MachineRow } from "../../lib/api";
+import {
+  Button,
+  Callout,
+  DetailPage,
+  DetailSection,
+  EditIcon,
+  EmptyState,
+  Note,
+  StatusBadge,
+} from "../../kit";
+import {
+  MachineState,
+  Operation,
+  StartStage,
+  useMachineDetail,
+  useRunningSince,
+  type MachineRow,
+} from "../../lib/api";
 import { useTranslation } from "../../lib/i18n";
 import { StartStopButton } from "./Actions";
+import { MachineEditor, type EditStart } from "./edit";
 import { shownSections } from "./sections";
 import { failureTitle, progressText, stateView, uptimeText } from "./state";
 
@@ -25,10 +42,23 @@ function Page({ machine: m }: { machine: MachineRow }) {
   const { t } = useTranslation();
   const detail = useMachineDetail(m.name);
   const state = stateView(m.state);
+  // Set while the settings are being edited, in the same column.
+  const [editing, setEditing] = useState<EditStart | null>(null);
 
   let body;
   let index;
-  if (detail.isError) {
+  if (detail.isSuccess && editing !== null) {
+    body = (
+      <MachineEditor
+        machine={m}
+        detail={detail.data}
+        start={editing}
+        onDone={() => {
+          setEditing(null);
+        }}
+      />
+    );
+  } else if (detail.isError) {
     body = (
       <Callout tone="error" title={t("machines.detail.loadFailed")}>
         {detail.error.message}
@@ -50,8 +80,34 @@ function Page({ machine: m }: { machine: MachineRow }) {
       title={m.name}
       subtitle={m.display}
       aside={<StatusBadge tone={state.tone} label={t(state.key)} />}
-      meta={<Meta machine={m} />}
-      actions={<StartStopButton machine={m} />}
+      meta={
+        <Meta
+          machine={m}
+          onEditScripts={
+            editing === null && detail.isSuccess
+              ? () => {
+                  setEditing({ view: "yaml", focus: "provisionScripts" });
+                }
+              : undefined
+          }
+        />
+      }
+      actions={
+        <>
+          {editing === null && (
+            <Button
+              icon={<EditIcon size="sm" />}
+              disabled={!detail.isSuccess}
+              onClick={() => {
+                setEditing({ view: "form" });
+              }}
+            >
+              {t("machines.edit.edit")}
+            </Button>
+          )}
+          <StartStopButton machine={m} />
+        </>
+      }
       index={index}
       indexLabel={t("machines.detail.indexLabel")}
     >
@@ -61,14 +117,35 @@ function Page({ machine: m }: { machine: MachineRow }) {
 }
 
 /** Under the title: how far a start has got, why it failed, or how long it runs. */
-function Meta({ machine: m }: { machine: MachineRow }) {
+function Meta({
+  machine: m,
+  onEditScripts,
+}: {
+  machine: MachineRow;
+  /** Opens the init scripts to edit; given while they can be. */
+  onEditScripts?: () => void;
+}) {
   const { t } = useTranslation();
   const since = useRunningSince(m.name);
   const now = useNow(since !== null);
   if (m.failure) {
     const title = failureTitle(m.failure);
+    const inScripts =
+      m.failure.operation === Operation.OperationStart &&
+      m.failure.stage === StartStage.StageProvisioning;
     return (
-      <Note tone="error" title={t(title.key, title.values)}>
+      <Note
+        tone="error"
+        title={t(title.key, title.values)}
+        action={
+          inScripts &&
+          onEditScripts && (
+            <Button variant="quiet" icon={<EditIcon size="sm" />} onClick={onEditScripts}>
+              {t("machines.edit.editScripts")}
+            </Button>
+          )
+        }
+      >
         {m.failure.message}
       </Note>
     );

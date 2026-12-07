@@ -9,6 +9,10 @@ import type {
   Failure,
   HostCheck as GoHostCheck,
   HostFix,
+  IdentityRow,
+  MachineConfig,
+  MachineSettings,
+  ResourceSettings,
   MachineDetail as GoMachineDetail,
   MachineRow,
   MachineStateEvent,
@@ -43,6 +47,10 @@ export type {
   CagodStatus,
   Failure,
   HostFix,
+  IdentityRow,
+  MachineConfig,
+  MachineSettings,
+  ResourceSettings,
   MachineRow,
   MachineStateEvent,
   Mount,
@@ -94,6 +102,26 @@ export interface Api {
     start(name: string): Promise<void>;
     /** Stops a Machine; resolves once it has stopped. */
     stop(name: string): Promise<void>;
+    /** A Machine's configuration, to edit: its whole YAML and the form's part of it. */
+    config(name: string): Promise<MachineConfig>;
+    /**
+     * The form's part of a YAML text; fails, with the field and line, on a
+     * text cagod would refuse.
+     */
+    yamlToSettings(yaml: string): Promise<MachineSettings>;
+    /**
+     * The YAML text with the form's settings written in and the rest kept;
+     * fails with the field of a setting cagod would refuse.
+     */
+    settingsToYaml(yaml: string, settings: MachineSettings): Promise<string>;
+    /**
+     * Saves a Machine's configuration, which takes effect at its next start;
+     * fails with the field and line it is about, if any.
+     */
+    saveConfig(name: string, yaml: string): Promise<void>;
+  };
+  identities: {
+    list(): Promise<IdentityRow[]>;
   };
   hostChecks: {
     /** Runs the Host Checks, in cagod's order, with their texts translated. */
@@ -120,15 +148,21 @@ export interface Api {
   };
 }
 
-/** How a call fails: a reason code, a localized message, the form field it is about. */
+/**
+ * How a call fails: a reason code, a localized message, the field it is
+ * about (as the Go side writes it, "mounts[1].host"; lib/fieldPath turns it
+ * into a form's) and, for a YAML text, the line, from 1.
+ */
 export class ApiError extends Error {
   readonly code: string;
   readonly field: string | undefined;
+  readonly line: number | undefined;
 
-  constructor(code: string, message: string, field?: string) {
+  constructor(code: string, message: string, field?: string, line?: number) {
     super(message);
     this.name = "ApiError";
     this.code = code;
     this.field = field;
+    this.line = line;
   }
 }

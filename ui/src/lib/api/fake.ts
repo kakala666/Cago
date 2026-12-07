@@ -22,6 +22,7 @@ import {
   type Settings,
   type UIEvents,
 } from "./types";
+import { configOf, settingsToYaml, toSave, yamlToSettings } from "./fakeConfig";
 
 export interface FakeOptions {
   machines?: MachineRow[];
@@ -45,6 +46,13 @@ export interface FakeOptions {
   moveStorageMs?: number;
   /** The Host Checks' results; by default, every check passes. */
   hostChecks?: HostCheck[];
+  /** The Identities; by default, personal and work. */
+  identities?: string[];
+  /**
+   * The Machines' machine.yaml texts; a Machine without gets one from its
+   * details.
+   */
+  configs?: Record<string, string>;
 }
 
 /** What a test does as cagod would, on the fake Api. */
@@ -73,6 +81,8 @@ export interface FakeControl {
   connection(connected: boolean): void;
   /** The host changes: the Host Checks come out so from now on. */
   setHostChecks(checks: HostCheck[]): void;
+  /** The configurations saved so far, as [machine, yaml]. */
+  readonly saved: [string, string][];
 }
 
 type Handler = (data: never) => void;
@@ -98,6 +108,23 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
   let settings: Settings = { ...(opts.settings ?? defaultSettings) };
   const copy = (): Settings => ({ ...settings, imageMirrors: [...settings.imageMirrors] });
   let hostChecks = opts.hostChecks ?? passingHostChecks();
+  const identities = opts.identities ?? ["personal", "work"];
+  const configs = new Map(Object.entries(opts.configs ?? {}));
+  const saved: [string, string][] = [];
+  function configText(name: string): string | undefined {
+    const text = configs.get(name);
+    if (text !== undefined) return text;
+    const d = detailOf(name);
+    return d && configOf(d);
+  }
+  /** Runs f as a call that may fail as cagod does. */
+  function attempt<T>(f: () => T): Promise<T> {
+    try {
+      return Promise.resolve(f());
+    } catch (e) {
+      return Promise.reject(e instanceof Error ? e : new Error(String(e)));
+    }
+  }
 
   function emit<K extends UIEventName>(name: K, data: UIEvents[K]) {
     for (const h of listeners.get(name) ?? []) (h as (d: UIEvents[K]) => void)(data);
@@ -168,6 +195,7 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
     connection(connected) {
       emit("cagod:connection", { connected });
     },
+    saved,
     setHostChecks(checks) {
       hostChecks = checks;
     },
@@ -209,6 +237,32 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
       },
       start: (name) => operation("start", name),
       stop: (name) => operation("stop", name),
+      config: (name) =>
+        attempt(() => {
+          const yaml = configText(name);
+          if (yaml === undefined) throw new ApiError("not-found", `${name} does not exist.`);
+          return { yaml, settings: yamlToSettings(yaml) };
+        }),
+      yamlToSettings: (yaml) => attempt(() => yamlToSettings(yaml)),
+      settingsToYaml: (yaml, settings) => attempt(() => settingsToYaml(yaml, settings)),
+      saveConfig: (name, yaml) =>
+        attempt(() => {
+          const before = configText(name);
+          const d = detailOf(name);
+          if (before === undefined || d === undefined) {
+            throw new ApiError("not-found", `${name} does not exist.`);
+          }
+          const s = toSave(name, yaml, yamlToSettings(before), identities);
+          configs.set(name, yaml);
+          saved.push([name, yaml]);
+          const display = s.displayName === "" ? undefined : s.displayName;
+          const identity = s.identity === "" ? undefined : s.identity;
+          details.set(name, { ...d, display, identity, resources: { ...s.resources } });
+          machines = machines.map((m) => (m.name === name ? { ...m, display, identity } : m));
+        }),
+    },
+    identities: {
+      list: () => Promise.resolve(identities.map((name) => ({ name }))),
     },
     hostChecks: {
       check: () => Promise.resolve(hostChecks.map((c) => ({ ...c, fixes: [...c.fixes] }))),
@@ -510,5 +564,28 @@ export function sampleDetails(): Record<string, MachineDetail> {
         },
       ],
     },
+  };
+}
+
+/** In `pnpm dev:fake`, a configuration with init scripts, for the start that fails in them. */
+export function sampleConfigs(): Record<string, string> {
+  return {
+    scratch: `apiVersion: cago/v1
+kind: Machine
+name: scratch
+resources:
+  cpus: 2
+  memory: 4GiB
+  disk: 100GiB
+egress:
+  mode: direct
+env:
+  EDITOR: vim
+provisionScripts:
+  - content: |
+      apt-get update
+      apt-get install -y jq
+    asRoot: true
+`,
   };
 }
