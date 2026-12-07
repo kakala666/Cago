@@ -172,6 +172,13 @@ var catalog = map[string]message{
 		"机器 %[1]s 已删除，但它的机密没能清理：%[2]s" +
 			"请在系统凭据存储（Windows 凭据管理器、macOS 钥匙串或 Linux 的 Secret Service）中手动删除名称含有 machine/%[1]s/ 或 proxy/%[1]s/ 的条目。",
 	},
+	"warning.proxy-password-left": {
+		"The settings of machine %[1]s were saved, but the old proxy password, which the new settings no longer use, could not be removed: %[2]s " +
+			"Remove it by hand in the system's credential store (Windows Credential Manager, macOS Keychain, or the Secret Service on Linux): " +
+			"the entry whose name contains proxy/%[1]s/.",
+		"机器 %[1]s 的设置已保存，但新设置不再使用的旧代理密码没能删除：%[2]s" +
+			"请在系统凭据存储（Windows 凭据管理器、macOS 钥匙串或 Linux 的 Secret Service）中手动删除名称含有 proxy/%[1]s/ 的条目。",
+	},
 	"name.empty":                  {"Enter a name.", "请输入名称。"},
 	"name.invalid-char":           {"Use only letters, digits and '-'.", "只能使用字母、数字和“-”。"},
 	"name.must-start-with-letter": {"The name must start with a letter.", "名称必须以字母开头。"},

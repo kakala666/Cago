@@ -12,6 +12,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	cagov1 "github.com/kakala666/cago/api/gen/cago/v1"
 	"github.com/kakala666/cago/internal/app"
 	"github.com/kakala666/cago/internal/config"
 	"github.com/kakala666/cago/internal/domain"
@@ -46,6 +47,13 @@ func toStatus(err error) error {
 		st = withDetails
 	}
 	return st.Err()
+}
+
+// toProblem describes err, which did not fail the request it comes with,
+// as toStatus would: its reason code, metadata and message.
+func toProblem(err error) *cagov1.Problem {
+	c := describe(err)
+	return &cagov1.Problem{Reason: c.reason, Metadata: c.metadata, Message: err.Error()}
 }
 
 // describe is how err is reported: its code, reason code and metadata,
