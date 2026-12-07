@@ -86,10 +86,11 @@ type toolSettingsFile struct {
 // FormatIdentity renders an Identity as an identity.yaml document.
 func FormatIdentity(id domain.Identity) ([]byte, error) {
 	f := identityFile{
-		APIVersion: APIVersion,
-		Kind:       "Identity",
-		Name:       id.Name.String(),
-		LayerFile:  formatLayer(id.Layer),
+		APIVersion:  APIVersion,
+		Kind:        "Identity",
+		Name:        id.Name.String(),
+		Description: id.Description,
+		LayerFile:   formatLayer(id.Layer),
 	}
 	if id.Git != (domain.GitConfig{}) {
 		f.Git = &gitFile{UserName: id.Git.UserName, Email: id.Git.Email}

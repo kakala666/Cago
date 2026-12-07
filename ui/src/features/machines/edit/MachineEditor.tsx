@@ -18,6 +18,7 @@ import {
   useIdentities,
   useMachineConfig,
   useSaveMachineConfig,
+  type IdentityRow,
   type MachineConfig,
   type MachineDetail,
   type MachineRow,
@@ -108,7 +109,7 @@ function Editor({
   onReload,
 }: MachineEditorProps & {
   initial: MachineConfig;
-  identities: { name: string }[];
+  identities: IdentityRow[];
   /** Reads the configuration again and starts over from it. */
   onReload: () => Promise<void>;
 }) {

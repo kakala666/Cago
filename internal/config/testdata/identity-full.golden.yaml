@@ -1,6 +1,7 @@
 apiVersion: cago/v1
 kind: Identity
 name: work
+description: 公司账号
 git:
   userName: kakala666
   email: someone@example.com

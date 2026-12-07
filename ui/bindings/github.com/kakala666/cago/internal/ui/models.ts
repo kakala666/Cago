@@ -204,6 +204,11 @@ export interface IdentityEvent {
  */
 export interface IdentityRow {
     "name": string;
+
+    /**
+     * Description is free text for people, such as "公司账号"; empty when not set.
+     */
+    "description": string;
 }
 
 /**

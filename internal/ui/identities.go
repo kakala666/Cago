@@ -13,6 +13,8 @@ import (
 // offer them to choose from.
 type IdentityRow struct {
 	Name string `json:"name"`
+	// Description is free text for people, such as "公司账号"; empty when not set.
+	Description string `json:"description"`
 }
 
 // IdentityService serves the Identities.
@@ -35,7 +37,7 @@ func (s *IdentityService) List(ctx context.Context) ([]IdentityRow, error) {
 	}
 	rows := make([]IdentityRow, 0, len(resp.GetIdentities()))
 	for _, id := range resp.GetIdentities() {
-		rows = append(rows, IdentityRow{Name: id.GetName()})
+		rows = append(rows, IdentityRow{Name: id.GetName(), Description: id.GetDescription()})
 	}
 	return rows, nil
 }

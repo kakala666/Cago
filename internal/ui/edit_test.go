@@ -271,11 +271,15 @@ func TestIdentities_List(t *testing.T) {
 	t.Parallel()
 	r := newEditRig(t, i18n.English)
 	s := ui.NewIdentityService(connect(t, r.d, i18n.English))
+	_, err := r.d.Client.ApplyIdentityConfig(t.Context(), &cagov1.ApplyIdentityConfigRequest{
+		Yaml: "apiVersion: cago/v1\nkind: Identity\nname: client\ndescription: 公司账号\n",
+	})
+	assert.NilError(t, err)
 
 	got, err := s.List(t.Context())
 
 	assert.NilError(t, err)
-	assert.DeepEqual(t, got, []ui.IdentityRow{{Name: "client"}, {Name: "personal"}})
+	assert.DeepEqual(t, got, []ui.IdentityRow{{Name: "client", Description: "公司账号"}, {Name: "personal"}})
 }
 
 // lineOf is the 1-based line of text that contains part.

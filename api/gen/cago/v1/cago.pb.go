@@ -2164,6 +2164,7 @@ type IdentitySummary struct {
 	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	Secrets       []string               `protobuf:"bytes,2,rep,name=secrets,proto3" json:"secrets,omitempty"` // names only
 	Mounts        int32                  `protobuf:"varint,3,opt,name=mounts,proto3" json:"mounts,omitempty"`
+	Description   string                 `protobuf:"bytes,4,opt,name=description,proto3" json:"description,omitempty"` // free text for people; empty when not set
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2217,6 +2218,13 @@ func (x *IdentitySummary) GetMounts() int32 {
 		return x.Mounts
 	}
 	return 0
+}
+
+func (x *IdentitySummary) GetDescription() string {
+	if x != nil {
+		return x.Description
+	}
+	return ""
 }
 
 type ListIdentitiesRequest struct {
@@ -4599,11 +4607,12 @@ const file_cago_v1_cago_proto_rawDesc = "" +
 	"\x15DeleteSnapshotRequest\x12\x18\n" +
 	"\amachine\x18\x01 \x01(\tR\amachine\x12\x1a\n" +
 	"\bsnapshot\x18\x02 \x01(\tR\bsnapshot\"\x18\n" +
-	"\x16DeleteSnapshotResponse\"W\n" +
+	"\x16DeleteSnapshotResponse\"y\n" +
 	"\x0fIdentitySummary\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x18\n" +
 	"\asecrets\x18\x02 \x03(\tR\asecrets\x12\x16\n" +
-	"\x06mounts\x18\x03 \x01(\x05R\x06mounts\"\x17\n" +
+	"\x06mounts\x18\x03 \x01(\x05R\x06mounts\x12 \n" +
+	"\vdescription\x18\x04 \x01(\tR\vdescription\"\x17\n" +
 	"\x15ListIdentitiesRequest\"\x84\x01\n" +
 	"\x16ListIdentitiesResponse\x128\n" +
 	"\n" +

@@ -171,7 +171,7 @@ func (s *Server) ListIdentities(ctx context.Context, _ *cagov1.ListIdentitiesReq
 	resp := &cagov1.ListIdentitiesResponse{Problems: toProblems(problems)}
 	for _, id := range ids {
 		resp.Identities = append(resp.Identities, &cagov1.IdentitySummary{
-			Name: id.Name.String(), Secrets: id.Layer.Secrets, Mounts: int32(len(id.Layer.Mounts)), //nolint:gosec // small counts
+			Name: id.Name.String(), Description: id.Description, Secrets: id.Layer.Secrets, Mounts: int32(len(id.Layer.Mounts)), //nolint:gosec // small counts
 		})
 	}
 	return resp, nil

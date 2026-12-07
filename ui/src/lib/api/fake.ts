@@ -442,7 +442,7 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
         }),
     },
     identities: {
-      list: () => Promise.resolve(identities.map((name) => ({ name }))),
+      list: () => Promise.resolve(identities.map((name) => ({ name, description: "" }))),
     },
     snapshots: {
       list: (machine) => {

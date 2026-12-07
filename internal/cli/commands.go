@@ -335,7 +335,7 @@ func (c *cmdCtx) identityCmd() *cobra.Command {
 					}
 					w := c.table("identities.header")
 					for _, id := range resp.GetIdentities() {
-						c.printf(w, "%s\t%s\t%d\n", id.GetName(), dash(strings.Join(id.GetSecrets(), ",")), id.GetMounts())
+						c.printf(w, "%s\t%s\t%s\t%d\n", id.GetName(), dash(id.GetDescription()), dash(strings.Join(id.GetSecrets(), ",")), id.GetMounts())
 					}
 					_ = w.Flush()
 					c.problems(resp.GetProblems())
