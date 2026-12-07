@@ -196,7 +196,7 @@ export function createWailsApi(): Api {
     },
     snapshots: {
       list: async (machine) => (await call(SnapshotService.List(machine))) ?? [],
-      create: (machine, name) => call(SnapshotService.Create(machine, name)),
+      create: (machine, name, note) => call(SnapshotService.Create(machine, name, note)),
       restore: (machine, name) => call(SnapshotService.Restore(machine, name)),
       delete: (machine, name) => call(SnapshotService.Delete(machine, name)),
     },

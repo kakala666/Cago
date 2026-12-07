@@ -170,7 +170,8 @@
       "justStarted": "已运行不到一分钟",
       "minutes": "已运行 {{m}} 分钟",
       "hours": "已运行 {{h}} 小时 {{m}} 分钟",
-      "days": "已运行 {{d}} 天 {{h}} 小时"
+      "days": "已运行 {{d}} 天 {{h}} 小时",
+      "unknown": "运行时长未知"
     },
     "detail": {
       "indexLabel": "小节",
@@ -188,6 +189,9 @@
       "resources": "资源",
       "resourcesValue": "{{cpus}} 个 CPU，{{memory}} 内存",
       "disk": "磁盘",
+      "diskUsed": "已用 {{used}}（含快照），共 {{size}}，占 {{percent}}%",
+      "diskUsedUnknown": "{{size}}，已用空间未知",
+      "diskMeter": "已用磁盘空间",
       "image": "镜像",
       "imageGolden": "黄金镜像",
       "imageMinimal": "最小镜像",
@@ -243,6 +247,9 @@
       "name": "名称",
       "created": "创建时间",
       "createdUnknown": "未知",
+      "note": "备注",
+      "noteHint": "可不填，写成一行：快照里有什么，或者为什么创建它。",
+      "noteLost": "快照已创建，但没有备注",
       "actions": "操作",
       "take": "创建快照",
       "takeTitle": "为 {{machine}} 创建快照",

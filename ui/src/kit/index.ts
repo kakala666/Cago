@@ -27,6 +27,7 @@ export {
   type DetailSectionProps,
 } from "./DetailPage/DetailPage";
 export { Facts, type Fact, type FactsProps } from "./Facts/Facts";
+export { Meter, type MeterProps } from "./Meter/Meter";
 export { CellGroup, CellStack, Table, type TableColumn, type TableProps } from "./Table/Table";
 export { Tag, type TagProps } from "./Tag/Tag";
 export {

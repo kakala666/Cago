@@ -114,6 +114,8 @@
   --dock-header-height: 32px;
   --dock-handle-size: 5px;
   --dock-tab-max-width: 200px;
+  --meter-width: 320px;
+  --meter-height: 6px;
   --dialog-width: 440px;
   --dialog-width-wide: 640px;
   --dialog-margin: 24px;

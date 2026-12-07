@@ -414,10 +414,13 @@ export interface Api {
     /** A Machine's Snapshots, in cagod's order. */
     list(machine: string): Promise<Snapshot[]>;
     /**
-     * Takes a Snapshot of a stopped Machine (code machine-state otherwise);
-     * a taken or invalid name fails with field "name".
+     * Takes a Snapshot of a stopped Machine (code machine-state otherwise),
+     * with a note ("" for none); a taken or invalid name fails with field
+     * "name", a note on more than one line with field "note". A Snapshot
+     * taken without its note fails with code snapshot-note or
+     * note-not-saved (an older cagod).
      */
-    create(machine: string, name: string): Promise<void>;
+    create(machine: string, name: string, note: string): Promise<void>;
     /** Rolls a stopped Machine's disk back to a Snapshot. */
     restore(machine: string, name: string): Promise<void>;
     /** Deletes a Snapshot of a stopped Machine. */

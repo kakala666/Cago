@@ -39,6 +39,7 @@ export {
   useSettings,
   useSnapshotOperation,
   useSnapshots,
+  useTakeSnapshot,
   useHostChecks,
   useCopyToClipboard,
   useIdentities,

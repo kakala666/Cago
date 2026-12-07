@@ -1,6 +1,6 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { ApiError, MachineState, StartStage, type MachineRow } from "../../lib/api";
+import { ApiError, Change, MachineState, StartStage, type MachineRow } from "../../lib/api";
 import { renderApp } from "../../test/renderApp";
 
 const machines: MachineRow[] = [
@@ -55,6 +55,28 @@ describe("starting and stopping machines", () => {
     expect(await row("oss")).not.toHaveTextContent("First sync");
     expect(within(await row("oss")).getByRole("button", { name: "Stop" })).toBeEnabled();
     expect(statusBar()).toHaveTextContent("Machines: 2, running: 2");
+  });
+
+  it("keeps a failure when the list is read again, as a snapshot or a stop makes it", async () => {
+    const { user, fake } = await renderApp("/machines", { machines, manual: true });
+    await user.click(within(await row("oss")).getByRole("button", { name: "Start" }));
+    act(() => {
+      fake.state("oss", MachineState.MachineStopped, {
+        stage: StartStage.StageBooting,
+        message: "Error: QEMU exited",
+      });
+      fake.finish("oss", new ApiError("internal", "Error: QEMU exited"));
+    });
+    expect(await within(await row("oss")).findByRole("alert")).toHaveTextContent(
+      "Error: QEMU exited",
+    );
+
+    act(() => {
+      fake.snapshot("oss", "clean", Change.ChangeCreated);
+    });
+    // The list is read again for the disk the snapshot takes; cagod keeps no failure.
+    await new Promise((r) => setTimeout(r, 50));
+    expect(within(await row("oss")).getByRole("alert")).toHaveTextContent("Error: QEMU exited");
   });
 
   it("names the step a start failed in and why, and retries", async () => {

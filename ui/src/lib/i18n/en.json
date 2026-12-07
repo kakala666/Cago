@@ -170,7 +170,8 @@
       "justStarted": "Up less than a minute",
       "minutes": "Up {{m}} min",
       "hours": "Up {{h}} h {{m}} min",
-      "days": "Up {{d}} d {{h}} h"
+      "days": "Up {{d}} d {{h}} h",
+      "unknown": "Up for an unknown time"
     },
     "detail": {
       "indexLabel": "Sections",
@@ -188,6 +189,9 @@
       "resources": "Resources",
       "resourcesValue": "{{cpus}} CPUs, {{memory}} of memory",
       "disk": "Disk",
+      "diskUsed": "{{used}} of {{size}} used ({{percent}}%), snapshots included",
+      "diskUsedUnknown": "{{size}}; space used unknown",
+      "diskMeter": "Disk space used",
       "image": "Image",
       "imageGolden": "Golden image",
       "imageMinimal": "Minimal image",
@@ -243,6 +247,9 @@
       "name": "Name",
       "created": "Taken",
       "createdUnknown": "Unknown",
+      "note": "Note",
+      "noteHint": "Optional, on one line: what is in it, or why you took it.",
+      "noteLost": "Snapshot taken, without its note",
       "actions": "Actions",
       "take": "Take snapshot",
       "takeTitle": "Take a snapshot of {{machine}}",

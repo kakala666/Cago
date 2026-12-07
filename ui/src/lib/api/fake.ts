@@ -82,6 +82,8 @@ export interface FakeOptions {
   hostChecks?: HostCheck[];
   /** The Machines' Snapshots; none by default. */
   snapshots?: Record<string, Snapshot[]>;
+  /** Snapshots are taken without their notes, as by a cagod older than notes. */
+  dropNotes?: boolean;
   /**
    * The Identities, by name or with details; by default, personal and work.
    * Their Machines are those of machines bound to them.
@@ -464,7 +466,17 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
       machines =
         state === MachineState.MachineDeleted
           ? machines.filter((m) => m.name !== name)
-          : machines.map((m) => (m.name === name ? { ...m, state } : m));
+          : machines.map((m) =>
+              m.name === name
+                ? {
+                    ...m,
+                    state,
+                    // As cagod says: since it started, while it runs.
+                    started:
+                      state === MachineState.MachineRunning ? (m.started ?? Date.now()) : null,
+                  }
+                : m,
+            );
       const d = detailOf(name);
       if (d && state !== MachineState.MachineRunning) {
         // Not running, it forwards nothing and syncs nothing; its rules stay.
@@ -856,13 +868,30 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
         }
         return Promise.resolve((snapshots.get(machine) ?? []).map((x) => ({ ...x })));
       },
-      create: (machine, name) =>
-        snapshotOp(machine, name, Change.ChangeCreated, (list, n) => {
+      create: async (machine, name, note) => {
+        const kept = note.trim();
+        // As cagod's control-char rule: one line, nothing invisible.
+        if (/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(kept)) {
+          throw new ApiError(
+            "control-char",
+            "Write it on one line, without tabs or invisible characters.",
+            "note",
+          );
+        }
+        await snapshotOp(machine, name, Change.ChangeCreated, (list, n) => {
           if (list.some((x) => x.name === n)) {
             throw new ApiError("already-exists", `${n} already exists.`, "name");
           }
-          list.push({ name: n, created: Date.now() });
-        }),
+          const dropped = kept !== "" && opts.dropNotes === true;
+          list.push({ name: n, created: Date.now(), ...(kept && !dropped ? { note: kept } : {}) });
+        });
+        if (kept !== "" && opts.dropNotes) {
+          throw new ApiError(
+            "note-not-saved",
+            `The snapshot ${name.toLowerCase()} was taken, but cagod is from an older Cago and did not keep its note.`,
+          );
+        }
+      },
       restore: (machine, name) =>
         snapshotOp(machine, name, Change.ChangeRestored, (list, n) => {
           snapshotIndex(list, n);
@@ -1132,6 +1161,8 @@ function fakeShellInput(t: FakeShell, keys: string, end: (e: TerminalEnd) => voi
 
 /** Machines to look at in `pnpm dev:fake`: one in each state. */
 export function sampleMachines(): MachineRow[] {
+  const gib = 1024 ** 3;
+  const disk = 100 * gib;
   return [
     {
       name: "work",
@@ -1139,6 +1170,9 @@ export function sampleMachines(): MachineRow[] {
       state: MachineState.MachineRunning,
       identity: "work",
       ports: 3,
+      started: Date.now() - (3 * 60 + 25) * 60_000,
+      diskUsed: 23.4 * gib,
+      diskSize: disk,
     },
     {
       name: "oss",
@@ -1146,9 +1180,25 @@ export function sampleMachines(): MachineRow[] {
       state: MachineState.MachineStopped,
       identity: "personal",
       ports: 0,
+      diskUsed: 41.7 * gib,
+      diskSize: disk,
     },
-    { name: "scratch", state: MachineState.MachineNotCreated, ports: 0 },
-    { name: "legacy", display: "Old VM", state: MachineState.MachineBroken, ports: 0 },
+    {
+      name: "scratch",
+      state: MachineState.MachineNotCreated,
+      ports: 0,
+      diskUsed: 0,
+      diskSize: disk,
+    },
+    // Its disk outgrew its size, with its snapshots.
+    {
+      name: "legacy",
+      display: "Old VM",
+      state: MachineState.MachineBroken,
+      ports: 0,
+      diskUsed: 27.1 * gib,
+      diskSize: 20 * gib,
+    },
     { name: "spike", state: MachineState.MachineRunning, identity: "personal", ports: 0 },
   ];
 }
@@ -1193,7 +1243,7 @@ export function sampleSnapshots(): Record<string, Snapshot[]> {
   const day = 24 * 60 * 60 * 1000;
   return {
     oss: [
-      { name: "clean", created: Date.now() - 30 * day },
+      { name: "clean", created: Date.now() - 30 * day, note: "Fresh install, tools only" },
       { name: "before-upgrade", created: Date.now() - 2 * day },
     ],
     work: [{ name: "baseline", created: Date.now() - 7 * day }],
