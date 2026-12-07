@@ -58,8 +58,11 @@ type Runtime struct {
 	// limaYAML is held for writing while a lima.yaml is renamed over, and
 	// for reading while store.Inspect reads one: on Windows a file cannot be
 	// opened while it is renamed over, and Inspect does not retry. It is
-	// taken last, after lock's, and held only for those two calls.
+	// taken last, after lock's, and held only for those two calls (and to
+	// change beingCreated).
 	limaYAML sync.RWMutex
+	// beingCreated are the Machines whose VM instance.Create is creating.
+	beingCreated map[domain.MachineName]struct{}
 }
 
 var _ app.Runtime = (*Runtime)(nil)
@@ -107,11 +110,32 @@ func (r *Runtime) inspect(ctx context.Context, name domain.MachineName) (*limaty
 }
 
 // inspectLima is store.Inspect, which must not read a lima.yaml while
-// writeConfig renames over it.
+// writeConfig renames over it, nor while instance.Create writes it.
 func (r *Runtime) inspectLima(ctx context.Context, name domain.MachineName) (*limatype.Instance, error) {
 	r.limaYAML.RLock()
 	defer r.limaYAML.RUnlock()
+	if _, ok := r.beingCreated[name]; ok {
+		return nil, fmt.Errorf("machine %s is being created: %w", name, fs.ErrNotExist)
+	}
 	return store.Inspect(ctx, name.String())
+}
+
+// creating marks the Machine as being created until done is called: Lima's
+// instance.Create writes lima.yaml in place, and removes the instance
+// directory again if creating fails, so until it returns the Machine is not
+// created, whatever its directory holds.
+func (r *Runtime) creating(name domain.MachineName) (done func()) {
+	r.limaYAML.Lock()
+	if r.beingCreated == nil {
+		r.beingCreated = map[domain.MachineName]struct{}{}
+	}
+	r.beingCreated[name] = struct{}{}
+	r.limaYAML.Unlock()
+	return func() {
+		r.limaYAML.Lock()
+		delete(r.beingCreated, name)
+		r.limaYAML.Unlock()
+	}
 }
 
 // Status reports the Machine's VM status.
@@ -150,7 +174,10 @@ func (r *Runtime) Start(ctx context.Context, spec app.MachineSpec, report func(a
 	}
 	switch {
 	case inst == nil:
-		if inst, err = instance.Create(ctx, name.String(), doc, false); err != nil {
+		created := r.creating(name)
+		inst, err = instance.Create(ctx, name.String(), doc, false)
+		created()
+		if err != nil {
 			return err
 		}
 	case inst.Status != limatype.StatusRunning:
@@ -202,16 +229,10 @@ func (r *Runtime) Start(ctx context.Context, spec app.MachineSpec, report func(a
 	return injectSecrets(ctx, inst, spec.Secrets)
 }
 
-// unmarshalMu serializes limayaml.Unmarshal, which is not safe for
-// concurrent use (it replaces a global logging backend).
-var unmarshalMu sync.Mutex
-
 // writeConfig validates doc as Lima would and replaces the instance's lima.yaml.
 func (r *Runtime) writeConfig(ctx context.Context, instDir string, doc []byte) error {
 	path := filepath.Join(instDir, filenames.LimaYAML)
-	unmarshalMu.Lock()
 	y, err := limayaml.Load(ctx, doc, path)
-	unmarshalMu.Unlock()
 	if err != nil {
 		return err
 	}
