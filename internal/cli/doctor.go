@@ -13,9 +13,8 @@ import (
 // doctorCmd shows the Host Checks; it fails if any check failed.
 func (c *cmdCtx) doctorCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "doctor",
-		Short: "Check that this host can run machines, and how to fix what it lacks",
-		Args:  args(cobra.NoArgs),
+		Use:  "doctor",
+		Args: args(cobra.NoArgs),
 		RunE: func(*cobra.Command, []string) error {
 			return c.call("", func(client cagov1.CagoServiceClient) error {
 				resp, err := client.CheckHost(c.ctx, &cagov1.CheckHostRequest{})
