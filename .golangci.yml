@@ -41,6 +41,24 @@ linters:
           deny:
           - pkg: github.com/lima-vm/lima
             desc: only internal/runtime/lima and internal/supervisor may import Lima (docs/ARCHITECTURE.md §2)
+        # 只有 cmd/* 的入口在后台启动 cagod；internal/cli、internal/ui 拿到的是启动函数或连接。
+        cagod-autostart:
+          files:
+          - $all
+          - "!**/cmd/**"
+          - "!**/internal/client/autostart/**"
+          deny:
+          - pkg: github.com/kakala666/cago/internal/client/autostart
+            desc: only the entry points in cmd/ start cagod (docs/ARCHITECTURE.md §2)
+        # 进程内的测试用 cagod 只给测试用。
+        cagodtest-in-tests:
+          files:
+          - $all
+          - "!$test"
+          - "!**/internal/cagodtest/**"
+          deny:
+          - pkg: github.com/kakala666/cago/internal/cagodtest
+            desc: internal/cagodtest is for tests only (docs/TESTING.md)
         # 领域层只依赖标准库（测试文件除外）。
         domain-pure:
           files:

@@ -20,6 +20,7 @@ import (
 
 	cagov1 "github.com/kakala666/cago/api/gen/cago/v1"
 	"github.com/kakala666/cago/internal/cli"
+	"github.com/kakala666/cago/internal/client"
 	"github.com/kakala666/cago/internal/i18n"
 )
 
@@ -47,15 +48,15 @@ func (f *fakeCagod) connect(context.Context) (cagov1.CagoServiceClient, func(), 
 	return downClient{}, func() {}, nil
 }
 
-func (f *fakeCagod) start(context.Context) (cli.Cagod, error) {
+func (f *fakeCagod) start(context.Context) (client.Cagod, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.startErr != nil {
-		return cli.Cagod{Log: cagodLog}, f.startErr
+		return client.Cagod{Log: cagodLog}, f.startErr
 	}
 	f.running = true
 	f.readyAt = time.Now().Add(f.startup)
-	return cli.Cagod{Log: cagodLog, Exited: f.exited}, nil
+	return client.Cagod{Log: cagodLog, Exited: f.exited}, nil
 }
 
 // downClient fails every call as gRPC does when nothing listens on the endpoint.
@@ -126,8 +127,8 @@ func TestRunningCagodIsNotStartedAgain(t *testing.T) {
 		Connect: func(context.Context) (cagov1.CagoServiceClient, func(), error) {
 			return r.client, func() {}, nil
 		},
-		StartCagod: func(context.Context) (cli.Cagod, error) {
-			return cli.Cagod{Log: cagodLog}, errors.New("a second cagod was started")
+		StartCagod: func(context.Context) (client.Cagod, error) {
+			return client.Cagod{Log: cagodLog}, errors.New("a second cagod was started")
 		},
 	})
 	assert.Equal(t, code, 0, stderr.String())

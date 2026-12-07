@@ -14,6 +14,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	cagov1 "github.com/kakala666/cago/api/gen/cago/v1"
+	"github.com/kakala666/cago/internal/client"
 )
 
 func sprintf(format string, a ...any) string { return fmt.Sprintf(format, a...) }
@@ -21,8 +22,15 @@ func sprintf(format string, a ...any) string { return fmt.Sprintf(format, a...) 
 // describe turns an API error into a localized message, using the ErrorInfo
 // reason code and, where helpful, the subject the user named.
 func (c *cmdCtx) describe(err error, subject string) string {
-	if le, ok := errors.AsType[*localizedError](err); ok {
-		return c.p.T(le.key, le.args...)
+	if se, ok := errors.AsType[*client.StartError](err); ok {
+		switch se.Failure {
+		case client.StartFailed:
+			return c.p.T("error.cagod-start", se.Err, se.Log)
+		case client.StartExited:
+			return c.p.T("error.cagod-exited", se.Err, se.Log)
+		default:
+			return c.p.T("error.cagod-timeout", se.Timeout, se.Log)
+		}
 	}
 	st, ok := status.FromError(err)
 	if !ok {

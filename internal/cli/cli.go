@@ -15,6 +15,7 @@ import (
 	"github.com/spf13/cobra"
 
 	cagov1 "github.com/kakala666/cago/api/gen/cago/v1"
+	"github.com/kakala666/cago/internal/client"
 	"github.com/kakala666/cago/internal/i18n"
 )
 
@@ -36,7 +37,7 @@ type Env struct {
 	Connect func(ctx context.Context) (cagov1.CagoServiceClient, func(), error)
 	// StartCagod starts the Installation's cagod in the background, when
 	// Connect finds none running; nil leaves cagod alone.
-	StartCagod func(ctx context.Context) (Cagod, error)
+	StartCagod func(ctx context.Context) (client.Cagod, error)
 	// Version is this cago's version. When StartCagod is set, the CLI warns
 	// on stderr if the cagod it connects to reports another one.
 	Version string
@@ -146,13 +147,13 @@ func args(v cobra.PositionalArgs) cobra.PositionalArgs {
 // call connects to cagod, runs f and records the outcome. It returns nil so
 // cobra does not print the error again.
 func (c *cmdCtx) call(subject string, f func(cagov1.CagoServiceClient) error) error {
-	client, closeConn, err := c.connect()
+	cagod, closeConn, err := c.connect()
 	if err != nil {
 		c.fail(err, subject)
 		return nil
 	}
 	defer closeConn()
-	if err := f(client); err != nil {
+	if err := f(cagod); err != nil {
 		c.fail(err, subject)
 	}
 	return nil
