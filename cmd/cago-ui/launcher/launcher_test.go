@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 
 	"gotest.tools/v3/assert"
@@ -31,15 +32,25 @@ func newLauncher(t *testing.T, lddOutput string, lddExit int) launcher {
 	dir := t.TempDir()
 	script, err := os.ReadFile("cago-ui.sh")
 	assert.NilError(t, err)
-	assert.NilError(t, os.WriteFile(filepath.Join(dir, "cago-ui"), script, 0o755)) //nolint:gosec // an executable
-	bin := "#!/bin/sh\necho \"ran with: $*\"\nexit 7\n"
-	assert.NilError(t, os.WriteFile(filepath.Join(dir, "cago-ui-bin"), []byte(bin), 0o755)) //nolint:gosec // an executable
+	writeExecutable(t, filepath.Join(dir, "cago-ui"), script)
+	writeExecutable(t, filepath.Join(dir, "cago-ui-bin"), []byte("#!/bin/sh\necho \"ran with: $*\"\nexit 7\n"))
 
 	tools := filepath.Join(dir, "tools")
 	assert.NilError(t, os.Mkdir(tools, 0o755))
 	ldd := "#!/bin/sh\ncat <<'EOF'\n" + lddOutput + "EOF\nexit " + strconv.Itoa(lddExit) + "\n"
-	assert.NilError(t, os.WriteFile(filepath.Join(tools, "ldd"), []byte(ldd), 0o755)) //nolint:gosec // an executable
+	writeExecutable(t, filepath.Join(tools, "ldd"), []byte(ldd))
 	return launcher{dir: dir, env: []string{"PATH=" + tools + string(os.PathListSeparator) + os.Getenv("PATH")}}
+}
+
+// writeExecutable writes an executable that the test then runs. It holds
+// syscall.ForkLock while the file is open for writing: a child that another
+// parallel test forks in that time inherits the descriptor until it execs,
+// and running the file meanwhile fails with ETXTBSY (golang.org/issue/22315).
+func writeExecutable(t *testing.T, path string, content []byte) {
+	t.Helper()
+	syscall.ForkLock.RLock()
+	defer syscall.ForkLock.RUnlock()
+	assert.NilError(t, os.WriteFile(path, content, 0o755)) //nolint:gosec // an executable
 }
 
 // run runs the launcher with args and the extra environment.
