@@ -12,9 +12,9 @@ import (
 
 // settingsCmd shows and edits Cago's global settings (settings.yaml).
 func (c *cmdCtx) settingsCmd() *cobra.Command {
-	cmd := &cobra.Command{Use: "settings", Short: "Show or edit Cago's global settings (image mirrors, storage)"}
+	cmd := &cobra.Command{Use: "settings"}
 	cmd.AddCommand(&cobra.Command{
-		Use: "show", Short: "Show the settings, and where the images and machine disks are kept", Args: args(cobra.NoArgs),
+		Use: "show", Args: args(cobra.NoArgs),
 		RunE: func(*cobra.Command, []string) error {
 			return c.call("", func(client cagov1.CagoServiceClient) error {
 				s, err := client.GetSettings(c.ctx, &cagov1.GetSettingsRequest{})
@@ -29,7 +29,7 @@ func (c *cmdCtx) settingsCmd() *cobra.Command {
 		},
 	})
 	cmd.AddCommand(&cobra.Command{
-		Use: "edit", Short: "Edit the settings in your editor", Args: args(cobra.NoArgs),
+		Use: "edit", Args: args(cobra.NoArgs),
 		RunE: func(*cobra.Command, []string) error {
 			return c.call("", func(client cagov1.CagoServiceClient) error {
 				doc := editedDoc{

@@ -263,6 +263,27 @@ func TestFieldOf(t *testing.T) {
 		"the Identity a Machine is bound to")
 }
 
+// A resource written as 0 is below its minimum, not left out: it is not
+// read as the default.
+func TestParseMachine_ZeroResourcesAreRefused(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ yaml, reason, field string }{
+		{"cpus: 0", "resources/cpus", "resources.cpus"},
+		{"memory: 0", "resources/memory", "resources.memory"},
+		{"memory: 0GiB", "resources/memory", "resources.memory"},
+		{"disk: 0", "resources/disk", "resources.disk"},
+		{"disk: 0MiB", "resources/disk", "resources.disk"},
+	} {
+		_, err := config.ParseMachine([]byte("apiVersion: cago/v1\nkind: Machine\nname: w\nresources: {" + tc.yaml + "}\n"))
+		reason, _ := config.Reason(err)
+		assert.Equal(t, reason, tc.reason, "%s: %v", tc.yaml, err)
+		assert.Equal(t, config.FieldOf(err), tc.field, tc.yaml)
+	}
+	m, err := config.ParseMachine([]byte("apiVersion: cago/v1\nkind: Machine\nname: w\nresources: {}\n"))
+	assert.NilError(t, err, "left out, they are the defaults")
+	assert.Equal(t, m.Resources, domain.DefaultResources())
+}
+
 func TestFieldLine(t *testing.T) {
 	t.Parallel()
 	doc := []byte(`apiVersion: cago/v1

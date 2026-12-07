@@ -42,6 +42,13 @@ func TestSnapshots_WithNotes(t *testing.T) {
 	res = r.run(t, "", i18n.English, "snapshot", "create", "work", "two", "--note", "a\tb")
 	assert.Equal(t, res.code, 1)
 	assert.Assert(t, strings.Contains(res.stderr, "note"), res.stderr)
+
+	// The Snapshot that does not exist is named as one, not as the Machine.
+	res = r.run(t, "", i18n.Chinese, "snapshot", "restore", "work", "gone")
+	assert.Equal(t, res.code, 1)
+	assert.Equal(t, res.stderr, "快照 gone 不存在。\n")
+	res = r.run(t, "", i18n.English, "snapshot", "rm", "work", "gone")
+	assert.Equal(t, res.stderr, "Snapshot gone does not exist.\n")
 }
 
 func TestSnapshots_ANoteAnOlderCagodIgnoresIsWarnedAbout(t *testing.T) {

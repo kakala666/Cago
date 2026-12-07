@@ -30,7 +30,7 @@ func FormatMachine(m domain.Machine) ([]byte, error) {
 func formatBody(m domain.Machine) MachineBody {
 	f := MachineBody{
 		Resources: &resourcesFile{
-			CPUs:   m.Resources.CPUs,
+			CPUs:   new(m.Resources.CPUs),
 			Memory: m.Resources.Memory.String(),
 			Disk:   m.Resources.Disk.String(),
 		},

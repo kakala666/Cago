@@ -759,11 +759,13 @@ func eventually(t *testing.T, cond func() bool, what string) {
 // machineStatus is the status `cago ls` (its output ls) shows for machine.
 func machineStatus(t *testing.T, ls, machine string) string {
 	t.Helper()
+	status := ""
 	for line := range strings.Lines(ls) {
 		if f := strings.Fields(line); len(f) >= 2 && f[0] == machine {
-			return f[1]
+			status = f[1]
+			break
 		}
 	}
-	t.Fatalf("cago ls does not list %s:\n%s", machine, ls)
-	return ""
+	assert.Assert(t, status != "", "cago ls does not list %s:\n%s", machine, ls)
+	return status
 }

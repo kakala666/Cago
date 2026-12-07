@@ -20,6 +20,9 @@ type MachineStateError struct {
 }
 
 func (e *MachineStateError) Error() string {
+	if e.Status == StatusNotCreated {
+		return fmt.Sprintf("machine %s has never been started; %s", e.Machine, e.Need)
+	}
 	return fmt.Sprintf("machine %s is %s; %s", e.Machine, e.Status, e.Need)
 }
 

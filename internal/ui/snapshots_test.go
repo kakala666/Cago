@@ -127,7 +127,7 @@ func TestSnapshots_NeedAStoppedMachine(t *testing.T) {
 
 	e := uiError(t, s.Create(ctx, "work", "clean", ""))
 	assert.Equal(t, e.Code, "machine-state")
-	assert.Equal(t, e.Message, "机器 work 当前运行中，此操作需要先停止机器。")
+	assert.Equal(t, e.Message, "机器 work 正在运行，请先停止它。")
 	assert.Equal(t, e.Field, "", "not about the name the user typed")
 	assert.Equal(t, uiError(t, s.Restore(ctx, "work", "clean")).Code, "machine-state")
 	assert.Equal(t, uiError(t, s.Delete(ctx, "work", "clean")).Code, "machine-state")
@@ -156,13 +156,13 @@ func TestSnapshots_Missing(t *testing.T) {
 	s := ui.NewSnapshotService(connect(t, d, i18n.English))
 
 	e := uiError(t, s.Restore(ctx, "work", "gone"))
-	assert.DeepEqual(t, *e, ui.ServiceError{Code: "not-found", Message: "gone does not exist."})
+	assert.DeepEqual(t, *e, ui.ServiceError{Code: "not-found", Message: "Snapshot gone does not exist."})
 	e = uiError(t, s.Delete(ctx, "work", "gone"))
-	assert.DeepEqual(t, *e, ui.ServiceError{Code: "not-found", Message: "gone does not exist."})
+	assert.DeepEqual(t, *e, ui.ServiceError{Code: "not-found", Message: "Snapshot gone does not exist."})
 
 	// A Machine that is gone, for one the user did not name.
 	e = uiError(t, s.Create(ctx, "ghost", "clean", ""))
-	assert.DeepEqual(t, *e, ui.ServiceError{Code: "not-found", Message: "ghost does not exist."})
+	assert.DeepEqual(t, *e, ui.ServiceError{Code: "not-found", Message: "Machine ghost does not exist."})
 	_, err := s.List(ctx, "ghost")
-	assert.DeepEqual(t, *uiError(t, err), ui.ServiceError{Code: "not-found", Message: "ghost does not exist."})
+	assert.DeepEqual(t, *uiError(t, err), ui.ServiceError{Code: "not-found", Message: "Machine ghost does not exist."})
 }

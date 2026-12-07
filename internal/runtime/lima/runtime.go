@@ -524,7 +524,7 @@ func (r *Runtime) existingSnapshot(ctx context.Context, name domain.MachineName,
 	named := withName(list, snap)
 	switch {
 	case len(named) == 0:
-		return nil, "", fmt.Errorf("snapshot %s: %w", snap, domain.ErrNotFound)
+		return nil, "", domain.NotFound(domain.SnapshotEntry, snap.String())
 	case len(named) > 1:
 		ids := make([]string, len(named))
 		for i, s := range named {

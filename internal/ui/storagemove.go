@@ -41,8 +41,8 @@ const (
 	// too.
 	CodeStorageInside = string(domain.StorageMoveInside)
 	// CodeStorageOccupied: the folder already holds a storage's lima or
-	// images, which a move does not overwrite.
-	CodeStorageOccupied = "storage-occupied"
+	// images, which a move does not overwrite; cagod's code too.
+	CodeStorageOccupied = string(domain.StorageMoveOccupied)
 	// CodeStorageReadOnly: the folder cannot be written to.
 	CodeStorageReadOnly = "storage-read-only"
 	// CodeStorageNoSpace: the copy would not fit on the folder's disk.

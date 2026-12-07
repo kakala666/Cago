@@ -136,5 +136,5 @@ func TestToolDetail_NotFound(t *testing.T) {
 
 	uiErr, ok := errors.AsType[*ui.ServiceError](err)
 	assert.Assert(t, ok, "got %v", err)
-	assert.DeepEqual(t, *uiErr, ui.ServiceError{Code: "not-found", Message: "ghost 不存在。"})
+	assert.DeepEqual(t, *uiErr, ui.ServiceError{Code: "not-found", Message: "工具 ghost 不存在。"})
 }

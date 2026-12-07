@@ -220,11 +220,11 @@ func TestStartStop_Errors(t *testing.T) {
 	}{
 		{
 			i18n.English, func(s *ui.MachineService) error { return s.Start(ctx, "nope") },
-			ui.ServiceError{Code: "not-found", Message: "nope does not exist."},
+			ui.ServiceError{Code: "not-found", Message: "Machine nope does not exist."},
 		},
 		{
 			i18n.Chinese, func(s *ui.MachineService) error { return s.Stop(ctx, "nope") },
-			ui.ServiceError{Code: "not-found", Message: "nope 不存在。"},
+			ui.ServiceError{Code: "not-found", Message: "机器 nope 不存在。"},
 		},
 	} {
 		err := tc.op(ui.NewMachineService(connect(t, d, tc.lang), &picker{}))

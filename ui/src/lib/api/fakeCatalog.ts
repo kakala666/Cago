@@ -52,7 +52,7 @@ export function catalogApi(c: FakeCatalog) {
         }),
       config: (name: string): Promise<TemplateConfig> => {
         const t = c.templates.find((x) => x.name === name);
-        if (t === undefined) return Promise.reject(notFound(name));
+        if (t === undefined) return Promise.reject(notFound("Template", name));
         return Promise.resolve(structuredClone(t));
       },
     },
@@ -64,7 +64,7 @@ export function catalogApi(c: FakeCatalog) {
         }),
       detail: (name: string): Promise<ToolDetail> => {
         const t = c.tools.find((x) => x.name === name);
-        if (t === undefined) return Promise.reject(notFound(name));
+        if (t === undefined) return Promise.reject(notFound("Tool", name));
         return Promise.resolve({
           ...toolRow(t),
           machines: structuredClone(t.machines ?? []),
@@ -75,8 +75,8 @@ export function catalogApi(c: FakeCatalog) {
   };
 }
 
-function notFound(name: string) {
-  return new ApiError("not-found", `${name} does not exist.`);
+function notFound(kind: "Template" | "Tool", name: string) {
+  return new ApiError("not-found", `${kind} ${name} does not exist.`);
 }
 
 /** A Template's Machine, as a Machine without configuration has it. */

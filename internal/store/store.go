@@ -99,7 +99,8 @@ func (s *Store) CreateMachine(m domain.Machine, text []byte) (string, error) {
 // does.
 func (s *Store) SaveMachine(m domain.Machine, text []byte) (string, error) {
 	path := s.path("machines", m.Name.String(), machineFile)
-	return s.save(path, text, func(text []byte) ([]byte, error) { return config.EditMachine(text, m) })
+	return s.save(path, domain.NotFound(domain.MachineEntry, m.Name.String()), text,
+		func(text []byte) ([]byte, error) { return config.EditMachine(text, m) })
 }
 
 // LoadMachine reads a Machine.
@@ -116,17 +117,18 @@ func (s *Store) LoadMachineVersion(name domain.MachineName) (domain.Machine, str
 
 // LoadMachineFile reads a Machine, its file as written and its version.
 func (s *Store) LoadMachineFile(name domain.MachineName) (_ domain.Machine, data []byte, version string, _ error) {
-	return loadNamed(s.path("machines", name.String(), machineFile), name.String(), config.ParseMachine,
+	return loadNamed(domain.MachineEntry, s.path("machines", name.String(), machineFile), name.String(), config.ParseMachine,
 		func(m domain.Machine) string { return m.Name.String() })
 }
 
 // save writes the file at path, which must exist, and returns its version:
 // text as written, if any, else what edit makes of the file. A file edit
-// leaves as it was is not written again.
-func (s *Store) save(path string, text []byte, edit func([]byte) ([]byte, error)) (string, error) {
+// leaves as it was is not written again. Without a file it fails with
+// missing.
+func (s *Store) save(path string, missing error, text []byte, edit func([]byte) ([]byte, error)) (string, error) {
 	current, err := atomicfile.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return "", fmt.Errorf("%s: %w", filepath.Base(filepath.Dir(path)), ErrNotFound)
+		return "", missing
 	}
 	if err != nil {
 		return "", err
@@ -148,7 +150,7 @@ func (s *Store) save(path string, text []byte, edit func([]byte) ([]byte, error)
 
 // DeleteMachine removes a Machine's directory.
 func (s *Store) DeleteMachine(name domain.MachineName) error {
-	return removeDir(s.path("machines", name.String()))
+	return removeDir(domain.MachineEntry, s.path("machines", name.String()))
 }
 
 // ListMachines loads every Machine, sorted by name. Files that cannot be
@@ -180,7 +182,8 @@ func (s *Store) CreateIdentity(id domain.Identity, text []byte) (string, error) 
 // file, as SaveMachine does.
 func (s *Store) SaveIdentity(id domain.Identity, text []byte) (string, error) {
 	path := s.path("identities", id.Name.String(), identityFile)
-	return s.save(path, text, func(text []byte) ([]byte, error) { return config.EditIdentity(text, id) })
+	return s.save(path, domain.NotFound(domain.IdentityEntry, id.Name.String()), text,
+		func(text []byte) ([]byte, error) { return config.EditIdentity(text, id) })
 }
 
 // LoadIdentity reads an Identity.
@@ -197,14 +200,14 @@ func (s *Store) LoadIdentityVersion(name domain.IdentityName) (domain.Identity, 
 
 // LoadIdentityFile reads an Identity, its file as written and its version.
 func (s *Store) LoadIdentityFile(name domain.IdentityName) (_ domain.Identity, data []byte, version string, _ error) {
-	return loadNamed(s.path("identities", name.String(), identityFile), name.String(), config.ParseIdentity,
+	return loadNamed(domain.IdentityEntry, s.path("identities", name.String(), identityFile), name.String(), config.ParseIdentity,
 		func(id domain.Identity) string { return id.Name.String() })
 }
 
 // DeleteIdentity removes an Identity's directory, including the directories
 // Cago manages for it.
 func (s *Store) DeleteIdentity(name domain.IdentityName) error {
-	return removeDir(s.path("identities", name.String()))
+	return removeDir(domain.IdentityEntry, s.path("identities", name.String()))
 }
 
 // ListIdentities loads every Identity, sorted by name.
@@ -239,7 +242,7 @@ func (s *Store) LoadTemplate(name domain.TemplateName) (domain.Template, error) 
 
 // LoadTemplateFile reads a user Template and its file as written.
 func (s *Store) LoadTemplateFile(name domain.TemplateName) (domain.Template, []byte, error) {
-	t, data, _, err := loadNamed(s.path("templates", name.String()+".yaml"), name.String(), config.ParseTemplate,
+	t, data, _, err := loadNamed(domain.TemplateEntry, s.path("templates", name.String()+".yaml"), name.String(), config.ParseTemplate,
 		func(t domain.Template) string { return t.Name.String() })
 	if err != nil {
 		return domain.Template{}, nil, err
@@ -251,14 +254,14 @@ func (s *Store) LoadTemplateFile(name domain.TemplateName) (domain.Template, []b
 func (s *Store) DeleteTemplate(name domain.TemplateName) error {
 	err := os.Remove(s.path("templates", name.String()+".yaml"))
 	if errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("template %s: %w", name, ErrNotFound)
+		return domain.NotFound(domain.TemplateEntry, name.String())
 	}
 	return err
 }
 
 // ListTemplates loads every user Template, sorted by name.
 func (s *Store) ListTemplates() (templates []domain.Template, problems []Problem) {
-	return listFiles(s.path("templates"), config.ParseTemplate, func(t domain.Template) string { return t.Name.String() })
+	return listFiles(domain.TemplateEntry, s.path("templates"), config.ParseTemplate, func(t domain.Template) string { return t.Name.String() })
 }
 
 // ConfigDir is the configuration directory the store keeps its files in.
@@ -282,7 +285,8 @@ func (s *Store) SaveSettings(settings domain.Settings, text []byte) (string, err
 		data = config.Normalize(data)
 		return written(data, writeAtomic(path, data))
 	}
-	return s.save(path, text, func(text []byte) ([]byte, error) { return config.EditSettings(text, settings) })
+	return s.save(path, fmt.Errorf("%s: %w", settingsFile, ErrNotFound), text,
+		func(text []byte) ([]byte, error) { return config.EditSettings(text, settings) })
 }
 
 // LoadSettings reads settings.yaml; without one, the settings are the
@@ -337,7 +341,7 @@ func written(data []byte, err error) (string, error) {
 
 // ListTools lists the user's Tool definitions in tools/, by name.
 func (s *Store) ListTools() (tools []domain.ToolDefinition, problems []Problem) {
-	return listFiles(s.path("tools"), config.ParseTool, func(d domain.ToolDefinition) string { return d.Name.String() })
+	return listFiles(domain.ToolEntry, s.path("tools"), config.ParseTool, func(d domain.ToolDefinition) string { return d.Name.String() })
 }
 
 func (s *Store) path(elem ...string) string {
@@ -366,12 +370,13 @@ func writeAtomic(path string, data []byte) error {
 }
 
 // loadNamed reads and parses the file at path, which must be named want, and
-// returns it with the file as written and its version.
-func loadNamed[T any](path, want string, parse func([]byte) (T, error), nameOf func(T) string) (_ T, data []byte, version string, _ error) {
+// returns it with the file as written and its version. Without a file, the
+// entry of kind named want is not found.
+func loadNamed[T any](kind domain.EntryKind, path, want string, parse func([]byte) (T, error), nameOf func(T) string) (_ T, data []byte, version string, _ error) {
 	var zero T
 	data, err := atomicfile.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return zero, nil, "", fmt.Errorf("%s: %w", want, ErrNotFound)
+		return zero, nil, "", domain.NotFound(kind, want)
 	}
 	if err != nil {
 		return zero, nil, "", err
@@ -386,9 +391,10 @@ func loadNamed[T any](path, want string, parse func([]byte) (T, error), nameOf f
 	return v, data, versionOf(data), nil
 }
 
-func removeDir(dir string) error {
+// removeDir removes dir, the directory of an entry of kind.
+func removeDir(kind domain.EntryKind, dir string) error {
 	if _, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("%s: %w", filepath.Base(dir), ErrNotFound)
+		return domain.NotFound(kind, filepath.Base(dir))
 	}
 	return os.RemoveAll(dir)
 }
@@ -416,7 +422,7 @@ func listDirs[T any](parent string, load func(dir string) (T, error), nameOf fun
 	return items, problems
 }
 
-func listFiles[T any](dir string, parse func([]byte) (T, error), nameOf func(T) string) (items []T, problems []Problem) {
+func listFiles[T any](kind domain.EntryKind, dir string, parse func([]byte) (T, error), nameOf func(T) string) (items []T, problems []Problem) {
 	entries, err := os.ReadDir(dir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
@@ -429,7 +435,7 @@ func listFiles[T any](dir string, parse func([]byte) (T, error), nameOf func(T) 
 		if e.IsDir() || !isYAML {
 			continue
 		}
-		v, _, _, err := loadNamed(filepath.Join(dir, e.Name()), base, parse, nameOf)
+		v, _, _, err := loadNamed(kind, filepath.Join(dir, e.Name()), base, parse, nameOf)
 		if err != nil {
 			problems = append(problems, Problem{Name: base, Err: err})
 			continue

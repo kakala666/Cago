@@ -46,6 +46,20 @@ func ParseSize(s string) (Size, error) {
 	return Size{}, &SizeError{Input: s}
 }
 
+// IsZeroSize reports whether s is a size of nothing, which ParseSize
+// refuses: zeros, alone ("0") or with a unit ("0GiB"). A size written so is
+// below the minimum, which Resources.Validate says better than SizeError.
+func IsZeroSize(s string) bool {
+	digits := s
+	for _, u := range sizeUnits {
+		if d, ok := strings.CutSuffix(s, u.suffix); ok {
+			digits = d
+			break
+		}
+	}
+	return digits != "" && strings.Trim(digits, "0") == ""
+}
+
 // MiB returns a size of n mebibytes.
 func MiB(n uint64) Size { return Size{bytes: n << 20} }
 

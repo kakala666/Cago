@@ -161,6 +161,51 @@ func TestDescribe_AnUnknownIdentityIsNamed(t *testing.T) {
 	assert.Equal(t, reason.Message(zh, gone, "work"), "work 不存在。")
 }
 
+// A Machine in the wrong status for an operation is said in a sentence of
+// its own for each status, not with the status's label put in one.
+func TestDescribe_MachineStateReadsAsASentence(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ status, en, zh string }{
+		{
+			"not-created",
+			"Machine x has never been started, so it has no disk to snapshot yet; start it once first.",
+			"机器 x 从未启动过，还没有可以拍快照的磁盘，请先启动一次。",
+		},
+		{"running", "Machine x is running; stop it first.", "机器 x 正在运行，请先停止它。"},
+		{"starting", "Machine x is starting; stop it once it has started.", "机器 x 正在启动，请等它启动后再停止。"},
+		{"stopping", "Machine x is stopping; try again once it has stopped.", "机器 x 正在停止，请等它停止后再试。"},
+		{"broken", "Machine x is broken; this needs it stopped.", "机器 x 已损坏，此操作需要机器处于停止状态。"},
+		// From a newer cagod.
+		{"paused", "This needs machine x to be stopped.", "此操作需要机器 x 处于停止状态。"},
+	} {
+		err := apiError(t, codes.FailedPrecondition, "machine x is "+tc.status, "machine-state",
+			map[string]string{"machine": "x", "status": tc.status})
+		assert.Equal(t, reason.Describe(en, err, "x"), tc.en)
+		assert.Equal(t, reason.Describe(zh, err, "x"), tc.zh)
+	}
+}
+
+// What does not exist is said by its kind, not taken for what the user
+// named first: a Snapshot is no Machine.
+func TestDescribe_NotFoundSaysWhatIsMissing(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ kind, en, zh string }{
+		{"machine", "Machine nope does not exist.", "机器 nope 不存在。"},
+		{"identity", "Identity nope does not exist.", "身份 nope 不存在。"},
+		{"snapshot", "Snapshot nope does not exist.", "快照 nope 不存在。"},
+		{"template", "Template nope does not exist.", "模板 nope 不存在。"},
+		{"tool", "Tool nope does not exist.", "工具 nope 不存在。"},
+		{"secret", "Secret nope does not exist.", "机密 nope 不存在。"},
+	} {
+		err := apiError(t, codes.NotFound, tc.kind+" nope: not found", "not-found", map[string]string{"kind": tc.kind, "name": "nope"})
+		assert.Equal(t, reason.Describe(en, err, "work"), tc.en)
+		assert.Equal(t, reason.Describe(zh, err, "work"), tc.zh)
+	}
+	// A kind from a newer cagod: what the user named, as before.
+	newer := apiError(t, codes.NotFound, "volume nope: not found", "not-found", map[string]string{"kind": "volume", "name": "nope"})
+	assert.Equal(t, reason.Describe(en, newer, "work"), "work does not exist.")
+}
+
 func TestDescribe_StartsWithTheFieldForTheCLI(t *testing.T) {
 	t.Parallel()
 	err := apiError(t, codes.InvalidArgument, "mounts[1]: mount conflict", "mount/duplicate",
