@@ -152,9 +152,9 @@ func New(cfg Config) (*Network, error) {
 	if mode == domain.EgressDirect {
 		// UDP and ICMP cannot go through a proxy, so only the Direct mode
 		// forwards them; otherwise the stack drops them.
-		log := newRateLog(o.now, 10*time.Second)
+		log := newRateLog(o.log, o.now, 10*time.Second)
 		n.udp = newUDPForwarder(&n.wg, s, n.host, o, &n.stats, log, newGuestQueue(ctx, &n.wg))
-		s.SetTransportProtocolHandler(udp.ProtocolNumber, udp.NewForwarder(s, n.udp.handle).HandlePacket)
+		s.SetTransportProtocolHandler(udp.ProtocolNumber, n.udp.handlePacket(udp.NewForwarder(s, n.udp.handle)))
 		n.wg.Go(func() { n.udp.reapEvery(ctx, o.udpIdle/4) })
 		n.ping = newPingForwarder(ctx, &n.wg, s, o, &n.stats, log, newGuestQueue(ctx, &n.wg))
 		s.SetTransportProtocolHandler(icmp.ProtocolNumber4, n.ping.handle)
