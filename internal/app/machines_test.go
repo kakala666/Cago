@@ -393,6 +393,99 @@ func TestListMachines_IncludesStatus(t *testing.T) {
 	assert.DeepEqual(t, got, []string{"alpha=not-created", "beta=running"})
 }
 
+// statusOf is the named Machine's status as ListMachines lists it.
+func statusOf(t *testing.T, svc *app.Service, name string) app.Status {
+	t.Helper()
+	list, _, err := svc.ListMachines(t.Context())
+	assert.NilError(t, err)
+	for _, s := range list {
+		if s.Machine.Name.String() == name {
+			return s.Status
+		}
+	}
+	t.Fatalf("%s is not listed", name)
+	return ""
+}
+
+// While a Machine starts or stops, the Runtime may see it half up or half
+// down (Lima reports it broken): ListMachines says what is going on instead.
+func TestListMachines_ReportsAStartOrStopInProgress(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	ctx := t.Context()
+	must(h.svc.CreateMachine(ctx, app.CreateMachineRequest{Name: "work"}))
+	var during app.Status
+	h.runtime.Meanwhile(func() { during = statusOf(t, h.svc, "work") })
+
+	assert.NilError(t, h.svc.StartMachine(ctx, "work"))
+	assert.Equal(t, during, app.StatusStarting)
+	assert.Equal(t, statusOf(t, h.svc, "work"), app.StatusRunning)
+
+	assert.NilError(t, h.svc.StopMachine(ctx, "work"))
+	assert.Equal(t, during, app.StatusStopping)
+	assert.Equal(t, statusOf(t, h.svc, "work"), app.StatusStopped)
+
+	h.runtime.Meanwhile(nil)
+	assert.NilError(t, h.svc.StartMachine(ctx, "work"))
+	h.runtime.Meanwhile(func() { during = statusOf(t, h.svc, "work") })
+	assert.NilError(t, h.svc.DeleteMachine(ctx, "work"))
+	assert.Equal(t, during, app.StatusStopping, "a delete stops a running Machine first")
+}
+
+func TestListMachines_AFailedStartIsNoLongerInProgress(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	ctx := t.Context()
+	must(h.svc.CreateMachine(ctx, app.CreateMachineRequest{Name: "work"}))
+	var during app.Status
+	h.runtime.Meanwhile(func() { during = statusOf(t, h.svc, "work") })
+	h.runtime.FailStart(errors.New("qemu exited"))
+
+	assert.ErrorContains(t, h.svc.StartMachine(ctx, "work"), "qemu exited")
+
+	assert.Equal(t, during, app.StatusStarting)
+	assert.Equal(t, statusOf(t, h.svc, "work"), app.StatusNotCreated)
+}
+
+func TestListMachines_AStartThatPanicsIsNoLongerInProgress(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	ctx := t.Context()
+	must(h.svc.CreateMachine(ctx, app.CreateMachineRequest{Name: "work"}))
+	h.runtime.Meanwhile(func() { panic("runtime bug") })
+
+	func() {
+		defer func() { assert.Equal(t, recover(), "runtime bug") }()
+		_ = h.svc.StartMachine(ctx, "work")
+	}()
+
+	h.runtime.Meanwhile(nil)
+	assert.Equal(t, statusOf(t, h.svc, "work"), app.StatusNotCreated)
+}
+
+// Two starts of one Machine may overlap (the Runtime runs them one after
+// the other): it is starting until both have ended.
+func TestListMachines_OverlappingStartsEndTogether(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	ctx := t.Context()
+	must(h.svc.CreateMachine(ctx, app.CreateMachineRequest{Name: "work"}))
+	inner := make(chan app.Status, 1)
+	first := true
+	h.runtime.Meanwhile(func() {
+		if first {
+			first = false
+			assert.NilError(t, h.svc.StartMachine(ctx, "work"))
+			inner <- statusOf(t, h.svc, "work")
+		}
+	})
+
+	assert.NilError(t, h.svc.StartMachine(ctx, "work"))
+
+	assert.Equal(t, <-inner, app.StatusStarting, "the first start has not ended yet")
+	assert.Equal(t, statusOf(t, h.svc, "work"), app.StatusRunning)
+}
+
 // The download cache keeps only what new Machines would download: both
 // kinds of image, from the mirrors and from their own location.
 func TestPruneImages_KeepsWhatNewMachinesWouldDownload(t *testing.T) {

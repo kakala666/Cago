@@ -27,6 +27,7 @@ type Runtime struct {
 	moves    [][2]string
 	startErr error
 	progress []app.StartProgress
+	meanwhile func()
 	changes  []machineChange
 	changed  chan struct{} // wakes Watch
 }
@@ -134,9 +135,47 @@ func (r *Runtime) ReportOnStart(steps ...app.StartProgress) {
 	r.progress = steps
 }
 
-// Start reports the progress set with ReportOnStart, then records spec and
-// marks the Machine running, unless FailStart was set.
+// Meanwhile makes every later Start and Stop call f before they do anything
+// else, with the Machine reported broken while f runs: as Lima reports one
+// whose host agent is coming up or going away.
+func (r *Runtime) Meanwhile(f func()) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.meanwhile = f
+}
+
+// during runs the function set with Meanwhile, if any.
+func (r *Runtime) during(name domain.MachineName) {
+	r.mu.Lock()
+	f := r.meanwhile
+	if f == nil {
+		r.mu.Unlock()
+		return
+	}
+	inst, ok := r.machines[name]
+	if !ok {
+		inst = &instance{status: app.StatusNotCreated}
+		r.machines[name] = inst
+	}
+	before := inst.status
+	inst.status = app.StatusBroken
+	r.mu.Unlock()
+	defer func() {
+		r.mu.Lock()
+		inst.status = before
+		if !ok {
+			delete(r.machines, name)
+		}
+		r.mu.Unlock()
+	}()
+	f()
+}
+
+// Start runs the function set with Meanwhile and reports the progress set
+// with ReportOnStart, then records spec and marks the Machine running,
+// unless FailStart was set.
 func (r *Runtime) Start(_ context.Context, spec app.MachineSpec, progress func(app.StartProgress)) error {
+	r.during(spec.Machine.Name)
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for _, p := range r.progress {
@@ -154,8 +193,10 @@ func (r *Runtime) Start(_ context.Context, spec app.MachineSpec, progress func(a
 	return nil
 }
 
-// Stop marks a created Machine stopped.
+// Stop runs the function set with Meanwhile, then marks a created Machine
+// stopped.
 func (r *Runtime) Stop(_ context.Context, name domain.MachineName) error {
+	r.during(name)
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if inst, ok := r.machines[name]; ok {

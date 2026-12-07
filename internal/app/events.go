@@ -276,10 +276,18 @@ func (s *Service) Subscribe(name string) (*Subscription, error) {
 }
 
 // transition publishes from, runs op and publishes to; if op fails, it
-// publishes the state the Machine was left in, with the error.
-func (s *Service) transition(ctx context.Context, name domain.MachineName, from, to MachineState, op func() error) error {
-	s.publish(name, from, nil)
-	if err := op(); err != nil {
+// publishes the state the Machine was left in, with the error. From just
+// before from is published until op has returned (or panicked), ListMachines
+// reports the Machine as doing, not as the Runtime sees it; so a subscriber
+// that reads the list again on an event never sees the Runtime's view of a
+// VM half up or half down.
+func (s *Service) transition(ctx context.Context, name domain.MachineName, doing Status, from, to MachineState, op func() error) error {
+	err := func() error {
+		defer s.busy.begin(name, doing)()
+		s.publish(name, from, nil)
+		return op()
+	}()
+	if err != nil {
 		s.publish(name, s.state(ctx, name), err)
 		return err
 	}
@@ -302,6 +310,45 @@ func (s *Service) state(ctx context.Context, name domain.MachineName) MachineSta
 	default:
 		return MachineBroken
 	}
+}
+
+// busy tracks the starts and stops in progress. One Machine may have
+// several at once: the Runtime runs them one after the other, and the
+// Machine is reported as doing the first begun until it ends.
+type busy struct {
+	mu  sync.Mutex
+	ops map[domain.MachineName][]*Status
+}
+
+// begin records that the Machine is doing st and returns what ends it.
+func (b *busy) begin(name domain.MachineName, st Status) (end func()) {
+	op := &st
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.ops == nil {
+		b.ops = map[domain.MachineName][]*Status{}
+	}
+	b.ops[name] = append(b.ops[name], op)
+	return func() {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		ops := slices.DeleteFunc(b.ops[name], func(o *Status) bool { return o == op })
+		if len(ops) == 0 {
+			delete(b.ops, name)
+			return
+		}
+		b.ops[name] = ops
+	}
+}
+
+// doing is what the Machine is doing, if a start or stop is in progress.
+func (b *busy) doing(name domain.MachineName) (Status, bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if ops := b.ops[name]; len(ops) > 0 {
+		return *ops[0], true
+	}
+	return "", false
 }
 
 func (s *Service) publish(name domain.MachineName, state MachineState, err error) {
