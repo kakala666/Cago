@@ -87,6 +87,8 @@ export interface FakeOptions {
   storageSize?: number | null;
   /** How long measuring the storage takes, in milliseconds. */
   planStorageMs?: number;
+  /** cagod is too old to plan a storage move: the plan says only from where to where. */
+  noStoragePlan?: boolean;
   /** The Host Checks' results; by default, every check passes. */
   hostChecks?: HostCheck[];
   /** The Machines' Snapshots; none by default. */
@@ -1095,6 +1097,9 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
           );
         });
         const from = settings.storageDir;
+        if (opts.noStoragePlan === true) {
+          return { from, to: dir, planned: false, sameDisk: false, size: 0, measured: false };
+        }
         const lower = (p: string) => p.toLowerCase();
         if (lower(dir) === lower(from)) {
           throw new ApiError("storage-same", `The storage is already in ${from}.`);
@@ -1112,6 +1117,7 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
         return {
           from,
           to: dir,
+          planned: true,
           sameDisk,
           size: sameDisk || size === null ? 0 : size,
           measured: !sameDisk && size !== null,

@@ -102,6 +102,15 @@ service CagoService {
   // SetSecret returned. A cagod older than it answers UNIMPLEMENTED: the
   // status is then unknown, not "not set".
   rpc GetSecretStatus(GetSecretStatusRequest) returns (GetSecretStatusResponse);
+
+  // PlanStorageMove says what MoveStorage would do with a directory,
+  // without doing it: rename the storage (the same disk) or copy it, and
+  // how much. It refuses a directory as MoveStorage does (reasons
+  // storage-same, storage-inside, storage-occupied, storage-read-only,
+  // storage-no-space). Canceling it stops the measuring. A cagod older
+  // than it answers UNIMPLEMENTED: the move is then confirmed without
+  // knowing that.
+  rpc PlanStorageMove(PlanStorageMoveRequest) returns (PlanStorageMoveResponse);
 }
 
 message GetVersionRequest {}
@@ -707,4 +716,23 @@ message GetSecretStatusResponse {
 message SecretStatus {
   string name = 1;
   bool set = 2;
+}
+
+message PlanStorageMoveRequest {
+  string dir = 1; // an absolute host directory
+}
+
+message PlanStorageMoveResponse {
+  // Where the storage is now, and the folder it would go to.
+  string from = 1;
+  string to = 2;
+  // The storage would be renamed, which is done at once; otherwise it is
+  // copied, which takes as long as size needs.
+  bool same_disk = 3;
+  // How many bytes a copy writes, if measured: the sizes of the files, not
+  // the space they take.
+  int64 size = 4;
+  // size is known: measuring gives up on what it cannot read, and after a
+  // while.
+  bool measured = 5;
 }

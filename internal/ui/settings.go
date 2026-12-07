@@ -34,13 +34,12 @@ type FolderPicker interface {
 type SettingsService struct {
 	b      *Backend
 	folder FolderPicker
-	disks  storageDisks
 }
 
 // NewSettingsService returns the settings service on b, choosing folders
 // with folder.
 func NewSettingsService(b *Backend, folder FolderPicker) *SettingsService {
-	return &SettingsService{b: b, folder: folder, disks: systemDisks()}
+	return &SettingsService{b: b, folder: folder}
 }
 
 // Get returns the settings.

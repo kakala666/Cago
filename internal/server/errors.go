@@ -184,8 +184,12 @@ func classify(err error) classified {
 		}}
 	case errors.As(err, &storageMove):
 		metadata := map[string]string{"storage": storageMove.Storage.String(), "target": storageMove.Target.String()}
-		if storageMove.Reason == domain.StorageMoveOccupied {
+		switch storageMove.Reason {
+		case domain.StorageMoveOccupied:
 			metadata["occupied"] = storageMove.Occupied.String()
+		case domain.StorageMoveNoSpace:
+			metadata["needed"] = domain.ByteText(storageMove.Needed)
+			metadata["free"] = domain.ByteText(storageMove.Free)
 		}
 		return invalid(string(storageMove.Reason), metadata)
 	case errors.As(err, &storageChange):

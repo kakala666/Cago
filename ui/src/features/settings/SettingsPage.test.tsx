@@ -121,6 +121,29 @@ describe("the settings page", () => {
     expect(dialog).not.toHaveTextContent(/copied/);
   });
 
+  it("asks all the same when cagod is too old to plan the move", async () => {
+    const { user, fake } = await renderApp("/settings", {
+      machines: stopped,
+      settings: { imageMirrors: [], storageDir: "C:\\Users\\me\\.cago" },
+      chosenFolder: "D:\\CagoData",
+      noStoragePlan: true,
+    });
+    await mirrorsField();
+    await user.click(within(storageSection()).getByRole("button", { name: "Move…" }));
+
+    const dialog = await screen.findByRole("alertdialog", { name: "Move the storage?" });
+    expect(
+      await within(dialog).findByText(
+        "On the same disk the files are renamed; on another they are copied, which can take a while.",
+      ),
+    ).toBeInTheDocument();
+    expect(dialog).toHaveTextContent("D:\\CagoData");
+    await user.click(within(dialog).getByRole("button", { name: "Move" }));
+    await waitFor(() => {
+      expect(fake.settings().storageDir).toBe("D:\\CagoData");
+    });
+  });
+
   it("says only from where to where when the size is not known", async () => {
     const { user } = await renderApp("/settings", {
       machines: stopped,

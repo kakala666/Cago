@@ -327,6 +327,17 @@ func (s *Server) MoveStorage(ctx context.Context, req *cagov1.MoveStorageRequest
 	return &cagov1.MoveStorageResponse{}, toStatus(s.svc.MoveStorage(ctx, req.GetDir()))
 }
 
+// PlanStorageMove says what MoveStorage would do with a directory.
+func (s *Server) PlanStorageMove(ctx context.Context, req *cagov1.PlanStorageMoveRequest) (*cagov1.PlanStorageMoveResponse, error) {
+	plan, err := s.svc.PlanStorageMove(ctx, req.GetDir())
+	if err != nil {
+		return nil, toStatus(err)
+	}
+	return &cagov1.PlanStorageMoveResponse{
+		From: plan.From.String(), To: plan.To.String(), SameDisk: plan.SameDisk, Size: plan.Size, Measured: plan.Measured,
+	}, nil
+}
+
 // GetSettings returns settings.yaml, as written, and the storage directory.
 func (s *Server) GetSettings(ctx context.Context, _ *cagov1.GetSettingsRequest) (*cagov1.GetSettingsResponse, error) {
 	data, storage, version, err := s.svc.SettingsFile(ctx)

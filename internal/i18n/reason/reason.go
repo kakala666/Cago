@@ -153,6 +153,8 @@ var reasonArgs = map[string][]string{
 	"storage-same":                 {"storage"},
 	"storage-inside":               {"target", "storage"},
 	"storage-occupied":             {"occupied"},
+	"storage-read-only":            {"target"},
+	"storage-no-space":             {"needed", "target", "free"},
 	"missing-secret":               {"name", "origin", "owner"},
 	"insufficient-memory":          {"machine", "needed", "available"},
 	"snapshot-note":                {"snapshot", "machine"},

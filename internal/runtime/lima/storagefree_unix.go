@@ -3,7 +3,7 @@
 
 //go:build !windows
 
-package ui
+package lima
 
 import "golang.org/x/sys/unix"
 

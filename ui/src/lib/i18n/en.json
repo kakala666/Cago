@@ -633,6 +633,7 @@
         "rename": "Both are on the same disk: the files are renamed, which takes a moment.",
         "copy": "They are on different disks: about {{size}} is copied, which can take a while.",
         "copyUnmeasured": "They are on different disks: everything is copied, which can take a while.",
+        "unplanned": "On the same disk the files are renamed; on another they are copied, which can take a while.",
         "noStart": "No machine can start until the move is done.",
         "move": "Move",
         "cancel": "Cancel"

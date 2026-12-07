@@ -1140,6 +1140,12 @@ export interface StorageMove {
     "to": string;
 
     /**
+     * Planned: cagod said what the move does, in SameDisk, Size and
+     * Measured; a cagod older than that cannot.
+     */
+    "planned": boolean;
+
+    /**
      * SameDisk: the storage would be renamed, which is done at once;
      * otherwise it is copied, which takes as long as Size needs.
      */

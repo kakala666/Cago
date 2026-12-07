@@ -51,7 +51,7 @@ func TestMoveStorage(t *testing.T) {
 	writeFile(t, filepath.Join(from, "images", "download", "x"), "image")
 	writeFile(t, filepath.Join(from, "settings.yaml"), "stays")
 
-	assert.NilError(t, moveStorage(from, to))
+	assert.NilError(t, systemDisks().move(t.Context(), from, to))
 
 	assert.Equal(t, readFile(t, filepath.Join(to, "lima", "work", "disk")), "disk data")
 	assert.Equal(t, readFile(t, filepath.Join(to, "images", "download", "x")), "image")
@@ -62,14 +62,14 @@ func TestMoveStorage(t *testing.T) {
 	assert.Equal(t, readFile(t, filepath.Join(from, "settings.yaml")), "stays", "only the storage moves")
 
 	// Nothing to move yet (no Machine ever started): fine.
-	assert.NilError(t, moveStorage(t.TempDir(), filepath.Join(t.TempDir(), "empty")))
+	assert.NilError(t, systemDisks().move(t.Context(), t.TempDir(), filepath.Join(t.TempDir(), "empty")))
 
 	// Never over what is already there.
 	taken := t.TempDir()
 	writeFile(t, filepath.Join(taken, "lima", "other"), "someone's")
 	writeFile(t, filepath.Join(to, "lima", "work", "disk"), "disk data")
 	var moveErr *domain.StorageMoveError
-	assert.Assert(t, errors.As(moveStorage(to, taken), &moveErr))
+	assert.Assert(t, errors.As(systemDisks().move(t.Context(), to, taken), &moveErr))
 	assert.Equal(t, moveErr.Reason, domain.StorageMoveOccupied)
 	assert.Equal(t, moveErr.Occupied.String(), filepath.Join(taken, "lima"))
 	assert.Equal(t, readFile(t, filepath.Join(to, "lima", "work", "disk")), "disk data", "nothing moved")
@@ -106,7 +106,7 @@ func TestMoveStorage_RefusesThroughLinks(t *testing.T) {
 		filepath.Join(self, "lima", "new"):  domain.StorageMoveInside,
 		filepath.Join(inner, "new", "more"): domain.StorageMoveInside,
 	} {
-		err := moveStorage(from, to)
+		err := systemDisks().move(t.Context(), from, to)
 		var moveErr *domain.StorageMoveError
 		assert.Assert(t, errors.As(err, &moveErr), "%s: got %v", to, err)
 		assert.Equal(t, moveErr.Reason, reason, to)

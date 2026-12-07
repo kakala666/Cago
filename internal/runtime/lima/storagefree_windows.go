@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright The Cago Authors
 // SPDX-License-Identifier: Apache-2.0
 
-package ui
+package lima
 
 import "golang.org/x/sys/windows"
 

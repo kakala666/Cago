@@ -99,6 +99,9 @@ type Runtime interface {
 	// MoveStorage moves the images and the Machines' disks from one storage
 	// directory to another, while no Machine runs.
 	MoveStorage(ctx context.Context, from, to string) error
+	// PlanStorageMove says what MoveStorage would do, with the same checks
+	// of to, without doing it; it leaves From and To unset.
+	PlanStorageMove(ctx context.Context, from, to string) (StorageMovePlan, error)
 	// Usage is what the Machine uses of the host: nothing for a Machine
 	// without a VM.
 	Usage(ctx context.Context, name domain.MachineName) (MachineUsage, error)
