@@ -4,49 +4,11 @@
 package cli
 
 import (
-	"maps"
-	"slices"
-	"strings"
-
 	"github.com/spf13/cobra"
 
 	cagov1 "github.com/kakala666/cago/api/gen/cago/v1"
+	"github.com/kakala666/cago/internal/i18n/reason"
 )
-
-// checkArgs lists, for each Host Check reason this CLI knows, the details
-// its message takes in order. Its message key is "check." + reason. The
-// reasons are domain.HostCheckReason's, which the CLI cannot import (it talks
-// to cagod only over the API); TestDoctor_DescribesEveryReason keeps the two
-// in step.
-var checkArgs = map[string][]string{
-	// Windows
-	"whpx/ok":            nil,
-	"whpx/not-enabled":   nil,
-	"whpx/no-hypervisor": nil,
-	"whpx/unknown":       {"error"},
-
-	// Where Cago brings its own QEMU (Windows)
-	"cagos-qemu/ok":         {"dir"},
-	"cagos-qemu/missing":    {"dir"},
-	"cagos-qemu/incomplete": {"dir", "missing"},
-
-	// Linux
-	"qemu/ok":                       {"binary", "version"},
-	"qemu/missing":                  {"binary"},
-	"qemu/too-old":                  {"binary", "version", "minimum"},
-	"qemu/unknown-version":          {"binary", "minimum"},
-	"kvm/ok":                        nil,
-	"kvm/no-access":                 nil,
-	"kvm/missing":                   nil,
-	"kvm/error":                     {"error"},
-	"virtiofsd/ok":                  nil,
-	"virtiofsd/apparmor":            {"error"},
-	"virtiofsd/sandbox":             {"error"},
-	"virtiofsd/missing":             {"error"},
-	"secret-service/ok":             nil,
-	"secret-service/no-session-bus": {"error"},
-	"secret-service/missing":        nil,
-}
 
 // doctorCmd shows the Host Checks; it fails if any check failed.
 func (c *cmdCtx) doctorCmd() *cobra.Command {
@@ -81,7 +43,7 @@ func (c *cmdCtx) showChecks(checks []*cagov1.HostCheck) {
 			warned++
 		}
 		c.printf(c.env.Stdout, "[%s] %s\n", c.checkStatus(check.GetStatus()),
-			c.p.T("doctor.line", c.checkName(check.GetName()), c.checkMessage(check)))
+			c.p.T("doctor.line", reason.CheckName(c.p, check.GetName()), reason.CheckMessage(c.p, check)))
 		if len(check.GetFix()) > 0 {
 			c.printf(c.env.Stdout, "    %s\n", c.p.T("doctor.fix"))
 			for _, f := range check.GetFix() {
@@ -112,34 +74,4 @@ func (c *cmdCtx) checkStatus(s cagov1.HostCheckStatus) string {
 	default:
 		return c.p.T("status.unknown")
 	}
-}
-
-// checkName is the check's display name, its code if this CLI does not know it.
-func (c *cmdCtx) checkName(name string) string {
-	if title := c.p.Raw("check.name." + name); title != "" {
-		return title
-	}
-	return name
-}
-
-// checkMessage describes the outcome. A reason this CLI does not know (from
-// a newer cagod) is shown as is, with its details.
-func (c *cmdCtx) checkMessage(check *cagov1.HostCheck) string {
-	details := check.GetDetails()
-	names, known := checkArgs[check.GetReason()]
-	if !known {
-		var pairs []string
-		for _, k := range slices.Sorted(maps.Keys(details)) {
-			pairs = append(pairs, k+"="+details[k])
-		}
-		if len(pairs) == 0 {
-			return check.GetReason()
-		}
-		return check.GetReason() + " (" + strings.Join(pairs, ", ") + ")"
-	}
-	a := make([]any, len(names))
-	for i, n := range names {
-		a[i] = details[n]
-	}
-	return c.p.T("check."+check.GetReason(), a...)
 }

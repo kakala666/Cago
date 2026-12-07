@@ -9,6 +9,7 @@ package cli
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"slices"
 
@@ -17,6 +18,7 @@ import (
 	cagov1 "github.com/kakala666/cago/api/gen/cago/v1"
 	"github.com/kakala666/cago/internal/client"
 	"github.com/kakala666/cago/internal/i18n"
+	"github.com/kakala666/cago/internal/i18n/reason"
 )
 
 // Terminal controls the caller's terminal for interactive commands.
@@ -160,12 +162,12 @@ func (c *cmdCtx) call(subject string, f func(cagov1.CagoServiceClient) error) er
 }
 
 func (c *cmdCtx) fail(err error, subject string) {
-	c.printf(c.env.Stderr, "%s\n", c.describe(err, subject))
+	c.printf(c.env.Stderr, "%s\n", reason.Describe(c.p, err, subject))
 	c.code = exitError
 }
 
 func (c *cmdCtx) printf(w io.Writer, format string, a ...any) {
-	_, _ = io.WriteString(w, sprintf(format, a...))
+	_, _ = fmt.Fprintf(w, format, a...)
 }
 
 func (c *cmdCtx) say(key string, a ...any) {
