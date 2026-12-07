@@ -77,6 +77,66 @@ export interface Failure {
 }
 
 /**
+ * HostCheck is one Host Check, as `cago doctor` shows it: its texts come
+ * from internal/i18n, as the CLI's do.
+ */
+export interface HostCheck {
+    /**
+     * Name is the code of what was checked, e.g. "qemu".
+     */
+    "name": string;
+
+    /**
+     * Title is its display name, localized.
+     */
+    "title": string;
+    "status": HostCheckStatus;
+
+    /**
+     * Message describes the outcome, localized.
+     */
+    "message": string;
+
+    /**
+     * Fixes are commands that fix a warning or failure, for the user to
+     * pick the one for their system.
+     */
+    "fixes": HostFix[] | null;
+}
+
+/**
+ * HostCheckStatus is how a Host Check came out.
+ */
+export enum HostCheckStatus {
+    /**
+     * The Go zero value for the underlying type of the enum.
+     */
+    $zero = "",
+
+    /**
+     * The outcomes of a Host Check: a failure keeps Machines from running; a
+     * warning does not, but something may not work as well as it could.
+     */
+    HostCheckPassed = "pass",
+    HostCheckWarning = "warn",
+    HostCheckFailed = "fail",
+
+    /**
+     * HostCheckUnknown: an outcome this UI does not know, from a newer cagod.
+     */
+    HostCheckUnknown = "unknown",
+};
+
+/**
+ * HostFix is a command that fixes a Host Check, and where it applies
+ * (e.g. "Debian, Ubuntu"). Neither is translated.
+ */
+export interface HostFix {
+    "label": string;
+    "command": string;
+}
+
+/**
  * MachineRow is one Machine in the machine list.
  */
 export interface MachineRow {
