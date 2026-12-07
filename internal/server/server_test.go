@@ -66,6 +66,9 @@ func TestVersion(t *testing.T) {
 	assert.NilError(t, err)
 	assert.Equal(t, v.GetCago(), "1.2.3")
 	assert.Equal(t, v.GetLima(), "2.0.0")
+	// What a Machine that follows the host gets: apptest.Host's.
+	assert.Equal(t, v.GetHostLanguage(), "zh_CN.UTF-8")
+	assert.Equal(t, v.GetHostTimezone(), "Asia/Shanghai")
 }
 
 func TestCheckHost(t *testing.T) {

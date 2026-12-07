@@ -423,9 +423,15 @@ func (*GetVersionRequest) Descriptor() ([]byte, []int) {
 }
 
 type GetVersionResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Cago          string                 `protobuf:"bytes,1,opt,name=cago,proto3" json:"cago,omitempty"`
-	Lima          string                 `protobuf:"bytes,2,opt,name=lima,proto3" json:"lima,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Cago  string                 `protobuf:"bytes,1,opt,name=cago,proto3" json:"cago,omitempty"`
+	Lima  string                 `protobuf:"bytes,2,opt,name=lima,proto3" json:"lima,omitempty"`
+	// The host's language (e.g. "zh_CN.UTF-8") and time zone (e.g.
+	// "Asia/Shanghai") as cagod detected them when it started: what a Machine
+	// that follows the host gets. Empty when cagod could not tell; the
+	// Machine then keeps its image's default.
+	HostLanguage  string `protobuf:"bytes,3,opt,name=host_language,json=hostLanguage,proto3" json:"host_language,omitempty"`
+	HostTimezone  string `protobuf:"bytes,4,opt,name=host_timezone,json=hostTimezone,proto3" json:"host_timezone,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -470,6 +476,20 @@ func (x *GetVersionResponse) GetCago() string {
 func (x *GetVersionResponse) GetLima() string {
 	if x != nil {
 		return x.Lima
+	}
+	return ""
+}
+
+func (x *GetVersionResponse) GetHostLanguage() string {
+	if x != nil {
+		return x.HostLanguage
+	}
+	return ""
+}
+
+func (x *GetVersionResponse) GetHostTimezone() string {
+	if x != nil {
+		return x.HostTimezone
 	}
 	return ""
 }
@@ -4791,10 +4811,12 @@ var File_cago_v1_cago_proto protoreflect.FileDescriptor
 const file_cago_v1_cago_proto_rawDesc = "" +
 	"\n" +
 	"\x12cago/v1/cago.proto\x12\acago.v1\"\x13\n" +
-	"\x11GetVersionRequest\"<\n" +
+	"\x11GetVersionRequest\"\x86\x01\n" +
 	"\x12GetVersionResponse\x12\x12\n" +
 	"\x04cago\x18\x01 \x01(\tR\x04cago\x12\x12\n" +
-	"\x04lima\x18\x02 \x01(\tR\x04lima\"\x12\n" +
+	"\x04lima\x18\x02 \x01(\tR\x04lima\x12#\n" +
+	"\rhost_language\x18\x03 \x01(\tR\fhostLanguage\x12#\n" +
+	"\rhost_timezone\x18\x04 \x01(\tR\fhostTimezone\"\x12\n" +
 	"\x10CheckHostRequest\"?\n" +
 	"\x11CheckHostResponse\x12*\n" +
 	"\x06checks\x18\x01 \x03(\v2\x12.cago.v1.HostCheckR\x06checks\"\x84\x02\n" +
