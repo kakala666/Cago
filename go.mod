@@ -18,6 +18,7 @@ require (
 	al.essio.dev/pkg/shellescape v1.6.1
 	github.com/containers/gvisor-tap-vsock v0.9.0
 	github.com/godbus/dbus/v5 v5.2.2
+	github.com/mattn/go-runewidth v0.0.31
 	github.com/miekg/dns v1.1.73
 	github.com/spf13/cobra v1.10.2
 	github.com/wailsapp/wails/v3 v3.1.0
@@ -61,7 +62,6 @@ require (
 	github.com/kr/fs v0.1.0 // indirect
 	github.com/lima-vm/sshocker v0.3.11 // indirect
 	github.com/linuxkit/virtsock v0.0.0-20241009230534-cb6a20cc0422 // indirect
-	github.com/mattn/go-runewidth v0.0.31 // indirect
 	github.com/mattn/go-shellwords v1.0.17 // indirect
 	github.com/mdlayher/socket v0.8.0 // indirect
 	github.com/mdlayher/vsock v1.4.0 // indirect
