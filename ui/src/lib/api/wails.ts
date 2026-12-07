@@ -42,7 +42,7 @@ function isGoError(v: unknown): v is GoError {
   );
 }
 
-/** Turns a rejected call into an ApiError: internal/ui's Error arrives as the cause. */
+/** Turns a rejected call into an ApiError: internal/ui's ServiceError arrives as the cause. */
 function toApiError(e: unknown): ApiError {
   if (e instanceof Call.RuntimeError && isGoError(e.cause)) {
     return new ApiError(e.cause.code, e.cause.message, e.cause.field, e.cause.line);

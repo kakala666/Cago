@@ -170,7 +170,7 @@ func TestMachineConfig_InvalidFormValueNamesItsField(t *testing.T) {
 
 	_, err := r.s.SettingsToYAML(r.yamlOf(t, "work"), bad)
 
-	uiErr, ok := errors.AsType[*ui.Error](err)
+	uiErr, ok := errors.AsType[*ui.ServiceError](err)
 	assert.Assert(t, ok, "got %v", err)
 	assert.Equal(t, uiErr.Field, "resources.memory")
 	assert.Assert(t, is.Contains(uiErr.Message, "lots"))
@@ -183,7 +183,7 @@ func TestMachineConfig_YAMLSyntaxErrorNamesItsLine(t *testing.T) {
 
 	_, err := r.s.YAMLToSettings(broken)
 
-	uiErr, ok := errors.AsType[*ui.Error](err)
+	uiErr, ok := errors.AsType[*ui.ServiceError](err)
 	assert.Assert(t, ok, "got %v", err)
 	assert.Equal(t, uiErr.Code, "config-syntax")
 	assert.Assert(t, uiErr.Line >= 5, "line %d", uiErr.Line)
@@ -196,7 +196,7 @@ func TestMachineConfig_YAMLFieldErrorNamesFieldAndLine(t *testing.T) {
 
 	_, err := r.s.YAMLToSettings(text)
 
-	uiErr, ok := errors.AsType[*ui.Error](err)
+	uiErr, ok := errors.AsType[*ui.ServiceError](err)
 	assert.Assert(t, ok, "got %v", err)
 	assert.Equal(t, uiErr.Field, "resources.memory")
 	assert.Equal(t, uiErr.Line, lineOf(t, text, "memory: lots"))
@@ -228,7 +228,7 @@ func TestMachineConfig_SaveErrorNamesFieldAndLine(t *testing.T) {
 
 	_, err := r.s.SaveConfig(t.Context(), "work", text, "")
 
-	uiErr, ok := errors.AsType[*ui.Error](err)
+	uiErr, ok := errors.AsType[*ui.ServiceError](err)
 	assert.Assert(t, ok, "got %v", err)
 	assert.Equal(t, uiErr.Code, "resources")
 	assert.Equal(t, uiErr.Field, "resources.disk")
@@ -242,7 +242,7 @@ func TestMachineConfig_SaveSyntaxErrorNamesItsLine(t *testing.T) {
 
 	_, err := r.s.SaveConfig(t.Context(), "work", "apiVersion: cago/v1\nkind: Machine\nname: work\nenv: [\n", "")
 
-	uiErr, ok := errors.AsType[*ui.Error](err)
+	uiErr, ok := errors.AsType[*ui.ServiceError](err)
 	assert.Assert(t, ok, "got %v", err)
 	assert.Equal(t, uiErr.Code, "config-syntax")
 	assert.Assert(t, uiErr.Line >= 4, "line %d", uiErr.Line)
@@ -258,7 +258,7 @@ func TestMachineConfig_SaveRefusesAnotherName(t *testing.T) {
 
 	_, err = r.s.SaveConfig(t.Context(), "work", text, "")
 
-	uiErr, ok := errors.AsType[*ui.Error](err)
+	uiErr, ok := errors.AsType[*ui.ServiceError](err)
 	assert.Assert(t, ok, "got %v", err)
 	assert.Equal(t, uiErr.Code, ui.CodeRenamed)
 	assert.Equal(t, uiErr.Field, "name")

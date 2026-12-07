@@ -279,7 +279,7 @@ func (s *IdentityService) Save(ctx context.Context, name, text, version string) 
 	// overwrite another Identity.
 	local, localErr := config.ParseIdentity([]byte(text))
 	if localErr == nil && local.Name.String() != name {
-		return "", &Error{
+		return "", &ServiceError{
 			Code: CodeIdentityRenamed, Message: s.b.p.T("error.machine-renamed", name),
 			Field: "name", Line: config.FieldLine([]byte(text), "name"),
 		}

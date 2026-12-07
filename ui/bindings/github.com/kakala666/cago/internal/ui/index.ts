@@ -7,13 +7,15 @@ import * as IdentityService from "./identityservice.js";
 import * as MachineService from "./machineservice.js";
 import * as SettingsService from "./settingsservice.js";
 import * as SnapshotService from "./snapshotservice.js";
+import * as TemplateService from "./templateservice.js";
 export {
     AppService,
     HostCheckService,
     IdentityService,
     MachineService,
     SettingsService,
-    SnapshotService
+    SnapshotService,
+    TemplateService
 };
 
 export {
@@ -35,7 +37,6 @@ export type {
     Created,
     Egress,
     EnvVar,
-    Error,
     Failure,
     GitSettings,
     HostCheck,
@@ -56,6 +57,7 @@ export type {
     Mount,
     MountSync,
     MountSyncEvent,
+    NewMachineConfig,
     PortChangedEvent,
     PortForward,
     ReloadEvent,
@@ -64,11 +66,14 @@ export type {
     SSHSettings,
     Script,
     SecretChange,
+    ServiceError,
     Settings,
     Snapshot,
     SnapshotEvent,
     StartProgress,
     StartProgressEvent,
+    TemplateConfig,
+    TemplateMachine,
     ToolChoice,
     VersionMismatch
 } from "./models.js";

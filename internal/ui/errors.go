@@ -14,9 +14,9 @@ import (
 	"github.com/kakala666/cago/internal/i18n/reason"
 )
 
-// Error is how a service method fails, as the frontend receives it: Wails
+// ServiceError is how a service method fails, as the frontend receives it: Wails
 // passes it, marshalled to JSON, as the cause of the rejected promise.
-type Error struct {
+type ServiceError struct {
 	// Code is the reason code: cagod's for API errors, or one of the
 	// codes below.
 	Code string `json:"code"`
@@ -29,7 +29,7 @@ type Error struct {
 	Line int `json:"line,omitempty"`
 }
 
-func (e *Error) Error() string { return e.Message }
+func (e *ServiceError) Error() string { return e.Message }
 
 // Reason codes of errors that do not come from cagod's API.
 const (
@@ -59,36 +59,36 @@ const (
 	CodeConfigChanged = "config-changed"
 )
 
-// uiError turns err into an *Error with a message in b's language.
-func (b *Backend) uiError(err error) *Error {
+// uiError turns err into a *ServiceError with a message in b's language.
+func (b *Backend) uiError(err error) *ServiceError {
 	return b.uiErrorAbout(err, "")
 }
 
 // uiErrorAbout is uiError for an error about subject, what the user named,
 // such as a Machine.
-func (b *Backend) uiErrorAbout(err error, subject string) *Error {
-	if e, ok := errors.AsType[*Error](err); ok {
+func (b *Backend) uiErrorAbout(err error, subject string) *ServiceError {
+	if e, ok := errors.AsType[*ServiceError](err); ok {
 		return e
 	}
 	if _, ok := errors.AsType[*client.StartError](err); ok {
-		return &Error{Code: CodeCagodStart, Message: reason.Describe(b.p, err, subject)}
+		return &ServiceError{Code: CodeCagodStart, Message: reason.Describe(b.p, err, subject)}
 	}
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-		return &Error{Code: CodeCanceled, Message: b.p.T("error.generic", err.Error())}
+		return &ServiceError{Code: CodeCanceled, Message: b.p.T("error.generic", err.Error())}
 	}
 	st, ok := status.FromError(err)
 	if !ok {
-		return &Error{Code: CodeInternal, Message: b.p.T("error.generic", err.Error())}
+		return &ServiceError{Code: CodeInternal, Message: b.p.T("error.generic", err.Error())}
 	}
 	switch st.Code() {
 	case codes.Unavailable:
-		return &Error{Code: CodeCagodUnavailable, Message: b.p.T("error.cagod-unavailable")}
+		return &ServiceError{Code: CodeCagodUnavailable, Message: b.p.T("error.cagod-unavailable")}
 	case codes.Canceled, codes.DeadlineExceeded:
-		return &Error{Code: CodeCanceled, Message: b.p.T("error.generic", st.Message())}
+		return &ServiceError{Code: CodeCanceled, Message: b.p.T("error.generic", st.Message())}
 	}
 	code, field := reason.Code(err)
 	if code == "" {
 		code = CodeInternal
 	}
-	return &Error{Code: code, Message: reason.Describe(b.p, err, subject), Field: field}
+	return &ServiceError{Code: code, Message: reason.Describe(b.p, err, subject), Field: field}
 }

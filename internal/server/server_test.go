@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -396,6 +397,50 @@ func TestCatalogs(t *testing.T) {
 		}
 	}
 	assert.DeepEqual(t, preinstalled, []string{"cjk-fonts", "git", "node"})
+}
+
+func TestGetTemplateConfig(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	ctx := t.Context()
+
+	// A built-in Template, as its file has it: what it does not set stays out.
+	builtIn, err := e.client.GetTemplateConfig(ctx, &cagov1.GetTemplateConfigRequest{Name: "claude-code-dev"})
+	assert.NilError(t, err)
+	assert.Assert(t, builtIn.GetBuiltIn())
+	assert.Equal(t, builtIn.GetYaml(), apptest.TemplateYAML)
+
+	// A user's Template, as written, comments and all.
+	offline := "apiVersion: cago/v1\nkind: Template\nname: offline\n# no network\negress:\n  mode: offline\n"
+	writeTemplate(t, e, "offline", offline)
+	user, err := e.client.GetTemplateConfig(ctx, &cagov1.GetTemplateConfigRequest{Name: "offline"})
+	assert.NilError(t, err)
+	assert.Assert(t, !user.GetBuiltIn())
+	assert.Equal(t, user.GetYaml(), offline)
+
+	// A user's Template replaces the built-in one of the same name, as in ListTemplates.
+	mine := "apiVersion: cago/v1\nkind: Template\nname: claude-code-dev\ndescription: mine\ntools: [codex]\n"
+	writeTemplate(t, e, "claude-code-dev", mine)
+	replaced, err := e.client.GetTemplateConfig(ctx, &cagov1.GetTemplateConfigRequest{Name: "claude-code-dev"})
+	assert.NilError(t, err)
+	assert.Assert(t, !replaced.GetBuiltIn())
+	assert.Equal(t, replaced.GetYaml(), mine)
+
+	_, err = e.client.GetTemplateConfig(ctx, &cagov1.GetTemplateConfigRequest{Name: "ghost"})
+	code, info := errorInfo(t, err)
+	assert.Equal(t, code, codes.NotFound)
+	assert.Equal(t, info.GetReason(), "not-found")
+
+	_, err = e.client.GetTemplateConfig(ctx, &cagov1.GetTemplateConfigRequest{Name: "Not A Name"})
+	assert.Equal(t, status.Code(err), codes.InvalidArgument)
+}
+
+// writeTemplate writes a user Template's file as given.
+func writeTemplate(t *testing.T, e env, name, text string) {
+	t.Helper()
+	dir := filepath.Join(e.store.ConfigDir().String(), "templates")
+	assert.NilError(t, os.MkdirAll(dir, 0o755))
+	assert.NilError(t, os.WriteFile(filepath.Join(dir, name+".yaml"), []byte(text), 0o600))
 }
 
 func TestGetMachineTools(t *testing.T) {

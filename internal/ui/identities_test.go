@@ -126,7 +126,7 @@ func TestIdentityDetail_NotFound(t *testing.T) {
 
 	_, err := r.s.Detail(t.Context(), "ghost")
 
-	uiErr, ok := errors.AsType[*ui.Error](err)
+	uiErr, ok := errors.AsType[*ui.ServiceError](err)
 	assert.Assert(t, ok, "got %v", err)
 	assert.Equal(t, uiErr.Code, "not-found")
 	assert.Assert(t, strings.Contains(uiErr.Message, "ghost"), uiErr.Message)
@@ -188,14 +188,14 @@ func TestIdentityYAMLToSettings_Errors(t *testing.T) {
 	text := r.yamlOf(t, "work")
 
 	_, err := r.s.YAMLToSettings(strings.Replace(text, "ssh:", "ssh:\n  hostAgent: true", 1))
-	uiErr, ok := errors.AsType[*ui.Error](err)
+	uiErr, ok := errors.AsType[*ui.ServiceError](err)
 	assert.Assert(t, ok, "got %v", err)
 	assert.Equal(t, uiErr.Code, ui.CodeInvalidConfig)
 	assert.Equal(t, uiErr.Field, "ssh")
 	assert.Equal(t, uiErr.Line, lineOf(t, text, "ssh:"))
 
 	_, err = r.s.YAMLToSettings(text + "env: [\n")
-	uiErr, ok = errors.AsType[*ui.Error](err)
+	uiErr, ok = errors.AsType[*ui.ServiceError](err)
 	assert.Assert(t, ok, "got %v", err)
 	assert.Equal(t, uiErr.Code, ui.CodeConfigSyntax)
 	assert.Assert(t, uiErr.Line > 0)
@@ -203,7 +203,7 @@ func TestIdentityYAMLToSettings_Errors(t *testing.T) {
 	_, err = r.s.SettingsToYAML(text, ui.IdentitySettings{
 		SSH: ui.SSHSettings{Keys: []string{"relative/key"}, HostAgent: false},
 	})
-	uiErr, ok = errors.AsType[*ui.Error](err)
+	uiErr, ok = errors.AsType[*ui.ServiceError](err)
 	assert.Assert(t, ok, "got %v", err)
 	assert.Equal(t, uiErr.Field, "ssh.keys[0]")
 }
@@ -227,7 +227,7 @@ func TestIdentitySave(t *testing.T) {
 
 	// Saving again at the version read first: changed since.
 	_, err = r.s.Save(ctx, "work", text, cfg.Version)
-	uiErr, ok := errors.AsType[*ui.Error](err)
+	uiErr, ok := errors.AsType[*ui.ServiceError](err)
 	assert.Assert(t, ok, "got %v", err)
 	assert.Equal(t, uiErr.Code, ui.CodeConfigChanged)
 }
@@ -239,7 +239,7 @@ func TestIdentitySave_Errors(t *testing.T) {
 	text := r.yamlOf(t, "work")
 
 	_, err := r.s.Save(ctx, "work", strings.Replace(text, "name: work", "name: spare", 1), "")
-	uiErr, ok := errors.AsType[*ui.Error](err)
+	uiErr, ok := errors.AsType[*ui.ServiceError](err)
 	assert.Assert(t, ok, "got %v", err)
 	assert.Equal(t, uiErr.Code, ui.CodeIdentityRenamed)
 	assert.Equal(t, uiErr.Field, "name")
@@ -249,7 +249,7 @@ func TestIdentitySave_Errors(t *testing.T) {
 
 	bad := text + "secrets: [EDITOR]\n"
 	_, err = r.s.Save(ctx, "work", bad, "")
-	uiErr, ok = errors.AsType[*ui.Error](err)
+	uiErr, ok = errors.AsType[*ui.ServiceError](err)
 	assert.Assert(t, ok, "got %v", err)
 	assert.Equal(t, uiErr.Code, "env-conflict")
 }
@@ -272,7 +272,7 @@ func TestIdentityDelete_InUse(t *testing.T) {
 
 	err := r.s.Delete(t.Context(), "work")
 
-	uiErr, ok := errors.AsType[*ui.Error](err)
+	uiErr, ok := errors.AsType[*ui.ServiceError](err)
 	assert.Assert(t, ok, "got %v", err)
 	assert.Equal(t, uiErr.Code, "identity-in-use")
 	assert.Equal(t, uiErr.Message, "身份 work 仍被这些机器使用：api,app")
@@ -318,12 +318,12 @@ func TestIdentitySecrets_Errors(t *testing.T) {
 	ctx := t.Context()
 
 	_, err := r.s.SetSecret(ctx, "work", "EDITOR", "x")
-	uiErr, ok := errors.AsType[*ui.Error](err)
+	uiErr, ok := errors.AsType[*ui.ServiceError](err)
 	assert.Assert(t, ok, "got %v", err)
 	assert.Equal(t, uiErr.Code, "env-conflict")
 
 	_, err = r.s.SetSecret(ctx, "work", "bad name", "x")
-	uiErr, ok = errors.AsType[*ui.Error](err)
+	uiErr, ok = errors.AsType[*ui.ServiceError](err)
 	assert.Assert(t, ok, "got %v", err)
 	assert.Equal(t, uiErr.Code, "env-name")
 }
