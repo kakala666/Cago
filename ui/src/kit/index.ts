@@ -28,5 +28,11 @@ export {
 export { Facts, type Fact, type FactsProps } from "./Facts/Facts";
 export { CellGroup, CellStack, Table, type TableColumn, type TableProps } from "./Table/Table";
 export { Tag, type TagProps } from "./Tag/Tag";
-export { TextAreaField, type TextAreaFieldProps } from "./Field/Field";
+export {
+  TextAreaField,
+  TextField,
+  type TextAreaFieldProps,
+  type TextFieldProps,
+} from "./Field/Field";
+export { ConfirmDialog, Dialog, type ConfirmDialogProps, type DialogProps } from "./Dialog/Dialog";
 export * from "./icons";

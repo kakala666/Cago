@@ -33,6 +33,16 @@
   }
 }
 
+.danger {
+  border-color: var(--state-error);
+  background: var(--state-error);
+  color: var(--on-accent);
+
+  &:hover:not([data-disabled]) {
+    background: var(--state-error-strong);
+  }
+}
+
 .quiet {
   border-color: transparent;
   background: transparent;

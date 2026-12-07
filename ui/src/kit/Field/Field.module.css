@@ -39,6 +39,18 @@
   }
 }
 
+.line {
+  height: var(--control-height);
+  padding: 0 var(--space-2);
+  font-family: var(--font-sans);
+  font-size: var(--text-md);
+  resize: none;
+}
+
+.line.mono {
+  font-family: var(--font-mono);
+}
+
 .error {
   color: var(--state-error);
   font-size: var(--text-sm);
