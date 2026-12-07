@@ -32,7 +32,10 @@ describe("the new-machine wizard", () => {
     // Capitals are not wrong: they become lowercase.
     await user.type(within(dialog).getByRole("textbox", { name: "Name" }), "MyDev");
     expect(await within(dialog).findByText("It will be named mydev.")).toBeVisible();
-    await user.type(within(dialog).getByRole("textbox", { name: "Display name" }), "My dev box");
+    // In one change: typed key by key, the wizard renders for each key.
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "Display name" }), {
+      target: { value: "My dev box" },
+    });
     await user.click(within(dialog).getByRole("button", { name: "Next" }));
 
     // Filled in from the template.
@@ -40,9 +43,9 @@ describe("the new-machine wizard", () => {
     expect(cpus).toHaveValue("2");
     expect(within(dialog).getByRole("combobox", { name: "Identity" })).toHaveValue("work");
     expect(within(dialog).getByText(/Secrets and the proxy password/)).toBeVisible();
-    const memory = within(dialog).getByRole("textbox", { name: "Memory" });
-    await user.clear(memory);
-    await user.type(memory, "8GiB");
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "Memory" }), {
+      target: { value: "8GiB" },
+    });
     await user.click(within(dialog).getByRole("button", { name: "Create" }));
 
     // Listed, and selected.

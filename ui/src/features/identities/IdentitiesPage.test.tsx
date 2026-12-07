@@ -58,6 +58,11 @@ function section(name: string) {
   return screen.getByRole("region", { name });
 }
 
+/** Puts value in a text field in one change, rather than key by key. */
+function enter(field: HTMLElement, value: string) {
+  fireEvent.change(field, { target: { value } });
+}
+
 describe("the identity page", () => {
   it("is in the navigation", async () => {
     await openIdentities("/identities/work");
@@ -445,9 +450,9 @@ describe("editing an identity", () => {
   it("drops a save's error about a key once that key is changed, and only that key", async () => {
     const { user, fake } = await openEditor();
     await user.click(screen.getByRole("button", { name: "Add key" }));
-    await user.type(screen.getByLabelText("Private key 2"), "C:/Users/me/.ssh/id_other");
-    await user.clear(screen.getByLabelText("Private key 1"));
-    await user.type(screen.getByLabelText("Private key 1"), "id_work");
+    // Each in one change: typed key by key, the editor renders for each key.
+    enter(screen.getByLabelText("Private key 2"), "C:/Users/me/.ssh/id_other");
+    enter(screen.getByLabelText("Private key 1"), "id_work");
     fake.fail(
       "identities.save",
       new ApiError("host-path/not-absolute", '"id_work" is not an absolute path.', "ssh.keys[0]"),
@@ -461,8 +466,7 @@ describe("editing an identity", () => {
     expect(screen.getByText(/is not an absolute path/)).toBeVisible();
     expect(screen.getByLabelText("Private key 1")).toHaveAttribute("aria-invalid", "true");
 
-    await user.clear(screen.getByLabelText("Private key 1"));
-    await user.type(screen.getByLabelText("Private key 1"), "C:/Users/me/.ssh/id_work");
+    enter(screen.getByLabelText("Private key 1"), "C:/Users/me/.ssh/id_work");
     expect(screen.queryByText(/is not an absolute path/)).toBeNull();
     expect(screen.getByLabelText("Private key 1")).not.toHaveAttribute("aria-invalid", "true");
   });

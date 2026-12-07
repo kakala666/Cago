@@ -91,13 +91,12 @@ function input(label: string) {
   return screen.getByLabelText(label);
 }
 
-async function retype(
-  user: ReturnType<typeof import("@testing-library/user-event").default.setup>,
-  label: string,
-  value: string,
-) {
-  await user.clear(input(label));
-  await user.type(input(label), value);
+/**
+ * Puts value in the field in one change: typed key by key, each key renders
+ * the whole editor, which is slow under load.
+ */
+function retype(label: string, value: string) {
+  fireEvent.change(input(label), { target: { value } });
 }
 
 describe("editing a machine's settings", () => {
@@ -114,11 +113,11 @@ describe("editing a machine's settings", () => {
 
   it("saves the form, keeping the rest, and says when it takes effect", async () => {
     const { user, fake, page } = await openEditor();
-    await retype(user, "Display name", "Renamed");
+    retype("Display name", "Renamed");
     await user.selectOptions(input("Identity"), "client");
-    await retype(user, "Memory", "16GiB");
+    retype("Memory", "16GiB");
     await user.click(screen.getByRole("switch", { name: "Start with Cago" }));
-    await retype(user, "Stop when idle", "2h");
+    retype("Stop when idle", "2h");
 
     await user.click(screen.getByRole("button", { name: "Save" }));
 
@@ -142,7 +141,7 @@ describe("editing a machine's settings", () => {
 
   it("keeps the form and the YAML in step", async () => {
     const { user } = await openEditor();
-    await retype(user, "Memory", "16GiB");
+    retype("Memory", "16GiB");
 
     await user.click(screen.getByRole("tab", { name: "YAML" }));
     const text = screen.getByLabelText("machine.yaml");
@@ -159,7 +158,7 @@ describe("editing a machine's settings", () => {
 
   it("shows a field's error beside it", async () => {
     const { user, fake } = await openEditor();
-    await retype(user, "Disk", "50GiB");
+    retype("Disk", "50GiB");
     fake.fail("machines.saveConfig", diskShrink());
 
     await user.click(screen.getByRole("button", { name: "Save" }));
@@ -177,7 +176,7 @@ describe("editing a machine's settings", () => {
 
   it("refuses to switch to YAML with an invalid value, saying where", async () => {
     const { user, fake } = await openEditor();
-    await retype(user, "Memory", "lots");
+    retype("Memory", "lots");
     fake.fail(
       "machines.settingsToYaml",
       new ApiError("size", 'Invalid size "lots": e.g. 8GiB.', "resources.memory"),
@@ -210,7 +209,7 @@ describe("editing a machine's settings", () => {
 
   it("asks before leaving unsaved changes", async () => {
     const { user } = await openEditor();
-    await retype(user, "Display name", "Renamed");
+    retype("Display name", "Renamed");
 
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     const dialog = await screen.findByRole("alertdialog", { name: "Discard your changes?" });
@@ -240,7 +239,7 @@ describe("editing a machine's settings", () => {
 
   it("asks before switching to another machine with unsaved changes", async () => {
     const { user, history } = await openEditor();
-    await retype(user, "Display name", "Renamed");
+    retype("Display name", "Renamed");
     const list = screen.getByRole("listbox");
 
     await user.click(within(list).getByText("oss"));
@@ -295,7 +294,7 @@ describe("editing a machine changed elsewhere", () => {
 
   it("says so when the CLI saves it meanwhile, and reloads it on request", async () => {
     const { user, fake } = await openEditor();
-    await retype(user, "Display name", "Renamed");
+    retype("Display name", "Renamed");
 
     act(() => {
       fake.editConfig("work", fromCli);
@@ -315,7 +314,7 @@ describe("editing a machine changed elsewhere", () => {
     });
     expect(input("Display name")).toHaveValue("Client project");
     expect(screen.queryByText("These settings were changed elsewhere")).not.toBeInTheDocument();
-    await retype(user, "Memory", "16GiB");
+    retype("Memory", "16GiB");
     await user.click(screen.getByRole("button", { name: "Save" }));
     await screen.findByText("They take effect the next time it starts.");
     expect(fake.saved.at(-1)?.[1]).toContain("cpus: 2");
@@ -323,7 +322,7 @@ describe("editing a machine changed elsewhere", () => {
 
   it("refuses to save over a change it was not told of", async () => {
     const { user, fake } = await openEditor();
-    await retype(user, "Display name", "Renamed");
+    retype("Display name", "Renamed");
     // The CLI saves, and the event is lost.
     fake.editConfig("work", fromCli, { silent: true });
 
@@ -337,7 +336,7 @@ describe("editing a machine changed elsewhere", () => {
 
   it("does not take its own save for another's", async () => {
     const { user, fake } = await openEditor({});
-    await retype(user, "Memory", "16GiB");
+    retype("Memory", "16GiB");
     await user.click(screen.getByRole("button", { name: "Save" }));
     await screen.findByText("They take effect the next time it starts.");
     expect(fake.saved).toHaveLength(1);
