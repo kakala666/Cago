@@ -11,6 +11,12 @@ export interface EditSectionProps {
   detail: MachineDetail;
   /** The Identities to choose from. */
   identities: IdentityRow[];
+  /**
+   * The proxy password typed, "" for none: it is kept out of the settings
+   * and stored as a secret after they are saved.
+   */
+  proxyPassword: string;
+  onProxyPasswordChange: (password: string) => void;
 }
 
 /** A section of the settings form, as the registry lists it. */

@@ -42,6 +42,8 @@ export {
   useMachineConfig,
   useConfigVersion,
   useSaveMachineConfig,
+  useToolPlan,
+  useLocaleChoices,
 } from "./context";
 
 /**

@@ -13,6 +13,7 @@ import {
 } from "../../../kit";
 import {
   ApiError,
+  EgressMode,
   useApi,
   useConfigVersion,
   useIdentities,
@@ -26,6 +27,7 @@ import {
 } from "../../../lib/api";
 import { toFormPath } from "../../../lib/fieldPath";
 import { useTranslation } from "../../../lib/i18n";
+import { hasUser } from "./proxy";
 import { editSections, sectionOf } from "./registry";
 import s from "./Edit.module.css";
 
@@ -136,6 +138,13 @@ function Editor({
   const [yamlError, setYamlError] = useState<ApiError | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
+  // The proxy password typed: stored as a secret once the settings are saved.
+  const [proxyPassword, setProxyPassword] = useState("");
+  // An error about no field the form shows, shown above it.
+  const [topError, setTopError] = useState<{ title: string; message: string } | undefined>();
+  // The settings are saved, but storing the proxy password failed: why.
+  const [passwordFailure, setPasswordFailure] = useState<string | undefined>();
+  const [storingPassword, setStoringPassword] = useState(false);
   const [focusLine] = useState(() =>
     start.focus === undefined ? undefined : lineOfKey(initial.yaml, start.focus),
   );
@@ -143,7 +152,7 @@ function Editor({
   const synced = useRef({ yaml: initial.yaml, settings: initial.settings });
   const done = useRef(false);
 
-  const dirty = yaml !== initial.yaml || !same(values, initial.settings);
+  const dirty = yaml !== initial.yaml || !same(values, initial.settings) || proxyPassword !== "";
   const blocker = useBlocker({
     shouldBlockFn: () => dirty && !done.current,
     enableBeforeUnload: () => dirty && !done.current,
@@ -164,7 +173,7 @@ function Editor({
       setView("yaml");
       return;
     }
-    toast({ title, description: e.message, tone: "error" });
+    setTopError({ title, message: e.message });
   }
 
   /** The YAML with the form's changes written in; undefined if they cannot be. */
@@ -208,22 +217,55 @@ function Editor({
     }
   }
 
+  /** Editing ends, the settings saved. */
+  function finish() {
+    done.current = true;
+    toast({
+      title: t("machines.edit.saved", { name: machine.name }),
+      description: t("machines.edit.savedHint"),
+    });
+    onDone();
+  }
+
+  /**
+   * Stores the proxy password, once the settings with its proxy are saved:
+   * then editing ends; if it fails, the user may try again.
+   */
+  async function storePassword(password: string) {
+    setStoringPassword(true);
+    try {
+      await api.machines.setProxyPassword(machine.name, password);
+      finish();
+    } catch (err) {
+      setPasswordFailure(err instanceof Error ? err.message : String(err));
+    } finally {
+      setStoringPassword(false);
+    }
+  }
+
   async function onSave() {
     setBusy(true);
+    setTopError(undefined);
     try {
       const text = view === "form" ? await currentYaml() : yaml;
       if (text === undefined) return;
       setYamlError(undefined);
+      const settings = synced.current.yaml === text ? synced.current.settings : values;
+      const password =
+        settings.egress.mode === EgressMode.EgressProxy && hasUser(settings.egress.proxy)
+          ? proxyPassword
+          : "";
       save.mutate(
         { yaml: text, version: initial.version },
         {
           onSuccess: () => {
+            if (password === "") {
+              finish();
+              return;
+            }
+            // Saved: leaving now loses only the password.
             done.current = true;
-            toast({
-              title: t("machines.edit.saved", { name: machine.name }),
-              description: t("machines.edit.savedHint"),
-            });
-            onDone();
+            void storePassword(password);
           },
           onError: (err) => {
             if (err.code === "config-changed") setRefused(true);
@@ -244,11 +286,48 @@ function Editor({
     toast({ title: t("machines.edit.copied") });
   }
 
-  const sectionProps = { control: form.control, machine, detail, identities };
-  const working = busy || save.isPending;
+  const sectionProps = {
+    control: form.control,
+    machine,
+    detail,
+    identities,
+    proxyPassword,
+    onProxyPasswordChange: setProxyPassword,
+  };
+  const working = busy || save.isPending || storingPassword;
 
   return (
     <div className={s.body}>
+      {passwordFailure !== undefined && (
+        <Callout
+          tone="error"
+          title={t("machines.edit.passwordFailed")}
+          action={
+            <>
+              <Button disabled={storingPassword} onClick={onDone}>
+                {t("machines.edit.skipPassword")}
+              </Button>
+              <Button
+                variant="primary"
+                disabled={storingPassword}
+                onClick={() => {
+                  setPasswordFailure(undefined);
+                  void storePassword(proxyPassword);
+                }}
+              >
+                {t("machines.edit.retry")}
+              </Button>
+            </>
+          }
+        >
+          {passwordFailure}
+        </Callout>
+      )}
+      {topError !== undefined && (
+        <Callout tone="error" title={topError.title}>
+          {topError.message}
+        </Callout>
+      )}
       {changedElsewhere && (
         <Callout
           tone={refused ? "error" : "warning"}
@@ -315,7 +394,7 @@ function Editor({
         </Button>
         <Button
           variant="primary"
-          disabled={working || !dirty || changedElsewhere}
+          disabled={working || !dirty || changedElsewhere || passwordFailure !== undefined}
           onClick={() => void onSave()}
         >
           {t("machines.edit.save")}

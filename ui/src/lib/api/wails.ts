@@ -11,10 +11,11 @@ import {
   MachineService,
   SettingsService,
   SnapshotService,
+  type MachineSettings as GoMachineSettings,
   type Settings as GoSettings,
 } from "../../../bindings/github.com/kakala666/cago/internal/ui";
 import { openTerminal } from "./terminal";
-import { ApiError, type Api, type Settings } from "./types";
+import { ApiError, type Api, type MachineSettings, type Settings } from "./types";
 
 interface GoError {
   code: string;
@@ -69,10 +70,35 @@ export function createWailsApi(): Api {
           mounts: d.mounts ?? [],
         };
       },
-      config: (name) => call(MachineService.Config(name)),
-      yamlToSettings: (yaml) => call(MachineService.YAMLToSettings(yaml)),
+      config: async (name) => {
+        const c = await call(MachineService.Config(name));
+        return { ...c, settings: withLists(c.settings) };
+      },
+      yamlToSettings: async (yaml) => withLists(await call(MachineService.YAMLToSettings(yaml))),
       settingsToYaml: (yaml, settings) => call(MachineService.SettingsToYAML(yaml, settings)),
       saveConfig: (name, yaml, version) => call(MachineService.SaveConfig(name, yaml, version)),
+      setProxyPassword: (name, password) => call(MachineService.SetProxyPassword(name, password)),
+      toolPlan: async (settings) => {
+        const p = await call(MachineService.ToolPlan(settings));
+        return {
+          ...p,
+          options: (p.options ?? []).map((o) => ({
+            ...o,
+            versions: o.versions ?? [],
+            requires: o.requires ?? [],
+          })),
+          dependencies: (p.dependencies ?? []).map((d) => ({
+            ...d,
+            requiredBy: d.requiredBy ?? [],
+          })),
+          localeTools: p.localeTools ?? [],
+        };
+      },
+      localeChoices: async () => {
+        const c = await call(MachineService.LocaleChoices());
+        return { ...c, languages: c.languages ?? [], timezones: c.timezones ?? [] };
+      },
+      chooseMountFolder: (start) => call(MachineService.ChooseMountFolder(start)),
       create: (yaml) => call(MachineService.Create(yaml)),
     },
     identities: {
@@ -110,6 +136,15 @@ export function createWailsApi(): Api {
       chooseStorageDir: () => call(SettingsService.ChooseStorageDir()),
       moveStorage: async (dir) => withMirrors(await call(SettingsService.MoveStorage(dir))),
     },
+  };
+}
+
+function withLists(s: GoMachineSettings): MachineSettings {
+  return {
+    ...s,
+    mounts: s.mounts ?? [],
+    portForwards: s.portForwards ?? [],
+    tools: s.tools ?? [],
   };
 }
 

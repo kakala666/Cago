@@ -97,3 +97,42 @@
     translate: calc(var(--switch-width) - var(--switch-thumb) - 2 * var(--switch-inset)) 0;
   }
 }
+
+.withAction {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+
+  & > input {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.divided {
+  padding-bottom: var(--space-4);
+  border-bottom: var(--border-width) solid var(--hairline);
+}
+
+.legend {
+  margin-bottom: var(--space-2);
+  padding: 0;
+  color: var(--ink);
+  font-weight: var(--weight-medium);
+}
+
+.hint {
+  margin: 0;
+  color: var(--text-subtle);
+  font-family: var(--font-serif);
+}

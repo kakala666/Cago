@@ -17,9 +17,11 @@ import {
   LoaderCircle,
   Monitor,
   Pencil,
+  Plus,
   Search,
   Settings,
   ShieldCheck,
+  Trash2,
   TriangleAlert,
   type LucideIcon,
 } from "lucide-react";
@@ -71,3 +73,5 @@ export const CopyIcon = preset(Copy);
 export const DoneIcon = preset(Check);
 export const OpenExternalIcon = preset(ExternalLink);
 export const EditIcon = preset(Pencil);
+export const AddIcon = preset(Plus);
+export const RemoveIcon = preset(Trash2);

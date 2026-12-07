@@ -1,7 +1,7 @@
 // The TanStack Query cache of cagod's state: its keys, and the changes that
 // events and calls make to it.
 import type { QueryClient } from "@tanstack/react-query";
-import type { CagodStatus, MachineDetail, MachineRow } from "./types";
+import type { CagodStatus, MachineDetail, MachineRow, ToolSettings } from "./types";
 
 /**
  * The query keys of cagod's state. Events change these entries directly;
@@ -27,6 +27,10 @@ export const queryKeys = {
    */
   configVersion: (name: string) => ["configVersion", name] as const,
   identities: ["identities"] as const,
+  /** What a choice of Tools comes to: it depends on these settings only. */
+  toolPlan: (defaultTools: boolean, tools: readonly ToolSettings[], language: string) =>
+    ["toolPlan", defaultTools, tools, language] as const,
+  localeChoices: ["localeChoices"] as const,
 };
 
 /** Changes the named Machine's details, once they have been read. */

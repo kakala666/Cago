@@ -13,10 +13,20 @@ import type {
   IdentityEvent,
   IdentityRow,
   InstalledTool as GoInstalledTool,
-  MachineConfig,
+  EgressSettings,
+  LocaleChoices as GoLocaleChoices,
+  LocaleOption,
+  LocaleSettings,
+  MachineConfig as GoMachineConfig,
   MachineConfigEvent,
-  MachineSettings,
+  MachineSettings as GoMachineSettings,
+  MountSettings,
+  PortForwardSettings,
+  RequiredTool as GoRequiredTool,
   ResourceSettings,
+  ToolOption as GoToolOption,
+  ToolPlan as GoToolPlan,
+  ToolSettings,
   MachineDetail as GoMachineDetail,
   MachineRow,
   MachineStateEvent,
@@ -58,10 +68,14 @@ export type {
   HostFix,
   IdentityEvent,
   IdentityRow,
-  MachineConfig,
+  EgressSettings,
+  LocaleOption,
+  LocaleSettings,
   MachineConfigEvent,
-  MachineSettings,
+  MountSettings,
+  PortForwardSettings,
   ResourceSettings,
+  ToolSettings,
   MachineRow,
   MachineStateEvent,
   Mount,
@@ -109,6 +123,38 @@ export type MachineDetail = Omit<
   mounts: Mount[];
 };
 
+/** The form's part of a configuration; the Go side never sends null lists. */
+export type MachineSettings = Omit<GoMachineSettings, "mounts" | "portForwards" | "tools"> & {
+  mounts: MountSettings[];
+  portForwards: PortForwardSettings[];
+  tools: ToolSettings[];
+};
+
+/** A Machine's configuration, to edit. */
+export type MachineConfig = Omit<GoMachineConfig, "settings"> & { settings: MachineSettings };
+
+/** A Tool the settings form offers; the Go side never sends null lists. */
+export type ToolOption = Omit<GoToolOption, "versions" | "requires"> & {
+  versions: string[];
+  requires: string[];
+};
+
+/** A Tool that comes only with others. */
+export type RequiredTool = Omit<GoRequiredTool, "requiredBy"> & { requiredBy: string[] };
+
+/** What a choice of Tools comes to; the Go side never sends null lists. */
+export type ToolPlan = Omit<GoToolPlan, "options" | "dependencies" | "localeTools"> & {
+  options: ToolOption[];
+  dependencies: RequiredTool[];
+  localeTools: string[];
+};
+
+/** The languages and time zones to choose from, and the host's. */
+export type LocaleChoices = Omit<GoLocaleChoices, "languages" | "timezones"> & {
+  languages: LocaleOption[];
+  timezones: string[];
+};
+
 export interface Api {
   app: {
     /** The UI's language and version. */
@@ -146,6 +192,22 @@ export interface Api {
      * if it changed since, and with the field and line an error is about.
      */
     saveConfig(name: string, yaml: string, version: string): Promise<string>;
+    /**
+     * Stores the password of a Machine's proxy as a secret, never in its
+     * configuration: save the proxy, with its username, first (code
+     * no-proxy-user otherwise).
+     */
+    setProxyPassword(name: string, password: string): Promise<void>;
+    /**
+     * What the form's choice of Tools comes to, worked out as cagod does:
+     * the Tools to choose from, those that come only with others or for the
+     * language, and why it cannot be worked out, if it cannot.
+     */
+    toolPlan(settings: MachineSettings): Promise<ToolPlan>;
+    /** The languages and time zones to offer, and the host's. */
+    localeChoices(): Promise<LocaleChoices>;
+    /** Asks for a folder to mount with the system's dialog, opened at start; "" when canceled. */
+    chooseMountFolder(start: string): Promise<string>;
     /**
      * Creates a Machine from its whole machine.yaml, which names it, in one
      * step: an invalid one creates nothing and fails with the field and

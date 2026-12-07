@@ -7,7 +7,14 @@ import { Facts } from "../Facts/Facts";
 import { CellGroup, CellStack, Table } from "../Table/Table";
 import { Tag } from "../Tag/Tag";
 import { DetailPage, DetailSection } from "../DetailPage/DetailPage";
-import { SelectField, SwitchField, TextAreaField, TextField } from "../Field/Field";
+import {
+  FieldGroup,
+  FieldHint,
+  SelectField,
+  SwitchField,
+  TextAreaField,
+  TextField,
+} from "../Field/Field";
 import { ConfirmDialog, Dialog } from "../Dialog/Dialog";
 import { EditBar } from "../EditBar/EditBar";
 import { Tabs } from "../Tabs/Tabs";
@@ -374,6 +381,24 @@ export function Catalog() {
           error="What is wrong with it."
         />
         <TextField label="Disabled" value="saving…" onChange={() => undefined} disabled />
+        <TextField
+          label="With an action and suggestions"
+          value="D:/code"
+          onChange={() => undefined}
+          mono
+          suggestions={[{ value: "D:/code/app", label: "app" }]}
+          action={<Button>Browse…</Button>}
+        />
+        <TextField label="Password" type="password" value="secret" onChange={() => undefined} />
+      </Entry>
+
+      <Entry name="FieldGroup, FieldHint (legend, divided)">
+        <FieldGroup label="Default tools" legend>
+          <FieldHint>A line of explanation, not tied to one field.</FieldHint>
+        </FieldGroup>
+        <FieldGroup label="Item 1" divided>
+          <TextField label="Path" value="/work/app" onChange={() => undefined} mono />
+        </FieldGroup>
       </Entry>
 
       <Entry name="Dialog, ConfirmDialog (click to open)">

@@ -2,12 +2,26 @@
 // is a component in this directory and an entry here; its fields are added
 // to MachineSettings in internal/ui, named as in machine.yaml.
 import { isWithin } from "../../../lib/fieldPath";
+import { egress } from "./Egress";
 import { general } from "./General";
 import { lifecycle } from "./Lifecycle";
+import { locale } from "./Locale";
+import { mounts } from "./Mounts";
+import { portForwards } from "./PortForwards";
 import { resources } from "./Resources";
+import { tools } from "./Tools";
 import type { MachineEditSection } from "./types";
 
-export const editSections: readonly MachineEditSection[] = [general, resources, lifecycle];
+export const editSections: readonly MachineEditSection[] = [
+  general,
+  resources,
+  mounts,
+  portForwards,
+  egress,
+  tools,
+  locale,
+  lifecycle,
+];
 
 /** The section that edits the field at path (a form path), if one does. */
 export function sectionOf(
