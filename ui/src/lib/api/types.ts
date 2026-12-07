@@ -47,6 +47,7 @@ import type {
   MountSyncEvent,
   PortChangedEvent,
   PortForward,
+  ProxyAccount,
   ReloadEvent,
   Resources,
   StartProgress,
@@ -115,6 +116,7 @@ export type {
   MountSyncEvent,
   PortChangedEvent,
   PortForward,
+  ProxyAccount,
   ReloadEvent,
   Resources,
   StartProgress,
@@ -364,6 +366,13 @@ export interface Api {
      * language, and why it cannot be worked out, if it cannot.
      */
     toolPlan(settings: MachineSettings): Promise<ToolPlan>;
+    /**
+     * What after, the Egress the form has come to, means for the proxy
+     * password of before, the Egress saved, worked out as cagod does when
+     * it saves: whether the address names a user, another account than
+     * the one saved, and whether saving deletes the password stored.
+     */
+    proxyAccount(before: EgressSettings, after: EgressSettings): Promise<ProxyAccount>;
     /** The languages and time zones to offer, and the host's. */
     localeChoices(): Promise<LocaleChoices>;
     /** Asks for a folder to mount with the system's dialog, opened at start; "" when canceled. */

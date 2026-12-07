@@ -1,7 +1,7 @@
 // The TanStack Query cache of cagod's state: its keys, and the changes that
 // events and calls make to it.
 import type { QueryClient } from "@tanstack/react-query";
-import type { CagodStatus, MachineDetail, MachineRow, ToolSettings } from "./types";
+import type { CagodStatus, EgressSettings, MachineDetail, MachineRow, ToolSettings } from "./types";
 
 /**
  * The query keys of cagod's state. Events change these entries directly;
@@ -40,6 +40,9 @@ export const queryKeys = {
   /** What a choice of Tools comes to: it depends on these settings only. */
   toolPlan: (defaultTools: boolean, tools: readonly ToolSettings[], language: string) =>
     ["toolPlan", defaultTools, tools, language] as const,
+  /** What an Egress means for the proxy password of the one saved. */
+  proxyAccount: (before: EgressSettings, after: EgressSettings) =>
+    ["proxyAccount", before, after] as const,
   localeChoices: ["localeChoices"] as const,
   /** What the new-machine wizard says of a name, given the names taken. */
   nameCheck: (name: string, taken: readonly string[]) => ["nameCheck", name, taken] as const,

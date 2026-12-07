@@ -882,6 +882,38 @@ export interface PortForwardSettings {
 }
 
 /**
+ * ProxyAccount is what the Egress the form has come to means for the proxy
+ * password, worked out as cagod does when it saves: the form asks for a
+ * password and tells of the one stored from it.
+ */
+export interface ProxyAccount {
+    /**
+     * HasUser is whether the Egress is a proxy whose address names a user,
+     * who needs a password.
+     */
+    "hasUser": boolean;
+
+    /**
+     * PasswordNeeded is whether it is another account than the one saved
+     * (another host, port or username, the host in any case), which the
+     * password stored, if any, is not for.
+     */
+    "passwordNeeded": boolean;
+
+    /**
+     * PasswordDropped is whether saving it deletes the password stored for
+     * the proxy saved, which no longer belongs to it.
+     */
+    "passwordDropped": boolean;
+
+    /**
+     * Problem is why the Egress is not valid, about egress.proxy or
+     * egress.mode; the rest is then false.
+     */
+    "problem"?: ServiceError | null;
+}
+
+/**
  * ReloadEvent says what the frontend has read of cagod may be out of date:
  * events were lost, or may have been while there was no subscription, or
  * the language switched, which the messages it got were translated into.

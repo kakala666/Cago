@@ -13,6 +13,7 @@ import {
   type Api,
   type AppInfo,
   type Created,
+  type EgressSettings,
   type Language,
   type LanguageChoice,
   type MachineRow,
@@ -545,6 +546,20 @@ export function useToolPlan(settings: MachineSettings) {
   return useQuery({
     queryKey: queryKeys.toolPlan(defaultTools, tools, locale.language),
     queryFn: () => api.machines.toolPlan(settings),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/**
+ * What after, the Egress the form has come to, means for the proxy password
+ * of before, the Egress saved, worked out by the Go side as cagod does: read
+ * again when either changes, the last answer kept meanwhile.
+ */
+export function useProxyAccount(before: EgressSettings, after: EgressSettings) {
+  const api = useApi();
+  return useQuery({
+    queryKey: queryKeys.proxyAccount(before, after),
+    queryFn: () => api.machines.proxyAccount(before, after),
     placeholderData: keepPreviousData,
   });
 }

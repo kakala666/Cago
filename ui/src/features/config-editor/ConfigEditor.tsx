@@ -101,8 +101,11 @@ export interface EditorTexts {
 export interface AsideEdit<T> {
   /** Something is typed: editing has changes. */
   changed: boolean;
-  /** Stores it, given the settings saved; undefined if they leave nothing to store. */
-  storeFor: (settings: T) => (() => Promise<void>) | undefined;
+  /**
+   * Stores it, given the settings to save; undefined if they leave nothing
+   * to store. Asked before saving.
+   */
+  storeFor: (settings: T) => Promise<(() => Promise<void>) | undefined>;
   /** Forgets what is typed: editing starts over. */
   reset: () => void;
   /** The texts when storing it fails: the title, and the button that gives up on it. */
@@ -369,7 +372,13 @@ function Editor<T extends FieldValues, S extends { control: Control<T> }>({
       if (text === undefined) return;
       setYamlError(undefined);
       const settings = synced.current.yaml === text ? synced.current.settings : values;
-      const store = aside?.storeFor(settings);
+      let store: (() => Promise<void>) | undefined;
+      try {
+        store = await aside?.storeFor(settings);
+      } catch (err) {
+        showError(err, t("edit.saveFailed"));
+        return;
+      }
       save.mutate(
         { yaml: text, version: base.version },
         {
