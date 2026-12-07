@@ -8,16 +8,20 @@ import {
   DetailPage,
   DetailSection,
   FolderIcon,
+  Segmented,
   SinglePane,
   TextAreaField,
 } from "../../kit";
 import {
   ApiError,
+  LanguageChoice,
   MachineState,
   queryKeys,
   useApi,
   useMachines,
+  useSetLanguage,
   useSettings,
+  useUIPrefs,
   useWritesBlocked,
   type Settings,
 } from "../../lib/api";
@@ -49,8 +53,51 @@ export function SettingsPage() {
   }
   return (
     <SinglePane>
-      <DetailPage title={t("settings.title")}>{body}</DetailPage>
+      <DetailPage title={t("settings.title")}>
+        {/* The UI's own: there even without cagod. */}
+        <UILanguage />
+        {body}
+      </DetailPage>
     </SinglePane>
+  );
+}
+
+/**
+ * The UI's language: the system's, or one chosen, which the whole UI
+ * switches to at once. The command line is not affected.
+ */
+function UILanguage() {
+  const { t } = useTranslation();
+  const prefs = useUIPrefs();
+  const set = useSetLanguage();
+  const language = prefs.data?.language;
+  if (language === undefined) return null;
+  const options = [
+    { value: LanguageChoice.LanguageSystem, label: t("settings.language.system") },
+    { value: LanguageChoice.LanguageChinese, label: t("settings.language.zh") },
+    { value: LanguageChoice.LanguageEnglish, label: t("settings.language.en") },
+  ];
+  return (
+    <DetailSection title={t("settings.language.title")}>
+      <p>{t("settings.language.description")}</p>
+      <div className={s.language}>
+        <Segmented
+          label={t("settings.language.title")}
+          options={options}
+          value={(set.isPending ? set.variables : undefined) ?? language.choice}
+          onChange={(choice) => {
+            set.mutate(choice);
+          }}
+          disabled={language.fromEnv || set.isPending}
+        />
+      </div>
+      {language.fromEnv && <p>{t("settings.language.fromEnv")}</p>}
+      {set.isError && (
+        <Callout tone="error" title={t("settings.language.failed")}>
+          {set.error.message}
+        </Callout>
+      )}
+    </DetailSection>
   );
 }
 

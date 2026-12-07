@@ -27,6 +27,8 @@ export const queryKeys = {
    */
   configVersion: (name: string) => ["configVersion", name] as const,
   identities: ["identities"] as const,
+  /** The UI's own preferences, from ui.yaml. */
+  uiPrefs: ["uiPrefs"] as const,
 };
 
 /** Changes the named Machine's details, once they have been read. */

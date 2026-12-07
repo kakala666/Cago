@@ -26,6 +26,8 @@ export {
   queryKeys,
   useApi,
   useAppInfo,
+  useSetLanguage,
+  useUIPrefs,
   useCagodStatus,
   useWritesBlocked,
   useMachineDetail,

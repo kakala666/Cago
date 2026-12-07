@@ -4,6 +4,10 @@
   align-items: center;
 }
 
+.language {
+  max-width: var(--list-min-width);
+}
+
 .progress {
   display: flex;
   flex-wrap: wrap;

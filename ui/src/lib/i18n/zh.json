@@ -236,6 +236,15 @@
   "settings": {
     "title": "全局设置",
     "loadFailed": "无法读取全局设置",
+    "language": {
+      "title": "界面语言",
+      "description": "这个窗口的语言。命令行仍按 CAGO_LANG 或系统语言决定。",
+      "system": "跟随系统",
+      "zh": "中文",
+      "en": "English",
+      "fromEnv": "语言由环境变量 CAGO_LANG 决定。",
+      "failed": "无法切换语言"
+    },
     "mirrors": {
       "title": "镜像站",
       "label": "镜像站",

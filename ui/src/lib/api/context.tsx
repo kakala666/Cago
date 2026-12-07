@@ -1,7 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useContext, type ReactNode } from "react";
 import { queryKeys, updateMachine } from "./cache";
-import { Operation, type ApiError, type Api } from "./types";
+import {
+  Operation,
+  type ApiError,
+  type Api,
+  type AppInfo,
+  type Language,
+  type LanguageChoice,
+  type UIPrefs,
+} from "./types";
 
 const ApiContext = createContext<Api | null>(null);
 
@@ -22,6 +30,28 @@ export { queryKeys };
 export function useAppInfo() {
   const api = useApi();
   return useQuery({ queryKey: queryKeys.appInfo, queryFn: () => api.app.info() });
+}
+
+/** The UI's own preferences: its language, and the terminals' panel's height. */
+export function useUIPrefs() {
+  const api = useApi();
+  return useQuery({ queryKey: queryKeys.uiPrefs, queryFn: () => api.prefs.get() });
+}
+
+/**
+ * Chooses the UI's language. The Go side switches at once and has
+ * everything read again; the UI's language follows its info (App.tsx).
+ */
+export function useSetLanguage() {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation<Language, ApiError, LanguageChoice>({
+    mutationFn: (choice) => api.prefs.setLanguage(choice),
+    onSuccess: (language) => {
+      qc.setQueryData<UIPrefs>(queryKeys.uiPrefs, (p) => p && { ...p, language });
+      qc.setQueryData<AppInfo>(queryKeys.appInfo, (i) => i && { ...i, lang: language.lang });
+    },
+  });
 }
 
 /** How connecting to cagod ended; pending while it starts. */

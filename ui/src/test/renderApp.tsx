@@ -10,7 +10,8 @@ import { createI18n } from "../lib/i18n";
 
 export async function renderApp(path: string, opts: FakeOptions = {}) {
   const { api, control } = createFake(opts);
-  const i18n = await createI18n(opts.lang ?? "en");
+  // As main.tsx: in the language the Go side says.
+  const i18n = await createI18n((await api.app.info()).lang);
   const history = createMemoryHistory({ initialEntries: [path] });
   const router = createAppRouter(history);
   const user = userEvent.setup();

@@ -11,6 +11,7 @@ import {
   MachineService,
   SettingsService,
   SnapshotService,
+  UIPrefsService,
   type Settings as GoSettings,
 } from "../../../bindings/github.com/kakala666/cago/internal/ui";
 import { openTerminal } from "./terminal";
@@ -109,6 +110,11 @@ export function createWailsApi(): Api {
         call(SettingsService.SetImageMirrors(mirrors, version)),
       chooseStorageDir: () => call(SettingsService.ChooseStorageDir()),
       moveStorage: async (dir) => withMirrors(await call(SettingsService.MoveStorage(dir))),
+    },
+    prefs: {
+      get: () => call(UIPrefsService.Get()),
+      setLanguage: (choice) => call(UIPrefsService.SetLanguage(choice)),
+      setTerminalHeight: (height) => call(UIPrefsService.SetTerminalHeight(height)),
     },
   };
 }
