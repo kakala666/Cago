@@ -39,6 +39,18 @@ export function MoveStorage(dir: string): $CancellablePromise<$models.Settings> 
 }
 
 /**
+ * PlanStorageMove says what moving the storage to dir would do, without
+ * doing it: whether it is renamed (the same disk) or copied, and then how
+ * much is copied. It refuses dir where the storage already is, inside it,
+ * holding a storage, not writable, or without the space for the copy.
+ * Measuring the copy gives up on what it cannot read and after a while,
+ * leaving the size unknown.
+ */
+export function PlanStorageMove(dir: string): $CancellablePromise<$models.StorageMove> {
+    return $Call.ByID(2170674318, dir);
+}
+
+/**
  * SetImageMirrors replaces the image mirrors, in order, if the settings are
  * still at version, the one the mirrors were read at (code config-changed
  * if not; "" not to check), and returns the version they are at now. Blank

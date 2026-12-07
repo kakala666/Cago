@@ -360,6 +360,23 @@ var catalog = map[string]message{
 		"The language is set by the environment variable CAGO_LANG.",
 		"语言由环境变量 CAGO_LANG 决定。",
 	},
+	"error.storage-same": {"The storage is already in %s.", "存放位置已经在 %s。"},
+	"error.storage-inside": {
+		"%s is inside the storage's folder %s: choose a folder outside it.",
+		"%s 在存放位置的文件夹 %s 里面：请选择它外面的文件夹。",
+	},
+	"error.storage-occupied": {
+		"%s already exists: choose a folder without lima or images in it.",
+		"%s 已经存在：请选择不含 lima 和 images 的文件夹。",
+	},
+	"error.storage-read-only": {
+		"%s cannot be written to: choose another folder.",
+		"无法写入 %s：请选择别的文件夹。",
+	},
+	"error.storage-no-space": {
+		"About %s is copied, but the disk of %s has only %s free.",
+		"要复制约 %s，但 %s 所在的盘只剩 %s 可用空间。",
+	},
 	"settings.choose-storage": {"Choose where to keep images and machine disks", "选择存放镜像和机器磁盘的位置"},
 	"identity.choose-ssh-key": {"Choose an SSH private key", "选择 SSH 私钥"},
 	"machines.choose-mount":   {"Choose a folder to mount", "选择要挂载的文件夹"},

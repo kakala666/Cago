@@ -1052,6 +1052,36 @@ export enum StartStage {
 };
 
 /**
+ * StorageMove is what moving the storage to a folder would do, for the user
+ * to confirm first.
+ */
+export interface StorageMove {
+    /**
+     * From is where the storage is now; To, the folder it would go to.
+     */
+    "from": string;
+    "to": string;
+
+    /**
+     * SameDisk: the storage would be renamed, which is done at once;
+     * otherwise it is copied, which takes as long as Size needs.
+     */
+    "sameDisk": boolean;
+
+    /**
+     * Size is how many bytes a copy writes, if Measured: the sizes of the
+     * files, not the space they take (a copy fills sparse files).
+     */
+    "size": number;
+
+    /**
+     * Measured: Size is known. Measuring gives up on what it cannot read,
+     * and after a while.
+     */
+    "measured": boolean;
+}
+
+/**
  * SyncPhase is where a synced Mount's sync is.
  */
 export enum SyncPhase {
