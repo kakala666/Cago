@@ -51,6 +51,8 @@ export interface Terminals extends Omit<State, "height"> {
   select: (id: string) => void;
   setPhase: (id: string, phase: Phase) => void;
   setExpanded: (expanded: boolean) => void;
+  /** Shows the panel if hidden, hides it if shown. */
+  toggle: () => void;
   setHeight: (height: number) => void;
 }
 
@@ -65,10 +67,7 @@ function startable(state: MachineState | undefined): boolean {
   return state !== MachineState.MachineRunning && state !== MachineState.MachineStarting;
 }
 
-/**
- * Keeps the open terminals for the components below, and toggles their
- * panel on Ctrl+` (also while a terminal has the keys).
- */
+/** Keeps the open terminals for the components below. */
 export function TerminalsProvider({ children }: { children: ReactNode }) {
   const qc = useQueryClient();
   const api = useApi();
@@ -148,6 +147,9 @@ export function TerminalsProvider({ children }: { children: ReactNode }) {
       setExpanded(expanded) {
         setState((s) => ({ ...s, expanded }));
       },
+      toggle() {
+        setState((s) => ({ ...s, expanded: !s.expanded }));
+      },
       setHeight(height) {
         setState((s) => ({ ...s, height }));
       },
@@ -161,27 +163,6 @@ export function TerminalsProvider({ children }: { children: ReactNode }) {
     }
   }, [state, height, qc, start]);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (
-        (e.code !== "Backquote" && e.key !== "`") ||
-        !e.ctrlKey ||
-        e.shiftKey ||
-        e.altKey ||
-        e.metaKey
-      )
-        return;
-      e.preventDefault();
-      e.stopPropagation();
-      setState((s) => ({ ...s, expanded: !s.expanded }));
-    };
-    // Capturing: a terminal with the keys would take it as input.
-    window.addEventListener("keydown", onKey, true);
-    return () => {
-      window.removeEventListener("keydown", onKey, true);
-    };
-  }, []);
-
   return <TerminalsContext value={terminals}>{children}</TerminalsContext>;
 }
 
@@ -194,4 +175,9 @@ export function useTerminals(): Terminals {
 /** What opens a terminal on a Machine, starting it first if needed. */
 export function useOpenTerminal(): (machine: string) => void {
   return useTerminals().open;
+}
+
+/** What shows the terminals' panel if hidden and hides it if shown (Ctrl+`). */
+export function useToggleTerminals(): () => void {
+  return useTerminals().toggle;
 }
