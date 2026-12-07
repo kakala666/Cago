@@ -3,7 +3,6 @@ import {
   Button,
   Callout,
   Code,
-  DetailPage,
   EmptyState,
   List,
   ListPane,
@@ -13,19 +12,18 @@ import {
   RetryIcon,
   SearchField,
   Segmented,
-  StartIcon,
   StatusBadge,
-  StopIcon,
 } from "../../kit";
 import {
   MachineState,
   Operation,
   useMachines,
   useStartMachine,
-  useStopMachine,
   type MachineRow,
 } from "../../lib/api";
 import { useTranslation } from "../../lib/i18n";
+import { StartStopButton } from "./Actions";
+import { MachineDetail } from "./MachineDetail";
 import {
   failureTitle,
   filterMachines,
@@ -119,10 +117,8 @@ export function MachinesPage({ selected, onSelect }: MachinesPageProps) {
 function MachineListRow({ machine: m }: { machine: MachineRow }) {
   const { t } = useTranslation();
   const start = useStartMachine();
-  const stop = useStopMachine();
   const state = stateView(m.state);
-  const running = m.state === MachineState.MachineRunning;
-  const busy = isBusy(m.state) || start.isPending || stop.isPending;
+  const busy = isBusy(m.state) || start.isPending;
   const progress =
     m.state === MachineState.MachineStarting && m.progress && progressText(m.progress);
 
@@ -165,55 +161,7 @@ function MachineListRow({ machine: m }: { machine: MachineRow }) {
         m.ports > 0 && t("machines.ports", { count: m.ports }),
       ]}
       footer={footer}
-      actions={
-        running || m.state === MachineState.MachineStopping ? (
-          <Button
-            variant="quiet"
-            icon={<StopIcon size="sm" />}
-            disabled={busy}
-            onClick={() => {
-              stop.mutate(m.name);
-            }}
-          >
-            {t("machines.stop")}
-          </Button>
-        ) : (
-          <Button
-            variant="quiet"
-            icon={<StartIcon size="sm" />}
-            disabled={busy}
-            onClick={() => {
-              start.mutate(m.name);
-            }}
-          >
-            {t("machines.start")}
-          </Button>
-        )
-      }
+      actions={<StartStopButton machine={m} />}
     />
-  );
-}
-
-function MachineDetail({
-  name,
-  machines,
-}: {
-  name: string | undefined;
-  machines: MachineRow[] | undefined;
-}) {
-  const { t } = useTranslation();
-  if (name === undefined) return <EmptyState title={t("machines.selectHint")} />;
-  if (machines === undefined) return null;
-  const m = machines.find((x) => x.name === name);
-  if (!m) return <EmptyState title={t("machines.notFound", { name })} />;
-  const state = stateView(m.state);
-  return (
-    <DetailPage
-      title={m.name}
-      subtitle={m.display}
-      aside={<StatusBadge tone={state.tone} label={t(state.key)} />}
-    >
-      <p>{t("machines.detailLater")}</p>
-    </DetailPage>
   );
 }

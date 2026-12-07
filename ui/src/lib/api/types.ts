@@ -7,21 +7,32 @@ import type {
   CagodConnectionEvent,
   CagodStatus,
   Failure,
+  MachineDetail as GoMachineDetail,
   MachineRow,
   MachineStateEvent,
+  Mount,
+  MountSync,
+  MountSyncEvent,
+  PortChangedEvent,
+  PortForward,
   ReloadEvent,
+  Resources,
   StartProgress,
   StartProgressEvent,
   Settings as GoSettings,
+  ToolChoice,
   VersionMismatch,
 } from "../../../bindings/github.com/kakala666/cago/internal/ui/models";
 
 // MachineState, StartStage and Operation are values (enums); their module imports
 // nothing, so the fake does not load the Wails runtime.
 export {
+  EgressMode,
+  ImageKind,
   Operation,
   MachineState,
   StartStage,
+  SyncPhase,
 } from "../../../bindings/github.com/kakala666/cago/internal/ui/models";
 export type {
   AppInfo,
@@ -30,9 +41,16 @@ export type {
   Failure,
   MachineRow,
   MachineStateEvent,
+  Mount,
+  MountSync,
+  MountSyncEvent,
+  PortChangedEvent,
+  PortForward,
   ReloadEvent,
+  Resources,
   StartProgress,
   StartProgressEvent,
+  ToolChoice,
   VersionMismatch,
 };
 
@@ -46,6 +64,14 @@ export type UIEventName = keyof UIEvents;
 /** Cago's own settings; the Go side never sends null mirrors. */
 export type Settings = Omit<GoSettings, "imageMirrors"> & { imageMirrors: string[] };
 
+/** A Machine's details; the Go side never sends null lists. */
+export type MachineDetail = Omit<GoMachineDetail, "hostAccess" | "tools" | "ports" | "mounts"> & {
+  hostAccess: number[];
+  tools: ToolChoice[];
+  ports: PortForward[];
+  mounts: Mount[];
+};
+
 export interface Api {
   app: {
     /** The UI's language and version. */
@@ -55,10 +81,18 @@ export interface Api {
   };
   machines: {
     list(): Promise<MachineRow[]>;
+    /** A Machine's configuration and, while it runs, its ports and syncs. */
+    detail(name: string): Promise<MachineDetail>;
     /** Starts a Machine; resolves once it runs. Events tell how it goes. */
     start(name: string): Promise<void>;
     /** Stops a Machine; resolves once it has stopped. */
     stop(name: string): Promise<void>;
+  };
+  system: {
+    /** Puts text on the clipboard. */
+    copyText(text: string): Promise<void>;
+    /** Opens url in the system's browser. */
+    openURL(url: string): Promise<void>;
   };
   events: {
     /** Calls handler with each event of that name; returns what stops it. */

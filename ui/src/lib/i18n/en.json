@@ -47,7 +47,6 @@
     "loadFailed": "Could not read the machine list",
     "selectHint": "Select a machine to see its details.",
     "notFound": "There is no machine named {{name}}.",
-    "detailLater": "The machine's details will show here.",
     "start": "Start",
     "stop": "Stop",
     "retry": "Retry",
@@ -70,6 +69,74 @@
       },
       "stop": "Stop failed",
       "other": "Failed"
+    },
+    "uptime": {
+      "justStarted": "Up less than a minute",
+      "minutes": "Up {{m}} min",
+      "hours": "Up {{h}} h {{m}} min",
+      "days": "Up {{d}} d {{h}} h"
+    },
+    "detail": {
+      "indexLabel": "Sections",
+      "loadFailed": "Could not read the machine's details"
+    },
+    "sections": {
+      "overview": "Overview",
+      "ports": "Port forwards",
+      "mounts": "Mounts"
+    },
+    "overview": {
+      "separator": ", ",
+      "none": "None",
+      "resources": "Resources",
+      "resourcesValue": "{{cpus}} CPUs, {{memory}} of memory",
+      "disk": "Disk",
+      "image": "Image",
+      "imageGolden": "Golden image",
+      "imageMinimal": "Minimal image",
+      "identity": "Identity",
+      "egress": "Egress",
+      "egressDirect": "Direct",
+      "egressProxy": "Through the proxy {{proxy}}",
+      "egressOffline": "Offline",
+      "hostAccess": "Host access",
+      "hostAccessOff": "Off",
+      "hostAccessPorts": "Ports {{ports}}",
+      "tools": "Tools",
+      "toolsDefault": "The default tools",
+      "toolsDefaultAnd": "The default tools, and {{tools}}"
+    },
+    "portForwards": {
+      "none": "No port forwards. While the machine runs, the ports it listens on are forwarded and show here.",
+      "guest": "Machine port",
+      "host": "Address on the host",
+      "notListening": "Not listening",
+      "failed": "Could not listen",
+      "rule": "Rule",
+      "lan": "Open to the LAN",
+      "moved": "Port changed",
+      "movedWhy": "Host port {{wanted}} was taken, so it listens on {{port}}.",
+      "copy": "Copy {{address}}",
+      "open": "Open {{address}}"
+    },
+    "mounts": {
+      "host": "Host directory",
+      "target": "Path in the machine",
+      "how": "How",
+      "shared": "Shared",
+      "synced": "Synced",
+      "readOnly": "Read-only",
+      "writable": "Writable",
+      "fromIdentity": "From the identity",
+      "sync": {
+        "connecting": "Connecting",
+        "syncing": "Syncing",
+        "syncingOf": "Syncing: {{done}}/{{total}} files",
+        "synced": "Up to date",
+        "failed": "Sync stopped",
+        "conflicts": "Changed on both sides: {{paths}}",
+        "problems": "Could not read or write: {{paths}}"
+      }
     }
   },
   "settings": {
