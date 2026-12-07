@@ -2,7 +2,7 @@
 // Go side and handed over at start (docs/ARCHITECTURE.md §9); texts of
 // cagod's reason codes come translated from Go.
 import { createInstance, type i18n as I18n } from "i18next";
-import { initReactI18next } from "react-i18next";
+import { initReactI18next, useTranslation } from "react-i18next";
 import en from "./en.json";
 import zh from "./zh.json";
 
@@ -30,3 +30,13 @@ export async function createI18n(lang: string): Promise<I18n> {
 }
 
 export { I18nextProvider, useTranslation } from "react-i18next";
+
+/**
+ * Picks a Tool's or Template's description in the UI's language: the
+ * Chinese one in Chinese if there is one, otherwise the English one (or the
+ * only one a user's file has).
+ */
+export function useDescription(): (english: string, chinese: string) => string {
+  const { i18n } = useTranslation();
+  return (english, chinese) => (i18n.language === "zh" && chinese !== "" ? chinese : english);
+}

@@ -50,7 +50,12 @@ export {
   useCreateIdentity,
   useDeleteIdentity,
   useIdentitySecret,
+  useTemplates,
+  useTemplateConfig,
+  useTools,
+  useToolDetail,
 } from "./context";
+export { type FakeTool } from "./fakeCatalog";
 
 /**
  * The Api for this run: in fake mode (`vite --mode fake`) the fake one with

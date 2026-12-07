@@ -29,7 +29,10 @@ import {
   type Settings,
   type Snapshot,
   type UIEvents,
+  type LoadProblem,
+  type TemplateConfig,
 } from "./types";
+import { catalogApi, sampleTemplates, sampleTools, type FakeTool } from "./fakeCatalog";
 import { configOf, lineOf, settingsToYaml, toCreate, toSave, yamlToSettings } from "./fakeConfig";
 import {
   identityConfigOf,
@@ -75,6 +78,14 @@ export interface FakeOptions {
    * details.
    */
   configs?: Record<string, string>;
+  /** The Templates, in cagod's order; sample ones by default. */
+  templates?: TemplateConfig[];
+  /** The Tools, in cagod's order, with the Machines that get them; sample ones by default. */
+  tools?: FakeTool[];
+  /** The user's Template files that could not be read. */
+  templateProblems?: LoadProblem[];
+  /** The user's Tool files that could not be read. */
+  toolProblems?: LoadProblem[];
 }
 
 /** What a test does as cagod would, on the fake Api. */
@@ -504,6 +515,12 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
   }
 
   const api: Api = {
+    ...catalogApi({
+      templates: structuredClone(opts.templates ?? sampleTemplates()),
+      tools: structuredClone(opts.tools ?? sampleTools()),
+      templateProblems: opts.templateProblems ?? [],
+      toolProblems: opts.toolProblems ?? [],
+    }),
     app: {
       info: () =>
         Promise.resolve({ lang: opts.lang ?? "en", version: opts.version ?? "0.0.0-fake" }),

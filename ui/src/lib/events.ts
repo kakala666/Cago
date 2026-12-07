@@ -36,6 +36,10 @@ const handlers: Handlers = {
     if (!known && ev.state !== MachineState.MachineDeleted) {
       void qc.invalidateQueries({ queryKey: queryKeys.machines });
     }
+    // The Tools' Machines: one more, or one fewer.
+    if (!known || ev.state === MachineState.MachineDeleted) {
+      void qc.invalidateQueries({ queryKey: [queryKeys.tool("")[0]] });
+    }
     // Its details: running, it has ports and syncs; stopped, none.
     if (ev.state !== MachineState.MachineStarting && ev.state !== MachineState.MachineStopping) {
       void qc.invalidateQueries({ queryKey: queryKeys.machine(ev.machine) });
@@ -80,12 +84,14 @@ const handlers: Handlers = {
   },
   /**
    * The Machine's configuration was saved, here or elsewhere: its row and
-   * details are read again, and an editor of it learns the version it is at.
+   * details are read again, as are the Tools' Machines, and an editor of it
+   * learns the version it is at.
    */
   "machine:config": (qc, ev) => {
     qc.setQueryData(queryKeys.configVersion(ev.machine), ev.version);
     void qc.invalidateQueries({ queryKey: queryKeys.machine(ev.machine) });
     void qc.invalidateQueries({ queryKey: queryKeys.machines });
+    void qc.invalidateQueries({ queryKey: [queryKeys.tool("")[0]] });
   },
   /** The Machine's Snapshots: read again. */
   "machine:snapshot": (qc, ev) => {
