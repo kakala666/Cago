@@ -49,6 +49,7 @@
 | `internal/runtime/lima`、`internal/supervisor` | `domain`、Lima |
 | `internal/server` | `app`、`api`、`domain`（用例的参数和返回值）；例外：`config`，见下 |
 | `internal/cli` | `client`、`api`、`i18n`；例外：`hostsetup`，见下 |
+| `internal/ui` | `client`、`api`、`i18n`、`config`、`domain` 的纯类型；不 import Wails，见 §10 |
 | `internal/client/autostart`（在后台启动 cagod） | 只有 `cmd/*` 可以 import 它 |
 | 其他所有包 | **禁止 import Lima**（`github.com/lima-vm/lima/...`） |
 
@@ -428,7 +429,9 @@ cagod              业务全在这里
 
 - **按资源划分服务，不按页面**：机器、快照、身份、模板、工具、宿主检查、全局设置、界面偏好（读写 `ui.yaml`）、终端；资源稳定，页面会变。`cmd/cago-ui` 只做组装：确保 cagod 在运行并连接（`client.Ensure` 加 `client/autostart`，和命令行共用，见 §2）、决定语言、注册服务、开窗口。
 - **给前端的数据结构单独定义**，不直接返回 proto 类型：proto 的 oneof 和内部字段生成到 TS 里很难用，界面要的形状（例如列表的一行合并了状态、启动进度和失败原因）也和 API 不同，隔一层后 API 演进时前端不必跟着改。导出方法的签名里不能出现 `api/gen` 的类型，由测试检查。
-- **只依赖** `client`、`api`、`i18n`、`config`（见 §2）和 `domain` 的纯类型，不碰 `app`、`store`、`runtime` 等适配层；写界面代码时加进 depguard 的规则。
+- **只依赖** `client`、`api`、`i18n`、`config`（见 §2）和 `domain` 的纯类型，不碰 `app`、`store`、`runtime` 等适配层，也不启动进程（depguard 的 `ui-layer` 规则）。
+- **不 import Wails**：服务是普通的 Go 结构体，由 `cmd/cago-ui` 注册给 Wails；以后要发事件，也经 `internal/ui` 自己定义的小接口，由 `cmd/cago-ui` 注入 Wails 的实现。这样 `internal/ui` 在任何平台上编译和测试都不需要 GTK（Linux 上只有编译 `cmd/cago-ui` 才需要 GTK 4 和 WebKitGTK 6.0 的开发包）。
+- **连接 cagod 在后台进行**：窗口立即打开，服务的方法等连接结束；前端先问语言和版本，再等 cagod 的状态，期间显示"正在连接"，失败时显示原因和日志位置。
 - **不保存业务状态**，只有连接状态：
   - **事件**：只订阅一次 WatchEvents，翻译成带类型的界面事件（机器状态、启动进度、端口变化、同步状态）。cagod 报告丢弃了事件（`dropped`）或重新连接后，发出"需要重新加载"，前端作废全部缓存后重新读取，所以最后总与 cagod 一致。
   - **终端**：`Open` 打开一次 Exec，返回会话号；机器的输出以事件 `terminal:<会话号>` 推给前端，输入和窗口大小经 `Write`、`Resize` 发回。事件要经 JSON 序列化，大量输出时可能不够快，届时改由 Wails 的资源服务器提供一个只给终端用的 WebSocket，改动限于终端内部。
@@ -468,6 +471,10 @@ ui/
       ├─ machines/        列表、详情（sections/ 下每节一个组件加注册表）、编辑（表单、YAML）、新建向导
       ├─ terminal/  identities/  templates/  tools/  host-check/  settings/
 ```
+
+- 地址在 hash 里（`#/machines/work`）：Wails 的资源服务器不会把未知路径回退到 `index.html`。
+- Vite 把前端构建到 `ui/dist/app`，`ui/assets.go` 嵌入它；提交的 `ui/dist/.gitkeep` 让没构建前端时 Go 代码也能编译。
+- 绑定由 `go generate ./cmd/cago-ui` 生成（`wails3` 的版本由 `hack/tools/wails/go.mod` 固定，要和主 `go.mod` 里的 Wails、`ui/package.json` 里的 `@wailsio/runtime` 一起升级）。
 
 ### 依赖与样式规则
 
