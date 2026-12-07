@@ -137,7 +137,7 @@ func (s *MachineService) SaveConfig(ctx context.Context, name, text, version str
 	local, localErr := config.ParseMachine([]byte(text))
 	if localErr == nil && local.Name.String() != name {
 		return "", &ServiceError{
-			Code: CodeRenamed, Message: s.b.p.T("error.machine-renamed", name),
+			Code: CodeRenamed, Message: s.b.printer().T("error.machine-renamed", name),
 			Field: "name", Line: config.FieldLine([]byte(text), "name"),
 		}
 	}
@@ -166,7 +166,7 @@ func withLine(e *ServiceError, text string, localErr error) *ServiceError {
 // configError is the UI error of a configuration text that config refuses:
 // what cagod would say, with where in text.
 func (b *Backend) configError(err error, text ...string) *ServiceError {
-	e := &ServiceError{Code: CodeInvalidConfig, Message: b.p.T("error.invalid-config", err.Error()), Field: config.FieldOf(err)}
+	e := &ServiceError{Code: CodeInvalidConfig, Message: b.printer().T("error.invalid-config", err.Error()), Field: config.FieldOf(err)}
 	if se, ok := errors.AsType[*config.SyntaxError](err); ok {
 		e.Code, e.Line = CodeConfigSyntax, se.Line
 	}

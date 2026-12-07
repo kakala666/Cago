@@ -25,7 +25,9 @@ import (
 // start cagod, happens in the background, so the window opens at once; the
 // services' methods wait for it.
 type Backend struct {
-	p     i18n.Printer
+	// p is the language of messages; the user switches it while the UI
+	// runs (UIPrefsService.SetLanguage).
+	p     atomic.Pointer[i18n.Printer]
 	ready chan struct{}
 
 	// Set before ready is closed.
@@ -42,12 +44,22 @@ type Backend struct {
 // client.Ensure, which starts cagod when opts.Start is set and it is not
 // running. Messages are in p's language.
 func Connect(ctx context.Context, p i18n.Printer, opts client.EnsureOptions) *Backend {
-	b := &Backend{p: p, ready: make(chan struct{})}
+	b := &Backend{ready: make(chan struct{})}
+	b.p.Store(&p)
 	go func() {
 		defer close(b.ready)
 		b.conn, b.err = client.Ensure(ctx, opts)
 	}()
 	return b
+}
+
+// printer returns what translates messages into the UI's language now.
+func (b *Backend) printer() i18n.Printer { return *b.p.Load() }
+
+// setLang switches the language of messages.
+func (b *Backend) setLang(l i18n.Lang) {
+	p := i18n.New(l)
+	b.p.Store(&p)
 }
 
 // Close closes the connection, once connecting has ended.

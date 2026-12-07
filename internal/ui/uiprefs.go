@@ -193,3 +193,76 @@ func (f *UIPrefsFile) update(change func(*uiYAML)) error {
 	}
 	return err
 }
+
+// Language is the UI's language and how it is decided.
+type Language struct {
+	// Lang is the language the UI is in, "zh" or "en".
+	Lang string `json:"lang"`
+	// Choice is the user's choice, which CAGO_LANG overrides.
+	Choice LanguageChoice `json:"choice"`
+	// FromEnv is set when CAGO_LANG decides the language, so that it
+	// cannot be chosen in the UI.
+	FromEnv bool `json:"fromEnv"`
+}
+
+// UIPrefs are the UI's preferences the frontend reads.
+type UIPrefs struct {
+	Language Language `json:"language"`
+	// TerminalHeight is the terminals' panel's height in pixels, 0 if never
+	// changed.
+	TerminalHeight int `json:"terminalHeight"`
+}
+
+// UIPrefsService serves the UI's preferences, kept in ui.yaml.
+type UIPrefsService struct {
+	b      *Backend
+	file   *UIPrefsFile
+	langs  LangSources
+	events Emitter
+}
+
+// NewUIPrefsService returns the preferences service on b, keeping them in
+// file. langs decides the language with the user's choice; a switch of it is
+// told through events.
+func NewUIPrefsService(b *Backend, file *UIPrefsFile, langs LangSources, events Emitter) *UIPrefsService {
+	return &UIPrefsService{b: b, file: file, langs: langs, events: events}
+}
+
+// Get returns the preferences.
+func (s *UIPrefsService) Get() UIPrefs {
+	return UIPrefs{Language: s.language(s.file.Language()), TerminalHeight: s.file.TerminalHeight()}
+}
+
+func (s *UIPrefsService) language(c LanguageChoice) Language {
+	return Language{Lang: string(s.langs.Resolve(c)), Choice: c, FromEnv: s.langs.FromEnv()}
+}
+
+// SetLanguage saves the user's choice of language, for this run of the UI
+// and the next ones; the command line is not affected. The Go side's texts
+// switch at once, and a ReloadEvent has the frontend read again what it got
+// translated. It fails when CAGO_LANG decides the language.
+func (s *UIPrefsService) SetLanguage(c LanguageChoice) (Language, error) {
+	switch c {
+	case LanguageSystem, LanguageChinese, LanguageEnglish:
+	default:
+		return Language{}, &ServiceError{Code: CodeInternal, Message: s.b.printer().T("error.generic", "unknown language "+string(c))}
+	}
+	if s.langs.FromEnv() {
+		return Language{}, &ServiceError{Code: CodeLanguageFromEnv, Message: s.b.printer().T("error.language-from-env")}
+	}
+	if err := s.file.SetLanguage(c); err != nil {
+		return Language{}, s.b.uiError(err)
+	}
+	l := s.language(c)
+	s.b.setLang(i18n.Lang(l.Lang))
+	s.events.Emit(ReloadEvent{})
+	return l, nil
+}
+
+// SetTerminalHeight saves the terminals' panel's height, in pixels.
+func (s *UIPrefsService) SetTerminalHeight(height int) error {
+	if err := s.file.SetTerminalHeight(max(height, 0)); err != nil {
+		return s.b.uiError(err)
+	}
+	return nil
+}

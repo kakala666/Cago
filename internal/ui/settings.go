@@ -120,7 +120,7 @@ func (s *SettingsService) ChooseStorageDir(ctx context.Context) (string, error) 
 	if err != nil {
 		return "", err
 	}
-	dir, err := s.folder.ChooseFolder(s.b.p.T("settings.choose-storage"), current.StorageDir)
+	dir, err := s.folder.ChooseFolder(s.b.printer().T("settings.choose-storage"), current.StorageDir)
 	if err != nil {
 		return "", s.b.uiError(err)
 	}

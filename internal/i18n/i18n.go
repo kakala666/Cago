@@ -318,6 +318,10 @@ var catalog = map[string]message{
 		"The storage is in %s; to put it elsewhere, move it instead of editing the settings.",
 		"存放位置在 %s；要换到别处，请搬迁存放位置，不要直接修改设置。",
 	},
+	"error.language-from-env": {
+		"The language is set by the environment variable CAGO_LANG.",
+		"语言由环境变量 CAGO_LANG 决定。",
+	},
 	"settings.choose-storage": {"Choose where to keep images and machine disks", "选择存放镜像和机器磁盘的位置"},
 	"error.machine-renamed": {
 		"This is the configuration of %s: its name cannot change here",
