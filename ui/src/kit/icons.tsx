@@ -12,6 +12,7 @@ import {
   FolderOpen,
   LoaderCircle,
   Monitor,
+  Pencil,
   Search,
   Settings,
   ShieldCheck,
@@ -61,3 +62,4 @@ export const HostCheckIcon = preset(ShieldCheck);
 export const CopyIcon = preset(Copy);
 export const DoneIcon = preset(Check);
 export const OpenExternalIcon = preset(ExternalLink);
+export const EditIcon = preset(Pencil);

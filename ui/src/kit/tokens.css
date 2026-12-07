@@ -78,6 +78,7 @@
 
   /* Shadows: only for what floats */
   --shadow-float: 0 4px 16px #1414131f, 0 1px 3px #14141314;
+  --backdrop: #14141366; /* behind a dialog: dims the window */
 
   /* Focus */
   --focus-width: 2px;
@@ -99,15 +100,27 @@
   --content-max-width: 760px;
   --command-label-width: 120px;
   --catalog-frame-height: 320px;
+  --switch-width: 30px;
+  --switch-height: 18px;
+  --switch-thumb: 14px;
+  --switch-inset: 2px;
+  --field-short-width: 160px;
+  --dialog-width: 420px;
+  --dialog-offset: 50%;
+  --toast-width: 360px;
+  --editor-min-height: 360px;
 
   /* Layers */
   --layer-base: 0;
   --layer-sticky: 10;
   --layer-float: 100;
+  --layer-dialog: 200;
+  --layer-toast: 300;
 
   /* Motion */
   --duration-fast: 120ms;
   --ease: cubic-bezier(0.2, 0, 0, 1);
   --transition-colors:
     background-color var(--duration-fast) var(--ease), color var(--duration-fast) var(--ease);
+  --transition-move: translate var(--duration-fast) var(--ease);
 }

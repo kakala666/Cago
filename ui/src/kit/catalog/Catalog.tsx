@@ -7,7 +7,11 @@ import { Facts } from "../Facts/Facts";
 import { CellGroup, CellStack, Table } from "../Table/Table";
 import { Tag } from "../Tag/Tag";
 import { DetailPage, DetailSection } from "../DetailPage/DetailPage";
-import { TextAreaField } from "../Field/Field";
+import { SelectField, SwitchField, TextAreaField, TextField } from "../Field/Field";
+import { ConfirmDialog } from "../ConfirmDialog/ConfirmDialog";
+import { EditBar } from "../EditBar/EditBar";
+import { Tabs } from "../Tabs/Tabs";
+import { YamlEditor } from "../YamlEditor/YamlEditor";
 import { StatusBar } from "../Frame/Frame";
 import { List, ListRow } from "../List/List";
 import { ListPane } from "../ListPane/ListPane";
@@ -66,6 +70,11 @@ export function Catalog() {
   const [text, setText] = useState("");
   const [filter, setFilter] = useState<"all" | "running" | "notRunning">("all");
   const [selected, setSelected] = useState<string | undefined>("work");
+  const [on, setOn] = useState(true);
+  const [choice, setChoice] = useState("personal");
+  const [tab, setTab] = useState<"form" | "yaml">("form");
+  const [yamlText, setYamlText] = useState("apiVersion: cago/v1\nkind: Machine\nname: work\n");
+  const [confirming, setConfirming] = useState(false);
   return (
     <div className={s.catalog}>
       <h1 className={s.title}>Cago kit</h1>
@@ -340,6 +349,88 @@ export function Catalog() {
         </div>
         <div className={s.wide}>
           <TextAreaField label="Disabled" value="saving…" onChange={() => undefined} disabled />
+        </div>
+      </Entry>
+
+      <Entry name="TextField, SelectField, SwitchField (plain, invalid)">
+        <TextField
+          label="Memory"
+          description="For example 8GiB."
+          mono
+          value={text}
+          onChange={setText}
+        />
+        <TextField
+          label="Invalid"
+          mono
+          value="lots"
+          onChange={() => undefined}
+          error="Not a size."
+        />
+        <SelectField
+          label="Identity"
+          options={[
+            { value: "", label: "None" },
+            { value: "personal", label: "personal" },
+            { value: "work", label: "work" },
+          ]}
+          value={choice}
+          onChange={setChoice}
+        />
+        <SwitchField
+          label="Start with Cago"
+          description="A setting."
+          checked={on}
+          onChange={setOn}
+        />
+      </Entry>
+
+      <Entry name="Tabs, YamlEditor (with an error on line 3), EditBar">
+        <div className={s.wide}>
+          <Tabs
+            label="Edit as"
+            value={tab}
+            onChange={setTab}
+            tabs={[
+              { value: "form", label: "Form", content: <p>The form.</p> },
+              {
+                value: "yaml",
+                label: "YAML",
+                content: (
+                  <YamlEditor
+                    label="machine.yaml"
+                    value={yamlText}
+                    onChange={setYamlText}
+                    error={{ message: "Not a valid name.", line: 3 }}
+                    lineLabel={(n) => `Line ${String(n)}`}
+                  />
+                ),
+              },
+            ]}
+          />
+          <EditBar label="Edit actions" status="Unsaved changes">
+            <Button
+              onClick={() => {
+                setConfirming(true);
+              }}
+            >
+              Cancel
+            </Button>
+            <Button variant="primary">Save</Button>
+          </EditBar>
+          <ConfirmDialog
+            open={confirming}
+            title="Discard your changes?"
+            description="They have not been saved."
+            confirmLabel="Discard changes"
+            cancelLabel="Keep editing"
+            onConfirm={() => {
+              setConfirming(false);
+            }}
+            onCancel={() => {
+              setConfirming(false);
+            }}
+          />
         </div>
       </Entry>
 
