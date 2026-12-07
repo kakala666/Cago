@@ -6,6 +6,7 @@ import type {
   AppInfo,
   CagodConnectionEvent,
   CagodStatus,
+  Created,
   Failure,
   HostCheck as GoHostCheck,
   HostFix,
@@ -50,6 +51,7 @@ export type {
   AppInfo,
   CagodConnectionEvent,
   CagodStatus,
+  Created,
   Failure,
   HostFix,
   IdentityEvent,
@@ -133,9 +135,21 @@ export interface Api {
      * if it changed since, and with the field and line an error is about.
      */
     saveConfig(name: string, yaml: string, version: string): Promise<string>;
+    /**
+     * Creates a Machine from its whole machine.yaml, which names it, in one
+     * step: an invalid one creates nothing and fails with the field and
+     * line it is about. Resolves to its name and the version to edit it
+     * from. Secrets and the proxy password are set afterwards.
+     */
+    create(yaml: string): Promise<Created>;
   };
   identities: {
     list(): Promise<IdentityRow[]>;
+    /**
+     * Creates an Identity from its whole identity.yaml, in one step, as
+     * machines.create does. Secrets are set afterwards.
+     */
+    create(yaml: string): Promise<Created>;
   };
   snapshots: {
     /** A Machine's Snapshots, in cagod's order. */

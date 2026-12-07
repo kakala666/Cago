@@ -72,9 +72,11 @@ export function createWailsApi(): Api {
       yamlToSettings: (yaml) => call(MachineService.YAMLToSettings(yaml)),
       settingsToYaml: (yaml, settings) => call(MachineService.SettingsToYAML(yaml, settings)),
       saveConfig: (name, yaml, version) => call(MachineService.SaveConfig(name, yaml, version)),
+      create: (yaml) => call(MachineService.Create(yaml)),
     },
     identities: {
       list: async () => (await call(IdentityService.List())) ?? [],
+      create: (yaml) => call(IdentityService.Create(yaml)),
     },
     snapshots: {
       list: async (machine) => (await call(SnapshotService.List(machine))) ?? [],

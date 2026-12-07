@@ -14,6 +14,7 @@ import {
   type CagodStatus,
   type Failure,
   type HostCheck,
+  type IdentityRow,
   type MachineDetail,
   type MachineRow,
   type MountSync,
@@ -28,7 +29,7 @@ import {
   type Snapshot,
   type UIEvents,
 } from "./types";
-import { configOf, settingsToYaml, toSave, yamlToSettings } from "./fakeConfig";
+import { configOf, settingsToYaml, toCreate, toSave, yamlToSettings } from "./fakeConfig";
 
 export interface FakeOptions {
   machines?: MachineRow[];
@@ -222,7 +223,11 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
     return i;
   }
 
-  const identities = opts.identities ?? ["personal", "work"];
+  const identities: IdentityRow[] = (opts.identities ?? ["personal", "work"]).map((name) => ({
+    name,
+    description: "",
+  }));
+  const identityNames = () => identities.map((i) => i.name);
   const configs = new Map(Object.entries(opts.configs ?? {}));
   const saved: [string, string][] = [];
   function configText(name: string): string | undefined {
@@ -241,7 +246,7 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
     if (before === undefined || d === undefined) {
       throw new ApiError("not-found", `${name} does not exist.`);
     }
-    const s = toSave(name, yaml, yamlToSettings(before), identities);
+    const s = toSave(name, yaml, yamlToSettings(before), identityNames());
     configs.set(name, yaml);
     const display = s.displayName === "" ? undefined : s.displayName;
     const identity = s.identity === "" ? undefined : s.identity;
@@ -440,9 +445,41 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
           saved.push([name, yaml]);
           return next;
         }),
+      create: (yaml) =>
+        attempt(() => {
+          const { name, settings: s } = toCreate(
+            yaml,
+            machines.map((m) => m.name),
+            identityNames(),
+          );
+          const row: MachineRow = {
+            name,
+            display: s.displayName === "" ? undefined : s.displayName,
+            identity: s.identity === "" ? undefined : s.identity,
+            state: MachineState.MachineNotCreated,
+            ports: 0,
+          };
+          machines = [...machines, row];
+          details.set(name, { ...plainDetail(row), resources: { ...s.resources } });
+          configs.set(name, yaml);
+          emit("machine:state", { machine: name, state: row.state, failure: null });
+          return { name, version: configVersion(name) };
+        }),
     },
     identities: {
-      list: () => Promise.resolve(identities.map((name) => ({ name, description: "" }))),
+      list: () => Promise.resolve(identities.map((i) => ({ ...i }))),
+      create: (yaml) =>
+        attempt(() => {
+          const name = /^name:\s*(\S+)\s*$/m.exec(yaml)?.[1] ?? "";
+          if (identityNames().includes(name)) {
+            throw new ApiError("already-exists", `${name} already exists.`);
+          }
+          const description = /^description:\s*(.*?)\s*$/m.exec(yaml)?.[1] ?? "";
+          identities.push({ name, description });
+          const version = `i-${name}-0`;
+          emit("identity:changed", { identity: name, change: Change.ChangeCreated, version });
+          return { name, version };
+        }),
     },
     snapshots: {
       list: (machine) => {
