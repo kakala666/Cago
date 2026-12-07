@@ -12,6 +12,7 @@ import (
 
 	"github.com/goccy/go-yaml"
 
+	"github.com/kakala666/cago/internal/atomicfile"
 	"github.com/kakala666/cago/internal/i18n"
 )
 
@@ -140,7 +141,7 @@ func (f *UIPrefsFile) SetTerminalHeight(h int) error {
 
 // read reads the file, leaving out what cannot be used; f.mu is held.
 func (f *UIPrefsFile) read() uiYAML {
-	data, err := os.ReadFile(f.path)
+	data, err := atomicfile.ReadFile(f.path)
 	if err != nil {
 		return uiYAML{Language: LanguageSystem}
 	}
@@ -177,25 +178,10 @@ func (f *UIPrefsFile) update(change func(*uiYAML)) error {
 	if err != nil {
 		return err
 	}
-	dir := filepath.Dir(f.path)
-	if err := os.MkdirAll(dir, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
+	if err := os.MkdirAll(filepath.Dir(f.path), 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
 		return err
 	}
-	tmp, err := os.CreateTemp(dir, ".ui-*.yaml")
-	if err != nil {
-		return err
-	}
-	_, err = tmp.Write(data)
-	if cerr := tmp.Close(); err == nil {
-		err = cerr
-	}
-	if err == nil {
-		err = os.Rename(tmp.Name(), f.path)
-	}
-	if err != nil {
-		_ = os.Remove(tmp.Name())
-	}
-	return err
+	return atomicfile.Write(f.path, data, 0o600)
 }
 
 // Language is the UI's language and how it is decided.

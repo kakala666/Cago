@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
@@ -30,6 +29,7 @@ import (
 	"github.com/sirupsen/logrus"
 
 	"github.com/kakala666/cago/internal/app"
+	"github.com/kakala666/cago/internal/atomicfile"
 	"github.com/kakala666/cago/internal/domain"
 	"github.com/kakala666/cago/internal/egress"
 	"github.com/kakala666/cago/internal/mountsync"
@@ -55,6 +55,14 @@ type Runtime struct {
 	// storage is held for reading by every operation on a Machine, and for
 	// writing while the storage directory moves.
 	storage sync.RWMutex
+	// limaYAML is held for writing while a lima.yaml is renamed over, and
+	// for reading while store.Inspect reads one: on Windows a file cannot be
+	// opened while it is renamed over, and Inspect does not retry. It is
+	// taken last, after lock's, and held only for those two calls (and to
+	// change beingCreated).
+	limaYAML sync.RWMutex
+	// beingCreated are the Machines whose VM instance.Create is creating.
+	beingCreated map[domain.MachineName]struct{}
 }
 
 var _ app.Runtime = (*Runtime)(nil)
@@ -93,17 +101,46 @@ func (r *Runtime) needCagosQEMU() error {
 }
 
 // inspect returns the Lima instance, or nil if the Machine has no VM yet.
-func inspect(ctx context.Context, name domain.MachineName) (*limatype.Instance, error) {
-	inst, err := store.Inspect(ctx, name.String())
+func (r *Runtime) inspect(ctx context.Context, name domain.MachineName) (*limatype.Instance, error) {
+	inst, err := r.inspectLima(ctx, name)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
 	return inst, err
 }
 
+// inspectLima is store.Inspect, which must not read a lima.yaml while
+// writeConfig renames over it, nor while instance.Create writes it.
+func (r *Runtime) inspectLima(ctx context.Context, name domain.MachineName) (*limatype.Instance, error) {
+	r.limaYAML.RLock()
+	defer r.limaYAML.RUnlock()
+	if _, ok := r.beingCreated[name]; ok {
+		return nil, fmt.Errorf("machine %s is being created: %w", name, fs.ErrNotExist)
+	}
+	return store.Inspect(ctx, name.String())
+}
+
+// creating marks the Machine as being created until done is called: Lima's
+// instance.Create writes lima.yaml in place, and removes the instance
+// directory again if creating fails, so until it returns the Machine is not
+// created, whatever its directory holds.
+func (r *Runtime) creating(name domain.MachineName) (done func()) {
+	r.limaYAML.Lock()
+	if r.beingCreated == nil {
+		r.beingCreated = map[domain.MachineName]struct{}{}
+	}
+	r.beingCreated[name] = struct{}{}
+	r.limaYAML.Unlock()
+	return func() {
+		r.limaYAML.Lock()
+		delete(r.beingCreated, name)
+		r.limaYAML.Unlock()
+	}
+}
+
 // Status reports the Machine's VM status.
 func (r *Runtime) Status(ctx context.Context, name domain.MachineName) (app.Status, error) {
-	inst, err := inspect(ctx, name)
+	inst, err := r.inspect(ctx, name)
 	if err != nil || inst == nil {
 		return app.StatusNotCreated, err
 	}
@@ -131,23 +168,26 @@ func (r *Runtime) Start(ctx context.Context, spec app.MachineSpec, report func(a
 	if err != nil {
 		return err
 	}
-	inst, err := inspect(ctx, name)
+	inst, err := r.inspect(ctx, name)
 	if err != nil {
 		return err
 	}
 	switch {
 	case inst == nil:
-		if inst, err = instance.Create(ctx, name.String(), doc, false); err != nil {
+		created := r.creating(name)
+		inst, err = instance.Create(ctx, name.String(), doc, false)
+		created()
+		if err != nil {
 			return err
 		}
 	case inst.Status != limatype.StatusRunning:
 		if err := startable(inst); err != nil {
 			return err
 		}
-		if err := writeConfig(ctx, inst.Dir, doc); err != nil {
+		if err := r.writeConfig(ctx, inst.Dir, doc); err != nil {
 			return err
 		}
-		if inst, err = store.Inspect(ctx, name.String()); err != nil {
+		if inst, err = r.inspectLima(ctx, name); err != nil {
 			return err
 		}
 	}
@@ -174,7 +214,7 @@ func (r *Runtime) Start(ctx context.Context, spec app.MachineSpec, report func(a
 		if err := instance.StartWithPaths(startCtx, inst, false, false, r.Supervisor, r.GuestAgent); err != nil {
 			return err
 		}
-		if inst, err = store.Inspect(ctx, name.String()); err != nil {
+		if inst, err = r.inspectLima(ctx, name); err != nil {
 			return err
 		}
 		// Nothing should work in a synced Mount before it holds the host's
@@ -189,27 +229,19 @@ func (r *Runtime) Start(ctx context.Context, spec app.MachineSpec, report func(a
 	return injectSecrets(ctx, inst, spec.Secrets)
 }
 
-// unmarshalMu serializes limayaml.Unmarshal, which is not safe for
-// concurrent use (it replaces a global logging backend).
-var unmarshalMu sync.Mutex
-
 // writeConfig validates doc as Lima would and replaces the instance's lima.yaml.
-func writeConfig(ctx context.Context, instDir string, doc []byte) error {
+func (r *Runtime) writeConfig(ctx context.Context, instDir string, doc []byte) error {
 	path := filepath.Join(instDir, filenames.LimaYAML)
-	unmarshalMu.Lock()
 	y, err := limayaml.Load(ctx, doc, path)
-	unmarshalMu.Unlock()
 	if err != nil {
 		return err
 	}
 	if err := limayaml.Validate(y, false); err != nil {
 		return err
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, doc, 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
+	r.limaYAML.Lock()
+	defer r.limaYAML.Unlock()
+	return atomicfile.Write(path, doc, 0o644)
 }
 
 // injectSecrets writes the Secret values to a tmpfs file readable only by
@@ -263,7 +295,7 @@ func sshCommand(ctx context.Context, inst *limatype.Instance, remote string, tty
 
 // Exec runs command (a login shell if empty) in workdir and returns its exit code.
 func (r *Runtime) Exec(ctx context.Context, name domain.MachineName, workdir domain.GuestPath, command []string, stdio app.ExecIO) (int, error) {
-	inst, err := inspect(ctx, name)
+	inst, err := r.inspect(ctx, name)
 	if err != nil {
 		return 0, err
 	}
@@ -286,7 +318,7 @@ func (r *Runtime) Exec(ctx context.Context, name domain.MachineName, workdir dom
 // processes are still running afterwards.
 func (r *Runtime) Stop(ctx context.Context, name domain.MachineName) error {
 	defer r.lock(name)()
-	inst, err := inspect(ctx, name)
+	inst, err := r.inspect(ctx, name)
 	if err != nil || inst == nil || inst.Status != limatype.StatusRunning {
 		return err
 	}
@@ -340,7 +372,7 @@ func confirmStopped(ctx context.Context, inst *limatype.Instance, d time.Duratio
 // Delete removes the VM and its disk. A Machine without a VM is a no-op.
 func (r *Runtime) Delete(ctx context.Context, name domain.MachineName) error {
 	defer r.lock(name)()
-	inst, err := inspect(ctx, name)
+	inst, err := r.inspect(ctx, name)
 	if err != nil || inst == nil {
 		return err
 	}
@@ -394,7 +426,7 @@ func (r *Runtime) snapshots(ctx context.Context, name domain.MachineName) (*lima
 	if err := r.needCagosQEMU(); err != nil {
 		return nil, nil, err
 	}
-	inst, err := inspect(ctx, name)
+	inst, err := r.inspect(ctx, name)
 	if err != nil {
 		return nil, nil, err
 	}

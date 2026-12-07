@@ -37,7 +37,7 @@ func checkMounts(machine, vmType, mountType string, mounts []domain.Mount) error
 // MountSync reports the sync of the Machine's synced Mounts, none if it has
 // none.
 func (r *Runtime) MountSync(ctx context.Context, name domain.MachineName) ([]app.MountSyncStatus, error) {
-	inst, err := inspect(ctx, name)
+	inst, err := r.inspect(ctx, name)
 	if err != nil || inst == nil {
 		return nil, err
 	}

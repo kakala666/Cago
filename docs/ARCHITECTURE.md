@@ -157,7 +157,8 @@ CI 的 `ui` 任务在 Windows 和 Linux 上：运行前端的 `pnpm -C ui check`
 
 ### 使用 Lima 时要注意的事
 
-- **`limayaml.Unmarshal` 不能并发调用**：它内部的 `yqutil.ValidateContent` 每次都会替换一个全局的日志后端。适配层调用它时必须加锁。这个问题适合提交给上游修复。
+- **`yqutil` 的全局状态加了锁（Cago 的改动）**：`yqutil.ValidateContent` 和 `EvaluateExpressionWithEncoder` 每次都替换 yq 全局的日志后端（后者出错时还要读它），`limayaml.Unmarshal` 和 `store.Inspect` 都经过前者，cagod 会并发调用它们（例如同时查看几台机器）。改动在 `pkg/yqutil` 里加一把包级的锁，包住这两个函数里用全局状态的部分，适配层不再自己加锁。这个问题适合提交给上游修复。
+- **新建中的机器还没有创建**：`instance.Create` 在原处写 `lima.yaml`（不是写临时文件再改名），失败时还会删掉实例目录。适配层在它返回之前把这台机器当作"未创建"，不去读这个目录，状态查询不会读到半个文件。
 - **hostagent 的生命周期**：Lima 用 `exec.CommandContext(ctx)` 启动 hostagent，ctx 结束时会杀掉它。`limactl` 里 ctx 与命令同生命周期；cagod 里 ctx 只属于一次请求，所以适配层传入 `context.WithoutCancel(ctx)`，机器不随请求结束而停止。
 - **时区**：Lima 在 Windows 上不会自动跟随宿主时区（`hostTimeZone()` 返回空）。"跟随宿主"由 Cago 的平台层解析成具体的 IANA 时区名，再交给翻译层。
 
@@ -337,6 +338,7 @@ Cago 在所有宿主上都改为：监管进程经自己的网络栈，在进程
 - **读时带出**：`GetMachineConfig`、`GetIdentityConfig`、`GetSettings` 的响应里有 `version`。
 - **写时带回**：`Apply*` 的请求带上读到的 `version`。cagod 在同一把锁里比较当前版本并写入（每台机器、每个身份、全局设置各一把；`SetSecret`、`DeleteSecret` 会改配置里的机密名称，也走同一把锁），不一致就拒绝，gRPC 状态 `ABORTED`，原因代码 `config-changed`，metadata 里有 `kind`（`machine`、`identity`、`settings`）和 `name`。两个带同一版本的并发保存只有一个成功。请求不带版本（空字符串）就不检查，和有版本之前一样。
 - **响应里带新版本**：凡是改了配置的响应都带回改后的 `version`，调用方用它做下一次保存，不必再读一次：`Apply*` 的响应；`SetSecret`、`DeleteSecret` 的响应还带回改后的机密名称列表（`secrets`），编辑中的界面据此更新自己持有的版本和名称（代理密码不改配置，两者都为空）；`CreateMachine`、`CreateIdentity` 的响应带回新配置的版本（两种用法都带，见 §7"新建"）。以后新增的、会改配置的 RPC 同样在响应里带回 `version`。
+- **读不加锁**：写入是整体写临时文件再改名覆盖（`internal/atomicfile`），读到的总是完整的某一版。锁只覆盖写入：持有机器锁的用例还要读配置，锁不可重入；编辑器、杀毒软件、索引服务这类外部读取方也不受锁约束。Windows 上文件被别的句柄打开时改名覆盖会失败（`ERROR_ACCESS_DENIED`，Go 和多数程序打开文件不带 `FILE_SHARE_DELETE`），改名的那一刻打开也会失败（`ERROR_SHARING_VIOLATION`），所以写和读遇到这两种错误时都短暂重试（总共约 1 秒），用尽后照常报错。监管进程读的出站设置和同步设置、界面的 `ui.yaml` 也这样写和读。Lima 的 `lima.yaml` 这样写，但 Lima 的 `store.Inspect` 读它时不重试，所以 Lima 适配层用一把进程内的读写锁：改名时持写锁，调用 `store.Inspect` 时持读锁，只包住这两个调用，在机器锁之后取。
 - **旧版 cagod**：响应里没有版本（空字符串），视为不支持检查；客户端照常保存（不带版本）。
 - **谁带版本**：`cago edit` 和 `cago edit --identity` 带上读到的版本，冲突时保留编辑过的文件、说明原因，不保存；界面的机器设置编辑和全局设置的镜像站带上读到的版本（以后的身份编辑也要带）。
 

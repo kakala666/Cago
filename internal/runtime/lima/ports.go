@@ -28,7 +28,7 @@ import (
 // Ports lists the running Machine's Port Forwards from its host agent's
 // event log, which the host agent writes anew at each start.
 func (r *Runtime) Ports(ctx context.Context, name domain.MachineName) ([]app.PortStatus, error) {
-	inst, err := inspect(ctx, name)
+	inst, err := r.inspect(ctx, name)
 	if err != nil || inst == nil || inst.Status != limatype.StatusRunning {
 		return nil, err
 	}

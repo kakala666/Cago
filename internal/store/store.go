@@ -23,6 +23,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/kakala666/cago/internal/atomicfile"
 	"github.com/kakala666/cago/internal/config"
 	"github.com/kakala666/cago/internal/domain"
 )
@@ -245,7 +246,7 @@ func (s *Store) LoadSettings() (domain.Settings, error) {
 // settings are the defaults, and the version that of an empty file.
 func (s *Store) LoadSettingsVersion() (domain.Settings, string, error) {
 	path := s.path(settingsFile)
-	data, err := os.ReadFile(path)
+	data, err := atomicfile.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return domain.Settings{}, versionOf(nil), nil
 	}
@@ -307,29 +308,17 @@ func (s *Store) update(dir, file string, data []byte) error {
 	return writeAtomic(filepath.Join(dir, file), data)
 }
 
-// writeAtomic writes data to a temporary file next to path and renames it
-// over path, so readers never see a partially written file.
+// writeAtomic replaces the file at path, so readers never see it partially
+// written.
 func writeAtomic(path string, data []byte) error {
-	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".tmp-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmp.Name()) // no-op after a successful rename
-	if _, err := tmp.Write(data); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tmp.Name(), path)
+	return atomicfile.Write(path, data, 0o600)
 }
 
 // loadNamed reads and parses the file at path, which must be named want, and
 // returns it with its version.
 func loadNamed[T any](path, want string, parse func([]byte) (T, error), nameOf func(T) string) (_ T, version string, _ error) {
 	var zero T
-	data, err := os.ReadFile(path)
+	data, err := atomicfile.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return zero, "", fmt.Errorf("%s: %w", want, ErrNotFound)
 	}
