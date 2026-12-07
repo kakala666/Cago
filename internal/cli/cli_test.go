@@ -6,6 +6,7 @@ package cli_test
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -455,6 +456,32 @@ func TestEdit(t *testing.T) {
 	cfg, err := r.client.GetMachineConfig(t.Context(), &cagov1.GetMachineConfigRequest{Name: "work"})
 	assert.NilError(t, err)
 	assert.Assert(t, strings.Contains(cfg.GetYaml(), "cpus: 2"), cfg.GetYaml())
+}
+
+// An edit that drops the proxy deletes its password; one that cannot is
+// saved all the same, with a warning saying how to remove it by hand.
+func TestEdit_WarnsOfAProxyPasswordLeft(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	assert.Equal(t, r.run(t, "", i18n.English, "create", "work").code, 0)
+	r.edit = func(doc string) string {
+		return strings.Replace(doc, "mode: direct", "mode: proxy\n  proxy: http://alice@proxy.example:3128", 1)
+	}
+	assert.Equal(t, r.run(t, "", i18n.English, "edit", "work").code, 0)
+	assert.Equal(t, r.run(t, "hunter2\n", i18n.English, "secret", "set", "--proxy", "work").code, 0)
+	r.secrets.Fail(errors.New("locked"))
+	r.edit = func(doc string) string {
+		return strings.Replace(doc, "mode: proxy\n  proxy: http://alice@proxy.example:3128", "mode: direct", 1)
+	}
+
+	res := r.run(t, "", i18n.Chinese, "edit", "work")
+
+	assert.Equal(t, res.code, 0, res.stderr)
+	assert.Assert(t, strings.Contains(res.stderr, "机器 work 的设置已保存，但新设置不再使用的旧代理密码没能删除："), res.stderr)
+	assert.Assert(t, strings.Contains(res.stderr, "proxy/work/"), res.stderr)
+	cfg, err := r.client.GetMachineConfig(t.Context(), &cagov1.GetMachineConfigRequest{Name: "work"})
+	assert.NilError(t, err)
+	assert.Assert(t, strings.Contains(cfg.GetYaml(), "mode: direct"), cfg.GetYaml())
 }
 
 // keptFile finds the path of the file `cago edit` keeps the edits in.

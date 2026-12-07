@@ -94,6 +94,14 @@ service CagoService {
   // causes. A caller that reads too slowly loses the oldest events; the next
   // one it receives says how many.
   rpc WatchEvents(WatchEventsRequest) returns (stream WatchEventsResponse);
+
+  // GetSecretStatus reports whether Secrets have a value, never the value:
+  // a Machine's or an Identity's, or a Machine's proxy password. It does
+  // not take the configuration's lock, so a status read while a Secret is
+  // being set may be the one before; a client that sets one goes by what
+  // SetSecret returned. A cagod older than it answers UNIMPLEMENTED: the
+  // status is then unknown, not "not set".
+  rpc GetSecretStatus(GetSecretStatusRequest) returns (GetSecretStatusResponse);
 }
 
 message GetVersionRequest {}
@@ -232,6 +240,11 @@ message ApplyMachineConfigRequest {
 
 message ApplyMachineConfigResponse {
   string version = 1;
+  // Set when the configuration was saved, but the proxy password kept for
+  // the proxy before, which the new one no longer takes (another host,
+  // port or username, or no proxy), could not be deleted from the
+  // credential store: why. The save stands.
+  Problem proxy_password_left = 2;
 }
 
 message GetMachineToolsRequest {
@@ -644,4 +657,32 @@ message WatchEventsResponse {
     SnapshotChanged snapshot_changed = 8;
     IdentityChanged identity_changed = 9;
   }
+}
+
+// Problem is something that went wrong without failing the request it
+// comes with, described as an error is: the reason code and metadata of
+// its ErrorInfo, and its English message.
+message Problem {
+  string reason = 1;
+  map<string, string> metadata = 2;
+  string message = 3;
+}
+
+message GetSecretStatusRequest {
+  SecretScope scope = 1;
+  // The Secrets to report on, of a Machine or an Identity; empty for every
+  // one its configuration declares. A name it does not declare has no
+  // value. Ignored for a proxy password.
+  repeated string names = 2;
+}
+
+message GetSecretStatusResponse {
+  // In the order asked for, or declared. A proxy password is the one entry,
+  // named "password".
+  repeated SecretStatus secrets = 1;
+}
+
+message SecretStatus {
+  string name = 1;
+  bool set = 2;
 }

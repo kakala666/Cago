@@ -20,6 +20,9 @@ import type {
   IdentitySettings as GoIdentitySettings,
   Script,
   SecretChange as GoSecretChange,
+  SecretStatus as GoSecretStatus,
+  SecretState,
+  SavedConfig,
   SSHSettings as GoSSHSettings,
   InstalledTool as GoInstalledTool,
   EgressSettings,
@@ -94,7 +97,9 @@ export type {
   IdentityEvent,
   IdentityMount,
   IdentityRow,
+  SavedConfig,
   Script,
+  SecretState,
   EgressSettings,
   LocaleOption,
   LocaleSettings,
@@ -186,6 +191,20 @@ export type IdentityDetail = Omit<
  * the Secrets it declares now, and its version, to go on editing from.
  */
 export type SecretChange = Omit<GoSecretChange, "secrets"> & { secrets: string[] };
+/**
+ * Which Secrets of a Machine or an Identity have a value, and whether a
+ * Machine's proxy password has; known is false from a cagod too old to
+ * tell. Values are never read back.
+ */
+export type SecretStatus = Omit<GoSecretStatus, "secrets"> & { secrets: SecretState[] };
+/**
+ * A configuration saved: the version it is at now, and, if something the
+ * save should have done is left undone, what, and how to do it by hand.
+ */
+export interface Saved {
+  version: string;
+  warning?: string;
+}
 /** The form's part of a configuration; the Go side never sends null lists. */
 export type MachineSettings = Omit<GoMachineSettings, "mounts" | "portForwards" | "tools"> & {
   mounts: MountSettings[];
@@ -322,8 +341,17 @@ export interface Api {
      * if it is still at version, the one it was read at ("" not to check);
      * resolves to the version it is at now. Fails with code config-changed
      * if it changed since, and with the field and line an error is about.
+     * A proxy password the configuration no longer takes (another proxy
+     * host, port or username, or no proxy) is deleted; proxyPasswordLeft
+     * says it could not be, and how to remove it by hand.
      */
-    saveConfig(name: string, yaml: string, version: string): Promise<string>;
+    saveConfig(name: string, yaml: string, version: string): Promise<SavedConfig>;
+    /**
+     * Which of a Machine's Secrets, and whether its proxy password, have a
+     * value. After setting one, go by what setting it returned: this is
+     * read without the configuration's lock.
+     */
+    secretStatus(name: string): Promise<SecretStatus>;
     /**
      * Stores the password of a Machine's proxy as a secret, never in its
      * configuration: save the proxy, with its username, first (code
@@ -387,6 +415,8 @@ export interface Api {
     setSecret(identity: string, name: string, value: string): Promise<SecretChange>;
     /** Removes an Identity's Secret. */
     deleteSecret(identity: string, name: string): Promise<SecretChange>;
+    /** Which of an Identity's Secrets have a value, as machines.secretStatus. */
+    secretStatus(identity: string): Promise<SecretStatus>;
     /**
      * Asks for an SSH private key with the system's dialog, opened where
      * current is; "" when canceled.

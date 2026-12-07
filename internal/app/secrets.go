@@ -104,6 +104,110 @@ func (s *Service) DeleteProxyPassword(ctx context.Context, machine string) error
 	return s.d.Secrets.DeleteSecret(ctx, domain.FromProxy, m.Name.String(), domain.ProxyPasswordName)
 }
 
+// SecretState is whether a Secret has a value; the value is never read out.
+type SecretState struct {
+	Name string
+	Set  bool
+}
+
+// SecretStatus reports whether the Secrets of the scope's Machine or
+// Identity have a value: those of names, or, if names is empty, every one
+// its configuration declares, in order. A name it does not declare has
+// none. It reads the configuration without its lock, so a status read
+// while a Secret is being set may be the one before.
+func (s *Service) SecretStatus(ctx context.Context, scope SecretScope, names []string) ([]SecretState, error) {
+	owner, declared, err := s.declaredSecrets(scope)
+	if err != nil {
+		return nil, err
+	}
+	if len(names) == 0 {
+		names = declared
+	}
+	states := make([]SecretState, 0, len(names))
+	for _, name := range names {
+		set := false
+		if slices.Contains(declared, name) {
+			if set, err = s.hasSecret(ctx, scope.origin, owner, name); err != nil {
+				return nil, err
+			}
+		}
+		states = append(states, SecretState{Name: name, Set: set})
+	}
+	return states, nil
+}
+
+// ProxyPasswordSet reports whether the password of the Machine's proxy has
+// a value.
+func (s *Service) ProxyPasswordSet(ctx context.Context, machine string) (bool, error) {
+	m, err := s.load(machine)
+	if err != nil {
+		return false, err
+	}
+	return s.hasSecret(ctx, domain.FromProxy, m.Name.String(), domain.ProxyPasswordName)
+}
+
+// declaredSecrets is the scope's owner, as its configuration names it, and
+// the Secrets it declares.
+func (s *Service) declaredSecrets(scope SecretScope) (owner string, declared []string, err error) {
+	if scope.origin == domain.FromIdentity {
+		n, err := domain.ParseIdentityName(scope.owner)
+		if err != nil {
+			return "", nil, err
+		}
+		id, err := s.d.Store.LoadIdentity(n)
+		if err != nil {
+			return "", nil, err
+		}
+		return id.Name.String(), id.Layer.Secrets, nil
+	}
+	m, err := s.load(scope.owner)
+	if err != nil {
+		return "", nil, err
+	}
+	return m.Name.String(), m.Layer.Secrets, nil
+}
+
+// hasSecret reports whether a Secret has a value. A store that cannot tell
+// is an error, not "no value".
+func (s *Service) hasSecret(ctx context.Context, origin domain.SecretOrigin, owner, name string) (bool, error) {
+	_, err := s.d.Secrets.Secret(ctx, origin, owner, name)
+	switch {
+	case err == nil:
+		return true, nil
+	case errors.Is(err, domain.ErrNotFound):
+		return false, nil
+	default:
+		return false, err
+	}
+}
+
+// ProxyPasswordLeftError reports that a Machine's configuration was saved
+// with a proxy that no longer takes the password kept for the one before,
+// but that password could not be deleted. The save stands.
+type ProxyPasswordLeftError struct {
+	Machine string
+	Err     error
+}
+
+func (e *ProxyPasswordLeftError) Error() string {
+	return fmt.Sprintf("machine %s was saved, but its old proxy password could not be deleted: %v", e.Machine, e.Err)
+}
+
+func (e *ProxyPasswordLeftError) Unwrap() error { return e.Err }
+
+// forgetStaleProxyPassword deletes the proxy password kept for before once
+// after, the configuration saved, no longer takes it.
+func (s *Service) forgetStaleProxyPassword(ctx context.Context, before, after domain.Machine) error {
+	if !domain.ProxyPasswordStale(before.Egress, after.Egress) {
+		return nil
+	}
+	name := after.Name.String()
+	if err := s.forgetSecrets(ctx, domain.FromProxy, name, []string{domain.ProxyPasswordName}); err != nil {
+		return &ProxyPasswordLeftError{Machine: name, Err: err}
+	}
+	return nil
+}
+
 // editLayer loads the scope's configuration, applies edit to its layer and
 // saves the result if it is still valid, holding the configuration's lock
 // as a save does. It returns the Secrets declared after.

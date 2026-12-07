@@ -18,6 +18,7 @@ import {
   type MachineSettings as GoMachineSettings,
   type ToolRow as GoToolRow,
   type SecretChange as GoSecretChange,
+  type SecretStatus as GoSecretStatus,
   type Settings as GoSettings,
   type SSHSettings as GoSSHSettings,
 } from "../../../bindings/github.com/kakala666/cago/internal/ui";
@@ -28,6 +29,7 @@ import {
   type IdentitySettings,
   type MachineSettings,
   type SecretChange,
+  type SecretStatus,
   type Settings,
   type SSHSettings,
   type ToolRow,
@@ -94,6 +96,7 @@ export function createWailsApi(): Api {
       yamlToSettings: async (yaml) => withLists(await call(MachineService.YAMLToSettings(yaml))),
       settingsToYaml: (yaml, settings) => call(MachineService.SettingsToYAML(yaml, settings)),
       saveConfig: (name, yaml, version) => call(MachineService.SaveConfig(name, yaml, version)),
+      secretStatus: async (name) => withSet(await call(MachineService.SecretStatus(name))),
       setProxyPassword: (name, password) => call(MachineService.SetProxyPassword(name, password)),
       toolPlan: async (settings) => {
         const p = await call(MachineService.ToolPlan(settings));
@@ -149,6 +152,7 @@ export function createWailsApi(): Api {
         withSecrets(await call(IdentityService.SetSecret(identity, name, value))),
       deleteSecret: async (identity, name) =>
         withSecrets(await call(IdentityService.DeleteSecret(identity, name))),
+      secretStatus: async (identity) => withSet(await call(IdentityService.SecretStatus(identity))),
       chooseSshKey: (current) => call(IdentityService.ChooseSSHKey(current)),
     },
     templates: {
@@ -265,4 +269,8 @@ function identitySettings(s: GoIdentitySettings): IdentitySettings {
 
 function withSecrets(c: GoSecretChange): SecretChange {
   return { ...c, secrets: c.secrets ?? [] };
+}
+
+function withSet(s: GoSecretStatus): SecretStatus {
+  return { ...s, secrets: s.secrets ?? [] };
 }

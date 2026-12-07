@@ -12,6 +12,7 @@ import (
 
 	cagov1 "github.com/kakala666/cago/api/gen/cago/v1"
 	"github.com/kakala666/cago/internal/config"
+	"github.com/kakala666/cago/internal/i18n/reason"
 )
 
 // MachineSettings are the parts of a Machine's configuration the settings
@@ -210,31 +211,47 @@ func (s *MachineService) SettingsToYAML(text string, settings MachineSettings) (
 	return string(out), nil
 }
 
+// SavedConfig is a Machine's configuration as saved.
+type SavedConfig struct {
+	// Version is the version it is at now.
+	Version string `json:"version"`
+	// ProxyPasswordLeft, if set, says that the proxy password kept for the
+	// proxy before, which the new configuration no longer takes, could not
+	// be deleted, why, and how to remove it by hand. The save stands.
+	ProxyPasswordLeft string `json:"proxyPasswordLeft,omitempty"`
+}
+
 // SaveConfig replaces the named Machine's configuration with the
 // machine.yaml text, if it is still at version, the one the text was read
 // at (code config-changed if not; "" not to check), and returns the version
 // it is at now. It takes effect at the next start. An error about a field
 // or a line of the text says which (Field, Line). The text must name the
-// Machine (code machine-renamed).
-func (s *MachineService) SaveConfig(ctx context.Context, name, text, version string) (string, error) {
+// Machine (code machine-renamed). A proxy password the new configuration
+// no longer takes (another proxy host, port or username, or no proxy) is
+// deleted; if it cannot be, the save stands and says so.
+func (s *MachineService) SaveConfig(ctx context.Context, name, text, version string) (SavedConfig, error) {
 	c, err := s.b.client(ctx)
 	if err != nil {
-		return "", err
+		return SavedConfig{}, err
 	}
 	// The API replaces the Machine the text names: another name would
 	// overwrite another Machine.
 	local, localErr := config.ParseMachine([]byte(text))
 	if localErr == nil && local.Name.String() != name {
-		return "", &ServiceError{
+		return SavedConfig{}, &ServiceError{
 			Code: CodeRenamed, Message: s.b.printer().T("error.machine-renamed", name),
 			Field: "name", Line: config.FieldLine([]byte(text), "name"),
 		}
 	}
 	resp, err := c.ApplyMachineConfig(ctx, &cagov1.ApplyMachineConfigRequest{Yaml: text, Version: version})
 	if err != nil {
-		return "", withLine(s.b.uiErrorAbout(err, name), text, localErr)
+		return SavedConfig{}, withLine(s.b.uiErrorAbout(err, name), text, localErr)
 	}
-	return resp.GetVersion(), nil
+	saved := SavedConfig{Version: resp.GetVersion()}
+	if left := resp.GetProxyPasswordLeft(); left != nil {
+		saved.ProxyPasswordLeft = reason.ProxyPasswordLeft(s.b.printer(), name, left)
+	}
+	return saved, nil
 }
 
 // withLine adds to e, cagod's refusal of a configuration text, the line of

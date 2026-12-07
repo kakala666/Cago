@@ -916,6 +916,23 @@ export interface SSHSettings {
 }
 
 /**
+ * SavedConfig is a Machine's configuration as saved.
+ */
+export interface SavedConfig {
+    /**
+     * Version is the version it is at now.
+     */
+    "version": string;
+
+    /**
+     * ProxyPasswordLeft, if set, says that the proxy password kept for the
+     * proxy before, which the new configuration no longer takes, could not
+     * be deleted, why, and how to remove it by hand. The save stands.
+     */
+    "proxyPasswordLeft"?: string;
+}
+
+/**
  * Script is a Provision or Startup Script.
  */
 export interface Script {
@@ -931,6 +948,37 @@ export interface Script {
 export interface SecretChange {
     "secrets": string[] | null;
     "version": string;
+}
+
+/**
+ * SecretState is whether a Secret has a value.
+ */
+export interface SecretState {
+    "name": string;
+    "set": boolean;
+}
+
+/**
+ * SecretStatus says which of a Machine's or an Identity's Secrets have a
+ * value. Values are never read back.
+ */
+export interface SecretStatus {
+    /**
+     * Known is false when cagod cannot tell, being older than the UI: no
+     * Secret is then known to be set or not, and Secrets is empty.
+     */
+    "known": boolean;
+
+    /**
+     * Secrets are those its configuration declares, in order.
+     */
+    "secrets": SecretState[] | null;
+
+    /**
+     * ProxyPassword is whether a Machine's proxy password has a value;
+     * false for an Identity.
+     */
+    "proxyPassword": boolean;
 }
 
 /**

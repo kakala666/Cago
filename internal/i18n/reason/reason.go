@@ -297,6 +297,17 @@ var checkArgs = map[string][]string{
 	"secret-service/missing":        nil,
 }
 
+// ProxyPasswordLeft says that the settings of the Machine named machine
+// were saved, but its old proxy password could not be removed, why (pr,
+// as cagod described it), and how to remove it by hand.
+func ProxyPasswordLeft(p i18n.Printer, machine string, pr *cagov1.Problem) string {
+	why := Text(p, pr.GetReason(), pr.GetMetadata(), pr.GetMessage(), machine)
+	if why == "" {
+		why = pr.GetMessage()
+	}
+	return p.T("warning.proxy-password-left", machine, why)
+}
+
 // CheckName is a Host Check's display name, its code if it is not known here.
 func CheckName(p i18n.Printer, name string) string {
 	if title := p.Raw("check.name." + name); title != "" {

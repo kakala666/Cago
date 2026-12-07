@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { MachineState, type FakeIdentity, type MachineRow } from "../../lib/api";
+import { MachineState, type FakeIdentity, type FakeOptions, type MachineRow } from "../../lib/api";
 import { renderApp } from "../../test/renderApp";
 
 // jsdom cannot type into CodeMirror: a text area stands in.
@@ -33,12 +33,15 @@ const machines: MachineRow[] = [
   { name: "solo", state: MachineState.MachineStopped, ports: 0 },
 ];
 
-async function openIdentities(path = "/identities", opts: { lang?: "en" | "zh" } = {}) {
+async function openIdentities(
+  path = "/identities",
+  opts: Pick<FakeOptions, "lang" | "secretValues" | "noSecretStatus" | "identities"> = {},
+) {
   return renderApp(path, {
     machines,
     identities: [work, { name: "spare" }],
-    lang: opts.lang,
     manual: true,
+    ...opts,
   });
 }
 
@@ -244,6 +247,52 @@ describe("an identity's secrets", () => {
       expect(section("Secrets")).toHaveTextContent("No secrets.");
     });
     expect(fake.identityYaml("work")).not.toContain("API_KEY");
+  });
+
+  it("says which have a value", async () => {
+    await openIdentities("/identities/work", {
+      lang: "zh",
+      identities: [{ ...work, secrets: ["API_KEY", "FORGOTTEN"] }],
+      secretValues: { "identity/work/API_KEY": "v" },
+    });
+    const secrets = await screen.findByRole("region", { name: "机密" });
+    const row = (name: string) => within(secrets).getByRole("row", { name: new RegExp(name) });
+    await waitFor(() => {
+      expect(row("API_KEY")).toHaveTextContent("已设置");
+    });
+    expect(row("FORGOTTEN")).toHaveTextContent("未设置");
+  });
+
+  it("shows one set once its value is saved", async () => {
+    const { user } = await openIdentities("/identities/work", {
+      identities: [{ ...work, secrets: ["API_KEY"] }],
+    });
+    const secrets = await screen.findByRole("region", { name: "Secrets" });
+    await waitFor(() => {
+      expect(within(secrets).getByRole("row", { name: /API_KEY/ })).toHaveTextContent("Not set");
+    });
+    await user.click(within(secrets).getByRole("button", { name: "Replace the value of API_KEY" }));
+    const dialog = await screen.findByRole("dialog", { name: "Replace the value of API_KEY" });
+    await user.type(within(dialog).getByLabelText("Value"), "v");
+
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+
+    await screen.findByText("Secret API_KEY saved");
+    await waitFor(() => {
+      expect(within(section("Secrets")).getByRole("row", { name: /API_KEY/ })).toHaveTextContent(
+        /^API_KEYSet/,
+      );
+    });
+  });
+
+  it("says it cannot tell with a cagod too old to, rather than not set", async () => {
+    await openIdentities("/identities/work", { noSecretStatus: true });
+    const secrets = await screen.findByRole("region", { name: "Secrets" });
+    await waitFor(() => {
+      expect(within(secrets).getByRole("row", { name: /API_KEY/ })).toHaveTextContent("Unknown");
+    });
+    expect(secrets).not.toHaveTextContent("Not set");
+    expect(secrets).toHaveTextContent("This version of cagod cannot tell whether a secret is set.");
   });
 
   it("says why one cannot be added", async () => {

@@ -35,6 +35,8 @@ import {
   type TemplateConfig,
   type TemplateMachine,
   type MachineSettings,
+  type EgressSettings,
+  type SavedConfig,
 } from "./types";
 import { catalogApi, defaultTemplateMachine, sampleTemplates } from "./fakeCatalog";
 import { checkName } from "./fakeNames";
@@ -120,6 +122,19 @@ export interface FakeOptions {
   toolProblems?: LoadProblem[];
   /** Machines whose Secrets deleting them leaves, as when the credential store is locked. */
   secretsLeft?: string[];
+  /** The Secrets each Machine declares, by name, and whether they have a value; none by default. */
+  machineSecrets?: Record<string, Record<string, boolean>>;
+  /** The Identities' Secret values stored at first, by "identity/<identity>/<name>". */
+  secretValues?: Record<string, string>;
+  /** The proxy passwords stored at first, by Machine. */
+  proxyPasswords?: Record<string, string>;
+  /** cagod is too old to say which Secrets are set. */
+  noSecretStatus?: boolean;
+  /**
+   * Machines whose old proxy password a save that no longer takes it
+   * cannot delete, as when the credential store is locked.
+   */
+  proxyPasswordsLeft?: string[];
 }
 
 /** What a test does as cagod would, on the fake Api. */
@@ -359,7 +374,7 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
   }
   const identityNames = () => [...identities.keys()];
   const identityVersion = (name: string) => `iv${String(identities.get(name)?.saves ?? 0)}-${name}`;
-  const secretValues = new Map<string, string>();
+  const secretValues = new Map<string, string>(Object.entries(opts.secretValues ?? {}));
   function identityOf(name: string): FakeIdentityState {
     const id = identities.get(name);
     if (id === undefined) throw new ApiError("not-found", `${name} does not exist.`);
@@ -387,7 +402,15 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
   }
   const configs = new Map(Object.entries(opts.configs ?? {}));
   const saved: [string, string][] = [];
-  const proxyPasswords: Record<string, string> = {};
+  const proxyPasswords: Record<string, string> = { ...opts.proxyPasswords };
+  /**
+   * The status of a Machine's or an Identity's Secrets, as cagod reports it;
+   * unknown from a cagod too old.
+   */
+  function secretStatus(secrets: { name: string; set: boolean }[], proxyPassword = false) {
+    if (opts.noSecretStatus === true) return { known: false, secrets: [], proxyPassword: false };
+    return { known: true, secrets, proxyPassword };
+  }
   const folderStarts: string[] = [];
   let proxyPasswordFailures = opts.failProxyPasswords ?? 0;
   const tools = opts.tools ?? sampleTools();
@@ -675,9 +698,36 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
             version,
             `${name} was changed elsewhere after you opened it. Reload it and make your changes again.`,
           );
+          const before = configText(name);
           const next = storeConfig(name, yaml);
           saved.push([name, yaml]);
-          return next;
+          const result: SavedConfig = { version: next };
+          if (
+            before !== undefined &&
+            name in proxyPasswords &&
+            proxyPasswordStale(yamlToSettings(before).egress, yamlToSettings(yaml).egress)
+          ) {
+            if (opts.proxyPasswordsLeft?.includes(name) === true) {
+              result.proxyPasswordLeft =
+                `The settings of machine ${name} were saved, but the old proxy password, which the new settings no longer use, ` +
+                `could not be removed: the keyring is locked. Remove it by hand in the system's credential store: ` +
+                `the entry whose name contains proxy/${name}/.`;
+            } else {
+              Reflect.deleteProperty(proxyPasswords, name);
+            }
+          }
+          return result;
+        }),
+      secretStatus: (name) =>
+        attempt(() => {
+          if (configText(name) === undefined) {
+            throw new ApiError("not-found", `${name} does not exist.`);
+          }
+          const declared = Object.entries(opts.machineSecrets?.[name] ?? {});
+          return secretStatus(
+            declared.map(([n, set]) => ({ name: n, set })),
+            name in proxyPasswords,
+          );
         }),
       setProxyPassword: (name, password) =>
         attempt(() => {
@@ -857,6 +907,13 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
           });
           secretValues.delete(`identity/${identity}/${name}`);
           return change;
+        }),
+      secretStatus: (identity) =>
+        attempt(() => {
+          const { secrets } = identityYamlToSettings(identityOf(identity).yaml);
+          return secretStatus(
+            secrets.map((n) => ({ name: n, set: secretValues.has(`identity/${identity}/${n}`) })),
+          );
         }),
       chooseSshKey: () => Promise.resolve(opts.chosenFile ?? "C:/Users/me/.ssh/id_ed25519"),
     },
@@ -1282,6 +1339,26 @@ function newMachineSettings(m: TemplateMachine, identity: string): MachineSettin
     autoStart: false,
     idleStop: "",
   };
+}
+
+/**
+ * Whether the proxy password kept for before's proxy no longer belongs to
+ * after, as cagod decides: no proxy, or another host, port or username.
+ */
+function proxyPasswordStale(before: EgressSettings, after: EgressSettings): boolean {
+  const endpoint = (e: EgressSettings) => {
+    if (e.mode !== EgressMode.EgressProxy || e.proxy === "") return undefined;
+    try {
+      const u = new URL(e.proxy);
+      return { host: u.hostname.toLowerCase(), port: u.port, user: u.username };
+    } catch {
+      return undefined;
+    }
+  };
+  const old = endpoint(before);
+  if (old === undefined || old.user === "") return false;
+  const now = endpoint(after);
+  return now?.host !== old.host || now.port !== old.port || now.user !== old.user;
 }
 
 function copyDetail(d: MachineDetail): MachineDetail {

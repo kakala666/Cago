@@ -12,6 +12,7 @@ import (
 	"google.golang.org/grpc/status"
 	"gotest.tools/v3/assert"
 
+	cagov1 "github.com/kakala666/cago/api/gen/cago/v1"
 	"github.com/kakala666/cago/internal/i18n"
 	"github.com/kakala666/cago/internal/i18n/reason"
 )
@@ -165,6 +166,23 @@ func TestDescribe_StartsWithTheFieldForTheCLI(t *testing.T) {
 		map[string]string{"field": "mounts[1]", "target": "/work"})
 	assert.Equal(t, reason.Describe(zh, err, ""), "mounts[1]：有两个挂载的目标都是 /work。")
 	assert.Equal(t, reason.Message(zh, err, ""), "有两个挂载的目标都是 /work。")
+}
+
+// A proxy password left behind by a save says why, as an error would, and
+// how to remove it by hand.
+func TestProxyPasswordLeft(t *testing.T) {
+	t.Parallel()
+	store := &cagov1.Problem{Reason: "secret-store", Metadata: map[string]string{
+		"check": "secret-service", "check-reason": "secret-service/missing",
+	}, Message: "secret proxy/work/password: no Secret Service"}
+	got := reason.ProxyPasswordLeft(zh, "work", store)
+	assert.Assert(t, strings.HasPrefix(got, "机器 work 的设置已保存，但新设置不再使用的旧代理密码没能删除："), got)
+	assert.Assert(t, strings.Contains(got, "Secret Service"), got)
+	assert.Assert(t, strings.HasSuffix(got, "中手动删除名称含有 proxy/work/ 的条目。"), got)
+
+	other := &cagov1.Problem{Reason: "internal", Message: "credential store, secret proxy/work/password: locked"}
+	assert.Assert(t, strings.Contains(reason.ProxyPasswordLeft(en, "work", other),
+		"could not be removed: credential store, secret proxy/work/password: locked Remove it by hand"))
 }
 
 // A reason code a newer cagod gives, unknown here, falls back to its own

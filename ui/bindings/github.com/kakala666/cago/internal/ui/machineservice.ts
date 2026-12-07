@@ -87,10 +87,21 @@ export function LocaleChoices(): $CancellablePromise<$models.LocaleChoices> {
  * at (code config-changed if not; "" not to check), and returns the version
  * it is at now. It takes effect at the next start. An error about a field
  * or a line of the text says which (Field, Line). The text must name the
- * Machine (code machine-renamed).
+ * Machine (code machine-renamed). A proxy password the new configuration
+ * no longer takes (another proxy host, port or username, or no proxy) is
+ * deleted; if it cannot be, the save stands and says so.
  */
-export function SaveConfig(name: string, text: string, version: string): $CancellablePromise<string> {
+export function SaveConfig(name: string, text: string, version: string): $CancellablePromise<$models.SavedConfig> {
     return $Call.ByID(1296363032, name, text, version);
+}
+
+/**
+ * SecretStatus says which of the named Machine's Secrets, and whether its
+ * proxy password, have a value. cagod reads it without the configuration's
+ * lock: after setting one, go by what setting it returned.
+ */
+export function SecretStatus(name: string): $CancellablePromise<$models.SecretStatus> {
+    return $Call.ByID(3846112165, name);
 }
 
 /**
