@@ -69,6 +69,8 @@ export function NewIdentity({ open, onOpenChange, onCreated }: NewIdentityProps)
       value={values[name]}
       onChange={(v) => {
         setValues((old) => ({ ...old, [name]: v }));
+        // The user may have put it right; the next try says again if not.
+        setErrors((old) => ({ ...old, [name]: undefined }));
       }}
       error={errors[name]}
       mono={name === "name"}

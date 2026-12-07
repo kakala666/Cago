@@ -144,6 +144,34 @@ describe("the new-machine wizard", () => {
     expect(fake.machineYaml("dev")).toBeUndefined();
   });
 
+  it("drops a setting's refusal once that setting is changed, and only that one", async () => {
+    const refusal = 'Invalid size "lots": e.g. 8GiB.';
+    const { user, dialog } = await openWizard("/machines", {
+      failures: { "machines.create": [new ApiError("size", refusal, "resources.disk")] },
+    });
+    await user.click(within(dialog).getByRole("button", { name: "Next" }));
+    await user.type(within(dialog).getByRole("textbox", { name: "Name" }), "dev");
+    await user.click(within(dialog).getByRole("button", { name: "Next" }));
+    const disk = await within(dialog).findByRole("textbox", { name: "Disk" });
+    fireEvent.change(disk, { target: { value: "lots" } });
+    await user.click(within(dialog).getByRole("button", { name: "Create" }));
+    await waitFor(() => {
+      expect(disk).toHaveAccessibleDescription(/lots/);
+    });
+
+    // Other settings leave it.
+    const memory = within(dialog).getByRole("textbox", { name: "Memory" });
+    fireEvent.change(memory, { target: { value: "4GiB" } });
+    expect(disk).toHaveAccessibleDescription(/lots/);
+    expect(disk).toHaveAttribute("aria-invalid", "true");
+
+    fireEvent.change(disk, { target: { value: "40GiB" } });
+    await waitFor(() => {
+      expect(disk).not.toHaveAccessibleDescription(/lots/);
+    });
+    expect(disk).not.toHaveAttribute("aria-invalid", "true");
+  });
+
   it("goes back and keeps what was typed", async () => {
     const { user, dialog } = await openWizard();
     await user.click(within(dialog).getByRole("button", { name: "Next" }));
