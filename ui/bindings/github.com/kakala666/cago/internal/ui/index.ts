@@ -74,6 +74,7 @@ export type {
     PortChangedEvent,
     PortForward,
     PortForwardSettings,
+    ProxyAccount,
     ReloadEvent,
     RequiredTool,
     ResourceSettings,

@@ -82,6 +82,14 @@ export function LocaleChoices(): $CancellablePromise<$models.LocaleChoices> {
 }
 
 /**
+ * ProxyAccount returns what after, the Egress the form has come to, means for
+ * the proxy password of before, the Egress saved.
+ */
+export function ProxyAccount(before: $models.EgressSettings, after: $models.EgressSettings): $CancellablePromise<$models.ProxyAccount> {
+    return $Call.ByID(2950753492, before, after);
+}
+
+/**
  * SaveConfig replaces the named Machine's configuration with the
  * machine.yaml text, if it is still at version, the one the text was read
  * at (code config-changed if not; "" not to check), and returns the version
