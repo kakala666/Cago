@@ -42,22 +42,20 @@ func newLauncher(t *testing.T, lddOutput string, lddExit int) launcher {
 	return launcher{dir: dir, env: []string{"PATH=" + tools + string(os.PathListSeparator) + os.Getenv("PATH")}}
 }
 
-// run runs the launcher with args and the extra environment; it returns the
-// exit code, stdout and stderr.
-func (l launcher) run(t *testing.T, env []string, args ...string) (int, string, string) {
+// run runs the launcher with args and the extra environment.
+func (l launcher) run(t *testing.T, env []string, args ...string) (code int, stdout, stderr string) {
 	t.Helper()
 	cmd := exec.Command(filepath.Join(l.dir, "cago-ui"), args...) //nolint:gosec // the test's own script
 	cmd.Env = append(append([]string{}, l.env...), env...)
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	var out, errOut bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &errOut
 	err := cmd.Run()
-	code := 0
 	if exit := (*exec.ExitError)(nil); errors.As(err, &exit) {
 		code = exit.ExitCode()
 	} else {
 		assert.NilError(t, err)
 	}
-	return code, stdout.String(), stderr.String()
+	return code, out.String(), errOut.String()
 }
 
 const lddAllFound = "\tlinux-vdso.so.1 (0x00007ffc)\n" +
