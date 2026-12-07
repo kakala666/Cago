@@ -157,7 +157,8 @@ CI 的 `ui` 任务在 Windows 和 Linux 上：运行前端的 `pnpm -C ui check`
 
 ### 使用 Lima 时要注意的事
 
-- **`limayaml.Unmarshal` 不能并发调用**：它内部的 `yqutil.ValidateContent` 每次都会替换一个全局的日志后端。适配层调用它时必须加锁。这个问题适合提交给上游修复。
+- **`yqutil` 的全局状态加了锁（Cago 的改动）**：`yqutil.ValidateContent` 和 `EvaluateExpressionWithEncoder` 每次都替换 yq 全局的日志后端（后者出错时还要读它），`limayaml.Unmarshal` 和 `store.Inspect` 都经过前者，cagod 会并发调用它们（例如同时查看几台机器）。改动在 `pkg/yqutil` 里加一把包级的锁，包住这两个函数里用全局状态的部分，适配层不再自己加锁。这个问题适合提交给上游修复。
+- **新建中的机器还没有创建**：`instance.Create` 在原处写 `lima.yaml`（不是写临时文件再改名），失败时还会删掉实例目录。适配层在它返回之前把这台机器当作"未创建"，不去读这个目录，状态查询不会读到半个文件。
 - **hostagent 的生命周期**：Lima 用 `exec.CommandContext(ctx)` 启动 hostagent，ctx 结束时会杀掉它。`limactl` 里 ctx 与命令同生命周期；cagod 里 ctx 只属于一次请求，所以适配层传入 `context.WithoutCancel(ctx)`，机器不随请求结束而停止。
 - **时区**：Lima 在 Windows 上不会自动跟随宿主时区（`hostTimeZone()` 返回空）。"跟随宿主"由 Cago 的平台层解析成具体的 IANA 时区名，再交给翻译层。
 
