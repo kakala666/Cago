@@ -419,6 +419,47 @@ describe("editing an identity", () => {
     expect(screen.getByText(/is not an absolute path/)).toBeVisible();
   });
 
+  it("drops a save's error about a key once that key is changed, and only that key", async () => {
+    const { user, fake } = await openEditor();
+    await user.click(screen.getByRole("button", { name: "Add key" }));
+    await user.type(screen.getByLabelText("Private key 2"), "C:/Users/me/.ssh/id_other");
+    await user.clear(screen.getByLabelText("Private key 1"));
+    await user.type(screen.getByLabelText("Private key 1"), "id_work");
+    fake.fail(
+      "identities.save",
+      new ApiError("host-path/not-absolute", '"id_work" is not an absolute path.', "ssh.keys[0]"),
+    );
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByText(/is not an absolute path/);
+
+    // Other fields, and the other key, leave it.
+    await user.type(screen.getByLabelText("Description"), "!");
+    await user.type(screen.getByLabelText("Private key 2"), "2");
+    expect(screen.getByText(/is not an absolute path/)).toBeVisible();
+    expect(screen.getByLabelText("Private key 1")).toHaveAttribute("aria-invalid", "true");
+
+    await user.clear(screen.getByLabelText("Private key 1"));
+    await user.type(screen.getByLabelText("Private key 1"), "C:/Users/me/.ssh/id_work");
+    expect(screen.queryByText(/is not an absolute path/)).toBeNull();
+    expect(screen.getByLabelText("Private key 1")).not.toHaveAttribute("aria-invalid", "true");
+  });
+
+  it("drops a save's error about the YAML once the text is changed", async () => {
+    const { user, fake } = await openEditor();
+    await user.click(screen.getByRole("tab", { name: "YAML" }));
+    const text = screen.getByLabelText<HTMLTextAreaElement>("identity.yaml");
+    fireEvent.change(text, { target: { value: `${text.value}\nbogus: 1\n` } });
+    fake.fail(
+      "identities.save",
+      new ApiError("invalid-config", "Unknown field bogus.", "bogus", 20),
+    );
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Unknown field bogus.");
+
+    fireEvent.change(text, { target: { value: text.value.replace("bogus: 1\n", "") } });
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("adds a secret while editing, without taking it for a change elsewhere", async () => {
     const { user, fake } = await openEditor();
     await user.type(screen.getByLabelText("Description"), "!");
