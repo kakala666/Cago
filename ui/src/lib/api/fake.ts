@@ -37,6 +37,8 @@ import {
   type MachineSettings,
   type SavedConfig,
   type NameCheck,
+  type EgressSettings,
+  type ProxyAccount,
 } from "./types";
 import { catalogApi, defaultTemplateMachine, sampleTemplates } from "./fakeCatalog";
 import { configOf, parseMachine, settingsToYaml, yamlToSettings } from "./fakeConfig";
@@ -154,6 +156,11 @@ export interface FakeOptions {
   nameChecks?: Record<string, NameCheck>;
   /** What a choice of Tools comes to; nothing more than the options by default. */
   toolPlan?: FakeToolPlan;
+  /**
+   * What an Egress means for the proxy password of the one saved; by
+   * default no address names a user, and no password is asked for.
+   */
+  proxyAccount?: (before: EgressSettings, after: EgressSettings) => Partial<ProxyAccount>;
   /** Moving the storage renames it on its disk; copies it to another by default. */
   storageSameDisk?: boolean;
 }
@@ -764,6 +771,13 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
           proxyPasswords[name] = password;
         }),
       toolPlan: (s) => attempt(() => planTools(s, tools, opts.lang ?? "en", opts.toolPlan)),
+      proxyAccount: (before, after) =>
+        attempt(() => ({
+          hasUser: false,
+          passwordNeeded: false,
+          passwordDropped: false,
+          ...opts.proxyAccount?.(before, after),
+        })),
       localeChoices: () =>
         Promise.resolve({
           hostLanguage: hostLocale.language,

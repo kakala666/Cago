@@ -186,36 +186,48 @@ func applyEgress(m *domain.Machine, f MachineBody) error {
 	if f.Egress == nil {
 		return nil
 	}
-	mode := domain.EgressDirect
-	if f.Egress.Mode != "" {
+	e, err := ParseEgress(f.Egress.Mode, f.Egress.Proxy)
+	if err != nil {
+		return err
+	}
+	m.Egress = e
+	return nil
+}
+
+// ParseEgress parses an Egress as machine.yaml writes it: its mode (""
+// for direct) and, in mode proxy only, the proxy's URL, without a password.
+// Errors name the field they are about, egress.mode or egress.proxy.
+func ParseEgress(mode, proxy string) (domain.Egress, error) {
+	m := domain.EgressDirect
+	if mode != "" {
 		var err error
-		if mode, err = domain.ParseEgressMode(f.Egress.Mode); err != nil {
-			return fieldErr("egress.mode", err)
+		if m, err = domain.ParseEgressMode(mode); err != nil {
+			return domain.Egress{}, fieldErr("egress.mode", err)
 		}
 	}
 	switch {
-	case mode != domain.EgressProxy && f.Egress.Proxy != "":
-		return fieldErr("egress.proxy", &ProblemError{
-			Reason: "egress/proxy-not-allowed", Metadata: map[string]string{"mode": string(mode)},
+	case m != domain.EgressProxy && proxy != "":
+		return domain.Egress{}, fieldErr("egress.proxy", &ProblemError{
+			Reason: "egress/proxy-not-allowed", Metadata: map[string]string{"mode": string(m)},
 			msg: fmt.Sprintf("a proxy is only allowed with mode %q", domain.EgressProxy),
 		})
-	case mode == domain.EgressProxy && f.Egress.Proxy == "":
-		return fieldErr("egress.proxy", &ProblemError{
+	case m == domain.EgressProxy && proxy == "":
+		return domain.Egress{}, fieldErr("egress.proxy", &ProblemError{
 			Reason: "egress/proxy-required", msg: fmt.Sprintf("mode %q requires a proxy", domain.EgressProxy),
 		})
-	case mode == domain.EgressOffline:
-		m.Egress = domain.OfflineEgress()
-	case mode == domain.EgressProxy:
-		p, err := domain.ParseProxy(f.Egress.Proxy)
+	case m == domain.EgressOffline:
+		return domain.OfflineEgress(), nil
+	case m == domain.EgressProxy:
+		p, err := domain.ParseProxy(proxy)
 		if err != nil {
-			return fieldErr("egress.proxy", err)
+			return domain.Egress{}, fieldErr("egress.proxy", err)
 		}
 		if p.Password() != "" {
-			return fieldErr("egress.proxy", errProxyPasswordInFile)
+			return domain.Egress{}, fieldErr("egress.proxy", errProxyPasswordInFile)
 		}
-		m.Egress = domain.ProxyEgress(p)
+		return domain.ProxyEgress(p), nil
 	}
-	return nil
+	return domain.Egress{}, nil // Direct
 }
 
 func applyNetwork(m *domain.Machine, f MachineBody) error {

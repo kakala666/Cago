@@ -146,9 +146,15 @@ describe("editing port forwards", () => {
   });
 });
 
+/** The Go side's answer: only alice's address names a user. */
+const aliceHasUser: FakeOptions["proxyAccount"] = (_, after) => ({
+  hasUser: after.proxy === "http://alice@proxy.example:3128",
+  passwordNeeded: true,
+});
+
 describe("editing the egress", () => {
   it("asks for the proxy's address, and its password apart, only for a proxy", async () => {
-    const { user, fake } = await openEditor();
+    const { user, fake } = await openEditor({ proxyAccount: aliceHasUser });
     const egress = section("Egress");
     expect(within(egress).queryByLabelText("Proxy address")).toBeNull();
 
@@ -171,7 +177,7 @@ describe("editing the egress", () => {
   });
 
   it("offers to retry a password that could not be stored, the settings saved", async () => {
-    const { user, fake } = await openEditor({ failProxyPasswords: 1 });
+    const { user, fake } = await openEditor({ failProxyPasswords: 1, proxyAccount: aliceHasUser });
     const egress = section("Egress");
     await user.selectOptions(within(egress).getByLabelText("Egress"), "proxy");
     await user.type(
@@ -190,6 +196,26 @@ describe("editing the egress", () => {
     await screen.findByText("They take effect the next time it starts.");
     expect(fake.proxyPasswords).toEqual({ work: "hunter2" });
   });
+
+  it("does not store a password typed for an address that, as saved, names no user", async () => {
+    const { user, fake } = await openEditor({ proxyAccount: aliceHasUser });
+    const egress = section("Egress");
+    await user.selectOptions(within(egress).getByLabelText("Egress"), "proxy");
+    const address = within(egress).getByLabelText("Proxy address");
+    await user.type(address, "http://alice@proxy.example:3128");
+    await user.type(within(egress).getByLabelText("Proxy password"), "hunter2");
+    await user.clear(address);
+    await user.type(address, "http://proxy.example:3128");
+    await waitFor(() => {
+      expect(within(egress).queryByLabelText("Proxy password")).toBeNull();
+    });
+
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    await screen.findByText("They take effect the next time it starts.");
+    expect(savedYaml(fake)).toContain("proxy: http://proxy.example:3128");
+    expect(fake.proxyPasswords).toEqual({});
+  });
 });
 
 describe("the proxy password stored", () => {
@@ -206,6 +232,13 @@ describe("the proxy password stored", () => {
       details: { work: proxied },
       yaml: proxiedYaml,
       proxyPasswords: { work: "hunter2" },
+      // The Go side's answer: bob is another account than alice saved.
+      proxyAccount: (before, after) => ({
+        hasUser: after.proxy.includes("@"),
+        passwordNeeded:
+          before.proxy === "http://alice@proxy.example:3128" &&
+          after.proxy.startsWith("http://bob@"),
+      }),
       ...opts,
     });
 
