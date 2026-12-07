@@ -23,6 +23,13 @@ export function Config(name: string): $CancellablePromise<$models.TemplateConfig
 }
 
 /**
+ * List lists the built-in and the user's Templates, in cagod's order.
+ */
+export function List(): $CancellablePromise<$models.TemplateList> {
+    return $Call.ByID(2766328210);
+}
+
+/**
  * NewMachine returns the configuration of a new Machine named machine made
  * from the named Template, as creating it from the Template would make it.
  * An Identity the Template suggests that this host does not have is left

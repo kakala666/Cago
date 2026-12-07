@@ -8,6 +8,7 @@ import * as MachineService from "./machineservice.js";
 import * as SettingsService from "./settingsservice.js";
 import * as SnapshotService from "./snapshotservice.js";
 import * as TemplateService from "./templateservice.js";
+import * as ToolService from "./toolservice.js";
 export {
     AppService,
     HostCheckService,
@@ -15,7 +16,8 @@ export {
     MachineService,
     SettingsService,
     SnapshotService,
-    TemplateService
+    TemplateService,
+    ToolService
 };
 
 export {
@@ -48,6 +50,7 @@ export type {
     IdentityRow,
     IdentitySettings,
     InstalledTool,
+    LoadProblem,
     MachineConfig,
     MachineConfigEvent,
     MachineDetail,
@@ -73,7 +76,13 @@ export type {
     StartProgress,
     StartProgressEvent,
     TemplateConfig,
+    TemplateList,
     TemplateMachine,
+    TemplateRow,
     ToolChoice,
+    ToolDetail,
+    ToolList,
+    ToolMachine,
+    ToolRow,
     VersionMismatch
 } from "./models.js";

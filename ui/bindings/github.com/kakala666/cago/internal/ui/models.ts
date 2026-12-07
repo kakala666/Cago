@@ -335,6 +335,15 @@ export interface InstalledTool {
 }
 
 /**
+ * LoadProblem is a user's file that could not be read: its name and why, as
+ * cagod says it.
+ */
+export interface LoadProblem {
+    "name": string;
+    "message": string;
+}
+
+/**
  * MachineConfig is a Machine's configuration, to edit: the whole
  * machine.yaml, the form's part of it, and the version it is at, to save
  * with. Version is "" from a cagod that has none: saves are not checked.
@@ -905,6 +914,15 @@ export interface TemplateConfig {
 }
 
 /**
+ * TemplateList is the Templates, and the files that could not be read as
+ * one.
+ */
+export interface TemplateList {
+    "templates": TemplateRow[] | null;
+    "problems": LoadProblem[] | null;
+}
+
+/**
  * TemplateMachine is the configuration of a Machine made from a Template,
  * shaped as a Machine's details.
  */
@@ -932,12 +950,151 @@ export interface TemplateMachine {
 }
 
 /**
+ * TemplateRow is one Template in the list of them.
+ */
+export interface TemplateRow {
+    "name": string;
+    "builtIn": boolean;
+
+    /**
+     * Description and DescriptionZh are as TemplateConfig's.
+     */
+    "description": string;
+    "descriptionZh": string;
+
+    /**
+     * Tools are the Tools it selects, by name.
+     */
+    "tools": string[] | null;
+}
+
+/**
  * ToolChoice is a Tool the configuration asks for, with its version if it
  * names one.
  */
 export interface ToolChoice {
     "name": string;
     "version"?: string;
+}
+
+/**
+ * ToolDetail is a Tool as its page shows it: its row, and the Machines that
+ * get it when they next start.
+ */
+export interface ToolDetail {
+    "name": string;
+    "builtIn": boolean;
+
+    /**
+     * Description is in English, or the only text a user's file has;
+     * DescriptionZh is in Chinese, "" when there is none (then show
+     * Description).
+     */
+    "description": string;
+    "descriptionZh": string;
+
+    /**
+     * Default is set for a Tool installed unless the Machine opts out.
+     */
+    "default": boolean;
+
+    /**
+     * Preinstalled is set for a Tool the Golden Image has, at its default
+     * version.
+     */
+    "preinstalled": boolean;
+
+    /**
+     * Updatable is set for a Tool updated at every start.
+     */
+    "updatable": boolean;
+
+    /**
+     * Versions are those to choose from, the default first; none for a Tool
+     * without versions.
+     */
+    "versions": string[] | null;
+
+    /**
+     * Requires are the Tools it needs, which come with it.
+     */
+    "requires": string[] | null;
+
+    /**
+     * Machines are the Machines that get it, by name.
+     */
+    "machines": ToolMachine[] | null;
+
+    /**
+     * Unresolved are the Machines whose Tools could not be worked out, as
+     * one selecting a Tool no longer defined, by name.
+     */
+    "unresolved": string[] | null;
+}
+
+/**
+ * ToolList is the Tools, and the files that could not be read as one.
+ */
+export interface ToolList {
+    "tools": ToolRow[] | null;
+    "problems": LoadProblem[] | null;
+}
+
+/**
+ * ToolMachine is a Machine that gets a Tool, the version it gets and why.
+ */
+export interface ToolMachine {
+    "machine": string;
+    "version"?: string;
+
+    /**
+     * Source is the main reason, the first of Sources.
+     */
+    "source": ToolSource;
+    "sources": ToolSource[] | null;
+}
+
+/**
+ * ToolRow is one Tool in the list of them.
+ */
+export interface ToolRow {
+    "name": string;
+    "builtIn": boolean;
+
+    /**
+     * Description is in English, or the only text a user's file has;
+     * DescriptionZh is in Chinese, "" when there is none (then show
+     * Description).
+     */
+    "description": string;
+    "descriptionZh": string;
+
+    /**
+     * Default is set for a Tool installed unless the Machine opts out.
+     */
+    "default": boolean;
+
+    /**
+     * Preinstalled is set for a Tool the Golden Image has, at its default
+     * version.
+     */
+    "preinstalled": boolean;
+
+    /**
+     * Updatable is set for a Tool updated at every start.
+     */
+    "updatable": boolean;
+
+    /**
+     * Versions are those to choose from, the default first; none for a Tool
+     * without versions.
+     */
+    "versions": string[] | null;
+
+    /**
+     * Requires are the Tools it needs, which come with it.
+     */
+    "requires": string[] | null;
 }
 
 /**
