@@ -1,7 +1,9 @@
 // The UI's icons: Lucide, with a 1.5px stroke at every size. Features and the
 // app use these, never lucide-react itself.
 import {
+  Check,
   Circle,
+  Copy,
   Play,
   RotateCw,
   Square,
@@ -11,6 +13,7 @@ import {
   Monitor,
   Search,
   Settings,
+  ShieldCheck,
   TriangleAlert,
   type LucideIcon,
 } from "lucide-react";
@@ -53,3 +56,6 @@ export const StopIcon = preset(Square);
 export const RetryIcon = preset(RotateCw);
 export const SettingsIcon = preset(Settings);
 export const FolderIcon = preset(FolderOpen);
+export const HostCheckIcon = preset(ShieldCheck);
+export const CopyIcon = preset(Copy);
+export const DoneIcon = preset(Check);
