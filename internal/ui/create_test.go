@@ -121,7 +121,7 @@ git:
 func TestCreateIdentity(t *testing.T) {
 	t.Parallel()
 	d := cagodtest.New(t, cagodtest.Options{})
-	s := ui.NewIdentityService(connect(t, d, i18n.English))
+	s := ui.NewIdentityService(connect(t, d, i18n.English), &picker{})
 
 	got, err := s.Create(t.Context(), wizardIdentity)
 
@@ -138,7 +138,7 @@ func TestCreateIdentity(t *testing.T) {
 func TestCreateIdentity_Errors(t *testing.T) {
 	t.Parallel()
 	d := cagodtest.New(t, cagodtest.Options{})
-	s := ui.NewIdentityService(connect(t, d, i18n.English))
+	s := ui.NewIdentityService(connect(t, d, i18n.English), &picker{})
 
 	text := wizardIdentity + "env:\n  TOKEN: x\nsecrets: [TOKEN]\n"
 	_, err := s.Create(t.Context(), text)

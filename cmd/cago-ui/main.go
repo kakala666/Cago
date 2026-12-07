@@ -73,7 +73,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 			application.NewService(ui.NewAppService(backend, version.Version)),
 			application.NewService(ui.NewMachineService(backend)),
 			application.NewService(ui.NewHostCheckService(backend)),
-			application.NewService(ui.NewIdentityService(backend)),
+			application.NewService(ui.NewIdentityService(backend, folders)),
 			application.NewService(ui.NewSettingsService(backend, folders)),
 			application.NewService(ui.NewSnapshotService(backend)),
 		},
@@ -123,6 +123,19 @@ func (p *folderPicker) ChooseFolder(title, start string) (string, error) {
 		CanChooseDirectories(true).
 		CanChooseFiles(false).
 		CanCreateDirectories(true).
+		SetTitle(title).
+		SetDirectory(start)
+	if w := p.app.Window.Current(); w != nil {
+		d.AttachToWindow(w)
+	}
+	return d.PromptForSingleSelection()
+}
+
+func (p *folderPicker) ChooseFile(title, start string) (string, error) {
+	d := p.app.Dialog.OpenFile().
+		CanChooseDirectories(false).
+		CanChooseFiles(true).
+		ShowHiddenFiles(true).
 		SetTitle(title).
 		SetDirectory(start)
 	if w := p.app.Window.Current(); w != nil {

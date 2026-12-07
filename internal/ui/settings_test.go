@@ -16,15 +16,21 @@ import (
 	"github.com/kakala666/cago/internal/ui"
 )
 
-// picker is a FolderPicker that answers with dir and records what it was asked.
+// picker is a FolderPicker that answers with dir, or file, and records what
+// it was asked.
 type picker struct {
-	dir, title, start string
-	err               error
+	dir, file, title, start string
+	err                     error
 }
 
 func (p *picker) ChooseFolder(title, start string) (string, error) {
 	p.title, p.start = title, start
 	return p.dir, p.err
+}
+
+func (p *picker) ChooseFile(title, start string) (string, error) {
+	p.title, p.start = title, start
+	return p.file, p.err
 }
 
 func TestSettings_ReadAndSaveImageMirrors(t *testing.T) {
