@@ -98,9 +98,10 @@ export function SetSecret(identity: string, name: string, value: string): $Cance
 }
 
 /**
- * SettingsToYAML writes settings into the identity.yaml text, keeping
- * everything else in it, and returns the result, formatted as cagod does.
- * A setting cagod would refuse fails with its field.
+ * SettingsToYAML writes settings into the identity.yaml text and returns
+ * the result, text as written but where the settings change it, as
+ * MachineService.SettingsToYAML does. A setting cagod would refuse fails
+ * with its field.
  */
 export function SettingsToYAML(text: string, settings: $models.IdentitySettings): $CancellablePromise<string> {
     return $Call.ByID(3921622313, text, settings);

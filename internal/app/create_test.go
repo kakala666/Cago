@@ -10,6 +10,7 @@ import (
 	"gotest.tools/v3/assert"
 
 	"github.com/kakala666/cago/internal/app"
+	"github.com/kakala666/cago/internal/config"
 	"github.com/kakala666/cago/internal/domain"
 )
 
@@ -34,7 +35,7 @@ func TestCreateMachineFrom_StoresTheWholeConfiguration(t *testing.T) {
 	defer sub.Close()
 	m := wholeMachine(t, "work")
 
-	version, err := h.svc.CreateMachineFrom(ctx, m)
+	version, err := h.svc.CreateMachineFrom(ctx, m, nil)
 
 	assert.NilError(t, err)
 	saved, current, err := h.svc.GetMachine(ctx, "work")
@@ -82,7 +83,7 @@ func TestCreateMachineFrom_StoresNothingInvalid(t *testing.T) {
 			m := wholeMachine(t, "work")
 			tt.change(&m)
 
-			_, err := h.svc.CreateMachineFrom(t.Context(), m)
+			_, err := h.svc.CreateMachineFrom(t.Context(), m, nil)
 
 			tt.check(t, err)
 			list, _, err := h.svc.ListMachines(t.Context())
@@ -97,7 +98,7 @@ func TestCreateMachineFrom_RefusesAnExistingName(t *testing.T) {
 	h := newHarness(t)
 	must(h.svc.CreateMachine(t.Context(), app.CreateMachineRequest{Name: "work", DisplayName: "first"}))
 
-	_, err := h.svc.CreateMachineFrom(t.Context(), wholeMachine(t, "work"))
+	_, err := h.svc.CreateMachineFrom(t.Context(), wholeMachine(t, "work"), nil)
 
 	assert.Assert(t, errors.Is(err, domain.ErrExists), "got %v", err)
 	m := must(h.store.LoadMachine(must(domain.ParseMachineName("work"))))
@@ -109,16 +110,72 @@ func TestNewMachine_IsWhatCreateMachineStores(t *testing.T) {
 	h := newHarness(t)
 	ctx := t.Context()
 
-	m, err := h.svc.NewMachine(ctx, app.CreateMachineRequest{Name: "Work", Template: "claude-code-dev"})
+	m, text, err := h.svc.NewMachine(ctx, app.CreateMachineRequest{Name: "Work", Template: "claude-code-dev"})
 	assert.NilError(t, err)
 	list, _, _ := h.svc.ListMachines(ctx)
 	assert.Equal(t, len(list), 0, "nothing stored yet")
-	version, err := h.svc.CreateMachineFrom(ctx, m)
+	version, err := h.svc.CreateMachineFrom(ctx, m, text)
 	assert.NilError(t, err)
 
 	saved, current, _ := h.svc.GetMachine(ctx, "work")
 	assert.Equal(t, version, current)
 	assert.Equal(t, saved.Tools[0].Name.String(), "claude-code", "from the Template")
+}
+
+func TestCreateMachine_WritesOnlyWhatIsGiven(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	ctx := t.Context()
+
+	_, err := h.svc.CreateMachine(ctx, app.CreateMachineRequest{Name: "work", Template: "claude-code-dev"})
+	assert.NilError(t, err)
+
+	data, _, err := h.svc.MachineFile(ctx, "work")
+	assert.NilError(t, err)
+	assert.Equal(t, string(data), "apiVersion: cago/v1\nkind: Machine\nname: work\ntools:\n  - claude-code\n",
+		"what the Template writes, as it writes it, and no defaults")
+}
+
+func TestReplaceMachine_StoresTheTextAsWritten(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	ctx := t.Context()
+	_, err := h.svc.CreateMachine(ctx, app.CreateMachineRequest{Name: "work"})
+	assert.NilError(t, err)
+	text := "# for the build\napiVersion: cago/v1\nkind: Machine\nname: work\nresources:\n  cpus: 2 # enough\n"
+	m, err := config.ParseMachine([]byte(text))
+	assert.NilError(t, err)
+
+	version, err := h.svc.ReplaceMachine(ctx, m, []byte(text), "")
+	assert.NilError(t, err)
+
+	data, current, err := h.svc.MachineFile(ctx, "work")
+	assert.NilError(t, err)
+	assert.Equal(t, string(data), text, "comments, and no memory or disk written")
+	assert.Equal(t, current, version)
+	read, _, err := h.svc.GetMachine(ctx, "work")
+	assert.NilError(t, err)
+	assert.Equal(t, read.Resources.Memory, domain.DefaultResources().Memory, "the defaults filled in when read")
+}
+
+func TestUpdateMachine_ChangesTheFileInPlace(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	ctx := t.Context()
+	_, err := h.svc.CreateMachine(ctx, app.CreateMachineRequest{Name: "work"})
+	assert.NilError(t, err)
+	text := "apiVersion: cago/v1\nkind: Machine\nname: work\n# the project\nsecrets:\n  - A # first\n"
+	m, err := config.ParseMachine([]byte(text))
+	assert.NilError(t, err)
+	_, err = h.svc.ReplaceMachine(ctx, m, []byte(text), "")
+	assert.NilError(t, err)
+
+	_, err = h.svc.SetSecret(ctx, app.MachineScope("work"), "B", "value")
+	assert.NilError(t, err)
+
+	data, _, err := h.svc.MachineFile(ctx, "work")
+	assert.NilError(t, err)
+	assert.Equal(t, string(data), text+"  - B\n", "the comments kept, the new name added")
 }
 
 func TestCreateMachine_AnUnknownIdentityIsAboutTheIdentity(t *testing.T) {
@@ -141,7 +198,7 @@ func TestCreateIdentityFrom_StoresTheWholeConfiguration(t *testing.T) {
 	id.Git.UserName = "me"
 	id.Layer.Env = map[string]string{"FROM_IDENTITY": "1"}
 
-	version, err := h.svc.CreateIdentityFrom(ctx, id)
+	version, err := h.svc.CreateIdentityFrom(ctx, id, nil)
 
 	assert.NilError(t, err)
 	saved, current, err := h.svc.GetIdentity(ctx, "team")
@@ -162,13 +219,13 @@ func TestCreateIdentityFrom_StoresNothingInvalid(t *testing.T) {
 	id.Layer.Env = map[string]string{"TOKEN": "x"}
 	id.Layer.Secrets = []string{"TOKEN"} // both a variable and a Secret
 
-	_, err := h.svc.CreateIdentityFrom(t.Context(), id)
+	_, err := h.svc.CreateIdentityFrom(t.Context(), id, nil)
 
 	assert.Assert(t, err != nil)
 	list, _ := h.svc.ListIdentities(t.Context())
 	assert.Equal(t, len(list), 0, "no Identity left behind")
 
 	must(h.svc.CreateIdentity(t.Context(), "home"))
-	_, err = h.svc.CreateIdentityFrom(t.Context(), domain.Identity{Name: must(domain.ParseIdentityName("home"))})
+	_, err = h.svc.CreateIdentityFrom(t.Context(), domain.Identity{Name: must(domain.ParseIdentityName("home"))}, nil)
 	assert.Assert(t, errors.Is(err, domain.ErrExists), "got %v", err)
 }

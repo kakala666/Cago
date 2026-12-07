@@ -206,14 +206,16 @@ func TestMachineConfig_GetEditApply(t *testing.T) {
 	got, err := e.client.GetMachineConfig(ctx, &cagov1.GetMachineConfigRequest{Name: "work"})
 	assert.NilError(t, err)
 	assert.Assert(t, strings.Contains(got.GetYaml(), "kind: Machine"))
-	edited := strings.Replace(got.GetYaml(), "cpus: 4", "cpus: 2", 1)
+	assert.Equal(t, got.GetYaml(), "apiVersion: cago/v1\nkind: Machine\nname: work\n", "no defaults written")
+	edited := "# mine\r\n" + got.GetYaml() + "resources:\n  cpus: 2 # enough"
 	_, err = e.client.ApplyMachineConfig(ctx, &cagov1.ApplyMachineConfigRequest{Yaml: edited})
 	assert.NilError(t, err)
 	got, err = e.client.GetMachineConfig(ctx, &cagov1.GetMachineConfigRequest{Name: "work"})
 	assert.NilError(t, err)
-	assert.Assert(t, strings.Contains(got.GetYaml(), "cpus: 2"))
+	assert.Equal(t, got.GetYaml(), "# mine\napiVersion: cago/v1\nkind: Machine\nname: work\nresources:\n  cpus: 2 # enough\n",
+		"as written, its lines ending in \\n")
 
-	bad := strings.Replace(got.GetYaml(), "mode: direct", "mode: vpn", 1)
+	bad := got.GetYaml() + "egress:\n  mode: vpn\n"
 	_, err = e.client.ApplyMachineConfig(ctx, &cagov1.ApplyMachineConfigRequest{Yaml: bad})
 	code, info := errorInfo(t, err)
 	assert.Equal(t, code, codes.InvalidArgument)
@@ -221,7 +223,7 @@ func TestMachineConfig_GetEditApply(t *testing.T) {
 	assert.Equal(t, info.GetMetadata()["field"], "egress.mode")
 
 	// A disk that shrinks: the field is named, though no file error.
-	shrunk := strings.Replace(got.GetYaml(), "disk: 100GiB", "disk: 50GiB", 1)
+	shrunk := strings.Replace(got.GetYaml(), "cpus: 2 # enough", "cpus: 2\n  disk: 50GiB", 1)
 	_, err = e.client.ApplyMachineConfig(ctx, &cagov1.ApplyMachineConfigRequest{Yaml: shrunk})
 	_, info = errorInfo(t, err)
 	assert.Equal(t, info.GetReason(), "resources/disk-shrink")
@@ -613,7 +615,7 @@ func TestGetMachineTools(t *testing.T) {
 	m, err := e.store.LoadMachine(name)
 	assert.NilError(t, err)
 	m.Tools = []domain.ToolSelection{{Name: deno}}
-	_, err = e.store.SaveMachine(m)
+	_, err = e.store.SaveMachine(m, nil)
 	assert.NilError(t, err)
 	_, err = e.client.GetMachineTools(ctx, &cagov1.GetMachineToolsRequest{Name: "work"})
 	code, info := errorInfo(t, err)

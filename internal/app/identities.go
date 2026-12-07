@@ -29,7 +29,7 @@ func (s *Service) CreateIdentity(ctx context.Context, name string) (domain.Ident
 		return domain.Identity{}, err
 	}
 	id := domain.Identity{Name: n}
-	if _, err := s.CreateIdentityFrom(ctx, id); err != nil {
+	if _, err := s.CreateIdentityFrom(ctx, id, nil); err != nil {
 		return domain.Identity{}, err
 	}
 	return id, nil
@@ -37,8 +37,9 @@ func (s *Service) CreateIdentity(ctx context.Context, name string) (domain.Ident
 
 // CreateIdentityFrom stores a new Identity with the whole configuration id,
 // if it is valid, and returns the version stored; an invalid one stores
-// nothing.
-func (s *Service) CreateIdentityFrom(_ context.Context, id domain.Identity) (string, error) {
+// nothing. text is id as written, stored as written; nil writes only what
+// id sets.
+func (s *Service) CreateIdentityFrom(_ context.Context, id domain.Identity, text []byte) (string, error) {
 	if err := domain.CheckText("description", id.Description); err != nil {
 		return "", err
 	}
@@ -46,7 +47,7 @@ func (s *Service) CreateIdentityFrom(_ context.Context, id domain.Identity) (str
 		return "", err
 	}
 	defer s.lockIdentity(id.Name.String())()
-	version, err := s.d.Store.CreateIdentity(id)
+	version, err := s.d.Store.CreateIdentity(id, text)
 	if err != nil {
 		return "", err
 	}

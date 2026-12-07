@@ -4,7 +4,6 @@
 package server_test
 
 import (
-	"strings"
 	"testing"
 
 	"google.golang.org/grpc/codes"
@@ -35,7 +34,7 @@ func TestApplyMachineConfig_ChecksTheVersion(t *testing.T) {
 	v1 := got.GetVersion()
 	assert.Assert(t, v1 != "")
 
-	edited := strings.Replace(got.GetYaml(), "cpus: 4", "cpus: 2", 1)
+	edited := got.GetYaml() + "resources:\n  cpus: 2\n"
 	applied, err := e.client.ApplyMachineConfig(ctx, &cagov1.ApplyMachineConfigRequest{Yaml: edited, Version: v1})
 	assert.NilError(t, err)
 	assert.Assert(t, applied.GetVersion() != v1)

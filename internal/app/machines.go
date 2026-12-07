@@ -128,11 +128,11 @@ type MachineSummary struct {
 
 // CreateMachine stores a new Machine configuration. The VM is created on first start.
 func (s *Service) CreateMachine(ctx context.Context, req CreateMachineRequest) (domain.Machine, error) {
-	m, err := s.NewMachine(ctx, req)
+	m, text, err := s.NewMachine(ctx, req)
 	if err != nil {
 		return domain.Machine{}, err
 	}
-	if _, err := s.CreateMachineFrom(ctx, m); err != nil {
+	if _, err := s.CreateMachineFrom(ctx, m, text); err != nil {
 		return domain.Machine{}, err
 	}
 	return m, nil
@@ -140,37 +140,39 @@ func (s *Service) CreateMachine(ctx context.Context, req CreateMachineRequest) (
 
 // NewMachine is the configuration CreateMachine would store for req,
 // without storing it: the Template's, with the name, display name and
-// Identity of req.
-func (s *Service) NewMachine(ctx context.Context, req CreateMachineRequest) (domain.Machine, error) {
+// Identity of req. text is the Template's file, which the Machine's is
+// made from, keeping what it writes; nil without a Template.
+func (s *Service) NewMachine(ctx context.Context, req CreateMachineRequest) (m domain.Machine, text []byte, _ error) {
 	name, err := domain.ParseMachineName(req.Name)
 	if err != nil {
-		return domain.Machine{}, err
+		return domain.Machine{}, nil, err
 	}
-	m := domain.NewMachine(name)
+	m = domain.NewMachine(name)
 	if req.Template != "" {
 		tpl, err := s.TemplateFile(ctx, req.Template)
 		if err != nil {
-			return domain.Machine{}, err
+			return domain.Machine{}, nil, err
 		}
-		m = tpl.Template.Instantiate(name)
+		m, text = tpl.Template.Instantiate(name), tpl.Data
 	}
 	m.DisplayName = req.DisplayName
 	if req.Identity != "" {
 		id, err := domain.ParseIdentityName(req.Identity)
 		if err != nil {
-			return domain.Machine{}, err
+			return domain.Machine{}, nil, err
 		}
 		m.Identity = &id
 	}
-	return m, nil
+	return m, text, nil
 }
 
 // CreateMachineFrom stores a new Machine with the whole configuration m,
 // if it is valid with its Identity and the Tool catalog, and returns the
-// version stored; an invalid one stores nothing. Unlike a change to an
-// existing Machine, its resources are not compared with anything. The VM is
-// created on first start.
-func (s *Service) CreateMachineFrom(_ context.Context, m domain.Machine) (string, error) {
+// version stored; an invalid one stores nothing. text is m as written (see
+// Store.CreateMachine), nil to write only what m sets. Unlike a change to
+// an existing Machine, its resources are not compared with anything. The
+// VM is created on first start.
+func (s *Service) CreateMachineFrom(_ context.Context, m domain.Machine, text []byte) (string, error) {
 	if err := domain.CheckText("displayName", m.DisplayName); err != nil {
 		return "", err
 	}
@@ -178,7 +180,7 @@ func (s *Service) CreateMachineFrom(_ context.Context, m domain.Machine) (string
 		return "", err
 	}
 	defer s.lockMachine(m.Name.String())()
-	version, err := s.d.Store.CreateMachine(m)
+	version, err := s.d.Store.CreateMachine(m, text)
 	if err != nil {
 		return "", err
 	}
@@ -268,16 +270,18 @@ func (s *Service) DeleteMachine(ctx context.Context, name string) error {
 // the result is valid. Changes take effect on the next start. A proxy
 // password left behind is a ProxyPasswordLeftError, as for ReplaceMachine.
 func (s *Service) UpdateMachine(ctx context.Context, name string, change func(*domain.Machine) error) error {
-	_, err := s.updateMachine(ctx, name, "", change)
+	_, err := s.updateMachine(ctx, name, "", nil, change)
 	return err
 }
 
 // updateMachine is UpdateMachine for a caller that read the configuration
 // at version ("" not to check): it fails with ConfigChangedError if the
-// configuration changed since. It returns the version saved. Once saved,
-// it deletes the proxy password if the new Egress no longer takes it;
-// failing that, it returns the version saved with ProxyPasswordLeftError.
-func (s *Service) updateMachine(ctx context.Context, name, version string, change func(*domain.Machine) error) (string, error) {
+// configuration changed since. It returns the version saved. text, if not
+// nil, is the changed configuration as written, saved as written. Once
+// saved, it deletes the proxy password if the new Egress no longer takes
+// it; failing that, it returns the version saved with
+// ProxyPasswordLeftError.
+func (s *Service) updateMachine(ctx context.Context, name, version string, text []byte, change func(*domain.Machine) error) (string, error) {
 	n, err := domain.ParseMachineName(name)
 	if err != nil {
 		return "", err
@@ -310,17 +314,17 @@ func (s *Service) updateMachine(ctx context.Context, name, version string, chang
 	if err := s.check(after); err != nil {
 		return "", err
 	}
-	saved, err := s.saveMachine(after)
+	saved, err := s.saveMachine(after, text)
 	if err != nil {
 		return "", err
 	}
 	return saved, s.forgetStaleProxyPassword(ctx, before, after)
 }
 
-// saveMachine saves an existing Machine and publishes the change. Call it
-// while holding the Machine's lock.
-func (s *Service) saveMachine(m domain.Machine) (string, error) {
-	saved, err := s.d.Store.SaveMachine(m)
+// saveMachine saves an existing Machine, with text as Store.SaveMachine,
+// and publishes the change. Call it while holding the Machine's lock.
+func (s *Service) saveMachine(m domain.Machine, text []byte) (string, error) {
+	saved, err := s.d.Store.SaveMachine(m, text)
 	if err != nil {
 		return "", err
 	}

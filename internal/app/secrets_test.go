@@ -10,6 +10,7 @@ import (
 	"gotest.tools/v3/assert"
 
 	"github.com/kakala666/cago/internal/app"
+	"github.com/kakala666/cago/internal/config"
 	"github.com/kakala666/cago/internal/domain"
 )
 
@@ -208,7 +209,7 @@ func TestSavingAMachine_DeletesAStaleProxyPassword(t *testing.T) {
 			changed := must(h.store.LoadMachine(m.Name))
 			changed.Egress = tt.after(t)
 
-			must(h.svc.ReplaceMachine(t.Context(), changed, ""))
+			must(h.svc.ReplaceMachine(t.Context(), changed, nil, ""))
 
 			_, kept := h.secrets.All()["proxy/work/password"]
 			assert.Equal(t, kept, tt.kept)
@@ -229,7 +230,7 @@ func TestSavingAMachine_ReportsAProxyPasswordItCouldNotDelete(t *testing.T) {
 	changed := must(h.store.LoadMachine(m.Name))
 	changed.Egress = domain.DirectEgress()
 
-	version, err := h.svc.ReplaceMachine(t.Context(), changed, "")
+	version, err := h.svc.ReplaceMachine(t.Context(), changed, nil, "")
 
 	var left *app.ProxyPasswordLeftError
 	assert.Assert(t, errors.As(err, &left))
@@ -239,6 +240,55 @@ func TestSavingAMachine_ReportsAProxyPasswordItCouldNotDelete(t *testing.T) {
 	assert.NilError(t, err)
 	assert.Equal(t, saved.Egress.Mode(), domain.EgressDirect, "saved all the same")
 	assert.Equal(t, version, current)
+}
+
+// A Machine with comments moved off its proxy keeps them, whether the
+// change comes as YAML (cago edit) or from Cago: the stale password goes
+// all the same.
+func TestSavingAMachine_OffItsProxyKeepsTheCommentsAndDeletesThePassword(t *testing.T) {
+	t.Parallel()
+	const (
+		proxied = "# for the build\napiVersion: cago/v1\nkind: Machine\nname: work\n" +
+			"egress:\n  mode: proxy # the office\n  proxy: http://alice@proxy.example:3128\n"
+		direct = "# for the build\napiVersion: cago/v1\nkind: Machine\nname: work\n" +
+			"egress:\n  mode: direct # the office\n"
+	)
+	tests := []struct {
+		name string
+		save func(t *testing.T, h harness) error
+	}{
+		{"as YAML", func(t *testing.T, h harness) error {
+			t.Helper()
+			m := must(config.ParseMachine([]byte(direct)))
+			_, err := h.svc.ReplaceMachine(t.Context(), m, []byte(direct), "")
+			return err
+		}},
+		{"from Cago", func(t *testing.T, h harness) error {
+			t.Helper()
+			return h.svc.UpdateMachine(t.Context(), "work", func(m *domain.Machine) error {
+				m.Egress = domain.DirectEgress()
+				return nil
+			})
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			h := newHarness(t)
+			must(h.svc.CreateMachine(t.Context(), app.CreateMachineRequest{Name: "work"}))
+			m := must(config.ParseMachine([]byte(proxied)))
+			must(h.svc.ReplaceMachine(t.Context(), m, []byte(proxied), ""))
+			assert.NilError(t, h.svc.SetProxyPassword(t.Context(), "work", "hunter2"))
+
+			assert.NilError(t, tt.save(t, h))
+
+			data, _, err := h.svc.MachineFile(t.Context(), "work")
+			assert.NilError(t, err)
+			assert.Equal(t, string(data), direct, "the comments kept")
+			_, kept := h.secrets.All()["proxy/work/password"]
+			assert.Assert(t, !kept, "the stale password deleted")
+		})
+	}
 }
 
 func proxyEgress(s string) func(t *testing.T) domain.Egress {

@@ -320,7 +320,7 @@ func TestProxyPassword(t *testing.T) {
 
 	cfg, err := r.client.GetMachineConfig(t.Context(), &cagov1.GetMachineConfigRequest{Name: "work"})
 	assert.NilError(t, err)
-	doc := strings.Replace(cfg.GetYaml(), "  mode: direct", "  mode: proxy\n  proxy: http://alice@proxy.example:3128", 1)
+	doc := cfg.GetYaml() + "egress:\n  mode: proxy\n  proxy: http://alice@proxy.example:3128\n"
 	_, err = r.client.ApplyMachineConfig(t.Context(), &cagov1.ApplyMachineConfigRequest{Yaml: doc})
 	assert.NilError(t, err)
 
@@ -437,13 +437,29 @@ func TestEdit(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
 	assert.Equal(t, r.run(t, "", i18n.English, "create", "work").code, 0)
+	var edited string
+	r.edit = func(doc string) string {
+		edited = "# for the build\n" + doc + "resources:\n  cpus: 2 # enough\nworkdir: '/src'\n"
+		return edited
+	}
 
 	res := r.run(t, "", i18n.English, "edit", "work")
 	assert.Equal(t, res.code, 0, res.stderr)
 
 	cfg, err := r.client.GetMachineConfig(t.Context(), &cagov1.GetMachineConfigRequest{Name: "work"})
 	assert.NilError(t, err)
-	assert.Assert(t, strings.Contains(cfg.GetYaml(), "cpus: 2"), cfg.GetYaml())
+	assert.Equal(t, cfg.GetYaml(), edited, "saved as written: comments, quotes, no defaults")
+
+	// Edited again, the file opens as it was saved.
+	r.edit = func(doc string) string {
+		assert.Equal(t, doc, edited)
+		return strings.Replace(doc, "cpus: 2", "cpus: 3", 1)
+	}
+	res = r.run(t, "", i18n.English, "edit", "work")
+	assert.Equal(t, res.code, 0, res.stderr)
+	cfg, err = r.client.GetMachineConfig(t.Context(), &cagov1.GetMachineConfigRequest{Name: "work"})
+	assert.NilError(t, err)
+	assert.Equal(t, cfg.GetYaml(), strings.Replace(edited, "cpus: 2", "cpus: 3", 1))
 }
 
 // An edit that drops the proxy deletes its password; one that cannot is
@@ -453,7 +469,7 @@ func TestEdit_WarnsOfAProxyPasswordLeft(t *testing.T) {
 	r := newRig(t)
 	assert.Equal(t, r.run(t, "", i18n.English, "create", "work").code, 0)
 	r.edit = func(doc string) string {
-		return strings.Replace(doc, "mode: direct", "mode: proxy\n  proxy: http://alice@proxy.example:3128", 1)
+		return doc + "egress:\n  mode: proxy\n  proxy: http://alice@proxy.example:3128\n"
 	}
 	assert.Equal(t, r.run(t, "", i18n.English, "edit", "work").code, 0)
 	assert.Equal(t, r.run(t, "hunter2\n", i18n.English, "secret", "set", "--proxy", "work").code, 0)

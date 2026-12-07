@@ -201,6 +201,20 @@ func TestNewMachineBlank(t *testing.T) {
 	assert.Equal(t, created.Name, "work", "the name made lowercase")
 	_, err = machines.Detail(t.Context(), "work")
 	assert.NilError(t, err)
+	assert.Equal(t, got.YAML, "apiVersion: cago/v1\nkind: Machine\nname: work\n", "the defaults are not written")
+}
+
+// The new Machine's file is the Template's, as it writes it.
+func TestNewMachineFromTemplate_KeepsTheTemplateText(t *testing.T) {
+	t.Parallel()
+	d := cagodtest.New(t, cagodtest.Options{})
+	s := ui.NewTemplateService(connect(t, d, i18n.English))
+	writeTemplate(t, d, "small", "apiVersion: cago/v1\nkind: Template\nname: small\ndescription: Small\n# enough for scripts\nresources:\n  cpus: 4 # the default, but said\n")
+
+	got, err := s.NewMachine(t.Context(), "small", "work")
+
+	assert.NilError(t, err)
+	assert.Equal(t, got.YAML, "apiVersion: cago/v1\nkind: Machine\nname: work\n# enough for scripts\nresources:\n  cpus: 4 # the default, but said\n")
 }
 
 func TestNewMachineFromTemplate_Errors(t *testing.T) {

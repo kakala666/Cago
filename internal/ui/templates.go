@@ -164,12 +164,15 @@ func (s *TemplateService) NewMachine(ctx context.Context, template, machine stri
 		return NewMachineConfig{}, s.b.localError(err, "name")
 	}
 	m := domain.NewMachine(name)
+	// The new file is made from the Template's, keeping what it writes as
+	// it writes it; without one, it writes only the name.
+	var text []byte
 	if template != "" {
-		tpl, _, err := s.template(ctx, template)
+		tpl, resp, err := s.template(ctx, template)
 		if err != nil {
 			return NewMachineConfig{}, err
 		}
-		m = tpl.Instantiate(name)
+		m, text = tpl.Instantiate(name), []byte(resp.GetYaml())
 	}
 	var out NewMachineConfig
 	if m.Identity != nil {
@@ -181,7 +184,7 @@ func (s *TemplateService) NewMachine(ctx context.Context, template, machine stri
 			out.DroppedIdentity, m.Identity = m.Identity.String(), nil
 		}
 	}
-	data, err := config.FormatMachine(m)
+	data, err := config.EditMachine(text, m)
 	if err != nil {
 		return NewMachineConfig{}, s.b.uiError(err)
 	}

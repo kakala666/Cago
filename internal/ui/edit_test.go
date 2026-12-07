@@ -242,6 +242,30 @@ func TestMachineConfig_FormToYAMLKeepsWhatTheFormDoesNotCover(t *testing.T) {
 	assert.DeepEqual(t, back, changed)
 }
 
+func TestMachineConfig_FormSaveKeepsTheTextAsWritten(t *testing.T) {
+	t.Parallel()
+	r := newEditRig(t, i18n.English)
+	text := "# for the client\napiVersion: cago/v1\nkind: Machine\nname: work\nresources:\n  cpus: 2 # enough\nworkdir: '/src'\n"
+	read, err := r.s.YAMLToSettings(text)
+	assert.NilError(t, err)
+	changed := read
+	changed.AutoStart = true
+
+	unchanged, err := r.s.SettingsToYAML(text, read)
+	assert.NilError(t, err)
+	assert.Equal(t, unchanged, text, "the form as read changes nothing, byte for byte")
+
+	after, err := r.s.SettingsToYAML(text, changed)
+	assert.NilError(t, err)
+	assert.Equal(t, after, text+"autoStart: true\n", "only the change, no defaults")
+
+	cfg, err := r.s.Config(t.Context(), "work")
+	assert.NilError(t, err)
+	_, err = r.s.SaveConfig(t.Context(), "work", after, cfg.Version)
+	assert.NilError(t, err)
+	assert.Equal(t, r.yamlOf(t, "work"), after, "saved as the form wrote it")
+}
+
 func TestMachineConfig_FormClearsOptionalFields(t *testing.T) {
 	t.Parallel()
 	r := newEditRig(t, i18n.English)
