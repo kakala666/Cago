@@ -223,6 +223,11 @@ export function createWailsApi(): Api {
       setImageMirrors: (mirrors, version) =>
         call(SettingsService.SetImageMirrors(mirrors, version)),
       chooseStorageDir: () => call(SettingsService.ChooseStorageDir()),
+      planStorageMove: (dir, signal) => {
+        const p = SettingsService.PlanStorageMove(dir);
+        // Aborting cancels the Go call's context.
+        return call(signal === undefined ? p : p.cancelOn(signal));
+      },
       moveStorage: async (dir) => withMirrors(await call(SettingsService.MoveStorage(dir))),
     },
     prefs: {

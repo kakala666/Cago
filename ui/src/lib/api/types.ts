@@ -49,6 +49,7 @@ import type {
   StartProgress,
   StartProgressEvent,
   Settings as GoSettings,
+  StorageMove,
   Snapshot,
   SnapshotEvent,
   NewMachineConfig as GoNewMachineConfig,
@@ -115,6 +116,7 @@ export type {
   Snapshot,
   SnapshotEvent,
   StartProgressEvent,
+  StorageMove,
   LoadProblem,
   NameCheck,
   ToolChoice,
@@ -455,6 +457,14 @@ export interface Api {
     setImageMirrors(mirrors: string[], version: string): Promise<string>;
     /** Asks for a folder with the system's dialog; "" when canceled. */
     chooseStorageDir(): Promise<string>;
+    /**
+     * What moving the storage to dir would do, without doing it: renamed on
+     * the same disk, or copied, of a measured size if it could be measured.
+     * Fails, with a message to show, for a folder that cannot take it (codes
+     * storage-same, storage-inside, storage-occupied, storage-read-only,
+     * storage-no-space). Aborting signal cancels the measuring.
+     */
+    planStorageMove(dir: string, signal?: AbortSignal): Promise<StorageMove>;
     /** Moves the storage to dir, while no machine runs (code machines-running). */
     moveStorage(dir: string): Promise<Settings>;
   };

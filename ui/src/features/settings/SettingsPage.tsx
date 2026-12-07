@@ -1,13 +1,15 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import {
   BusyIcon,
   Button,
   Callout,
   Code,
+  ConfirmDialog,
   DetailPage,
   DetailSection,
   FolderIcon,
+  Note,
   Segmented,
   SinglePane,
   TextAreaField,
@@ -24,8 +26,10 @@ import {
   useUIPrefs,
   useWritesBlocked,
   type Settings,
+  type StorageMove,
 } from "../../lib/api";
 import { isWithin, toFormPath } from "../../lib/fieldPath";
+import { formatBytes } from "../../lib/format";
 import { useTranslation } from "../../lib/i18n";
 import s from "./SettingsPage.module.css";
 
@@ -197,7 +201,10 @@ function ImageMirrors({ saved, version }: { saved: string[]; version: string }) 
   );
 }
 
-/** Where the storage is, and moving it to a folder the user picks. */
+/**
+ * Where the storage is, and moving it to a folder the user picks, once they
+ * confirm what the move does.
+ */
 function Storage({ dir }: { dir: string }) {
   const { t } = useTranslation();
   const api = useApi();
@@ -207,7 +214,10 @@ function Storage({ dir }: { dir: string }) {
   const running = (machines.data ?? [])
     .filter((m) => m.state === MachineState.MachineRunning)
     .map((m) => m.name);
+  // The folder moved to, once confirmed.
   const [target, setTarget] = useState<string | undefined>(undefined);
+  // The folder chosen, while the move is being confirmed.
+  const [asking, setAsking] = useState<string | undefined>(undefined);
   const move = useMutation({
     mutationFn: (to: string) => api.settings.moveStorage(to),
     onSuccess: (next: Settings) => {
@@ -217,9 +227,7 @@ function Storage({ dir }: { dir: string }) {
   const choose = useMutation({
     mutationFn: () => api.settings.chooseStorageDir(),
     onSuccess: (chosen) => {
-      if (chosen === "") return;
-      setTarget(chosen);
-      move.mutate(chosen);
+      if (chosen !== "") setAsking(chosen);
     },
   });
   const busy = choose.isPending || move.isPending;
@@ -266,6 +274,83 @@ function Storage({ dir }: { dir: string }) {
           {failure.message}
         </Callout>
       )}
+      {asking !== undefined && (
+        <ConfirmMove
+          from={dir}
+          to={asking}
+          onCancel={() => {
+            setAsking(undefined);
+          }}
+          onConfirm={() => {
+            setAsking(undefined);
+            setTarget(asking);
+            move.mutate(asking);
+          }}
+        />
+      )}
     </DetailSection>
+  );
+}
+
+/**
+ * Asks before moving the storage to a folder, saying from where to where, and
+ * whether it is renamed (the same disk) or copied, and how much. The move
+ * runs on the page: confirming closes the dialog at once. Closing it while
+ * the size is measured stops the measuring.
+ */
+function ConfirmMove({
+  from,
+  to,
+  onCancel,
+  onConfirm,
+}: {
+  from: string;
+  to: string;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  const { t } = useTranslation();
+  const api = useApi();
+  const plan = useQuery<StorageMove, ApiError>({
+    queryKey: ["storage-move", to],
+    queryFn: ({ signal }) => api.settings.planStorageMove(to, signal),
+    // Asked afresh each time: the disks change.
+    gcTime: 0,
+    staleTime: 0,
+  });
+
+  let what;
+  if (plan.isPending) {
+    what = <Note tone="busy">{t("settings.storage.confirm.measuring")}</Note>;
+  } else if (plan.isSuccess) {
+    const { sameDisk, measured, size } = plan.data;
+    let text = t("settings.storage.confirm.copyUnmeasured");
+    if (sameDisk) text = t("settings.storage.confirm.rename");
+    else if (measured) text = t("settings.storage.confirm.copy", { size: formatBytes(size) });
+    what = <p>{text}</p>;
+  }
+  return (
+    <ConfirmDialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onCancel();
+      }}
+      title={t("settings.storage.confirm.title")}
+      confirmLabel={t("settings.storage.confirm.move")}
+      cancelLabel={t("settings.storage.confirm.cancel")}
+      tone="default"
+      busy={!plan.isSuccess}
+      error={plan.error?.message}
+      onConfirm={onConfirm}
+    >
+      <p>
+        {t("settings.storage.confirm.from")} <Code>{from}</Code>
+      </p>
+      <p>
+        {t("settings.storage.confirm.to")} <Code>{to}</Code>
+      </p>
+      {what}
+      <p>{t("settings.storage.confirm.noStart")}</p>
+    </ConfirmDialog>
   );
 }
