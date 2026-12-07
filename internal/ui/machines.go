@@ -25,10 +25,11 @@ const (
 	MachineBroken  MachineState = "broken"
 	MachineUnknown MachineState = "unknown"
 
-	// Only events report these: a Machine on its way, and one gone.
+	// A Machine on its way, in the list and in events.
 	MachineStarting MachineState = "starting"
 	MachineStopping MachineState = "stopping"
-	MachineDeleted  MachineState = "deleted"
+	// Only events report this: a Machine gone.
+	MachineDeleted MachineState = "deleted"
 )
 
 // MachineRow is one Machine in the machine list.
@@ -157,6 +158,10 @@ func machineState(s cagov1.MachineStatus) MachineState {
 		return MachineRunning
 	case cagov1.MachineStatus_MACHINE_STATUS_BROKEN:
 		return MachineBroken
+	case cagov1.MachineStatus_MACHINE_STATUS_STARTING:
+		return MachineStarting
+	case cagov1.MachineStatus_MACHINE_STATUS_STOPPING:
+		return MachineStopping
 	default:
 		return MachineUnknown
 	}

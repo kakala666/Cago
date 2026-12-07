@@ -107,6 +107,25 @@ func TestCreateAndList(t *testing.T) {
 	assert.Assert(t, strings.Contains(res.stdout, "未创建"), res.stdout)
 }
 
+func TestListWhileStartingAndStopping(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	assert.Equal(t, r.run(t, "", i18n.English, "create", "work").code, 0)
+	var english, chinese string
+	r.runtime.Meanwhile(func() {
+		english = r.run(t, "", i18n.English, "ls").stdout
+		chinese = r.run(t, "", i18n.Chinese, "ls").stdout
+	})
+
+	assert.Equal(t, r.run(t, "", i18n.English, "start", "work").code, 0)
+	assert.Assert(t, strings.Contains(english, "starting"), english)
+	assert.Assert(t, strings.Contains(chinese, "启动中"), chinese)
+
+	assert.Equal(t, r.run(t, "", i18n.English, "stop", "work").code, 0)
+	assert.Assert(t, strings.Contains(english, "stopping"), english)
+	assert.Assert(t, strings.Contains(chinese, "停止中"), chinese)
+}
+
 func TestCatalogDescriptionsInTheLanguage(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
@@ -144,6 +163,13 @@ func TestMachineFirstExec(t *testing.T) {
 	res = r.run(t, "", i18n.English, "run", "work", "--", "ls", "-la")
 	assert.Equal(t, res.code, 5)
 	assert.Equal(t, res.stdout, "ls -la:")
+
+	res = r.run(t, "", i18n.English, "work", "--", "ls", "-la")
+	assert.Equal(t, res.code, 5)
+	assert.Equal(t, res.stdout, "ls -la:", "a leading -- only separates, as in cago run")
+
+	res = r.run(t, "", i18n.English, "work", "echo", "--", "x")
+	assert.Equal(t, res.stdout, "echo -- x:", "a later -- is the command's")
 }
 
 func TestUnknownMachineIsALocalizedError(t *testing.T) {

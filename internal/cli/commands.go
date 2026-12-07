@@ -650,6 +650,10 @@ func (c *cmdCtx) status(s cagov1.MachineStatus) string {
 		return c.p.T("status.running")
 	case cagov1.MachineStatus_MACHINE_STATUS_BROKEN:
 		return c.p.T("status.broken")
+	case cagov1.MachineStatus_MACHINE_STATUS_STARTING:
+		return c.p.T("state.starting")
+	case cagov1.MachineStatus_MACHINE_STATUS_STOPPING:
+		return c.p.T("state.stopping")
 	default:
 		return c.p.T("status.unknown")
 	}
