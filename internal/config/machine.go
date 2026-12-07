@@ -4,7 +4,6 @@
 package config
 
 import (
-	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -45,7 +44,8 @@ type MachineBody struct {
 }
 
 type resourcesFile struct {
-	CPUs   int    `yaml:"cpus,omitempty"`
+	// CPUs is nil when not written: 0 written is below the minimum.
+	CPUs   *int   `yaml:"cpus,omitempty"`
 	Memory string `yaml:"memory,omitempty"`
 	Disk   string `yaml:"disk,omitempty"`
 }
@@ -90,10 +90,20 @@ type scriptFile struct {
 
 // errProxyPasswordInFile is returned when a proxy URL in a file carries a
 // password: passwords belong in the credential store as a Secret.
-var errProxyPasswordInFile = errors.New("the proxy password must not be written in the file; store it as a secret")
+var errProxyPasswordInFile = &ProblemError{
+	Reason: "proxy/password-in-file", msg: "the proxy password must not be written in the file; store it as a secret",
+}
 
-// ParseMachine parses and validates a machine.yaml document.
+// ParseMachine parses and validates a machine.yaml document. What it leaves
+// out has the defaults, as they are when it is read: they are not written
+// into the file.
 func ParseMachine(data []byte) (domain.Machine, error) {
+	return ParseMachineWithDefaults(data, domain.NewMachine)
+}
+
+// ParseMachineWithDefaults is ParseMachine with the defaults given: what
+// the file leaves out is taken from defaults(name).
+func ParseMachineWithDefaults(data []byte, defaults func(domain.MachineName) domain.Machine) (domain.Machine, error) {
 	var f machineFile
 	if err := decode(data, "Machine", &f); err != nil {
 		return domain.Machine{}, err
@@ -102,7 +112,7 @@ func ParseMachine(data []byte) (domain.Machine, error) {
 	if err != nil {
 		return domain.Machine{}, fieldErr("name", err)
 	}
-	m := domain.NewMachine(name)
+	m := defaults(name)
 	m.DisplayName = f.DisplayName
 	if err := applyBody(&m, f.MachineBody); err != nil {
 		return domain.Machine{}, err
@@ -144,8 +154,8 @@ func applyResources(m *domain.Machine, f MachineBody) error {
 	if f.Resources == nil {
 		return nil
 	}
-	if f.Resources.CPUs != 0 {
-		m.Resources.CPUs = f.Resources.CPUs
+	if f.Resources.CPUs != nil {
+		m.Resources.CPUs = *f.Resources.CPUs
 	}
 	for _, s := range []struct {
 		field, value string
@@ -158,10 +168,16 @@ func applyResources(m *domain.Machine, f MachineBody) error {
 			continue
 		}
 		size, err := domain.ParseSize(s.value)
-		if err != nil {
+		switch {
+		case domain.IsZeroSize(s.value):
+			// Written, so not the default: below the minimum, as
+			// validating the resources says.
+			*s.dst = domain.Size{}
+		case err != nil:
 			return fieldErr(s.field, err)
+		default:
+			*s.dst = size
 		}
-		*s.dst = size
 	}
 	return nil
 }
@@ -170,34 +186,56 @@ func applyEgress(m *domain.Machine, f MachineBody) error {
 	if f.Egress == nil {
 		return nil
 	}
-	mode := domain.EgressDirect
-	if f.Egress.Mode != "" {
-		var err error
-		if mode, err = domain.ParseEgressMode(f.Egress.Mode); err != nil {
-			return fieldErr("egress.mode", err)
-		}
+	e, err := ParseEgress(f.Egress.Mode, f.Egress.Proxy)
+	if err != nil {
+		return err
 	}
-	switch {
-	case mode != domain.EgressProxy && f.Egress.Proxy != "":
-		return fieldErr("egress.proxy", fmt.Errorf("a proxy is only allowed with mode %q", domain.EgressProxy))
-	case mode == domain.EgressProxy && f.Egress.Proxy == "":
-		return fieldErr("egress.proxy", fmt.Errorf("mode %q requires a proxy", domain.EgressProxy))
-	case mode == domain.EgressOffline:
-		m.Egress = domain.OfflineEgress()
-	case mode == domain.EgressProxy:
-		p, err := domain.ParseProxy(f.Egress.Proxy)
-		if err != nil {
-			return fieldErr("egress.proxy", err)
-		}
-		if p.Password() != "" {
-			return fieldErr("egress.proxy", errProxyPasswordInFile)
-		}
-		m.Egress = domain.ProxyEgress(p)
-	}
+	m.Egress = e
 	return nil
 }
 
+// ParseEgress parses an Egress as machine.yaml writes it: its mode (""
+// for direct) and, in mode proxy only, the proxy's URL, without a password.
+// Errors name the field they are about, egress.mode or egress.proxy.
+func ParseEgress(mode, proxy string) (domain.Egress, error) {
+	m := domain.EgressDirect
+	if mode != "" {
+		var err error
+		if m, err = domain.ParseEgressMode(mode); err != nil {
+			return domain.Egress{}, fieldErr("egress.mode", err)
+		}
+	}
+	switch {
+	case m != domain.EgressProxy && proxy != "":
+		return domain.Egress{}, fieldErr("egress.proxy", &ProblemError{
+			Reason: "egress/proxy-not-allowed", Metadata: map[string]string{"mode": string(m)},
+			msg: fmt.Sprintf("a proxy is only allowed with mode %q", domain.EgressProxy),
+		})
+	case m == domain.EgressProxy && proxy == "":
+		return domain.Egress{}, fieldErr("egress.proxy", &ProblemError{
+			Reason: "egress/proxy-required", msg: fmt.Sprintf("mode %q requires a proxy", domain.EgressProxy),
+		})
+	case m == domain.EgressOffline:
+		return domain.OfflineEgress(), nil
+	case m == domain.EgressProxy:
+		p, err := domain.ParseProxy(proxy)
+		if err != nil {
+			return domain.Egress{}, fieldErr("egress.proxy", err)
+		}
+		if p.Password() != "" {
+			return domain.Egress{}, fieldErr("egress.proxy", errProxyPasswordInFile)
+		}
+		return domain.ProxyEgress(p), nil
+	}
+	return domain.Egress{}, nil // Direct
+}
+
 func applyNetwork(m *domain.Machine, f MachineBody) error {
+	for i, n := range f.HostAccess {
+		if _, err := domain.ParsePort(n); err != nil {
+			return fieldErr(fmt.Sprintf("hostAccess[%d]", i), err)
+		}
+	}
 	access, err := domain.NewHostAccess(f.HostAccess)
 	if err != nil {
 		return fieldErr("hostAccess", err)
@@ -257,7 +295,9 @@ func applyTools(m *domain.Machine, f MachineBody) error {
 	return nil
 }
 
-var errToolEntry = errors.New(`write a tool as "name", "name: version" or "name: {version: x, update: true}"`)
+var errToolEntry = &ProblemError{
+	Reason: "tool-entry", msg: `write a tool as "name", "name: version" or "name: {version: x, update: true}"`,
+}
 
 // parseToolEntry reads "bun", "node: 22" or "codex: {version: x, update: true}".
 func parseToolEntry(entry any) (domain.ToolSelection, error) {
@@ -284,7 +324,7 @@ func parseToolEntry(entry any) (domain.ToolSelection, error) {
 				case "update":
 					update, ok := value.(bool)
 					if !ok {
-						return sel, errors.New("update is true or false")
+						return sel, fmt.Errorf("update is true or false: %w", errToolEntry)
 					}
 					sel.Update = update
 				default:
@@ -330,7 +370,7 @@ func applyIdleStop(m *domain.Machine, f MachineBody) error {
 	}
 	d, err := time.ParseDuration(f.IdleStop)
 	if err != nil || d < 0 {
-		return fieldErr("idleStop", fmt.Errorf("invalid duration %q, e.g. 30m or 2h", f.IdleStop))
+		return fieldErr("idleStop", &domain.IdleStopError{Input: f.IdleStop})
 	}
 	m.IdleStop = d
 	return nil

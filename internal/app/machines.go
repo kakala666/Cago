@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/kakala666/cago/internal/domain"
 )
@@ -124,38 +125,74 @@ func (s *Service) MachineSync(ctx context.Context, name string) ([]MountSyncStat
 type MachineSummary struct {
 	Machine domain.Machine
 	Status  Status
+	// Usage is what it uses of the host, Started set only while it runs;
+	// nil if the Runtime could not tell.
+	Usage *MachineUsage
+	// Tools are the names of the Tools it gets at start, as MachineTools
+	// resolves them; none if they cannot be resolved.
+	Tools []string
 }
 
 // CreateMachine stores a new Machine configuration. The VM is created on first start.
-func (s *Service) CreateMachine(_ context.Context, req CreateMachineRequest) (domain.Machine, error) {
-	name, err := domain.ParseMachineName(req.Name)
+func (s *Service) CreateMachine(ctx context.Context, req CreateMachineRequest) (domain.Machine, error) {
+	m, text, err := s.NewMachine(ctx, req)
 	if err != nil {
 		return domain.Machine{}, err
 	}
-	m := domain.NewMachine(name)
+	if _, err := s.CreateMachineFrom(ctx, m, text); err != nil {
+		return domain.Machine{}, err
+	}
+	return m, nil
+}
+
+// NewMachine is the configuration CreateMachine would store for req,
+// without storing it: the Template's, with the name, display name and
+// Identity of req. text is the Template's file, which the Machine's is
+// made from, keeping what it writes; nil without a Template.
+func (s *Service) NewMachine(ctx context.Context, req CreateMachineRequest) (m domain.Machine, text []byte, _ error) {
+	name, err := domain.ParseMachineName(req.Name)
+	if err != nil {
+		return domain.Machine{}, nil, err
+	}
+	m = domain.NewMachine(name)
 	if req.Template != "" {
-		tpl, err := s.template(req.Template)
+		tpl, err := s.TemplateFile(ctx, req.Template)
 		if err != nil {
-			return domain.Machine{}, err
+			return domain.Machine{}, nil, err
 		}
-		m = tpl.Instantiate(name)
+		m, text = tpl.Template.Instantiate(name), tpl.Data
 	}
 	m.DisplayName = req.DisplayName
 	if req.Identity != "" {
 		id, err := domain.ParseIdentityName(req.Identity)
 		if err != nil {
-			return domain.Machine{}, err
+			return domain.Machine{}, nil, err
 		}
 		m.Identity = &id
 	}
-	if err := s.check(m); err != nil {
-		return domain.Machine{}, err
+	return m, text, nil
+}
+
+// CreateMachineFrom stores a new Machine with the whole configuration m,
+// if it is valid with its Identity and the Tool catalog, and returns the
+// version stored; an invalid one stores nothing. text is m as written (see
+// Store.CreateMachine), nil to write only what m sets. Unlike a change to
+// an existing Machine, its resources are not compared with anything. The
+// VM is created on first start.
+func (s *Service) CreateMachineFrom(_ context.Context, m domain.Machine, text []byte) (string, error) {
+	if err := domain.CheckText("displayName", m.DisplayName); err != nil {
+		return "", err
 	}
-	if err := s.d.Store.CreateMachine(m); err != nil {
-		return domain.Machine{}, err
+	if err := s.check(m); err != nil {
+		return "", err
+	}
+	defer s.lockMachine(m.Name.String())()
+	version, err := s.d.Store.CreateMachine(m, text)
+	if err != nil {
+		return "", err
 	}
 	s.publish(m.Name, MachineCreated, nil)
-	return m, nil
+	return version, nil
 }
 
 // checkMemory refuses to start a stopped Machine the host has too little free
@@ -186,7 +223,7 @@ func (s *Service) StartMachine(ctx context.Context, name string) error {
 	if err := s.checkMemory(ctx, m); err != nil {
 		return err
 	}
-	return s.transition(ctx, m.Name, MachineStarting, MachineRunning, func() error {
+	return s.transition(ctx, m.Name, StatusStarting, MachineStarting, MachineRunning, func() error {
 		return s.d.Runtime.Start(ctx, spec, func(p StartProgress) {
 			s.events.publish(Event{Machine: m.Name.String(), Progress: &p})
 		})
@@ -203,7 +240,7 @@ func (s *Service) StopMachine(ctx context.Context, name string) error {
 }
 
 func (s *Service) stop(ctx context.Context, name domain.MachineName) error {
-	return s.transition(ctx, name, MachineStopping, MachineStopped, func() error {
+	return s.transition(ctx, name, StatusStopping, MachineStopping, MachineStopped, func() error {
 		return s.d.Runtime.Stop(ctx, name)
 	})
 }
@@ -237,41 +274,103 @@ func (s *Service) DeleteMachine(ctx context.Context, name string) error {
 }
 
 // UpdateMachine applies change to a Machine's configuration and saves it if
-// the result is valid. Changes take effect on the next start.
-func (s *Service) UpdateMachine(_ context.Context, name string, change func(*domain.Machine) error) error {
-	before, err := s.load(name)
+// the result is valid. Changes take effect on the next start. A proxy
+// password left behind is a ProxyPasswordLeftError, as for ReplaceMachine.
+func (s *Service) UpdateMachine(ctx context.Context, name string, change func(*domain.Machine) error) error {
+	_, err := s.updateMachine(ctx, name, "", nil, change)
+	return err
+}
+
+// updateMachine is UpdateMachine for a caller that read the configuration
+// at version ("" not to check): it fails with ConfigChangedError if the
+// configuration changed since. It returns the version saved. text, if not
+// nil, is the changed configuration as written, saved as written. Once
+// saved, it deletes the proxy password if the new Egress no longer takes
+// it; failing that, it returns the version saved with
+// ProxyPasswordLeftError.
+func (s *Service) updateMachine(ctx context.Context, name, version string, text []byte, change func(*domain.Machine) error) (string, error) {
+	n, err := domain.ParseMachineName(name)
 	if err != nil {
-		return err
+		return "", err
+	}
+	defer s.lockMachine(n.String())()
+	before, current, err := s.d.Store.LoadMachineVersion(n)
+	if err != nil {
+		return "", err
+	}
+	if err := checkVersion(MachineConfig, n.String(), version, current); err != nil {
+		return "", err
 	}
 	after := before
 	if err := change(&after); err != nil {
-		return err
+		return "", err
 	}
 	if after.Name != before.Name {
-		return errors.New("a Machine cannot be renamed")
+		return "", errors.New("a Machine cannot be renamed")
+	}
+	// Refused when saved, not when read: a display name written before
+	// stays until it is changed.
+	if after.DisplayName != before.DisplayName {
+		if err := domain.CheckText("displayName", after.DisplayName); err != nil {
+			return "", err
+		}
 	}
 	if err := domain.ValidateResourceChange(before.Resources, after.Resources); err != nil {
-		return err
+		return "", err
 	}
 	if err := s.check(after); err != nil {
-		return err
+		return "", err
 	}
-	return s.d.Store.SaveMachine(after)
+	saved, err := s.saveMachine(after, text)
+	if err != nil {
+		return "", err
+	}
+	return saved, s.forgetStaleProxyPassword(ctx, before, after)
 }
 
-// ListMachines lists Machines with their status. Configuration files that
-// cannot be loaded are reported as problems.
+// saveMachine saves an existing Machine, with text as Store.SaveMachine,
+// and publishes the change. Call it while holding the Machine's lock.
+func (s *Service) saveMachine(m domain.Machine, text []byte) (string, error) {
+	saved, err := s.d.Store.SaveMachine(m, text)
+	if err != nil {
+		return "", err
+	}
+	s.events.publish(Event{Machine: m.Name.String(), Config: &ConfigChange{Version: saved}})
+	return saved, nil
+}
+
+// ListMachines lists Machines with their status: starting or stopping while
+// a start or stop is in progress, otherwise the Runtime's. Configuration
+// files that cannot be loaded are reported as problems. Each comes with its
+// usage of the host, unknown where the Runtime cannot tell.
 func (s *Service) ListMachines(ctx context.Context) ([]MachineSummary, []domain.LoadProblem, error) {
 	machines, problems := s.d.Store.ListMachines()
+	// Without a catalog, the Machines are listed without their Tools.
+	catalog, _ := s.toolCatalog()
 	list := make([]MachineSummary, 0, len(machines))
 	for _, m := range machines {
-		status, err := s.d.Runtime.Status(ctx, m.Name)
+		status, err := s.status(ctx, m.Name)
 		if err != nil {
 			return nil, nil, err
 		}
-		list = append(list, MachineSummary{Machine: m, Status: status})
+		list = append(list, MachineSummary{
+			Machine: m, Status: status, Usage: s.usage(ctx, m.Name, status), Tools: s.toolNames(m, catalog),
+		})
 	}
 	return list, problems, nil
+}
+
+// usage is the Machine's usage of the host, nil if the Runtime cannot tell:
+// not worth failing a list for. It has started only if it runs.
+func (s *Service) usage(ctx context.Context, name domain.MachineName, status Status) *MachineUsage {
+	u, err := s.d.Runtime.Usage(ctx, name)
+	if err != nil {
+		return nil
+	}
+	if status != StatusRunning {
+		u.Started = time.Time{}
+	}
+	return &u
 }
 
 func (s *Service) load(name string) (domain.Machine, error) {
@@ -282,26 +381,30 @@ func (s *Service) load(name string) (domain.Machine, error) {
 	return s.d.Store.LoadMachine(n)
 }
 
-// template finds a user Template first, then a built-in one.
-func (s *Service) template(name string) (domain.Template, error) {
+// TemplateFile is a Template with its file as written, which leaves out
+// what the Template does not set.
+type TemplateFile struct {
+	Template domain.Template
+	Data     []byte
+	BuiltIn  bool
+}
+
+// TemplateFile reads the named Template and its file: a user's first, then
+// a built-in one, as ListTemplates lists them.
+func (s *Service) TemplateFile(_ context.Context, name string) (TemplateFile, error) {
 	n, err := domain.ParseTemplateName(name)
 	if err != nil {
-		return domain.Template{}, err
+		return TemplateFile{}, err
 	}
-	tpl, err := s.d.Store.LoadTemplate(n)
+	tpl, data, err := s.d.Store.LoadTemplateFile(n)
 	if !errors.Is(err, domain.ErrNotFound) {
-		return tpl, err
+		return TemplateFile{Template: tpl, Data: data}, err
 	}
-	builtins, err := s.d.Catalog.Templates()
+	tpl, data, err = s.d.Catalog.TemplateFile(n)
 	if err != nil {
-		return domain.Template{}, err
+		return TemplateFile{}, err
 	}
-	for _, t := range builtins {
-		if t.Name == n {
-			return t, nil
-		}
-	}
-	return domain.Template{}, fmt.Errorf("template %s: %w", name, domain.ErrNotFound)
+	return TemplateFile{Template: tpl, Data: data, BuiltIn: true}, nil
 }
 
 // identityLayer loads the Machine's Identity layer, or nil if none is bound.
@@ -310,6 +413,9 @@ func (s *Service) identityLayer(m domain.Machine) (*domain.Layer, error) {
 		return nil, nil
 	}
 	id, err := s.d.Store.LoadIdentity(*m.Identity)
+	if errors.Is(err, domain.ErrNotFound) {
+		return nil, &domain.UnknownIdentityError{Identity: *m.Identity}
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -334,7 +440,7 @@ func (s *Service) resolve(m domain.Machine) (domain.Combined, []domain.ResolvedT
 	}
 	combined, err := domain.Combine(layer, m.Layer)
 	if err != nil {
-		return domain.Combined{}, nil, err
+		return domain.Combined{}, nil, namingIdentity(err, m.Identity)
 	}
 	tools, err := s.tools(m)
 	if err != nil {
@@ -343,13 +449,27 @@ func (s *Service) resolve(m domain.Machine) (domain.Combined, []domain.ResolvedT
 	return combined, tools, nil
 }
 
+// namingIdentity is err, from combining a Machine with its Identity, naming
+// the Identity if err is about one of its Mounts.
+func namingIdentity(err error, identity *domain.IdentityName) error {
+	if identity == nil {
+		return err
+	}
+	if e, ok := errors.AsType[*domain.MountConflictError](err); ok &&
+		(e.At.Owner == domain.OwnedByIdentity || e.OtherAt.Owner == domain.OwnedByIdentity) {
+		e.Identity = identity.String()
+	}
+	if e, ok := errors.AsType[*domain.SyncMountError](err); ok && e.At.Owner == domain.OwnedByIdentity {
+		e.Identity = identity.String()
+	}
+	return err
+}
+
 // spec assembles the MachineSpec: combined layers, resolved Tools and
 // Locale, the image and the Secret values.
 func (s *Service) spec(ctx context.Context, m domain.Machine) (MachineSpec, error) {
 	// Resolved first: the language selects Tools.
-	if m.Locale.Language.FollowsHost() {
-		m.Locale.Language = s.d.Host.Language()
-	}
+	m = s.withHostLanguage(m)
 	if m.Locale.Timezone.FollowsHost() {
 		m.Locale.Timezone = s.d.Host.Timezone()
 	}
@@ -399,19 +519,47 @@ func (s *Service) spec(ctx context.Context, m domain.Machine) (MachineSpec, erro
 	}, nil
 }
 
+// withHostLanguage replaces a language that follows the host by the host's,
+// which selects the Tools it needs.
+func (s *Service) withHostLanguage(m domain.Machine) domain.Machine {
+	if m.Locale.Language.FollowsHost() {
+		m.Locale.Language = s.d.Host.Language()
+	}
+	return m
+}
+
 // tools resolves the Machine's Tools in the built-in catalog merged with the
 // user's.
 func (s *Service) tools(m domain.Machine) ([]domain.ResolvedTool, error) {
+	catalog, err := s.toolCatalog()
+	if err != nil {
+		return nil, err
+	}
+	return domain.ResolveMachineTools(m, catalog)
+}
+
+// toolCatalog is the built-in catalog of Tools merged with the user's.
+func (s *Service) toolCatalog() ([]domain.ToolDefinition, error) {
 	builtin, err := s.d.Catalog.Tools()
 	if err != nil {
 		return nil, err
 	}
 	user, _ := s.d.Store.ListTools()
-	catalog, err := domain.MergeToolCatalogs(builtin, user)
+	return domain.MergeToolCatalogs(builtin, user)
+}
+
+// toolNames are the names of the Tools the Machine gets at start, as
+// MachineTools resolves them; none if they cannot be resolved.
+func (s *Service) toolNames(m domain.Machine, catalog []domain.ToolDefinition) []string {
+	tools, err := domain.ResolveMachineTools(s.withHostLanguage(m), catalog)
 	if err != nil {
-		return nil, err
+		return nil
 	}
-	return domain.ResolveTools(domain.WithLocaleTools(m.Tools, m.Locale.Language), m.DefaultTools, catalog)
+	names := make([]string, 0, len(tools))
+	for _, t := range tools {
+		names = append(names, t.Definition.Name.String())
+	}
+	return names
 }
 
 // OfflineToolsError reports an Offline Machine whose Tools its image lacks:

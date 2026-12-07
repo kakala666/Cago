@@ -11,6 +11,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/google/go-cmp/cmp/cmpopts"
 	"gotest.tools/v3/assert"
 
 	"github.com/kakala666/cago/internal/app"
@@ -60,12 +61,13 @@ func TestEvents_AFailedStartReportsWhereTheMachineIsLeft(t *testing.T) {
 	must(h.svc.CreateMachine(ctx, app.CreateMachineRequest{Name: "work"}))
 	sub := must(h.svc.Subscribe("work"))
 	defer sub.Close()
-	h.runtime.FailStart(errors.New("qemu exited"))
+	failure := errors.New("qemu exited")
+	h.runtime.FailStart(failure)
 
 	assert.ErrorContains(t, h.svc.StartMachine(ctx, "work"), "qemu exited")
 
 	assert.DeepEqual(t, next(t, sub), app.Event{Machine: "work", State: app.MachineStarting})
-	assert.DeepEqual(t, next(t, sub), app.Event{Machine: "work", State: app.MachineCreated, Error: "qemu exited"})
+	assert.DeepEqual(t, next(t, sub), app.Event{Machine: "work", State: app.MachineCreated, Error: "qemu exited", Cause: failure}, cmpopts.EquateErrors())
 }
 
 func TestEvents_AStartReportsItsProgressInOrder(t *testing.T) {
@@ -108,13 +110,14 @@ func TestEvents_AFailedStartStopsAtTheFailedStage(t *testing.T) {
 	sub := must(h.svc.Subscribe("work"))
 	defer sub.Close()
 	h.runtime.ReportOnStart(app.StartProgress{Stage: app.StageBooting})
-	h.runtime.FailStart(errors.New("qemu exited"))
+	failure := errors.New("qemu exited")
+	h.runtime.FailStart(failure)
 
 	assert.ErrorContains(t, h.svc.StartMachine(ctx, "work"), "qemu exited")
 
 	assert.DeepEqual(t, next(t, sub), app.Event{Machine: "work", State: app.MachineStarting})
 	assert.DeepEqual(t, next(t, sub), app.Event{Machine: "work", Progress: &app.StartProgress{Stage: app.StageBooting}})
-	assert.DeepEqual(t, next(t, sub), app.Event{Machine: "work", State: app.MachineCreated, Error: "qemu exited"})
+	assert.DeepEqual(t, next(t, sub), app.Event{Machine: "work", State: app.MachineCreated, Error: "qemu exited", Cause: failure}, cmpopts.EquateErrors())
 }
 
 func TestEvents_FilteredByMachine(t *testing.T) {
@@ -290,4 +293,86 @@ func TestEvents_ASubscriberThatGoesAwayIsReleased(t *testing.T) {
 		_, err := sub.Next(ctx)
 		assert.ErrorIs(t, err, context.Canceled, "nothing delivered after Close")
 	})
+}
+
+func TestEvents_ConfigurationChangesArePublished(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	ctx := t.Context()
+	must(h.svc.CreateMachine(ctx, app.CreateMachineRequest{Name: "work"}))
+	must(h.svc.CreateIdentity(ctx, "team"))
+	sub := must(h.svc.Subscribe(""))
+	defer sub.Close()
+
+	m, v, _ := h.svc.GetMachine(ctx, "work")
+	m.DisplayName = "edited"
+	replaced := must(h.svc.ReplaceMachine(ctx, m, nil, v))
+	assert.DeepEqual(t, next(t, sub), app.Event{Machine: "work", Config: &app.ConfigChange{Version: replaced}})
+
+	set := must(h.svc.SetSecret(ctx, app.MachineScope("work"), "TOKEN", "v"))
+	assert.DeepEqual(t, next(t, sub), app.Event{Machine: "work", Config: &app.ConfigChange{Version: set.Version}})
+
+	id, iv, _ := h.svc.GetIdentity(ctx, "team")
+	id.Git.UserName = "me"
+	idReplaced := must(h.svc.ReplaceIdentity(ctx, id, nil, iv))
+	assert.DeepEqual(t, next(t, sub), app.Event{Identity: &app.IdentityChange{
+		Name: "team", Change: app.ChangeModified, Version: idReplaced,
+	}})
+	idSet := must(h.svc.SetSecret(ctx, app.IdentityScope("team"), "KEY", "v"))
+	assert.DeepEqual(t, next(t, sub), app.Event{Identity: &app.IdentityChange{
+		Name: "team", Change: app.ChangeModified, Version: idSet.Version,
+	}})
+
+	must(h.svc.CreateIdentity(ctx, "home"))
+	created := next(t, sub)
+	assert.Equal(t, created.Identity.Change, app.ChangeCreated)
+	assert.Equal(t, created.Identity.Name, "home")
+	assert.Assert(t, created.Identity.Version != "")
+	assert.NilError(t, h.svc.DeleteIdentity(ctx, "home"))
+	assert.DeepEqual(t, next(t, sub), app.Event{Identity: &app.IdentityChange{Name: "home", Change: app.ChangeDeleted}})
+}
+
+func TestEvents_IdentityChangesAreNotAMachines(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	ctx := t.Context()
+	must(h.svc.CreateMachine(ctx, app.CreateMachineRequest{Name: "work"}))
+	sub := must(h.svc.Subscribe("work"))
+	defer sub.Close()
+
+	must(h.svc.CreateIdentity(ctx, "team"))
+	must(h.svc.SetSecret(ctx, app.MachineScope("work"), "TOKEN", "v"))
+
+	assert.Assert(t, next(t, sub).Config != nil, "the Machine's own change only")
+	_, err := sub.Next(canceled(t))
+	assert.Assert(t, err != nil, "nothing else")
+}
+
+func TestEvents_SnapshotChangesArePublished(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	ctx := t.Context()
+	must(h.svc.CreateMachine(ctx, app.CreateMachineRequest{Name: "work"}))
+	assert.NilError(t, h.svc.StartMachine(ctx, "work"))
+	assert.NilError(t, h.svc.StopMachine(ctx, "work"))
+	sub := must(h.svc.Subscribe("work"))
+	defer sub.Close()
+
+	assert.NilError(t, takeSnapshot(t, h, "work", "clean"))
+	assert.NilError(t, h.svc.RestoreSnapshot(ctx, "work", "clean"))
+	assert.NilError(t, h.svc.DeleteSnapshot(ctx, "work", "clean"))
+	assert.Assert(t, h.svc.DeleteSnapshot(ctx, "work", "clean") != nil)
+
+	for _, change := range []app.Change{app.ChangeCreated, app.ChangeRestored, app.ChangeDeleted} {
+		assert.DeepEqual(t, next(t, sub), app.Event{Machine: "work", Snapshot: &app.SnapshotChange{Name: "clean", Change: change}})
+	}
+	_, err := sub.Next(canceled(t))
+	assert.Assert(t, err != nil, "a failed operation publishes nothing")
+}
+
+// canceled is a context that is already done.
+func canceled(t *testing.T) context.Context {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	return ctx
 }

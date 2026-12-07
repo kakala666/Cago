@@ -9,19 +9,28 @@ package cli
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"slices"
 
 	"github.com/spf13/cobra"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	cagov1 "github.com/kakala666/cago/api/gen/cago/v1"
+	"github.com/kakala666/cago/internal/client"
 	"github.com/kakala666/cago/internal/i18n"
+	"github.com/kakala666/cago/internal/i18n/reason"
 )
 
 // Terminal controls the caller's terminal for interactive commands.
 type Terminal interface {
 	MakeRaw() (restore func(), err error)
+	// Size is the terminal's size, from its output side (on Windows the
+	// input's console handle has none).
 	Size() (columns, rows uint32, err error)
+	// Resized signals, until ctx is done, that the size may have changed.
+	Resized(ctx context.Context) <-chan struct{}
 }
 
 // Env is everything the CLI needs from its surroundings, so it can be tested
@@ -36,7 +45,7 @@ type Env struct {
 	Connect func(ctx context.Context) (cagov1.CagoServiceClient, func(), error)
 	// StartCagod starts the Installation's cagod in the background, when
 	// Connect finds none running; nil leaves cagod alone.
-	StartCagod func(ctx context.Context) (Cagod, error)
+	StartCagod func(ctx context.Context) (client.Cagod, error)
 	// Version is this cago's version. When StartCagod is set, the CLI warns
 	// on stderr if the cagod it connects to reports another one.
 	Version string
@@ -49,6 +58,9 @@ type Env struct {
 	ReadSecret func(prompt string) (string, error)
 	// Terminal is nil when stdin is not a terminal.
 	Terminal Terminal
+	// Term is the terminal's type ($TERM), passed to an interactive
+	// command; empty for cagod's default.
+	Term string
 	// StdoutTerminal is set when Stdout is a terminal: progress is drawn in
 	// place there, and printed as plain lines of the key steps elsewhere.
 	StdoutTerminal bool
@@ -74,7 +86,11 @@ func Run(ctx context.Context, env Env) int {
 	c := &cmdCtx{ctx: ctx, env: env, p: i18n.New(env.Lang), code: exitOK}
 	args := env.Args
 	if len(args) > 0 && !isSubcommand(args[0]) && args[0] != "" && args[0][0] != '-' {
-		return c.exec(args[0], args[1:])
+		command := args[1:]
+		if len(command) > 0 && command[0] == "--" {
+			command = command[1:] // a separator, as in `cago run MACHINE -- COMMAND`
+		}
+		return c.exec(args[0], command)
 	}
 	root := c.root()
 	root.SetArgs(args)
@@ -116,8 +132,6 @@ type cmdCtx struct {
 func (c *cmdCtx) root() *cobra.Command {
 	root := &cobra.Command{
 		Use:           "cago",
-		Short:         "Isolated Linux machines for AI coding tools",
-		Long:          "cago <machine> [command...] runs a command in a machine; cago <machine> opens a shell.",
 		SilenceErrors: true,
 		SilenceUsage:  true,
 	}
@@ -126,10 +140,11 @@ func (c *cmdCtx) root() *cobra.Command {
 	root.SetErr(c.env.Stderr)
 	root.SetFlagErrorFunc(func(_ *cobra.Command, err error) error { return &usageError{msg: err.Error()} })
 	root.AddCommand(
-		c.createCmd(), c.listCmd(), c.startCmd(), c.stopCmd(), c.portsCmd(), c.syncCmd(), c.storageCmd(), c.setupCmd(), c.deleteCmd(), c.editCmd(),
+		c.createCmd(), c.listCmd(), c.startCmd(), c.stopCmd(), c.portsCmd(), c.syncCmd(), c.storageCmd(), c.settingsCmd(), c.setupCmd(), c.deleteCmd(), c.editCmd(),
 		c.runCmd(), c.shellCmd(), c.snapshotCmd(), c.identityCmd(), c.secretCmd(),
 		c.templateCmd(), c.toolCmd(), c.doctorCmd(), c.versionCmd(),
 	)
+	c.localizeHelp(root)
 	return root
 }
 
@@ -146,25 +161,31 @@ func args(v cobra.PositionalArgs) cobra.PositionalArgs {
 // call connects to cagod, runs f and records the outcome. It returns nil so
 // cobra does not print the error again.
 func (c *cmdCtx) call(subject string, f func(cagov1.CagoServiceClient) error) error {
-	client, closeConn, err := c.connect()
+	cagod, closeConn, err := c.connect()
 	if err != nil {
 		c.fail(err, subject)
 		return nil
 	}
 	defer closeConn()
-	if err := f(client); err != nil {
+	if err := f(cagod); err != nil {
 		c.fail(err, subject)
 	}
 	return nil
 }
 
 func (c *cmdCtx) fail(err error, subject string) {
-	c.printf(c.env.Stderr, "%s\n", c.describe(err, subject))
+	if status.Code(err) == codes.Unimplemented {
+		// The RPC is newer than the cagod.
+		c.printf(c.env.Stderr, "%s\n", c.p.T("error.cagod-too-old", c.env.CagodPIDFile))
+		c.code = exitError
+		return
+	}
+	c.printf(c.env.Stderr, "%s\n", reason.Describe(c.p, err, subject))
 	c.code = exitError
 }
 
 func (c *cmdCtx) printf(w io.Writer, format string, a ...any) {
-	_, _ = io.WriteString(w, sprintf(format, a...))
+	_, _ = fmt.Fprintf(w, format, a...)
 }
 
 func (c *cmdCtx) say(key string, a ...any) {

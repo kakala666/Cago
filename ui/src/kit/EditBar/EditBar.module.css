@@ -1,0 +1,22 @@
+.bar {
+  position: sticky;
+  bottom: 0;
+  z-index: var(--layer-sticky);
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  padding: var(--space-3) 0;
+  border-top: var(--border-width) solid var(--hairline);
+  background: var(--surface);
+}
+
+.status {
+  flex: 1;
+  color: var(--text-subtle);
+  font-size: var(--text-sm);
+}
+
+.actions {
+  display: flex;
+  gap: var(--space-2);
+}

@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
@@ -19,6 +18,7 @@ import (
 	"time"
 
 	"github.com/lima-vm/lima/v2/pkg/downloader"
+	"github.com/lima-vm/lima/v2/pkg/driver"
 	"github.com/lima-vm/lima/v2/pkg/instance"
 	"github.com/lima-vm/lima/v2/pkg/limatype"
 	"github.com/lima-vm/lima/v2/pkg/limatype/filenames"
@@ -30,6 +30,7 @@ import (
 	"github.com/sirupsen/logrus"
 
 	"github.com/kakala666/cago/internal/app"
+	"github.com/kakala666/cago/internal/atomicfile"
 	"github.com/kakala666/cago/internal/domain"
 	"github.com/kakala666/cago/internal/egress"
 	"github.com/kakala666/cago/internal/mountsync"
@@ -55,6 +56,50 @@ type Runtime struct {
 	// storage is held for reading by every operation on a Machine, and for
 	// writing while the storage directory moves.
 	storage sync.RWMutex
+	// limaYAML is held for writing while a lima.yaml is renamed over, and
+	// for reading while store.Inspect reads one: on Windows a file cannot be
+	// opened while it is renamed over, and Inspect does not retry. It is
+	// taken last, after lock's, and held only for those two calls (and to
+	// change beingCreated).
+	limaYAML sync.RWMutex
+	// beingCreated are the Machines whose VM instance.Create is creating.
+	beingCreated map[domain.MachineName]struct{}
+	// snapshotter is Lima's snapshot package; nil means the real one.
+	snapshotter limaSnapshots
+}
+
+// limaSnapshots is Lima's snapshot package. Save takes the snapshot's tag
+// (its name), Load and Del its QEMU ID.
+type limaSnapshots interface {
+	List(ctx context.Context, inst *limatype.Instance) ([]driver.Snapshot, error)
+	Save(ctx context.Context, inst *limatype.Instance, tag string) error
+	Load(ctx context.Context, inst *limatype.Instance, id string) error
+	Del(ctx context.Context, inst *limatype.Instance, id string) error
+}
+
+type limaSnapshotPackage struct{}
+
+func (limaSnapshotPackage) List(ctx context.Context, inst *limatype.Instance) ([]driver.Snapshot, error) {
+	return snapshot.List(ctx, inst)
+}
+
+func (limaSnapshotPackage) Save(ctx context.Context, inst *limatype.Instance, tag string) error {
+	return snapshot.Save(ctx, inst, tag)
+}
+
+func (limaSnapshotPackage) Load(ctx context.Context, inst *limatype.Instance, id string) error {
+	return snapshot.Load(ctx, inst, id)
+}
+
+func (limaSnapshotPackage) Del(ctx context.Context, inst *limatype.Instance, id string) error {
+	return snapshot.Del(ctx, inst, id)
+}
+
+func (r *Runtime) limaSnapshots() limaSnapshots {
+	if r.snapshotter == nil {
+		return limaSnapshotPackage{}
+	}
+	return r.snapshotter
 }
 
 var _ app.Runtime = (*Runtime)(nil)
@@ -93,17 +138,46 @@ func (r *Runtime) needCagosQEMU() error {
 }
 
 // inspect returns the Lima instance, or nil if the Machine has no VM yet.
-func inspect(ctx context.Context, name domain.MachineName) (*limatype.Instance, error) {
-	inst, err := store.Inspect(ctx, name.String())
+func (r *Runtime) inspect(ctx context.Context, name domain.MachineName) (*limatype.Instance, error) {
+	inst, err := r.inspectLima(ctx, name)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
 	return inst, err
 }
 
+// inspectLima is store.Inspect, which must not read a lima.yaml while
+// writeConfig renames over it, nor while instance.Create writes it.
+func (r *Runtime) inspectLima(ctx context.Context, name domain.MachineName) (*limatype.Instance, error) {
+	r.limaYAML.RLock()
+	defer r.limaYAML.RUnlock()
+	if _, ok := r.beingCreated[name]; ok {
+		return nil, fmt.Errorf("machine %s is being created: %w", name, fs.ErrNotExist)
+	}
+	return store.Inspect(ctx, name.String())
+}
+
+// creating marks the Machine as being created until done is called: Lima's
+// instance.Create writes lima.yaml in place, and removes the instance
+// directory again if creating fails, so until it returns the Machine is not
+// created, whatever its directory holds.
+func (r *Runtime) creating(name domain.MachineName) (done func()) {
+	r.limaYAML.Lock()
+	if r.beingCreated == nil {
+		r.beingCreated = map[domain.MachineName]struct{}{}
+	}
+	r.beingCreated[name] = struct{}{}
+	r.limaYAML.Unlock()
+	return func() {
+		r.limaYAML.Lock()
+		delete(r.beingCreated, name)
+		r.limaYAML.Unlock()
+	}
+}
+
 // Status reports the Machine's VM status.
 func (r *Runtime) Status(ctx context.Context, name domain.MachineName) (app.Status, error) {
-	inst, err := inspect(ctx, name)
+	inst, err := r.inspect(ctx, name)
 	if err != nil || inst == nil {
 		return app.StatusNotCreated, err
 	}
@@ -131,23 +205,26 @@ func (r *Runtime) Start(ctx context.Context, spec app.MachineSpec, report func(a
 	if err != nil {
 		return err
 	}
-	inst, err := inspect(ctx, name)
+	inst, err := r.inspect(ctx, name)
 	if err != nil {
 		return err
 	}
 	switch {
 	case inst == nil:
-		if inst, err = instance.Create(ctx, name.String(), doc, false); err != nil {
+		created := r.creating(name)
+		inst, err = instance.Create(ctx, name.String(), doc, false)
+		created()
+		if err != nil {
 			return err
 		}
 	case inst.Status != limatype.StatusRunning:
 		if err := startable(inst); err != nil {
 			return err
 		}
-		if err := writeConfig(ctx, inst.Dir, doc); err != nil {
+		if err := r.writeConfig(ctx, inst.Dir, doc); err != nil {
 			return err
 		}
-		if inst, err = store.Inspect(ctx, name.String()); err != nil {
+		if inst, err = r.inspectLima(ctx, name); err != nil {
 			return err
 		}
 	}
@@ -174,7 +251,7 @@ func (r *Runtime) Start(ctx context.Context, spec app.MachineSpec, report func(a
 		if err := instance.StartWithPaths(startCtx, inst, false, false, r.Supervisor, r.GuestAgent); err != nil {
 			return err
 		}
-		if inst, err = store.Inspect(ctx, name.String()); err != nil {
+		if inst, err = r.inspectLima(ctx, name); err != nil {
 			return err
 		}
 		// Nothing should work in a synced Mount before it holds the host's
@@ -186,59 +263,64 @@ func (r *Runtime) Start(ctx context.Context, spec app.MachineSpec, report func(a
 			}
 		}
 	}
-	return injectSecrets(ctx, inst, spec.Secrets)
+	target, err := targetOf(inst)
+	if err != nil {
+		return err
+	}
+	return injectSecrets(ctx, target, spec.Secrets)
 }
 
-// unmarshalMu serializes limayaml.Unmarshal, which is not safe for
-// concurrent use (it replaces a global logging backend).
-var unmarshalMu sync.Mutex
-
 // writeConfig validates doc as Lima would and replaces the instance's lima.yaml.
-func writeConfig(ctx context.Context, instDir string, doc []byte) error {
+func (r *Runtime) writeConfig(ctx context.Context, instDir string, doc []byte) error {
 	path := filepath.Join(instDir, filenames.LimaYAML)
-	unmarshalMu.Lock()
 	y, err := limayaml.Load(ctx, doc, path)
-	unmarshalMu.Unlock()
 	if err != nil {
 		return err
 	}
 	if err := limayaml.Validate(y, false); err != nil {
 		return err
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, doc, 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
+	r.limaYAML.Lock()
+	defer r.limaYAML.Unlock()
+	return atomicfile.Write(path, doc, 0o644)
 }
 
 // injectSecrets writes the Secret values to a tmpfs file readable only by
-// the cago user. Values travel on SSH's stdin, never in a command line.
-func injectSecrets(ctx context.Context, inst *limatype.Instance, secrets map[string]string) error {
+// the cago user. Values travel on SSH's stdin, never in a command line, and
+// only to the Machine's own sshd (its pinned host key).
+func injectSecrets(ctx context.Context, t sshTarget, secrets map[string]string) error {
 	remote := "rm -f " + secretsFile
 	if len(secrets) > 0 {
 		remote = "sudo install -d -o " + GuestUser + " -g " + GuestUser + " -m 0700 /run/cago && " +
 			"umask 077 && cat > " + secretsFile
 	}
-	cmd, err := sshCommand(ctx, inst, remote, false)
+	var out lockedBuffer // output and errors arrive at once
+	code, err := runSession(ctx, t, remote, app.ExecIO{Stdin: bytes.NewReader(secretsEnvFile(secrets)), Stdout: &out, Stderr: &out})
 	if err != nil {
-		return err
+		return fmt.Errorf("injecting secrets into %s: %w", t.Machine, err)
 	}
-	cmd.Stdin = bytes.NewReader(secretsEnvFile(secrets))
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("injecting secrets into %s: %w: %s", inst.Name, err, out)
+	if code != 0 {
+		return fmt.Errorf("injecting secrets into %s: exit code %d: %s", t.Machine, code, bytes.TrimSpace(out.b.Bytes()))
 	}
 	return nil
 }
 
-// SSHCommand builds an ssh invocation running remote, a shell command line,
-// in the instance, with Cago's own SSH options and key.
-func SSHCommand(ctx context.Context, inst *limatype.Instance, remote string) (*exec.Cmd, error) {
-	return sshCommand(ctx, inst, remote, false)
+// lockedBuffer is a bytes.Buffer that takes writes from several goroutines.
+type lockedBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
 }
 
-// sshCommand builds an ssh invocation running remote in the instance.
-func sshCommand(ctx context.Context, inst *limatype.Instance, remote string, tty bool) (*exec.Cmd, error) {
+func (l *lockedBuffer) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(p)
+}
+
+// SSHCommand builds an ssh invocation running remote, a shell command line,
+// in the instance, with Cago's own SSH options and key (for Mutagen, which
+// runs ssh itself; commands run over runSession).
+func SSHCommand(ctx context.Context, inst *limatype.Instance, remote string) (*exec.Cmd, error) {
 	sshExe, err := sshutil.NewSSHExe()
 	if err != nil {
 		return nil, err
@@ -252,41 +334,32 @@ func sshCommand(ctx context.Context, inst *limatype.Instance, remote string, tty
 	// Cygwin-based ssh clients on Windows cannot multiplex when running commands.
 	opts = sshutil.SSHOptsRemovingControlPath(opts)
 	args := slices.Concat(sshExe.Args, sshutil.SSHArgsFromOpts(opts))
-	if tty {
-		args = append(args, "-t")
-	} else {
-		args = append(args, "-T")
-	}
-	args = append(args, "-o", "LogLevel=ERROR", "-p", strconv.Itoa(inst.SSHLocalPort), inst.SSHAddress, "--", wireCommand(remote))
+	args = append(args, "-T", "-o", "LogLevel=ERROR", "-p", strconv.Itoa(inst.SSHLocalPort), inst.SSHAddress, "--", wireCommand(remote))
 	return exec.CommandContext(ctx, sshExe.Exe, args...), nil //nolint:gosec // ssh with Lima's own options
 }
 
-// Exec runs command (a login shell if empty) in workdir and returns its exit code.
+// Exec runs command (a login shell if empty) in workdir and returns its exit
+// code, as runSession does.
 func (r *Runtime) Exec(ctx context.Context, name domain.MachineName, workdir domain.GuestPath, command []string, stdio app.ExecIO) (int, error) {
-	inst, err := inspect(ctx, name)
+	inst, err := r.inspect(ctx, name)
 	if err != nil {
 		return 0, err
 	}
 	if inst == nil || inst.Status != limatype.StatusRunning {
-		return 0, fmt.Errorf("machine %s is not running", name)
+		return 0, &app.NotRunningError{Machine: name.String()}
 	}
-	cmd, err := sshCommand(ctx, inst, remoteScript(workdir, command), stdio.TTY)
+	target, err := targetOf(inst)
 	if err != nil {
 		return 0, err
 	}
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdio.Stdin, stdio.Stdout, stdio.Stderr
-	err = cmd.Run()
-	if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
-		return exitErr.ExitCode(), nil
-	}
-	return 0, err
+	return runSession(ctx, target, remoteScript(workdir, command), stdio)
 }
 
 // Stop shuts the VM down gracefully, or else forcibly. It fails if the VM's
 // processes are still running afterwards.
 func (r *Runtime) Stop(ctx context.Context, name domain.MachineName) error {
 	defer r.lock(name)()
-	inst, err := inspect(ctx, name)
+	inst, err := r.inspect(ctx, name)
 	if err != nil || inst == nil || inst.Status != limatype.StatusRunning {
 		return err
 	}
@@ -340,7 +413,7 @@ func confirmStopped(ctx context.Context, inst *limatype.Instance, d time.Duratio
 // Delete removes the VM and its disk. A Machine without a VM is a no-op.
 func (r *Runtime) Delete(ctx context.Context, name domain.MachineName) error {
 	defer r.lock(name)()
-	inst, err := inspect(ctx, name)
+	inst, err := r.inspect(ctx, name)
 	if err != nil || inst == nil {
 		return err
 	}
@@ -349,23 +422,23 @@ func (r *Runtime) Delete(ctx context.Context, name domain.MachineName) error {
 
 // CreateSnapshot saves the stopped VM's disk under snap.
 func (r *Runtime) CreateSnapshot(ctx context.Context, name domain.MachineName, snap domain.SnapshotName) error {
-	inst, snaps, err := r.snapshots(ctx, name)
+	inst, list, err := r.snapshots(ctx, name)
 	if err != nil {
 		return err
 	}
-	if slices.ContainsFunc(snaps, func(s domain.Snapshot) bool { return s.Name == snap }) {
+	if len(withName(list, snap)) > 0 {
 		return fmt.Errorf("snapshot %s: %w", snap, domain.ErrExists)
 	}
-	return snapshot.Save(ctx, inst, snap.String())
+	return r.limaSnapshots().Save(ctx, inst, snap.String())
 }
 
 // ApplySnapshot restores the stopped VM's disk from snap.
 func (r *Runtime) ApplySnapshot(ctx context.Context, name domain.MachineName, snap domain.SnapshotName) error {
-	inst, err := r.existingSnapshot(ctx, name, snap)
+	inst, id, err := r.existingSnapshot(ctx, name, snap)
 	if err != nil {
 		return err
 	}
-	if err := snapshot.Load(ctx, inst, snap.String()); err != nil {
+	if err := r.limaSnapshots().Load(ctx, inst, id); err != nil {
 		return err
 	}
 	// The synced Mounts' copies in the Machine went back in time with the disk;
@@ -375,35 +448,26 @@ func (r *Runtime) ApplySnapshot(ctx context.Context, name domain.MachineName, sn
 
 // DeleteSnapshot removes snap.
 func (r *Runtime) DeleteSnapshot(ctx context.Context, name domain.MachineName, snap domain.SnapshotName) error {
-	inst, err := r.existingSnapshot(ctx, name, snap)
+	inst, id, err := r.existingSnapshot(ctx, name, snap)
 	if err != nil {
 		return err
 	}
-	return snapshot.Del(ctx, inst, snap.String())
+	return r.limaSnapshots().Del(ctx, inst, id)
 }
 
-// ListSnapshots lists the VM's Snapshots.
+// ListSnapshots lists the VM's Snapshots: none for a Machine never started,
+// which has no disk yet, whether or not Cago's QEMU is there to list them.
 func (r *Runtime) ListSnapshots(ctx context.Context, name domain.MachineName) ([]domain.Snapshot, error) {
-	_, snaps, err := r.snapshots(ctx, name)
-	return snaps, err
-}
-
-// snapshots lists the VM's Snapshots with qemu-img, so it too needs Cago's
-// QEMU where Machines run with it.
-func (r *Runtime) snapshots(ctx context.Context, name domain.MachineName) (*limatype.Instance, []domain.Snapshot, error) {
+	inst, err := r.inspect(ctx, name)
+	if err != nil || inst == nil {
+		return nil, err
+	}
 	if err := r.needCagosQEMU(); err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	inst, err := inspect(ctx, name)
+	list, err := r.limaSnapshots().List(ctx, inst)
 	if err != nil {
-		return nil, nil, err
-	}
-	if inst == nil {
-		return nil, nil, fmt.Errorf("machine %s has no VM yet: %w", name, domain.ErrNotFound)
-	}
-	list, err := snapshot.List(ctx, inst)
-	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	var out []domain.Snapshot
 	for _, s := range list {
@@ -417,16 +481,58 @@ func (r *Runtime) snapshots(ctx context.Context, name domain.MachineName) (*lima
 		}
 		out = append(out, snap)
 	}
-	return inst, out, nil
+	return out, nil
 }
 
-func (r *Runtime) existingSnapshot(ctx context.Context, name domain.MachineName, snap domain.SnapshotName) (*limatype.Instance, error) {
-	inst, snaps, err := r.snapshots(ctx, name)
+// snapshots lists the VM's snapshots with qemu-img, so it too needs Cago's
+// QEMU where Machines run with it.
+func (r *Runtime) snapshots(ctx context.Context, name domain.MachineName) (*limatype.Instance, []driver.Snapshot, error) {
+	if err := r.needCagosQEMU(); err != nil {
+		return nil, nil, err
+	}
+	inst, err := r.inspect(ctx, name)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	if !slices.ContainsFunc(snaps, func(s domain.Snapshot) bool { return s.Name == snap }) {
-		return nil, fmt.Errorf("snapshot %s: %w", snap, domain.ErrNotFound)
+	if inst == nil {
+		return nil, nil, fmt.Errorf("machine %s has no VM yet: %w", name, domain.ErrNotFound)
 	}
-	return inst, nil
+	list, err := r.limaSnapshots().List(ctx, inst)
+	return inst, list, err
+}
+
+// withName returns the snapshots in list named snap.
+func withName(list []driver.Snapshot, snap domain.SnapshotName) []driver.Snapshot {
+	var out []driver.Snapshot
+	for _, s := range list {
+		if n, err := domain.ParseSnapshotName(s.Tag); err == nil && n == snap {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// existingSnapshot returns the VM and the QEMU ID of its snapshot snap,
+// which Lima loads and deletes snapshots by. QEMU lets several snapshots
+// share a name (Cago never takes one so): which one is meant is not
+// guessed.
+func (r *Runtime) existingSnapshot(ctx context.Context, name domain.MachineName, snap domain.SnapshotName) (*limatype.Instance, string, error) {
+	inst, list, err := r.snapshots(ctx, name)
+	if err != nil {
+		return nil, "", err
+	}
+	named := withName(list, snap)
+	switch {
+	case len(named) == 0:
+		return nil, "", domain.NotFound(domain.SnapshotEntry, snap.String())
+	case len(named) > 1:
+		ids := make([]string, len(named))
+		for i, s := range named {
+			ids[i] = s.ID
+		}
+		return nil, "", &domain.SnapshotNameSharedError{Machine: name, Snapshot: snap, IDs: ids}
+	case named[0].ID == "":
+		return nil, "", fmt.Errorf("snapshot %s has no QEMU ID to restore or delete it by", snap)
+	}
+	return inst, named[0].ID, nil
 }

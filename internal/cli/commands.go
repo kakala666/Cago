@@ -12,21 +12,22 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
-	"text/tabwriter"
 	"time"
 
 	"github.com/spf13/cobra"
 
 	cagov1 "github.com/kakala666/cago/api/gen/cago/v1"
+	"github.com/kakala666/cago/internal/cli/table"
 	"github.com/kakala666/cago/internal/hostsetup"
+	"github.com/kakala666/cago/internal/i18n"
+	"github.com/kakala666/cago/internal/i18n/reason"
 )
 
 func (c *cmdCtx) createCmd() *cobra.Command {
 	var template, identity, displayName string
 	cmd := &cobra.Command{
-		Use:   "create NAME",
-		Short: "Create a machine (its VM is created on first start)",
-		Args:  args(cobra.ExactArgs(1)),
+		Use:  "create NAME",
+		Args: args(cobra.ExactArgs(1)),
 		RunE: func(_ *cobra.Command, a []string) error {
 			return c.call(a[0], func(client cagov1.CagoServiceClient) error {
 				resp, err := client.CreateMachine(c.ctx, &cagov1.CreateMachineRequest{
@@ -40,9 +41,9 @@ func (c *cmdCtx) createCmd() *cobra.Command {
 			})
 		},
 	}
-	cmd.Flags().StringVarP(&template, "template", "t", "", "template to create the machine from")
-	cmd.Flags().StringVarP(&identity, "identity", "i", "", "identity to bind")
-	cmd.Flags().StringVar(&displayName, "display-name", "", "name shown in the UI")
+	cmd.Flags().StringVarP(&template, "template", "t", "", "")
+	cmd.Flags().StringVarP(&identity, "identity", "i", "", "")
+	cmd.Flags().StringVar(&displayName, "display-name", "", "")
 	return cmd
 }
 
@@ -50,7 +51,6 @@ func (c *cmdCtx) listCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:     "ls",
 		Aliases: []string{"list"},
-		Short:   "List machines",
 		Args:    args(cobra.NoArgs),
 		RunE: func(*cobra.Command, []string) error {
 			return c.call("", func(client cagov1.CagoServiceClient) error {
@@ -60,8 +60,8 @@ func (c *cmdCtx) listCmd() *cobra.Command {
 				}
 				w := c.table("machines.header")
 				for _, m := range resp.GetMachines() {
-					c.printf(w, "%s\t%s\t%s\t%d\t%s\t%s\t%s\n", m.GetName(), c.status(m.GetStatus()),
-						dash(m.GetIdentity()), m.GetCpus(), m.GetMemory(), m.GetDisk(), m.GetEgressMode())
+					w.Row(m.GetName(), c.status(m.GetStatus()),
+						dash(m.GetIdentity()), fmt.Sprint(m.GetCpus()), m.GetMemory(), m.GetDisk(), m.GetEgressMode())
 				}
 				_ = w.Flush()
 				c.problems(resp.GetProblems())
@@ -72,7 +72,7 @@ func (c *cmdCtx) listCmd() *cobra.Command {
 }
 
 func (c *cmdCtx) startCmd() *cobra.Command {
-	return c.simple("start NAME", "Start a machine", func(client cagov1.CagoServiceClient, name string) error {
+	return c.simple("start NAME", func(client cagov1.CagoServiceClient, name string) error {
 		err := c.watching(client, name, cagov1.MachineState_MACHINE_STATE_RUNNING, func() error {
 			_, err := client.StartMachine(c.ctx, &cagov1.StartMachineRequest{Name: name})
 			return err
@@ -86,7 +86,7 @@ func (c *cmdCtx) startCmd() *cobra.Command {
 }
 
 func (c *cmdCtx) stopCmd() *cobra.Command {
-	return c.simple("stop NAME", "Stop a machine", func(client cagov1.CagoServiceClient, name string) error {
+	return c.simple("stop NAME", func(client cagov1.CagoServiceClient, name string) error {
 		err := c.watching(client, name, cagov1.MachineState_MACHINE_STATE_STOPPED, func() error {
 			_, err := client.StopMachine(c.ctx, &cagov1.StopMachineRequest{Name: name})
 			return err
@@ -100,7 +100,7 @@ func (c *cmdCtx) stopCmd() *cobra.Command {
 }
 
 func (c *cmdCtx) portsCmd() *cobra.Command {
-	return c.simple("ports NAME", "List a running machine's port forwards: where each listens on the host", func(client cagov1.CagoServiceClient, name string) error {
+	return c.simple("ports NAME", func(client cagov1.CagoServiceClient, name string) error {
 		resp, err := client.ListPorts(c.ctx, &cagov1.ListPortsRequest{Machine: name})
 		if err != nil {
 			return err
@@ -111,14 +111,14 @@ func (c *cmdCtx) portsCmd() *cobra.Command {
 			if e := p.GetError(); e != "" {
 				host += "  " + c.p.T("ports.failed", e)
 			}
-			c.printf(w, "%s\t%s\t%s\n", p.GetProtocol(), p.GetGuestAddress(), host)
+			w.Row(p.GetProtocol(), p.GetGuestAddress(), host)
 		}
 		return w.Flush()
 	})
 }
 
 func (c *cmdCtx) syncCmd() *cobra.Command {
-	return c.simple("sync NAME", "Show the sync of a running machine's synced mounts: their state and any conflicts", func(client cagov1.CagoServiceClient, name string) error {
+	return c.simple("sync NAME", func(client cagov1.CagoServiceClient, name string) error {
 		resp, err := client.GetMountSync(c.ctx, &cagov1.GetMountSyncRequest{Machine: name})
 		if err != nil {
 			return err
@@ -156,7 +156,7 @@ func (c *cmdCtx) syncCmd() *cobra.Command {
 }
 
 func (c *cmdCtx) deleteCmd() *cobra.Command {
-	cmd := c.simple("rm NAME", "Delete a machine, its VM and its secrets", func(client cagov1.CagoServiceClient, name string) error {
+	cmd := c.simple("rm NAME", func(client cagov1.CagoServiceClient, name string) error {
 		if _, err := client.DeleteMachine(c.ctx, &cagov1.DeleteMachineRequest{Name: name}); err != nil {
 			return err
 		}
@@ -170,42 +170,66 @@ func (c *cmdCtx) deleteCmd() *cobra.Command {
 func (c *cmdCtx) editCmd() *cobra.Command {
 	var identity bool
 	cmd := &cobra.Command{
-		Use:   "edit NAME",
-		Short: "Edit a machine's (or, with --identity, an identity's) configuration in your editor",
-		Args:  args(cobra.ExactArgs(1)),
+		Use:  "edit NAME",
+		Args: args(cobra.ExactArgs(1)),
 		RunE: func(_ *cobra.Command, a []string) error {
 			return c.call(a[0], func(client cagov1.CagoServiceClient) error {
+				doc := c.editedConfig(a[0])
 				if identity {
-					return c.editYAML(a[0], func() (string, error) {
+					return c.editYAML(doc, func() (string, string, error) {
 						r, err := client.GetIdentityConfig(c.ctx, &cagov1.GetIdentityConfigRequest{Name: a[0]})
-						return r.GetYaml(), err
-					}, func(doc string) error {
-						_, err := client.ApplyIdentityConfig(c.ctx, &cagov1.ApplyIdentityConfigRequest{Yaml: doc})
+						return r.GetYaml(), r.GetVersion(), err
+					}, func(doc, version string) error {
+						_, err := client.ApplyIdentityConfig(c.ctx, &cagov1.ApplyIdentityConfigRequest{Yaml: doc, Version: version})
 						return err
 					})
 				}
-				return c.editYAML(a[0], func() (string, error) {
+				return c.editYAML(doc, func() (string, string, error) {
 					r, err := client.GetMachineConfig(c.ctx, &cagov1.GetMachineConfigRequest{Name: a[0]})
-					return r.GetYaml(), err
-				}, func(doc string) error {
-					_, err := client.ApplyMachineConfig(c.ctx, &cagov1.ApplyMachineConfigRequest{Yaml: doc})
+					return r.GetYaml(), r.GetVersion(), err
+				}, func(doc, version string) error {
+					resp, err := client.ApplyMachineConfig(c.ctx, &cagov1.ApplyMachineConfigRequest{Yaml: doc, Version: version})
+					if left := resp.GetProxyPasswordLeft(); err == nil && left != nil {
+						c.printf(c.env.Stderr, "%s\n", reason.ProxyPasswordLeft(c.p, a[0], left))
+					}
 					return err
 				})
 			})
 		},
 	}
-	cmd.Flags().BoolVar(&identity, "identity", false, "edit an identity instead of a machine")
+	cmd.Flags().BoolVar(&identity, "identity", false, "")
 	return cmd
 }
 
-// editYAML fetches a document, lets the user edit it and applies the result.
-// If applying fails, the edited file is kept and its path printed.
-func (c *cmdCtx) editYAML(name string, get func() (string, error), apply func(string) error) error {
-	doc, err := get()
+// editedDoc describes a document the user edits with editYAML.
+type editedDoc struct {
+	file    string // the name of the temporary file, as for os.CreateTemp
+	subject string // what the user named, for the error messages
+	saved   string // the message once it is saved
+	changed string // the message when it was changed meanwhile
+	// hint, if set, adds advice to the message of an error applying it;
+	// "" for none.
+	hint func(err error) string
+}
+
+// editedConfig is a Machine's or an Identity's configuration.
+func (c *cmdCtx) editedConfig(name string) editedDoc {
+	return editedDoc{
+		file: "cago-" + name + "-*.yaml", subject: name,
+		saved: c.p.T("config.saved", name), changed: c.p.T("config.changed", name),
+	}
+}
+
+// editYAML fetches a document and its version, lets the user edit it and
+// applies the result at that version: cagod refuses it if the document
+// changed meanwhile. If applying fails, the edited file is kept and its path
+// printed.
+func (c *cmdCtx) editYAML(e editedDoc, get func() (doc, version string, err error), apply func(doc, version string) error) error {
+	doc, version, err := get()
 	if err != nil {
 		return err
 	}
-	f, err := os.CreateTemp("", "cago-"+name+"-*.yaml")
+	f, err := os.CreateTemp("", e.file)
 	if err != nil {
 		return err
 	}
@@ -226,21 +250,30 @@ func (c *cmdCtx) editYAML(name string, get func() (string, error), apply func(st
 		c.say("config.unchanged")
 		return nil
 	}
-	if err := apply(string(edited)); err != nil {
-		c.fail(err, name)
+	if err := apply(string(edited), version); err != nil {
+		if code, _ := reason.Code(err); code == "config-changed" {
+			c.printf(c.env.Stderr, "%s\n", e.changed)
+			c.code = exitError
+		} else {
+			c.fail(err, e.subject)
+		}
+		if e.hint != nil {
+			if hint := e.hint(err); hint != "" {
+				c.printf(c.env.Stderr, "%s\n", hint)
+			}
+		}
 		c.say("config.kept", path)
 		return nil
 	}
 	os.Remove(path)
-	c.say("config.saved", name)
+	c.printf(c.env.Stdout, "%s\n", e.saved)
 	return nil
 }
 
 func (c *cmdCtx) runCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "run MACHINE -- COMMAND [ARGS...]",
-		Short: "Run a command in a machine (the unambiguous form of `cago MACHINE COMMAND`)",
-		Args:  args(cobra.MinimumNArgs(1)),
+		Use:  "run MACHINE -- COMMAND [ARGS...]",
+		Args: args(cobra.MinimumNArgs(1)),
 		RunE: func(_ *cobra.Command, a []string) error {
 			c.code = c.exec(a[0], a[1:])
 			return nil
@@ -250,9 +283,8 @@ func (c *cmdCtx) runCmd() *cobra.Command {
 
 func (c *cmdCtx) shellCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "shell MACHINE",
-		Short: "Open a shell in a machine",
-		Args:  args(cobra.ExactArgs(1)),
+		Use:  "shell MACHINE",
+		Args: args(cobra.ExactArgs(1)),
 		RunE: func(_ *cobra.Command, a []string) error {
 			c.code = c.exec(a[0], nil)
 			return nil
@@ -261,7 +293,7 @@ func (c *cmdCtx) shellCmd() *cobra.Command {
 }
 
 func (c *cmdCtx) snapshotCmd() *cobra.Command {
-	cmd := &cobra.Command{Use: "snapshot", Short: "Manage snapshots of a stopped machine"}
+	cmd := &cobra.Command{Use: "snapshot"}
 	cmd.AddCommand(
 		&cobra.Command{
 			Use: "ls MACHINE", Aliases: []string{"list"}, Args: args(cobra.ExactArgs(1)),
@@ -277,16 +309,17 @@ func (c *cmdCtx) snapshotCmd() *cobra.Command {
 						if s.GetCreatedUnix() != 0 {
 							created = time.Unix(s.GetCreatedUnix(), 0).Format(time.DateTime)
 						}
-						c.printf(w, "%s\t%s\n", s.GetName(), created)
+						note := s.GetNote()
+						if note == "" {
+							note = "-"
+						}
+						w.Row(s.GetName(), created, note)
 					}
 					return w.Flush()
 				})
 			},
 		},
-		c.snapshotOp("create", "snapshot.created", func(client cagov1.CagoServiceClient, m, s string) error {
-			_, err := client.CreateSnapshot(c.ctx, &cagov1.CreateSnapshotRequest{Machine: m, Snapshot: s})
-			return err
-		}),
+		c.snapshotCreateCmd(),
 		c.snapshotOp("restore", "snapshot.restored", func(client cagov1.CagoServiceClient, m, s string) error {
 			_, err := client.RestoreSnapshot(c.ctx, &cagov1.RestoreSnapshotRequest{Machine: m, Snapshot: s})
 			return err
@@ -296,6 +329,20 @@ func (c *cmdCtx) snapshotCmd() *cobra.Command {
 			return err
 		}),
 	)
+	return cmd
+}
+
+func (c *cmdCtx) snapshotCreateCmd() *cobra.Command {
+	var note string
+	cmd := c.snapshotOp("create", "snapshot.created", func(client cagov1.CagoServiceClient, m, s string) error {
+		resp, err := client.CreateSnapshot(c.ctx, &cagov1.CreateSnapshotRequest{Machine: m, Snapshot: s, Note: note})
+		if err == nil && strings.TrimSpace(note) != "" && resp.GetSnapshot() == nil {
+			// A cagod older than notes took the Snapshot without it.
+			c.printf(c.env.Stderr, "%s\n", c.p.T("snapshot.note-ignored"))
+		}
+		return err
+	})
+	cmd.Flags().StringVar(&note, "note", "", "")
 	return cmd
 }
 
@@ -315,7 +362,7 @@ func (c *cmdCtx) snapshotOp(use, done string, op func(cagov1.CagoServiceClient, 
 }
 
 func (c *cmdCtx) identityCmd() *cobra.Command {
-	cmd := &cobra.Command{Use: "identity", Short: "Manage identities (accounts, keys and configuration brought into machines)"}
+	cmd := &cobra.Command{Use: "identity"}
 	cmd.AddCommand(
 		&cobra.Command{
 			Use: "ls", Aliases: []string{"list"}, Args: args(cobra.NoArgs),
@@ -327,7 +374,7 @@ func (c *cmdCtx) identityCmd() *cobra.Command {
 					}
 					w := c.table("identities.header")
 					for _, id := range resp.GetIdentities() {
-						c.printf(w, "%s\t%s\t%d\n", id.GetName(), dash(strings.Join(id.GetSecrets(), ",")), id.GetMounts())
+						w.Row(id.GetName(), dash(id.GetDescription()), dash(strings.Join(id.GetSecrets(), ",")), fmt.Sprint(id.GetMounts()))
 					}
 					_ = w.Flush()
 					c.problems(resp.GetProblems())
@@ -335,14 +382,14 @@ func (c *cmdCtx) identityCmd() *cobra.Command {
 				})
 			},
 		},
-		c.simple("create NAME", "Create an identity", func(client cagov1.CagoServiceClient, name string) error {
+		c.simple("create NAME", func(client cagov1.CagoServiceClient, name string) error {
 			if _, err := client.CreateIdentity(c.ctx, &cagov1.CreateIdentityRequest{Name: name}); err != nil {
 				return err
 			}
 			c.say("identity.created", name)
 			return nil
 		}),
-		c.simple("rm NAME", "Delete an unused identity and its secrets", func(client cagov1.CagoServiceClient, name string) error {
+		c.simple("rm NAME", func(client cagov1.CagoServiceClient, name string) error {
 			if _, err := client.DeleteIdentity(c.ctx, &cagov1.DeleteIdentityRequest{Name: name}); err != nil {
 				return err
 			}
@@ -354,7 +401,7 @@ func (c *cmdCtx) identityCmd() *cobra.Command {
 }
 
 func (c *cmdCtx) secretCmd() *cobra.Command {
-	cmd := &cobra.Command{Use: "secret", Short: "Manage secrets kept in the host credential store"}
+	cmd := &cobra.Command{Use: "secret"}
 	var identity, proxy bool
 	// With --proxy the only argument is the Machine, and the secret is its
 	// proxy's password.
@@ -380,8 +427,7 @@ func (c *cmdCtx) secretCmd() *cobra.Command {
 		return scope(owner, identity)
 	}
 	set := &cobra.Command{
-		Use:   "set OWNER NAME | set --proxy MACHINE",
-		Short: "Set a secret of a machine (or, with --identity, an identity; with --proxy, a machine's proxy password); the value is read from the terminal or stdin",
+		Use: "set OWNER NAME | set --proxy MACHINE",
 		Args: func(cmd *cobra.Command, a []string) error {
 			if !proxy && len(a) > 2 {
 				return &usageError{msg: c.p.T("secret.no-arg")}
@@ -424,8 +470,8 @@ func (c *cmdCtx) secretCmd() *cobra.Command {
 			})
 		},
 	}
-	cmd.PersistentFlags().BoolVar(&identity, "identity", false, "the owner is an identity, not a machine")
-	cmd.PersistentFlags().BoolVar(&proxy, "proxy", false, "the password of the machine's proxy (kept on the host only, never given to the machine)")
+	cmd.PersistentFlags().BoolVar(&identity, "identity", false, "")
+	cmd.PersistentFlags().BoolVar(&proxy, "proxy", false, "")
 	cmd.AddCommand(set, rm)
 	return cmd
 }
@@ -453,9 +499,8 @@ func scope(owner string, identity bool) *cagov1.SecretScope {
 // runs here, not in cagod, which runs as the user.
 func (c *cmdCtx) setupCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "setup",
-		Short: "Set the host up for Cago, once, as an administrator (sudo cago setup)",
-		Args:  args(cobra.NoArgs),
+		Use:  "setup",
+		Args: args(cobra.NoArgs),
 		RunE: func(*cobra.Command, []string) error {
 			exe, err := os.Executable()
 			if err != nil {
@@ -484,11 +529,10 @@ func (c *cmdCtx) setupCmd() *cobra.Command {
 }
 
 func (c *cmdCtx) storageCmd() *cobra.Command {
-	cmd := &cobra.Command{Use: "storage", Short: "Manage where the images and machine disks are kept"}
+	cmd := &cobra.Command{Use: "storage"}
 	cmd.AddCommand(&cobra.Command{
-		Use:   "move DIR",
-		Short: "Move the images and machine disks to DIR (all machines must be stopped)",
-		Args:  args(cobra.ExactArgs(1)),
+		Use:  "move DIR",
+		Args: args(cobra.ExactArgs(1)),
 		RunE: func(_ *cobra.Command, a []string) error {
 			dir, err := filepath.Abs(a[0])
 			if err != nil {
@@ -507,7 +551,7 @@ func (c *cmdCtx) storageCmd() *cobra.Command {
 }
 
 func (c *cmdCtx) templateCmd() *cobra.Command {
-	cmd := &cobra.Command{Use: "template", Short: "List templates"}
+	cmd := &cobra.Command{Use: "template"}
 	cmd.AddCommand(&cobra.Command{
 		Use: "ls", Aliases: []string{"list"}, Args: args(cobra.NoArgs),
 		RunE: func(*cobra.Command, []string) error {
@@ -518,7 +562,8 @@ func (c *cmdCtx) templateCmd() *cobra.Command {
 				}
 				w := c.table("templates.header")
 				for _, t := range resp.GetTemplates() {
-					c.printf(w, "%s\t%s\t%s\t%s\n", t.GetName(), c.source(t.GetBuiltIn()), dash(strings.Join(t.GetTools(), ",")), t.GetDescription())
+					w.Row(t.GetName(), c.source(t.GetBuiltIn()), dash(strings.Join(t.GetTools(), ",")),
+						c.description(t.GetDescription(), t.GetDescriptionZh()))
 				}
 				_ = w.Flush()
 				c.problems(resp.GetProblems())
@@ -530,7 +575,7 @@ func (c *cmdCtx) templateCmd() *cobra.Command {
 }
 
 func (c *cmdCtx) toolCmd() *cobra.Command {
-	cmd := &cobra.Command{Use: "tool", Short: "List the tools machines can install"}
+	cmd := &cobra.Command{Use: "tool"}
 	cmd.AddCommand(&cobra.Command{
 		Use: "ls", Aliases: []string{"list"}, Args: args(cobra.NoArgs),
 		RunE: func(*cobra.Command, []string) error {
@@ -545,8 +590,9 @@ func (c *cmdCtx) toolCmd() *cobra.Command {
 					if t.GetDefault() {
 						def = "*"
 					}
-					c.printf(w, "%s%s\t%s\t%s\t%s\t%s\n", t.GetName(), def, c.source(t.GetBuiltIn()),
-						dash(strings.Join(t.GetVersions(), ",")), dash(strings.Join(t.GetRequires(), ",")), t.GetDescription())
+					w.Row(t.GetName()+def, c.source(t.GetBuiltIn()),
+						dash(strings.Join(t.GetVersions(), ",")), dash(strings.Join(t.GetRequires(), ",")),
+						c.description(t.GetDescription(), t.GetDescriptionZh()))
 				}
 				_ = w.Flush()
 				c.problems(resp.GetProblems())
@@ -559,7 +605,7 @@ func (c *cmdCtx) toolCmd() *cobra.Command {
 
 func (c *cmdCtx) versionCmd() *cobra.Command {
 	return &cobra.Command{
-		Use: "version", Short: "Show the versions of cago and lima", Args: args(cobra.NoArgs),
+		Use: "version", Args: args(cobra.NoArgs),
 		RunE: func(*cobra.Command, []string) error {
 			return c.call("", func(client cagov1.CagoServiceClient) error {
 				v, err := client.GetVersion(c.ctx, &cagov1.GetVersionRequest{})
@@ -574,19 +620,30 @@ func (c *cmdCtx) versionCmd() *cobra.Command {
 }
 
 // simple builds a command taking one NAME argument.
-func (c *cmdCtx) simple(use, short string, f func(cagov1.CagoServiceClient, string) error) *cobra.Command {
+func (c *cmdCtx) simple(use string, f func(cagov1.CagoServiceClient, string) error) *cobra.Command {
 	return &cobra.Command{
-		Use: use, Short: short, Args: args(cobra.ExactArgs(1)),
+		Use: use, Args: args(cobra.ExactArgs(1)),
 		RunE: func(_ *cobra.Command, a []string) error {
 			return c.call(a[0], func(client cagov1.CagoServiceClient) error { return f(client, a[0]) })
 		},
 	}
 }
 
-func (c *cmdCtx) table(headerKey string) *tabwriter.Writer {
-	w := tabwriter.NewWriter(c.env.Stdout, 0, 0, 2, ' ', 0)
-	c.printf(w, "%s\n", c.p.T(headerKey))
-	return w
+// table starts a table on stdout under the header at headerKey, its column
+// titles separated by tabs.
+func (c *cmdCtx) table(headerKey string) *table.Table {
+	t := table.New(c.env.Stdout)
+	t.Row(strings.Split(c.p.T(headerKey), "\t")...)
+	return t
+}
+
+// description picks a Tool's or Template's description in the CLI's
+// language: the Chinese one, when there is one, for Chinese.
+func (c *cmdCtx) description(english, chinese string) string {
+	if c.p.Lang() == i18n.Chinese && chinese != "" {
+		return chinese
+	}
+	return english
 }
 
 func (c *cmdCtx) problems(problems []*cagov1.LoadProblem) {
@@ -605,6 +662,10 @@ func (c *cmdCtx) status(s cagov1.MachineStatus) string {
 		return c.p.T("status.running")
 	case cagov1.MachineStatus_MACHINE_STATUS_BROKEN:
 		return c.p.T("status.broken")
+	case cagov1.MachineStatus_MACHINE_STATUS_STARTING:
+		return c.p.T("state.starting")
+	case cagov1.MachineStatus_MACHINE_STATUS_STOPPING:
+		return c.p.T("state.stopping")
 	default:
 		return c.p.T("status.unknown")
 	}

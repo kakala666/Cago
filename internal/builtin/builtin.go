@@ -66,5 +66,28 @@ type Catalog struct{}
 // Templates returns the built-in Templates.
 func (Catalog) Templates() ([]domain.Template, error) { return Templates() }
 
+// TemplateFile returns the named built-in Template and its file as written;
+// domain.ErrNotFound if there is none.
+func (Catalog) TemplateFile(name domain.TemplateName) (domain.Template, []byte, error) {
+	entries, err := fs.ReadDir(templateFiles, "templates")
+	if err != nil {
+		return domain.Template{}, nil, err
+	}
+	for _, e := range entries {
+		data, err := templateFiles.ReadFile("templates/" + e.Name())
+		if err != nil {
+			return domain.Template{}, nil, err
+		}
+		t, err := config.ParseTemplate(data)
+		if err != nil {
+			return domain.Template{}, nil, fmt.Errorf("built-in templates/%s: %w", e.Name(), err)
+		}
+		if t.Name == name {
+			return t, data, nil
+		}
+	}
+	return domain.Template{}, nil, domain.NotFound(domain.TemplateEntry, name.String())
+}
+
 // Tools returns the built-in Tool definitions.
 func (Catalog) Tools() ([]domain.ToolDefinition, error) { return Tools() }

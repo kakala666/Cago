@@ -1,7 +1,9 @@
 apiVersion: cago/v1
 kind: Tool
 name: ripgrep
-description: ripgrep (rg), fast code search
+description:
+  en: "ripgrep (rg), fast code search"
+  zh: "ripgrep（rg），快速的代码搜索"
 default: true
 asRoot: true
 needsNetwork: true

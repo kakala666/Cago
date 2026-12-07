@@ -5,6 +5,7 @@ package config_test
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"gotest.tools/v3/assert"
@@ -38,7 +39,7 @@ func TestParseTemplate(t *testing.T) {
 
 	assert.NilError(t, err)
 	assert.Equal(t, tpl.Name.String(), "team-dev")
-	assert.Equal(t, tpl.Description, "团队统一的开发环境")
+	assert.Equal(t, tpl.Description, domain.Description{English: "团队统一的开发环境"}, "the only description")
 	assert.Equal(t, tpl.Machine.Identity.String(), "work")
 	assert.Equal(t, tpl.Machine.Resources.CPUs, 6)
 	assert.Equal(t, tpl.Machine.Resources.Disk, domain.DefaultResources().Disk, "unset fields keep defaults")
@@ -60,6 +61,39 @@ func TestFormatTemplate_GoldenAndRoundTrip(t *testing.T) {
 	second, err := config.FormatTemplate(again)
 	assert.NilError(t, err)
 	assert.Equal(t, string(second), string(out))
+}
+
+// A description is one text, taken as the English one, or one in each
+// language.
+func TestTemplateDescription_InEnglishAndChinese(t *testing.T) {
+	t.Parallel()
+	single, err := config.ParseTemplate([]byte("apiVersion: cago/v1\nkind: Template\nname: t\ndescription: 团队的环境\n"))
+	assert.NilError(t, err)
+	assert.Equal(t, single.Description, domain.Description{English: "团队的环境"})
+
+	const both = "apiVersion: cago/v1\nkind: Template\nname: t\ndescription:\n  en: Team box\n  zh: 团队的环境\n"
+	tpl, err := config.ParseTemplate([]byte(both))
+	assert.NilError(t, err)
+	assert.Equal(t, tpl.Description, domain.Description{English: "Team box", Chinese: "团队的环境"})
+	out, err := config.FormatTemplate(tpl)
+	assert.NilError(t, err)
+	assert.Assert(t, strings.HasPrefix(string(out), both), "%s", out)
+	single.Description = domain.Description{English: "Team box"}
+	out, err = config.FormatTemplate(single)
+	assert.NilError(t, err)
+	assert.Assert(t, strings.Contains(string(out), "\ndescription: Team box\n"), "one text when there is no Chinese: %s", out)
+
+	for _, doc := range []string{
+		"description: {en: a, fr: b}\n",
+		"description: {zh: 只有中文}\n",
+		"description: [a]\n",
+		"description: {en: [a]}\n",
+	} {
+		_, err := config.ParseTemplate([]byte("apiVersion: cago/v1\nkind: Template\nname: t\n" + doc))
+		var fieldErr *config.FieldError
+		assert.Assert(t, errors.As(err, &fieldErr), "%s: got %v", doc, err)
+		assert.Equal(t, fieldErr.Field, "description")
+	}
 }
 
 func TestParseTemplate_Errors(t *testing.T) {

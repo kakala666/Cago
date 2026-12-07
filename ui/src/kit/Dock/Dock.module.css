@@ -1,0 +1,141 @@
+.dock {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border-top: var(--border-width) solid var(--hairline);
+  background: var(--surface-alt);
+}
+
+/* Along the top edge: drag it up or down. */
+.handle {
+  position: absolute;
+  top: calc(-1 * var(--dock-handle-size) / 2);
+  right: 0;
+  left: 0;
+  z-index: var(--layer-float);
+  height: var(--dock-handle-size);
+  cursor: row-resize;
+
+  &:hover,
+  &:focus-visible {
+    background: var(--accent);
+  }
+
+  &:focus-visible {
+    outline: none;
+  }
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--dock-header-height);
+  padding: 0 var(--space-1);
+}
+
+.tabs {
+  display: flex;
+  gap: var(--space-0);
+  align-items: stretch;
+  min-width: 0;
+  height: 100%;
+  overflow-x: auto;
+}
+
+.tab {
+  display: flex;
+  align-items: center;
+  max-width: var(--dock-tab-max-width);
+  padding-right: var(--space-0);
+  border-bottom: var(--focus-width) solid transparent;
+  color: var(--text-muted);
+
+  &:hover {
+    color: var(--ink);
+  }
+
+  &[data-active] {
+    border-bottom-color: var(--accent);
+    background: var(--surface);
+    color: var(--ink);
+  }
+}
+
+.tabButton {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  min-width: 0;
+  height: 100%;
+  padding: 0 var(--space-2);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  cursor: pointer;
+
+  &:focus-visible {
+    outline-offset: calc(-1 * var(--focus-width));
+  }
+}
+
+.tabLabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.iconButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-height);
+  height: var(--control-height);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-subtle);
+  cursor: pointer;
+
+  &:hover {
+    background: var(--surface-sunken);
+    color: var(--ink);
+  }
+}
+
+.tab .iconButton {
+  width: var(--icon-md);
+  height: var(--icon-md);
+}
+
+.body {
+  height: var(--dock-height);
+  border-top: var(--border-width) solid var(--hairline-soft);
+  background: var(--term-bg);
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+.panel {
+  height: 100%;
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+.empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding: var(--space-4);
+  background: var(--surface);
+  color: var(--text-subtle);
+  font-size: var(--text-md);
+}

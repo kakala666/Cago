@@ -5,6 +5,7 @@ package app_test
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 
 	"gotest.tools/v3/assert"
@@ -18,23 +19,27 @@ func TestGetAndReplaceMachine(t *testing.T) {
 	h := newHarness(t)
 	must(h.svc.CreateMachine(t.Context(), app.CreateMachineRequest{Name: "work"}))
 
-	m, err := h.svc.GetMachine(t.Context(), "work")
+	m, _, err := h.svc.GetMachine(t.Context(), "work")
 	assert.NilError(t, err)
 	m.Resources.CPUs = 2
 	m.DisplayName = "edited"
-	assert.NilError(t, h.svc.ReplaceMachine(t.Context(), m))
+	_, err = h.svc.ReplaceMachine(t.Context(), m, nil, "")
+	assert.NilError(t, err)
 
-	again := must(h.svc.GetMachine(t.Context(), "work"))
+	again, _, err := h.svc.GetMachine(t.Context(), "work")
+	assert.NilError(t, err)
 	assert.Equal(t, again.DisplayName, "edited")
 	assert.Equal(t, again.Resources.CPUs, 2)
 
 	shrink := again
 	shrink.Resources.Disk = must(domain.ParseSize("20GiB"))
 	var resErr *domain.ResourcesError
-	assert.Assert(t, errors.As(h.svc.ReplaceMachine(t.Context(), shrink), &resErr), "same checks as UpdateMachine")
+	_, err = h.svc.ReplaceMachine(t.Context(), shrink, nil, "")
+	assert.Assert(t, errors.As(err, &resErr), "same checks as UpdateMachine")
 
 	ghost := domain.NewMachine(must(domain.ParseMachineName("ghost")))
-	assert.Assert(t, errors.Is(h.svc.ReplaceMachine(t.Context(), ghost), domain.ErrNotFound))
+	_, err = h.svc.ReplaceMachine(t.Context(), ghost, nil, "")
+	assert.Assert(t, errors.Is(err, domain.ErrNotFound))
 }
 
 func TestIdentitiesQueriesAndReplace(t *testing.T) {
@@ -48,13 +53,21 @@ func TestIdentitiesQueriesAndReplace(t *testing.T) {
 	assert.Equal(t, len(ids), 2)
 	assert.Equal(t, ids[0].Name.String(), "home")
 
-	id := must(h.svc.GetIdentity(t.Context(), "work"))
+	id, _, err := h.svc.GetIdentity(t.Context(), "work")
+	assert.NilError(t, err)
 	id.Git = domain.GitConfig{UserName: "kakala666", Email: "a@example.com"}
-	assert.NilError(t, h.svc.ReplaceIdentity(t.Context(), id))
-	assert.Equal(t, must(h.svc.GetIdentity(t.Context(), "work")).Git.UserName, "kakala666")
+	id.Description = "公司账号"
+	_, err = h.svc.ReplaceIdentity(t.Context(), id, nil, "")
+	assert.NilError(t, err)
+	again, _, err := h.svc.GetIdentity(t.Context(), "work")
+	assert.NilError(t, err)
+	assert.Equal(t, again.Git.UserName, "kakala666")
+	ids, _ = h.svc.ListIdentities(t.Context())
+	assert.Equal(t, ids[1].Description, "公司账号", "ListIdentities returns the description")
 
 	ghost := domain.Identity{Name: must(domain.ParseIdentityName("ghost"))}
-	assert.Assert(t, errors.Is(h.svc.ReplaceIdentity(t.Context(), ghost), domain.ErrNotFound))
+	_, err = h.svc.ReplaceIdentity(t.Context(), ghost, nil, "")
+	assert.Assert(t, errors.Is(err, domain.ErrNotFound))
 }
 
 func TestListTemplates_UserTemplatesOverrideBuiltIns(t *testing.T) {
@@ -62,7 +75,7 @@ func TestListTemplates_UserTemplatesOverrideBuiltIns(t *testing.T) {
 	h := newHarness(t)
 	own := domain.Template{
 		Name:        must(domain.ParseTemplateName("claude-code-dev")),
-		Description: "mine",
+		Description: domain.Description{English: "mine"},
 		Machine:     domain.NewMachine(domain.MachineName{}),
 	}
 	assert.NilError(t, h.store.SaveTemplate(own))
@@ -80,9 +93,61 @@ func TestListTemplates_UserTemplatesOverrideBuiltIns(t *testing.T) {
 		if s.BuiltIn {
 			origin = "built-in"
 		}
-		got = append(got, s.Template.Name.String()+"/"+origin+"/"+s.Template.Description)
+		got = append(got, s.Template.Name.String()+"/"+origin+"/"+s.Template.Description.English)
 	}
 	assert.DeepEqual(t, got, []string{"claude-code-dev/user/mine", "team/user/mine"})
+}
+
+// installed lists the Machine's Tools with why each is installed.
+func installed(t *testing.T, h harness, name string) []string {
+	t.Helper()
+	tools, err := h.svc.MachineTools(t.Context(), name)
+	assert.NilError(t, err)
+	var got []string
+	for _, r := range tools {
+		got = append(got, fmt.Sprint(r.Definition.Name, "@", r.Version, " ", r.Sources))
+	}
+	return got
+}
+
+func TestMachineTools_AsAtStart(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t) // the host's language is Chinese
+	m := must(h.svc.CreateMachine(t.Context(), app.CreateMachineRequest{Name: "work"}))
+
+	// Following the host's language, the default fonts are also the
+	// language's; node is a default Tool that claude-code requires.
+	assert.NilError(t, h.svc.UpdateMachine(t.Context(), "work", func(m *domain.Machine) error {
+		m.Tools = []domain.ToolSelection{{Name: must(domain.ParseToolName("claude-code"))}}
+		return nil
+	}))
+	assert.DeepEqual(t, installed(t, h, "work"), []string{
+		"cjk-fonts@ [default locale]",
+		"git@ [default]",
+		"node@24 [default dependency]",
+		"claude-code@ [selected]",
+	})
+
+	// Without the defaults, in English: only what is selected, and what it
+	// requires.
+	assert.NilError(t, h.svc.UpdateMachine(t.Context(), "work", func(m *domain.Machine) error {
+		m.DefaultTools = false
+		m.Locale.Language = must(domain.ParseLanguage("en_US"))
+		return nil
+	}))
+	assert.DeepEqual(t, installed(t, h, "work"), []string{"node@24 [dependency]", "claude-code@ [selected]"})
+
+	// A Tool that is no longer defined: an error says which.
+	m.Tools = []domain.ToolSelection{{Name: must(domain.ParseToolName("deno"))}}
+	_, err := h.store.SaveMachine(m, nil)
+	assert.NilError(t, err)
+	_, err = h.svc.MachineTools(t.Context(), "work")
+	var unknown *domain.UnknownToolError
+	assert.Assert(t, errors.As(err, &unknown), "got %v", err)
+	assert.Equal(t, unknown.Name, "deno")
+
+	_, err = h.svc.MachineTools(t.Context(), "ghost")
+	assert.Assert(t, errors.Is(err, domain.ErrNotFound))
 }
 
 func TestListTools_MarksBuiltIns(t *testing.T) {

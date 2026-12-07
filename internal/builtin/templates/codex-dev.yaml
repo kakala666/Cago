@@ -1,6 +1,8 @@
 apiVersion: cago/v1
 kind: Template
 name: codex-dev
-description: "Codex 开发环境示例 (example: Codex development)"
+description:
+  en: "Example: Codex development"
+  zh: "示例：Codex 开发环境"
 tools:
   - codex

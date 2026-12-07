@@ -1,0 +1,47 @@
+.viewport {
+  position: fixed;
+  right: var(--space-4);
+  bottom: calc(var(--statusbar-height) + var(--space-4));
+  z-index: var(--layer-toast);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: var(--toast-width);
+}
+
+.toast {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  padding: var(--space-3);
+  border: var(--border-width) solid var(--hairline);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-float);
+}
+
+.icon {
+  display: inline-flex;
+  padding-top: var(--space-0);
+  color: var(--state-running);
+
+  [data-tone="error"] > & {
+    color: var(--state-error);
+  }
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.title {
+  color: var(--ink);
+  font-weight: var(--weight-medium);
+}
+
+.description {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}

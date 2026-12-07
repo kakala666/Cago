@@ -10,10 +10,10 @@ import (
 	"io/fs"
 	"net"
 	"net/url"
-	"os"
 	"path/filepath"
 	"strconv"
 
+	"github.com/kakala666/cago/internal/atomicfile"
 	"github.com/kakala666/cago/internal/domain"
 	"github.com/kakala666/cago/internal/sshagent"
 )
@@ -55,17 +55,13 @@ func WriteSettings(dir string, s Settings) error {
 	if err != nil {
 		return err
 	}
-	tmp := filepath.Join(dir, SettingsFile+".tmp")
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, filepath.Join(dir, SettingsFile))
+	return atomicfile.Write(filepath.Join(dir, SettingsFile), data, 0o600)
 }
 
 // ReadSettings reads the Settings in the instance directory dir. Without a
 // file (a VM created before Egress was enforced) the Machine is Direct.
 func ReadSettings(dir string) (Settings, error) {
-	data, err := os.ReadFile(filepath.Join(dir, SettingsFile))
+	data, err := atomicfile.ReadFile(filepath.Join(dir, SettingsFile))
 	if errors.Is(err, fs.ErrNotExist) {
 		return Settings{Mode: domain.EgressDirect}, nil
 	}

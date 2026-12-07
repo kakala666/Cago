@@ -124,7 +124,33 @@ type Catalog struct{}
 func (Catalog) Templates() ([]domain.Template, error) {
 	m := domain.NewMachine(domain.MachineName{})
 	m.Tools = []domain.ToolSelection{{Name: must(domain.ParseToolName("claude-code"))}}
-	return []domain.Template{{Name: must(domain.ParseTemplateName("claude-code-dev")), Machine: m}}, nil
+	return []domain.Template{{
+		Name:        must(domain.ParseTemplateName("claude-code-dev")),
+		Description: domain.Description{English: "Claude Code development", Chinese: "Claude Code 开发环境"},
+		Machine:     m,
+	}}, nil
+}
+
+// TemplateYAML is the file of the test Template, as TemplateFile returns it.
+const TemplateYAML = `apiVersion: cago/v1
+kind: Template
+name: claude-code-dev
+description:
+  en: Claude Code development
+  zh: Claude Code 开发环境
+tools:
+  - claude-code
+`
+
+// TemplateFile returns the test Template with its file, TemplateYAML.
+func (c Catalog) TemplateFile(name domain.TemplateName) (domain.Template, []byte, error) {
+	templates, _ := c.Templates()
+	for _, t := range templates {
+		if t.Name == name {
+			return t, []byte(TemplateYAML), nil
+		}
+	}
+	return domain.Template{}, nil, domain.NotFound(domain.TemplateEntry, name.String())
 }
 
 // Tools returns three default Tools, cjk-fonts, git and node (versions 24 and
@@ -133,7 +159,10 @@ func (Catalog) Templates() ([]domain.Template, error) {
 func (Catalog) Tools() ([]domain.ToolDefinition, error) {
 	return []domain.ToolDefinition{
 		{Name: must(domain.ParseToolName("bun")), NeedsNetwork: true, Script: "install bun"},
-		{Name: must(domain.ParseToolName("cjk-fonts")), Default: true, AsRoot: true, NeedsNetwork: true, Script: "install fonts"},
+		{
+			Name: must(domain.ParseToolName("cjk-fonts")), Description: domain.Description{English: "CJK fonts", Chinese: "中日韩字体"},
+			Default: true, AsRoot: true, NeedsNetwork: true, Script: "install fonts",
+		},
 		{
 			Name: must(domain.ParseToolName("claude-code")), NeedsNetwork: true, Script: "npm i -g claude",
 			Requires: []domain.ToolName{must(domain.ParseToolName("node"))}, Update: "npm i -g claude@latest",

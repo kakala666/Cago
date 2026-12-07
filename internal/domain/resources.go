@@ -46,6 +46,20 @@ func ParseSize(s string) (Size, error) {
 	return Size{}, &SizeError{Input: s}
 }
 
+// IsZeroSize reports whether s is a size of nothing, which ParseSize
+// refuses: zeros, alone ("0") or with a unit ("0GiB"). A size written so is
+// below the minimum, which Resources.Validate says better than SizeError.
+func IsZeroSize(s string) bool {
+	digits := s
+	for _, u := range sizeUnits {
+		if d, ok := strings.CutSuffix(s, u.suffix); ok {
+			digits = d
+			break
+		}
+	}
+	return digits != "" && strings.Trim(digits, "0") == ""
+}
+
 // MiB returns a size of n mebibytes.
 func MiB(n uint64) Size { return Size{bytes: n << 20} }
 
@@ -82,8 +96,26 @@ func DefaultResources() Resources {
 
 // ResourcesError reports invalid resources or an invalid change to them.
 type ResourcesError struct {
-	Problem string
+	// Resource is the one at fault: ResourceCPUs, ResourceMemory or
+	// ResourceDisk.
+	Resource string
+	Problem  string
+	// Minimum is the least the Resource may be, as written in machine.yaml
+	// ("1", "1GiB"), when it is below it.
+	Minimum string
+	// From and To are the disk sizes of a disk that would shrink.
+	From, To Size
 }
+
+// Shrinks reports whether the error is a disk that would shrink.
+func (e *ResourcesError) Shrinks() bool { return e.To.bytes != 0 }
+
+// The resources, as a ResourcesError names them: as machine.yaml does.
+const (
+	ResourceCPUs   = "cpus"
+	ResourceMemory = "memory"
+	ResourceDisk   = "disk"
+)
 
 func (e *ResourcesError) Error() string { return "invalid resources: " + e.Problem }
 
@@ -91,11 +123,15 @@ func (e *ResourcesError) Error() string { return "invalid resources: " + e.Probl
 func (r Resources) Validate() error {
 	switch {
 	case r.CPUs < 1:
-		return &ResourcesError{Problem: "at least 1 CPU is required"}
+		return &ResourcesError{Resource: ResourceCPUs, Problem: "at least 1 CPU is required", Minimum: "1"}
 	case r.Memory.bytes < minMemory:
-		return &ResourcesError{Problem: "at least 1GiB of memory is required"}
+		return &ResourcesError{
+			Resource: ResourceMemory, Problem: "at least 1GiB of memory is required", Minimum: Size{bytes: minMemory}.String(),
+		}
 	case r.Disk.bytes < minDisk:
-		return &ResourcesError{Problem: "at least 10GiB of disk is required"}
+		return &ResourcesError{
+			Resource: ResourceDisk, Problem: "at least 10GiB of disk is required", Minimum: Size{bytes: minDisk}.String(),
+		}
 	}
 	return nil
 }
@@ -107,7 +143,10 @@ func ValidateResourceChange(before, after Resources) error {
 		return err
 	}
 	if after.Disk.bytes < before.Disk.bytes {
-		return &ResourcesError{Problem: fmt.Sprintf("the disk can only grow (from %s, not down to %s)", before.Disk, after.Disk)}
+		return &ResourcesError{
+			Resource: ResourceDisk, Problem: fmt.Sprintf("the disk can only grow (from %s, not down to %s)", before.Disk, after.Disk),
+			From: before.Disk, To: after.Disk,
+		}
 	}
 	return nil
 }

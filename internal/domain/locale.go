@@ -5,7 +5,6 @@ package domain
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 )
 
@@ -69,13 +68,13 @@ func (l Language) NeedsCJKFonts() bool {
 // cjkFonts is the Tool a CJK language selects.
 var cjkFonts = ToolName{value: "cjk-fonts"}
 
-// WithLocaleTools adds the Tools the language is a shortcut for (ADR-0015):
-// cjk-fonts for Chinese, Japanese and Korean, unless already selected.
-func WithLocaleTools(selected []ToolSelection, lang Language) []ToolSelection {
-	if !lang.NeedsCJKFonts() || slices.ContainsFunc(selected, func(s ToolSelection) bool { return s.Name == cjkFonts }) {
-		return selected
+// localeTools are the Tools the language is a shortcut for (ADR-0015):
+// cjk-fonts for Chinese, Japanese and Korean.
+func localeTools(lang Language) []ToolName {
+	if !lang.NeedsCJKFonts() {
+		return nil
 	}
-	return append(slices.Clone(selected), ToolSelection{Name: cjkFonts})
+	return []ToolName{cjkFonts}
 }
 
 // ParseTimezone accepts an IANA time zone name such as "Asia/Shanghai"; the

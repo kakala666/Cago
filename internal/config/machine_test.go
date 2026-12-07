@@ -28,6 +28,29 @@ func TestParseMachine_MinimalFileGetsDefaults(t *testing.T) {
 	assert.Assert(t, m.Locale.Language.FollowsHost())
 }
 
+func TestParseMachineWithDefaults_FillsInWhatTheFileLeavesOut(t *testing.T) {
+	t.Parallel()
+	name, err := domain.ParseMachineName("work")
+	assert.NilError(t, err)
+	m := domain.NewMachine(name)
+	m.Resources.CPUs = 2
+	text, err := config.EditMachine(nil, m)
+	assert.NilError(t, err)
+	more, err := domain.ParseSize("16GiB")
+	assert.NilError(t, err)
+	defaults := func(n domain.MachineName) domain.Machine {
+		d := domain.NewMachine(n)
+		d.Resources.Memory = more
+		return d
+	}
+
+	read, err := config.ParseMachineWithDefaults(text, defaults)
+
+	assert.NilError(t, err)
+	assert.Equal(t, read.Resources.Memory, more, "a default left out of the file follows the defaults")
+	assert.Equal(t, read.Resources.CPUs, 2)
+}
+
 func TestParseMachine_FullFile(t *testing.T) {
 	t.Parallel()
 	data, err := os.ReadFile("testdata/machine-full.yaml")
@@ -213,6 +236,11 @@ update: update node
 	assert.Equal(t, d.Update, "update node")
 	assert.Equal(t, len(d.Requires), 1)
 	assert.Equal(t, d.Requires[0].String(), "curl")
+	assert.Equal(t, d.Description, domain.Description{English: "Node.js"})
+
+	d, err = config.ParseTool([]byte("apiVersion: cago/v1\nkind: Tool\nname: x\nscript: x\ndescription: {en: Fonts, zh: 字体}\n"))
+	assert.NilError(t, err)
+	assert.Equal(t, d.Description, domain.Description{English: "Fonts", Chinese: "字体"})
 
 	_, err = config.ParseTool([]byte("apiVersion: cago/v1\nkind: Tool\nname: x\nscript: x\nrequires: [Bad]\n"))
 	var fieldErr *config.FieldError
@@ -230,4 +258,81 @@ func TestParseMachine_ValidatesTheWholeMachine(t *testing.T) {
 		"mounts: [{host: 'D:/me', target: '~', sync: true}]\n"))
 	var syncErr *domain.SyncMountError
 	assert.Assert(t, errors.As(err, &syncErr), "got %v", err)
+}
+
+func TestParseMachine_SyntaxErrorHasItsLine(t *testing.T) {
+	t.Parallel()
+	_, err := config.ParseMachine([]byte("apiVersion: cago/v1\nkind: Machine\nname: w\nenv: [\n"))
+	syntaxErr, ok := errors.AsType[*config.SyntaxError](err)
+	assert.Assert(t, ok, "got %v", err)
+	assert.Assert(t, errors.Is(err, config.ErrSyntax))
+	assert.Assert(t, syntaxErr.Line >= 4, "line %d", syntaxErr.Line)
+
+	_, err = config.ParseMachine([]byte("apiVersion: cago/v1\nkind: Machine\nname: work\ncpu: 4\n"))
+	syntaxErr, ok = errors.AsType[*config.SyntaxError](err)
+	assert.Assert(t, ok, "got %v", err)
+	assert.Equal(t, syntaxErr.Line, 4, "an unknown field")
+}
+
+func TestFieldOf(t *testing.T) {
+	t.Parallel()
+	_, err := config.ParseMachine([]byte("apiVersion: cago/v1\nkind: Machine\nname: w\nresources: {memory: 4GB}\n"))
+	assert.Equal(t, config.FieldOf(err), "resources.memory")
+	_, err = config.ParseMachine([]byte("apiVersion: cago/v1\nkind: Machine\nname: w\nresources: {disk: 1GiB}\n"))
+	assert.Equal(t, config.FieldOf(err), "resources.disk", "below the minimum")
+	assert.Equal(t, config.FieldOf(errors.New("other")), "")
+	ghost, _ := domain.ParseIdentityName("ghost")
+	assert.Equal(t, config.FieldOf(fmt.Errorf("checking: %w", &domain.UnknownIdentityError{Identity: ghost})), "identity",
+		"the Identity a Machine is bound to")
+}
+
+// A resource written as 0 is below its minimum, not left out: it is not
+// read as the default.
+func TestParseMachine_ZeroResourcesAreRefused(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ yaml, reason, field string }{
+		{"cpus: 0", "resources/cpus", "resources.cpus"},
+		{"memory: 0", "resources/memory", "resources.memory"},
+		{"memory: 0GiB", "resources/memory", "resources.memory"},
+		{"disk: 0", "resources/disk", "resources.disk"},
+		{"disk: 0MiB", "resources/disk", "resources.disk"},
+	} {
+		_, err := config.ParseMachine([]byte("apiVersion: cago/v1\nkind: Machine\nname: w\nresources: {" + tc.yaml + "}\n"))
+		reason, _ := config.Reason(err)
+		assert.Equal(t, reason, tc.reason, "%s: %v", tc.yaml, err)
+		assert.Equal(t, config.FieldOf(err), tc.field, tc.yaml)
+	}
+	m, err := config.ParseMachine([]byte("apiVersion: cago/v1\nkind: Machine\nname: w\nresources: {}\n"))
+	assert.NilError(t, err, "left out, they are the defaults")
+	assert.Equal(t, m.Resources, domain.DefaultResources())
+}
+
+func TestFieldLine(t *testing.T) {
+	t.Parallel()
+	doc := []byte(`apiVersion: cago/v1
+kind: Machine
+name: w
+resources:
+  cpus: 2
+mounts:
+  - host: D:/a
+    target: /a
+  - host: D:/b
+    target: /b
+`)
+	tests := []struct {
+		path string
+		line int
+	}{
+		{"name", 3},
+		{"resources.cpus", 5},
+		{"resources.memory", 4}, // not written: its parent
+		{"mounts[1].target", 10},
+		{"mounts[1]", 9},
+		{"idleStop", 0},
+	}
+	for _, tt := range tests {
+		assert.Equal(t, config.FieldLine(doc, tt.path), tt.line, tt.path)
+	}
+	assert.Equal(t, config.FieldLine([]byte("a: [\n"), "a"), 0, "not YAML")
 }

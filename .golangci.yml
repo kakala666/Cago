@@ -41,13 +41,47 @@ linters:
           deny:
           - pkg: github.com/lima-vm/lima
             desc: only internal/runtime/lima and internal/supervisor may import Lima (docs/ARCHITECTURE.md §2)
-        # 领域层只依赖标准库（测试文件除外）。
+        # 只有 cmd/* 的入口在后台启动 cagod；internal/cli、internal/ui 拿到的是启动函数或连接。
+        cagod-autostart:
+          files:
+          - $all
+          - "!**/cmd/**"
+          - "!**/internal/client/autostart/**"
+          deny:
+          - pkg: github.com/kakala666/cago/internal/client/autostart
+            desc: only the entry points in cmd/ start cagod (docs/ARCHITECTURE.md §2)
+        # 进程内的测试用 cagod 只给测试用。
+        cagodtest-in-tests:
+          files:
+          - $all
+          - "!$test"
+          - "!**/internal/cagodtest/**"
+          deny:
+          - pkg: github.com/kakala666/cago/internal/cagodtest
+            desc: internal/cagodtest is for tests only (docs/TESTING.md)
+        # 领域层只依赖标准库（测试文件除外），以及同样只用标准库的控制字符规则。
         domain-pure:
           files:
           - "**/internal/domain/**"
           - "!$test"
           allow:
           - $gostd
+          - github.com/kakala666/cago/internal/controlchar
+        # 控制字符的规则是各层共用的叶子包，只依赖标准库。
+        controlchar-leaf:
+          files:
+          - "**/internal/controlchar/**"
+          - "!$test"
+          allow:
+          - $gostd
+        # 路径经符号链接和 junction 通向哪里，是 Lima 适配层和界面共用的叶子包。
+        realpath-leaf:
+          files:
+          - "**/internal/realpath/**"
+          - "!$test"
+          allow:
+          - $gostd
+          - golang.org/x/sys
         # 应用层只依赖领域层与自身。
         app-layer:
           files:
@@ -83,6 +117,27 @@ linters:
             desc: the CLI talks to cagod only via internal/client
           - pkg: github.com/kakala666/cago/internal/server
             desc: the CLI talks to cagod only via internal/client
+        # 界面的 Go 服务也只通过 gRPC 客户端与 cagod 通信；它不 import Wails，
+        # 由 cmd/cago-ui 注册给 Wails，所以在任何平台上都能编译和测试。
+        ui-layer:
+          files:
+          - "**/internal/ui/**"
+          - "!$test"
+          deny:
+          - pkg: github.com/kakala666/cago/internal/app
+            desc: the UI's Go services talk to cagod only via internal/client
+          - pkg: github.com/kakala666/cago/internal/runtime
+            desc: the UI's Go services talk to cagod only via internal/client
+          - pkg: github.com/kakala666/cago/internal/store
+            desc: the UI's Go services talk to cagod only via internal/client
+          - pkg: github.com/kakala666/cago/internal/server
+            desc: the UI's Go services talk to cagod only via internal/client
+          - pkg: github.com/kakala666/cago/internal/supervisor
+            desc: the UI's Go services talk to cagod only via internal/client
+          - pkg: os/exec
+            desc: the UI's Go services start no process; cmd/cago-ui hands them a connection to cagod
+          - pkg: github.com/wailsapp/wails
+            desc: internal/ui does not import Wails, so it builds and tests without GTK; cmd/cago-ui registers its services
     errorlint:
       asserts: false
     forbidigo:

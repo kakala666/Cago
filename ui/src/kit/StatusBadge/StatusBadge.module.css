@@ -1,0 +1,41 @@
+.badge {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.shape {
+  display: inline-flex;
+}
+
+.badge[data-tone="running"] .shape {
+  color: var(--state-running);
+}
+
+.badge[data-tone="busy"] .shape {
+  color: var(--state-busy);
+}
+
+.badge[data-tone="error"] .shape {
+  color: var(--state-error);
+}
+
+.badge[data-tone="stopped"] .shape {
+  color: var(--state-stopped);
+}
+
+.badge[data-tone="warning"] .shape {
+  color: var(--state-busy);
+}
+
+a.badge {
+  text-decoration: none;
+
+  &:hover {
+    color: var(--ink);
+    text-decoration: underline;
+  }
+}

@@ -30,7 +30,20 @@ func hostChecks(ctx context.Context, virtiofsd func(context.Context) error) []do
 	if virtiofsd != nil {
 		checks = append(checks, CheckVirtiofsd(ctx, appArmorRestrictsUserns(), virtiofsd))
 	}
-	return append(checks, CheckSecretService(ctx, secretServiceAvailable))
+	return append(checks, CheckSecretService(ctx, secretServiceAvailable), CheckPing(pingGroupRange, userGroups()))
+}
+
+// pingGroupRange reads net.ipv4.ping_group_range.
+func pingGroupRange() (string, error) {
+	b, err := os.ReadFile("/proc/sys/net/ipv4/ping_group_range")
+	return string(b), err
+}
+
+// userGroups are the groups the kernel checks ping_group_range against: the
+// effective group and the supplementary ones.
+func userGroups() []int {
+	groups, _ := os.Getgroups()
+	return append(groups, os.Getegid())
 }
 
 // secretServiceName is the Secret Service's well-known name on D-Bus.

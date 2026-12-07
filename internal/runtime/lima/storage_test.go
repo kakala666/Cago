@@ -4,11 +4,16 @@
 package lima
 
 import (
+	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"gotest.tools/v3/assert"
+
+	"github.com/kakala666/cago/internal/domain"
 )
 
 func writeFile(t *testing.T, path, content string) {
@@ -46,7 +51,7 @@ func TestMoveStorage(t *testing.T) {
 	writeFile(t, filepath.Join(from, "images", "download", "x"), "image")
 	writeFile(t, filepath.Join(from, "settings.yaml"), "stays")
 
-	assert.NilError(t, moveStorage(from, to))
+	assert.NilError(t, systemDisks().move(t.Context(), from, to))
 
 	assert.Equal(t, readFile(t, filepath.Join(to, "lima", "work", "disk")), "disk data")
 	assert.Equal(t, readFile(t, filepath.Join(to, "images", "download", "x")), "image")
@@ -57,12 +62,57 @@ func TestMoveStorage(t *testing.T) {
 	assert.Equal(t, readFile(t, filepath.Join(from, "settings.yaml")), "stays", "only the storage moves")
 
 	// Nothing to move yet (no Machine ever started): fine.
-	assert.NilError(t, moveStorage(t.TempDir(), filepath.Join(t.TempDir(), "empty")))
+	assert.NilError(t, systemDisks().move(t.Context(), t.TempDir(), filepath.Join(t.TempDir(), "empty")))
 
 	// Never over what is already there.
 	taken := t.TempDir()
 	writeFile(t, filepath.Join(taken, "lima", "other"), "someone's")
 	writeFile(t, filepath.Join(to, "lima", "work", "disk"), "disk data")
-	assert.ErrorContains(t, moveStorage(to, taken), "already")
+	var moveErr *domain.StorageMoveError
+	assert.Assert(t, errors.As(systemDisks().move(t.Context(), to, taken), &moveErr))
+	assert.Equal(t, moveErr.Reason, domain.StorageMoveOccupied)
+	assert.Equal(t, moveErr.Occupied.String(), filepath.Join(taken, "lima"))
 	assert.Equal(t, readFile(t, filepath.Join(to, "lima", "work", "disk")), "disk data", "nothing moved")
+}
+
+// linkDir makes link lead to the folder target: a junction on Windows (as
+// mklink /J makes, which needs no privilege), a symbolic link elsewhere.
+func linkDir(t *testing.T, target, link string) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		out, err := exec.Command("cmd", "/c", "mklink", "/J", link, target).CombinedOutput()
+		assert.NilError(t, err, "mklink: %s", out)
+		// Removes the junction, not what it leads to.
+		t.Cleanup(func() { assert.NilError(t, os.Remove(link)) })
+		return
+	}
+	assert.NilError(t, os.Symlink(target, link))
+}
+
+// A folder that is the storage's, or inside it, through a link or a
+// junction: the copy would go into what it copies.
+func TestMoveStorage_RefusesThroughLinks(t *testing.T) {
+	t.Parallel()
+	from := t.TempDir()
+	writeFile(t, filepath.Join(from, "lima", "work", "disk"), "disk data")
+	links := t.TempDir()
+	self, inner := filepath.Join(links, "self"), filepath.Join(links, "inner")
+	linkDir(t, from, self)
+	linkDir(t, filepath.Join(from, "lima"), inner)
+
+	for to, reason := range map[string]domain.StorageMoveReason{
+		self:                                domain.StorageMoveSame,
+		inner:                               domain.StorageMoveInside,
+		filepath.Join(self, "lima", "new"):  domain.StorageMoveInside,
+		filepath.Join(inner, "new", "more"): domain.StorageMoveInside,
+	} {
+		err := systemDisks().move(t.Context(), from, to)
+		var moveErr *domain.StorageMoveError
+		assert.Assert(t, errors.As(err, &moveErr), "%s: got %v", to, err)
+		assert.Equal(t, moveErr.Reason, reason, to)
+		assert.Equal(t, moveErr.Target.String(), to)
+	}
+	assert.Equal(t, readFile(t, filepath.Join(from, "lima", "work", "disk")), "disk data", "nothing moved")
+	_, err := os.Stat(filepath.Join(from, "lima", "new"))
+	assert.Assert(t, os.IsNotExist(err), "nothing made")
 }

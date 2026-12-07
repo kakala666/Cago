@@ -35,13 +35,26 @@ func ParseIdentityName(s string) (IdentityName, error) {
 // String returns the normalized name.
 func (n IdentityName) String() string { return n.value }
 
+// UnknownIdentityError reports a Machine bound to an Identity that does not
+// exist. It is ErrNotFound, about the Machine's identity field.
+type UnknownIdentityError struct {
+	Identity IdentityName
+}
+
+func (e *UnknownIdentityError) Error() string {
+	return fmt.Sprintf("identity %s does not exist", e.Identity)
+}
+
+func (e *UnknownIdentityError) Unwrap() error { return ErrNotFound }
+
 // Identity is a named set of configuration and credentials brought into the
 // Machines bound to it (see GLOSSARY.md).
 type Identity struct {
-	Name  IdentityName
-	Layer Layer
-	Git   GitConfig
-	SSH   SSHConfig
+	Name        IdentityName
+	Description string // free text for people, such as "公司账号"; optional
+	Layer       Layer
+	Git         GitConfig
+	SSH         SSHConfig
 }
 
 // GitConfig is the git user configured inside the Machine. It is a shortcut
@@ -85,6 +98,6 @@ type SSHConfig struct {
 
 // Validate checks the Identity's own layer for conflicts.
 func (i Identity) Validate() error {
-	_, err := Combine(nil, i.Layer)
+	_, err := combine(nil, i.Layer, OwnedByIdentity)
 	return err
 }

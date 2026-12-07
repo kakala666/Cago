@@ -1,7 +1,9 @@
 apiVersion: cago/v1
 kind: Tool
 name: uv
-description: uv, the Python package and project manager, installed into ~
+description:
+  en: "uv, the Python package and project manager, installed into ~"
+  zh: "uv，Python 的包和项目管理工具，装在 ~ 下"
 needsNetwork: true
 requires: [curl]
 script: |

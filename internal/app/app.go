@@ -9,6 +9,8 @@ package app
 import (
 	"context"
 	"io"
+	"sync"
+	"time"
 
 	"github.com/kakala666/cago/internal/domain"
 )
@@ -22,6 +24,11 @@ const (
 	StatusStopped    Status = "stopped"
 	StatusRunning    Status = "running"
 	StatusBroken     Status = "broken" // the runtime reports a VM it cannot run as is
+	// Starting and stopping are the Service's own: a Runtime never reports
+	// them. While a start or stop runs, the Runtime may see the VM half up
+	// or half down and call it broken; the Service reports these instead.
+	StatusStarting Status = "starting"
+	StatusStopping Status = "stopping"
 )
 
 // MachineSpec is everything a Runtime needs to start a Machine.
@@ -92,6 +99,23 @@ type Runtime interface {
 	// MoveStorage moves the images and the Machines' disks from one storage
 	// directory to another, while no Machine runs.
 	MoveStorage(ctx context.Context, from, to string) error
+	// PlanStorageMove says what MoveStorage would do, with the same checks
+	// of to, without doing it; it leaves From and To unset.
+	PlanStorageMove(ctx context.Context, from, to string) (StorageMovePlan, error)
+	// Usage is what the Machine uses of the host: nothing for a Machine
+	// without a VM.
+	Usage(ctx context.Context, name domain.MachineName) (MachineUsage, error)
+}
+
+// MachineUsage is what a Machine uses of the host.
+type MachineUsage struct {
+	// Started is when the running VM started; zero when it does not run.
+	Started time.Time
+	// Disk is the space, in bytes, the Machine's files take on the host's
+	// disk, its Snapshots included: Snapshots share their data with the
+	// disk, so none has a size of its own. It may exceed the disk's
+	// configured size.
+	Disk int64
 }
 
 // MountSyncStatus is the sync of one Mount as it is.
@@ -136,30 +160,98 @@ type ExecIO struct {
 	Stdin  io.Reader
 	Stdout io.Writer
 	Stderr io.Writer
-	TTY    bool // allocate a terminal (interactive use)
+	// TTY allocates a terminal (interactive use). Its output and errors
+	// then both arrive on Stdout, as on any terminal.
+	TTY bool
+	// Term is the terminal's type, for TERM in the Machine; empty means
+	// DefaultTerm. Only with TTY, as are Size and Resize.
+	Term string
+	// Size is the terminal's size when the command starts.
+	Size TerminalSize
+	// Resize delivers the terminal's later sizes. Only the latest matters:
+	// the sender keeps at most one waiting, replacing an older one, so a
+	// size that changed while the Machine was starting is taken as the
+	// command starts. Nil if the size never changes.
+	Resize <-chan TerminalSize
 }
 
-// Store keeps configuration files.
+// DefaultTerm is the terminal type when the caller has none.
+const DefaultTerm = "xterm-256color"
+
+// TerminalSize is a terminal's size in characters.
+type TerminalSize struct {
+	Columns, Rows uint32
+}
+
+// Terminal sizes past which a size is taken as nonsense; a missing
+// dimension is the classic 80×24's.
+const (
+	maxTerminalSide = 4096
+	defaultColumns  = 80
+	defaultRows     = 24
+)
+
+// Normalized is s with a missing (0) dimension at its default and an
+// oversized one capped.
+func (s TerminalSize) Normalized() TerminalSize {
+	side := func(v, def uint32) uint32 {
+		if v == 0 {
+			return def
+		}
+		return min(v, maxTerminalSide)
+	}
+	return TerminalSize{Columns: side(s.Columns, defaultColumns), Rows: side(s.Rows, defaultRows)}
+}
+
+// Store keeps configuration files. Each file of a Machine, an Identity and
+// the settings has a version: an opaque string that changes whenever the
+// file does, edits by hand included. The Load*Version methods return it with
+// what they read, and the Create and Save methods the version of what they
+// wrote.
+//
+// The files are the user's: the defaults are filled in when one is read,
+// not written into it. The Create and Save methods take text, the
+// configuration as the user wrote it, which they store as written; with
+// no text (nil), Create writes only what is set and Save writes the
+// change into the file, leaving the rest of it as it was. CreateMachine's
+// text may also be the Template file the Machine was made from.
 type Store interface {
-	CreateMachine(m domain.Machine) error
-	SaveMachine(m domain.Machine) error
+	CreateMachine(m domain.Machine, text []byte) (string, error)
+	SaveMachine(m domain.Machine, text []byte) (string, error)
 	LoadMachine(name domain.MachineName) (domain.Machine, error)
+	LoadMachineVersion(name domain.MachineName) (domain.Machine, string, error)
+	// LoadMachineFile also returns the file as written.
+	LoadMachineFile(name domain.MachineName) (domain.Machine, []byte, string, error)
 	DeleteMachine(name domain.MachineName) error
 	ListMachines() ([]domain.Machine, []domain.LoadProblem)
-	CreateIdentity(id domain.Identity) error
-	SaveIdentity(id domain.Identity) error
+	CreateIdentity(id domain.Identity, text []byte) (string, error)
+	SaveIdentity(id domain.Identity, text []byte) (string, error)
 	LoadIdentity(name domain.IdentityName) (domain.Identity, error)
+	LoadIdentityVersion(name domain.IdentityName) (domain.Identity, string, error)
+	LoadIdentityFile(name domain.IdentityName) (domain.Identity, []byte, string, error)
 	DeleteIdentity(name domain.IdentityName) error
 	ListIdentities() ([]domain.Identity, []domain.LoadProblem)
 	LoadTemplate(name domain.TemplateName) (domain.Template, error)
+	// LoadTemplateFile reads a user Template and its file as written.
+	LoadTemplateFile(name domain.TemplateName) (domain.Template, []byte, error)
 	ListTemplates() ([]domain.Template, []domain.LoadProblem)
 	// LoadSettings reads Cago's own settings, the defaults if there are none.
 	LoadSettings() (domain.Settings, error)
-	SaveSettings(s domain.Settings) error
+	LoadSettingsVersion() (domain.Settings, string, error)
+	// LoadSettingsFile also returns the file as written; without one, its
+	// header.
+	LoadSettingsFile() (domain.Settings, []byte, string, error)
+	SaveSettings(s domain.Settings, text []byte) (string, error)
 	// ConfigDir is the configuration directory the store keeps its files in.
 	ConfigDir() domain.HostPath
 	// ListTools lists the user's own Tool definitions (ADR-0014).
 	ListTools() ([]domain.ToolDefinition, []domain.LoadProblem)
+	// SnapshotNotes reads the notes of a Machine's Snapshots, by Snapshot
+	// name; they may include notes of Snapshots gone since.
+	SnapshotNotes(name domain.MachineName) (map[domain.SnapshotName]string, error)
+	// SetSnapshotNote sets the note of a Snapshot of an existing Machine;
+	// an empty one removes it. They go with the Machine when it is deleted.
+	SetSnapshotNote(name domain.MachineName, snap domain.SnapshotName, note string) error
 }
 
 // SecretStore keeps Secret values in the host credential store. owner is the
@@ -192,6 +284,9 @@ type Host interface {
 // Catalog provides the built-in Templates and Tools.
 type Catalog interface {
 	Templates() ([]domain.Template, error)
+	// TemplateFile reads a built-in Template and its file as written;
+	// domain.ErrNotFound if there is none of that name.
+	TemplateFile(name domain.TemplateName) (domain.Template, []byte, error)
 	Tools() ([]domain.ToolDefinition, error)
 }
 
@@ -209,9 +304,40 @@ type Deps struct {
 type Service struct {
 	d      Deps
 	events events
+	// settingsMu serializes the changes of settings.yaml: a storage move
+	// must not lose settings saved while it runs, and a save checks the
+	// version it was read at and writes in one step.
+	settingsMu sync.Mutex
+	// configs serializes the changes of each Machine's and Identity's
+	// configuration, for the same reason.
+	configs keyedMutex
+	// busy is what each Machine is doing: its starts and stops in progress.
+	busy busy
 }
 
 // New returns a Service.
 func New(d Deps) *Service {
 	return &Service{d: d, events: events{subs: map[*Subscription]struct{}{}}}
+}
+
+// keyedMutex is a mutex per key.
+type keyedMutex struct {
+	mu    sync.Mutex
+	locks map[string]*sync.Mutex
+}
+
+// lock locks key's mutex and returns its unlock.
+func (k *keyedMutex) lock(key string) (unlock func()) {
+	k.mu.Lock()
+	if k.locks == nil {
+		k.locks = map[string]*sync.Mutex{}
+	}
+	l := k.locks[key]
+	if l == nil {
+		l = &sync.Mutex{}
+		k.locks[key] = l
+	}
+	k.mu.Unlock()
+	l.Lock()
+	return l.Unlock
 }

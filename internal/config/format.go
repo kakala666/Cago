@@ -4,6 +4,7 @@
 package config
 
 import (
+	"fmt"
 	"maps"
 	"strconv"
 	"time"
@@ -29,7 +30,7 @@ func FormatMachine(m domain.Machine) ([]byte, error) {
 func formatBody(m domain.Machine) MachineBody {
 	f := MachineBody{
 		Resources: &resourcesFile{
-			CPUs:   m.Resources.CPUs,
+			CPUs:   new(m.Resources.CPUs),
 			Memory: m.Resources.Memory.String(),
 			Disk:   m.Resources.Disk.String(),
 		},
@@ -86,10 +87,11 @@ type toolSettingsFile struct {
 // FormatIdentity renders an Identity as an identity.yaml document.
 func FormatIdentity(id domain.Identity) ([]byte, error) {
 	f := identityFile{
-		APIVersion: APIVersion,
-		Kind:       "Identity",
-		Name:       id.Name.String(),
-		LayerFile:  formatLayer(id.Layer),
+		APIVersion:  APIVersion,
+		Kind:        "Identity",
+		Name:        id.Name.String(),
+		Description: id.Description,
+		LayerFile:   formatLayer(id.Layer),
 	}
 	if id.Git != (domain.GitConfig{}) {
 		f.Git = &gitFile{UserName: id.Git.UserName, Email: id.Git.Email}
@@ -129,6 +131,78 @@ func formatDuration(d time.Duration) string {
 	default:
 		return d.String()
 	}
+}
+
+// EditMachine writes m into text, the file it was read or made from: a
+// machine.yaml, or the Template file of a new Machine. Only what m changes
+// is changed, as merge describes; the rest stays as written. With no text,
+// it is a new file, which names m and writes only what m sets beyond the
+// defaults.
+func EditMachine(text []byte, m domain.Machine) ([]byte, error) {
+	if text == nil {
+		text = []byte(fmt.Sprintf("apiVersion: %s\nkind: Machine\nname: %s\n", APIVersion, m.Name))
+	}
+	var h header
+	if err := yaml.Unmarshal(text, &h); err != nil {
+		return nil, syntaxErr(err)
+	}
+	var from []byte
+	if h.Kind == "Template" {
+		tpl, err := ParseTemplate(text)
+		if err != nil {
+			return nil, err
+		}
+		if from, err = FormatTemplate(tpl); err != nil {
+			return nil, err
+		}
+	} else {
+		was, err := ParseMachine(text)
+		if err != nil {
+			return nil, err
+		}
+		if from, err = FormatMachine(was); err != nil {
+			return nil, err
+		}
+	}
+	to, err := FormatMachine(m)
+	if err != nil {
+		return nil, err
+	}
+	return merge(text, from, to)
+}
+
+// EditIdentity writes id into text, its identity.yaml, as EditMachine does;
+// with no text, it is a new file.
+func EditIdentity(text []byte, id domain.Identity) ([]byte, error) {
+	if text == nil {
+		text = []byte(fmt.Sprintf("apiVersion: %s\nkind: Identity\nname: %s\n", APIVersion, id.Name))
+	}
+	return edit(text, id, ParseIdentity, FormatIdentity)
+}
+
+// EditSettings writes s into text, settings.yaml, as EditMachine does;
+// with no text, it is a new file.
+func EditSettings(text []byte, s domain.Settings) ([]byte, error) {
+	if text == nil {
+		text = []byte(fmt.Sprintf("apiVersion: %s\nkind: Settings\n", APIVersion))
+	}
+	return edit(text, s, ParseSettings, FormatSettings)
+}
+
+func edit[T any](text []byte, v T, parse func([]byte) (T, error), format func(T) ([]byte, error)) ([]byte, error) {
+	was, err := parse(text)
+	if err != nil {
+		return nil, err
+	}
+	from, err := format(was)
+	if err != nil {
+		return nil, err
+	}
+	to, err := format(v)
+	if err != nil {
+		return nil, err
+	}
+	return merge(text, from, to)
 }
 
 func encode(v any) ([]byte, error) {

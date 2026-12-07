@@ -1,7 +1,9 @@
 apiVersion: cago/v1
 kind: Tool
 name: claude-code
-description: Anthropic Claude Code, installed with npm into ~
+description:
+  en: "Anthropic Claude Code, installed with npm into ~"
+  zh: "Anthropic 的 Claude Code，用 npm 装在 ~ 下"
 needsNetwork: true
 requires: [node]
 script: |

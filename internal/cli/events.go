@@ -59,11 +59,14 @@ func (c *cmdCtx) watchingOn(out io.Writer, tty bool, client cagov1.CagoServiceCl
 			if err != nil {
 				return
 			}
+			// The event is shown before the drop is reported: once it is,
+			// the view may stop and the event would be lost.
+			more := v.show(ev, done)
 			if ev.GetDropped() > 0 && !lost {
 				lost = true
 				close(dropped)
 			}
-			if !v.show(ev, done) {
+			if !more {
 				return
 			}
 		}

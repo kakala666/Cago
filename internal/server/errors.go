@@ -6,12 +6,14 @@ package server
 import (
 	"errors"
 	"maps"
+	"strconv"
 	"strings"
 
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	cagov1 "github.com/kakala666/cago/api/gen/cago/v1"
 	"github.com/kakala666/cago/internal/app"
 	"github.com/kakala666/cago/internal/config"
 	"github.com/kakala666/cago/internal/domain"
@@ -19,6 +21,10 @@ import (
 
 // errorDomain is the ErrorInfo domain of every Cago error.
 const errorDomain = "cago.v1"
+
+// errYAMLExclusive refuses a create request that gives a field besides the
+// whole configuration as YAML, which names the Machine or Identity itself.
+var errYAMLExclusive = errors.New("must be empty when the whole configuration is given as YAML")
 
 // classified is how an error is reported over the API.
 type classified struct {
@@ -34,13 +40,7 @@ func toStatus(err error) error {
 	if err == nil {
 		return nil
 	}
-	c := classify(err)
-	if fieldErr, ok := errors.AsType[*config.FieldError](err); ok {
-		if c.metadata == nil {
-			c.metadata = map[string]string{}
-		}
-		c.metadata["field"] = fieldErr.Field
-	}
+	c := describe(err)
 	st := status.New(c.code, err.Error())
 	if withDetails, derr := st.WithDetails(&errdetails.ErrorInfo{
 		Reason: c.reason, Domain: errorDomain, Metadata: c.metadata,
@@ -48,6 +48,26 @@ func toStatus(err error) error {
 		st = withDetails
 	}
 	return st.Err()
+}
+
+// toProblem describes err, which did not fail the request it comes with,
+// as toStatus would: its reason code, metadata and message.
+func toProblem(err error) *cagov1.Problem {
+	c := describe(err)
+	return &cagov1.Problem{Reason: c.reason, Metadata: c.metadata, Message: err.Error()}
+}
+
+// describe is how err is reported: its code, reason code and metadata,
+// the path of the field it is about included.
+func describe(err error) classified {
+	c := classify(err)
+	if field := config.FieldOf(err); field != "" {
+		if c.metadata == nil {
+			c.metadata = map[string]string{}
+		}
+		c.metadata["field"] = field
+	}
+	return c
 }
 
 // checkMetadata is a Host Check's details, with its name and reason, so that
@@ -60,34 +80,11 @@ func checkMetadata(check domain.HostCheck) map[string]string {
 	return metadata
 }
 
-func invalid(reason string, metadata map[string]string) classified {
-	return classified{code: codes.InvalidArgument, reason: reason, metadata: metadata}
-}
-
 //nolint:gocyclo // a flat table of error types is the clearest form
 func classify(err error) classified {
 	var (
-		machineName     *domain.MachineNameError
-		identityName    *domain.IdentityNameError
-		snapshotName    *domain.SnapshotNameError
-		toolName        *domain.ToolNameError
-		templateName    *domain.TemplateNameError
-		proxyErr        *domain.ProxyError
-		egressErr       *domain.EgressError
-		guestPath       *domain.GuestPathError
-		hostPath        *domain.HostPathError
-		mountConflict   *domain.MountConflictError
-		envName         *domain.EnvNameError
-		envConflict     *domain.EnvConflictError
-		localeErr       *domain.LocaleError
-		sizeErr         *domain.SizeError
-		portErr         *domain.PortError
-		forwardErr      *domain.PortForwardConflictError
-		resourcesErr    *domain.ResourcesError
-		syncMountErr    *domain.SyncMountError
-		machineErr      *domain.MachineError
-		toolUpdate      *domain.ToolUpdateError
-		headerErr       *config.HeaderError
+		unknownIdentity *domain.UnknownIdentityError
+		notFound        *domain.NotFoundError
 		stateErr        *app.MachineStateError
 		missingSecret   *app.MissingSecretError
 		identityInUse   *app.IdentityInUseError
@@ -99,15 +96,45 @@ func classify(err error) classified {
 		notRunning      *app.NotRunningError
 		readOnlyMount   *app.ReadOnlyMountError
 		offlineTools    *app.OfflineToolsError
-		unknownTool     *domain.UnknownToolError
-		toolVersion     *domain.ToolVersionError
-		toolDef         *domain.ToolDefinitionError
+		storageChange   *app.StorageChangeError
+		storageMove     *domain.StorageMoveError
+		configChanged   *app.ConfigChangedError
+		unreachable     *app.MachineUnreachableError
+		hostKey         *app.HostKeyMismatchError
+		sessionLost     *app.SessionLostError
+		noteLost        *app.SnapshotNoteError
+		nameShared      *domain.SnapshotNameSharedError
 	)
 	switch {
+	case errors.As(err, &noteLost):
+		// First: what it wraps is the store's error, not the request's.
+		return classified{code: codes.Internal, reason: "snapshot-note", metadata: map[string]string{
+			"machine": noteLost.Machine, "snapshot": noteLost.Snapshot,
+		}}
+	case errors.Is(err, errYAMLExclusive):
+		return invalid("yaml-exclusive", nil)
+	case errors.As(err, &unknownIdentity):
+		// not-found, as before: older clients know it by its field.
+		return classified{code: codes.NotFound, reason: "not-found", metadata: map[string]string{
+			"identity": unknownIdentity.Identity.String(),
+		}}
+	case errors.As(err, &notFound):
+		return classified{code: codes.NotFound, reason: "not-found", metadata: map[string]string{
+			"kind": string(notFound.Kind), "name": notFound.Name,
+		}}
 	case errors.Is(err, domain.ErrNotFound):
 		return classified{code: codes.NotFound, reason: "not-found"}
 	case errors.Is(err, domain.ErrExists):
 		return classified{code: codes.AlreadyExists, reason: "already-exists"}
+	case errors.As(err, &configChanged):
+		return classified{code: codes.Aborted, reason: "config-changed", metadata: map[string]string{
+			"kind": string(configChanged.Kind), "name": configChanged.Name,
+		}}
+	case errors.As(err, &nameShared):
+		return classified{code: codes.FailedPrecondition, reason: "snapshot-name-shared", metadata: map[string]string{
+			"machine": nameShared.Machine.String(), "snapshot": nameShared.Snapshot.String(),
+			"count": strconv.Itoa(len(nameShared.IDs)), "ids": strings.Join(nameShared.IDs, ", "),
+		}}
 	case errors.As(err, &stateErr):
 		return classified{
 			code: codes.FailedPrecondition, reason: "machine-state",
@@ -129,6 +156,16 @@ func classify(err error) classified {
 		return classified{code: codes.FailedPrecondition, reason: "read-only-mount", metadata: map[string]string{
 			"machine": readOnlyMount.Machine, "target": readOnlyMount.Target,
 		}}
+	case errors.As(err, &hostKey):
+		return classified{code: codes.FailedPrecondition, reason: "host-key-mismatch", metadata: map[string]string{
+			"machine": hostKey.Machine, "presented": hostKey.Got, "pinned": hostKey.Pinned,
+		}}
+	case errors.As(err, &unreachable):
+		return classified{code: codes.FailedPrecondition, reason: "machine-unreachable", metadata: map[string]string{
+			"machine": unreachable.Machine, "error": unreachable.Err.Error(),
+		}}
+	case errors.As(err, &sessionLost):
+		return classified{code: codes.Aborted, reason: "session-lost", metadata: map[string]string{"machine": sessionLost.Machine}}
 	case errors.As(err, &notRunning):
 		return classified{code: codes.FailedPrecondition, reason: "not-running", metadata: map[string]string{"machine": notRunning.Machine}}
 	case errors.As(err, &offlineTools):
@@ -145,59 +182,29 @@ func classify(err error) classified {
 		return classified{code: codes.FailedPrecondition, reason: "identity-in-use", metadata: map[string]string{
 			"identity": identityInUse.Identity, "machines": strings.Join(identityInUse.Machines, ","),
 		}}
-	case errors.As(err, &machineName):
-		return invalid("machine-name/"+string(machineName.Reason), nil)
-	case errors.As(err, &identityName):
-		return invalid("identity-name/"+string(identityName.Reason), nil)
-	case errors.As(err, &snapshotName):
-		return invalid("snapshot-name/"+string(snapshotName.Reason), nil)
-	case errors.As(err, &toolName):
-		return invalid("tool-name", nil)
-	case errors.As(err, &templateName):
-		return invalid("template-name", nil)
-	case errors.As(err, &proxyErr):
-		return invalid("proxy/"+string(proxyErr.Reason), nil)
-	case errors.As(err, &egressErr):
-		return invalid("egress/"+string(egressErr.Reason), nil)
-	case errors.As(err, &guestPath):
-		return invalid("guest-path/"+string(guestPath.Reason), nil)
-	case errors.As(err, &hostPath):
-		return invalid("host-path/"+string(hostPath.Reason), nil)
-	case errors.As(err, &mountConflict):
-		return invalid("mount/"+string(mountConflict.Reason), map[string]string{
-			"target": mountConflict.Target.String(), "other": mountConflict.Other.String(),
+	case errors.As(err, &storageMove):
+		metadata := map[string]string{"storage": storageMove.Storage.String(), "target": storageMove.Target.String()}
+		switch storageMove.Reason {
+		case domain.StorageMoveOccupied:
+			metadata["occupied"] = storageMove.Occupied.String()
+		case domain.StorageMoveNoSpace:
+			metadata["needed"] = domain.ByteText(storageMove.Needed)
+			metadata["free"] = domain.ByteText(storageMove.Free)
+		}
+		return invalid(string(storageMove.Reason), metadata)
+	case errors.As(err, &storageChange):
+		return invalid("storage-change", map[string]string{
+			"field": "storage", "storage": storageChange.Storage.String(), "asked": storageChange.Asked.String(),
 		})
-	case errors.As(err, &envName):
-		return invalid("env-name", map[string]string{"name": envName.Input})
-	case errors.As(err, &envConflict):
-		return invalid("env-conflict", map[string]string{"name": envConflict.Name})
-	case errors.As(err, &localeErr):
-		return invalid("locale/"+localeErr.What, nil)
-	case errors.As(err, &sizeErr):
-		return invalid("size", nil)
-	case errors.As(err, &portErr):
-		return invalid("port", nil)
-	case errors.As(err, &forwardErr):
-		return invalid("port-forward-conflict", nil)
-	case errors.As(err, &resourcesErr):
-		return invalid("resources", nil)
-	case errors.As(err, &syncMountErr):
-		return invalid("sync-mount", map[string]string{"target": syncMountErr.Target.String()})
-	case errors.As(err, &machineErr):
-		return invalid("machine", nil)
-	case errors.As(err, &unknownTool):
-		return invalid("unknown-tool", map[string]string{"tool": unknownTool.Name})
-	case errors.As(err, &toolVersion):
-		return invalid("tool-version", map[string]string{"tool": toolVersion.Tool, "version": toolVersion.Version})
-	case errors.As(err, &toolDef):
-		return invalid("tool-definition", map[string]string{"tool": toolDef.Tool})
-	case errors.As(err, &toolUpdate):
-		return invalid("tool-update", map[string]string{"tool": toolUpdate.Tool})
-	case errors.As(err, &headerErr):
-		return invalid("config-header", nil)
-	case errors.Is(err, config.ErrSyntax):
-		return invalid("config-syntax", nil)
-	default:
-		return classified{code: codes.Internal, reason: "internal"}
 	}
+	// An invalid configuration or value, as the configuration format and
+	// the domain report it.
+	if reason, metadata := config.Reason(err); reason != "" {
+		return invalid(reason, metadata)
+	}
+	return classified{code: codes.Internal, reason: "internal"}
+}
+
+func invalid(reason string, metadata map[string]string) classified {
+	return classified{code: codes.InvalidArgument, reason: reason, metadata: metadata}
 }

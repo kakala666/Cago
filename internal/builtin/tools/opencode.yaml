@@ -1,7 +1,9 @@
 apiVersion: cago/v1
 kind: Tool
 name: opencode
-description: opencode, installed with npm into ~
+description:
+  en: "opencode, installed with npm into ~"
+  zh: "opencode，用 npm 装在 ~ 下"
 needsNetwork: true
 requires: [node]
 script: |

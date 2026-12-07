@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"sync"
 
 	"github.com/google/yamlfmt"
 	"github.com/google/yamlfmt/formatters/basic"
@@ -18,8 +19,16 @@ import (
 	logging "gopkg.in/op/go-logging.v1"
 )
 
+// globalMu (Cago) serializes the use of yqlib's global state: the logging
+// backend that each call replaces (and EvaluateExpressionWithEncoder then
+// reads), the expression parser and the security preferences. cagod calls
+// these concurrently, e.g. store.Inspect for several instances at once.
+var globalMu sync.Mutex
+
 // ValidateContent decodes the content yaml, to check it for syntax errors.
 func ValidateContent(content []byte) error {
+	globalMu.Lock() // (Cago)
+	defer globalMu.Unlock()
 	memory := logging.NewMemoryBackend(0)
 	backend := logging.AddModuleLevel(memory)
 	logging.SetBackend(backend)
@@ -45,6 +54,8 @@ func EvaluateExpressionWithEncoder(expression, content string, encoder yqlib.Enc
 		return content, nil
 	}
 	logrus.Debugf("Evaluating yq expression: %#q", expression)
+	globalMu.Lock() // (Cago)
+	defer globalMu.Unlock()
 	memory := logging.NewMemoryBackend(0)
 	backend := logging.AddModuleLevel(memory)
 	logging.SetBackend(backend)

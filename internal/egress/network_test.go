@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"strconv"
@@ -25,6 +26,8 @@ import (
 	"gvisor.dev/gvisor/pkg/tcpip/network/arp"
 	"gvisor.dev/gvisor/pkg/tcpip/network/ipv4"
 	"gvisor.dev/gvisor/pkg/tcpip/stack"
+	"gvisor.dev/gvisor/pkg/tcpip/transport/icmp"
+	"gvisor.dev/gvisor/pkg/tcpip/transport/raw"
 	"gvisor.dev/gvisor/pkg/tcpip/transport/tcp"
 	"gvisor.dev/gvisor/pkg/tcpip/transport/udp"
 
@@ -74,7 +77,8 @@ func guest(t *testing.T, conn net.Conn) *stack.Stack {
 	ch := channel.New(256, 1500, tcpip.LinkAddress(mac))
 	s := stack.New(stack.Options{
 		NetworkProtocols:   []stack.NetworkProtocolFactory{ipv4.NewProtocol, arp.NewProtocol},
-		TransportProtocols: []stack.TransportProtocolFactory{tcp.NewProtocol, udp.NewProtocol},
+		TransportProtocols: []stack.TransportProtocolFactory{tcp.NewProtocol, udp.NewProtocol, icmp.NewProtocol4},
+		RawFactory:         raw.EndpointFactory{}, // to see the ICMP errors the network sends
 	})
 	t.Cleanup(func() { s.Close(); conn.Close() })
 	nicErr := s.CreateNIC(1, ethernet.New(ch))
@@ -130,13 +134,20 @@ func attachMode(t *testing.T, mode domain.EgressMode, d egress.Dialer) (*egress.
 
 func attachConfig(t *testing.T, cfg egress.Config) (*egress.Network, *stack.Stack) {
 	t.Helper()
+	return attachThrough(t, cfg, func(c net.Conn) net.Conn { return c })
+}
+
+// attachThrough is attachConfig with the guest's end of QEMU's connection
+// passed through wrap.
+func attachThrough(t *testing.T, cfg egress.Config, wrap func(net.Conn) net.Conn) (*egress.Network, *stack.Stack) {
+	t.Helper()
 	cfg.GuestMAC = guestMAC
 	n, err := egress.New(cfg)
 	assert.NilError(t, err)
 	t.Cleanup(func() { n.Close() })
 	host, inGuest := net.Pipe()
 	go func() { _ = n.AcceptQEMU(t.Context(), host) }()
-	return n, guest(t, inGuest)
+	return n, guest(t, wrap(inGuest))
 }
 
 func dialFromGuest(t *testing.T, s *stack.Stack, addr string) (net.Conn, error) {
@@ -268,41 +279,65 @@ func TestDNSOutsideDirectModeNeverAsksTheHost(t *testing.T) {
 // UDP follows Host Access like TCP.
 func TestUDPOnlyInTheDirectMode(t *testing.T) {
 	t.Parallel()
-	port := udpEchoServer(t)
 	for mode, wantReply := range map[domain.EgressMode]bool{
 		domain.EgressDirect: true, domain.EgressProxy: false, domain.EgressOffline: false,
 	} {
 		t.Run(string(mode), func(t *testing.T) {
 			t.Parallel()
-			_, g := attachConfig(t, egress.Config{Mode: mode, Dialer: &dialRecorder{}, HostPorts: []uint16{port}})
-			assert.Equal(t, udpEchoes(t, g, port), wantReply)
+			port, host := udpEchoServer(t)
+			n, g := attachConfig(t, egress.Config{Mode: mode, Dialer: &dialRecorder{}, HostPorts: []uint16{port}})
+			echoed, how := udpEchoes(t, g, port)
+			assert.Equal(t, echoed, wantReply, "%s; %s; %s", how, host(), pathStats(n, g))
 		})
 	}
 	t.Run("a host port not given", func(t *testing.T) {
 		t.Parallel()
-		_, g := attachConfig(t, egress.Config{Mode: domain.EgressDirect, Dialer: &dialRecorder{}})
-		assert.Assert(t, !udpEchoes(t, g, port))
+		port, host := udpEchoServer(t)
+		n, g := attachConfig(t, egress.Config{Mode: domain.EgressDirect, Dialer: &dialRecorder{}})
+		echoed, how := udpEchoes(t, g, port)
+		assert.Assert(t, !echoed, "%s; %s; %s", how, host(), pathStats(n, g))
 	})
 }
 
+// pathStats describes where datagrams went between the network and the
+// guest, so that a lost echo says where it was lost.
+func pathStats(n *egress.Network, g *stack.Stack) string {
+	e, m := n.StackForTest().Stats(), g.Stats()
+	return fmt.Sprintf("network: udp received %d, ip sent %d send errors %d, frames sent %d, arp requests sent %d replies received %d, "+
+		"unreachable neighbor lookups %d; "+
+		"guest: udp received %d unknown port %d checksum errors %d buffer errors %d malformed %d, ip received %d invalid destination %d, arp replies sent %d; "+
+		"forwarders: %+v",
+		e.UDP.PacketsReceived.Value(), e.IP.PacketsSent.Value(), e.IP.OutgoingPacketErrors.Value(), e.NICs.Tx.Packets.Value(),
+		e.ARP.OutgoingRequestsSent.Value(), e.ARP.RepliesReceived.Value(),
+		e.NICs.Neighbor.UnreachableEntryLookups.Value(),
+		m.UDP.PacketsReceived.Value(), m.UDP.UnknownPortErrors.Value(), m.UDP.ChecksumErrors.Value(), m.UDP.ReceiveBufferErrors.Value(),
+		m.UDP.MalformedPacketsReceived.Value(), m.IP.PacketsReceived.Value(), m.IP.InvalidDestinationAddressesReceived.Value(),
+		m.ARP.OutgoingRepliesSent.Value(), n.ForwarderStatsForTest())
+}
+
 // udpEchoes sends datagrams to the host's port for 2 seconds and says whether
-// one came back. It sends more than one: UDP may drop a datagram, as the first
-// one can be while a slow runner sets the forwarding up.
-func udpEchoes(t *testing.T, g *stack.Stack, port uint16) bool {
+// one came back, and how it ended. It sends more than one: UDP may drop a
+// datagram, as the first one can be while a slow runner sets the forwarding
+// up.
+func udpEchoes(t *testing.T, g *stack.Stack, port uint16) (echoed bool, how string) {
 	t.Helper()
 	c, err := gonet.DialUDP(g, nil, &tcpip.FullAddress{NIC: 1, Addr: tcpip.AddrFrom4Slice(net.ParseIP(egress.GatewayIP).To4()), Port: port}, ipv4.ProtocolNumber)
 	assert.NilError(t, err)
 	defer c.Close()
-	for end := time.Now().Add(2 * time.Second); time.Now().Before(end); {
+	start := time.Now()
+	sent := 0
+	for end := start.Add(2 * time.Second); time.Now().Before(end); {
 		if _, err = c.Write([]byte("ping")); err != nil {
-			return false // refused: the stack answered an earlier datagram with port unreachable
+			// The stack answered an earlier datagram with port unreachable.
+			return false, fmt.Sprintf("refused after %d sent in %v: %v", sent, time.Since(start), err)
 		}
+		sent++
 		assert.NilError(t, c.SetReadDeadline(time.Now().Add(250*time.Millisecond)))
 		if _, err = c.Read(make([]byte, 16)); err == nil {
-			return true
+			return true, fmt.Sprintf("echoed after %d sent in %v", sent, time.Since(start))
 		}
 	}
-	return false
+	return false, fmt.Sprintf("no echo to %d sent in %v", sent, time.Since(start))
 }
 
 var fakeRange = func() *net.IPNet {
@@ -310,12 +345,19 @@ var fakeRange = func() *net.IPNet {
 	return n
 }()
 
-func udpEchoServer(t *testing.T) uint16 {
+// udpEchoServer echoes datagrams on a host port. host describes what it saw:
+// how many datagrams arrived, from how many addresses (one per forwarding
+// socket the network opened), and how many echoes it sent.
+func udpEchoServer(t *testing.T) (port uint16, host func() string) {
 	t.Helper()
 	var lc net.ListenConfig
 	pc, err := lc.ListenPacket(t.Context(), "udp", "127.0.0.1:0")
 	assert.NilError(t, err)
 	t.Cleanup(func() { pc.Close() })
+	var mu sync.Mutex
+	var arrived, echoed int
+	from := map[string]bool{}
+	var writeErr error
 	go func() {
 		buf := make([]byte, 1500)
 		for {
@@ -323,10 +365,23 @@ func udpEchoServer(t *testing.T) uint16 {
 			if err != nil {
 				return
 			}
-			_, _ = pc.WriteTo(buf[:n], addr)
+			_, err = pc.WriteTo(buf[:n], addr)
+			mu.Lock()
+			arrived++
+			from[addr.String()] = true
+			if err == nil {
+				echoed++
+			} else {
+				writeErr = err
+			}
+			mu.Unlock()
 		}
 	}()
-	return uint16(pc.LocalAddr().(*net.UDPAddr).Port)
+	return uint16(pc.LocalAddr().(*net.UDPAddr).Port), func() string {
+		mu.Lock()
+		defer mu.Unlock()
+		return fmt.Sprintf("%d reached the host from %d addresses, %d echoed (last error %v)", arrived, len(from), echoed, writeErr)
+	}
 }
 
 func query(t *testing.T, g *stack.Stack, name string, qtype uint16) *dns.Msg {

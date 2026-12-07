@@ -26,6 +26,9 @@ func must[T any](v T, err error) T {
 	return v
 }
 
+// created is the error of a Store's Create method, without the version.
+func created(_ string, err error) error { return err }
+
 type harness struct {
 	svc     *app.Service
 	runtime *fake.Runtime
@@ -107,7 +110,7 @@ func createIdentity(t *testing.T, h harness) {
 			}},
 		},
 	}
-	assert.NilError(t, h.store.CreateIdentity(id))
+	assert.NilError(t, created(h.store.CreateIdentity(id, nil)))
 }
 
 func TestStartMachine_AssemblesTheFullSpec(t *testing.T) {
@@ -141,8 +144,9 @@ func startWith(t *testing.T, h harness, edit func(*domain.Machine)) (app.Machine
 	t.Helper()
 	m := must(h.svc.CreateMachine(t.Context(), app.CreateMachineRequest{Name: "work"}))
 	edit(&m)
-	assert.NilError(t, h.store.SaveMachine(m))
-	err := h.svc.StartMachine(t.Context(), "work")
+	_, err := h.store.SaveMachine(m, nil)
+	assert.NilError(t, err)
+	err = h.svc.StartMachine(t.Context(), "work")
 	return h.runtime.LastSpec(m.Name), err
 }
 
@@ -177,7 +181,7 @@ func TestStartMachine_TurnsShortcutsIntoScriptsAndTools(t *testing.T) {
 		Name: must(domain.ParseIdentityName("work")),
 		Git:  domain.GitConfig{UserName: "Ann", Email: "ann@example.com"},
 	}
-	assert.NilError(t, h.store.CreateIdentity(id))
+	assert.NilError(t, created(h.store.CreateIdentity(id, nil)))
 	spec, err := startWith(t, h, func(m *domain.Machine) {
 		m.Identity = &id.Name
 		m.DefaultTools = false
@@ -238,6 +242,16 @@ func TestStartMachine_AnOfflineMachineCannotDownloadTools(t *testing.T) {
 		assert.Assert(t, errors.As(err, &toolsErr), "%s: got %v", want, err)
 		assert.Equal(t, strings.Join(toolsErr.Tools, ", "), want)
 	}
+
+	// The image holds the built-in git, not the user's own.
+	h := newHarness(t)
+	assert.NilError(t, os.MkdirAll(filepath.Join(h.dataDir, "tools"), 0o755))
+	assert.NilError(t, os.WriteFile(filepath.Join(h.dataDir, "tools", "git.yaml"), []byte(
+		"apiVersion: cago/v1\nkind: Tool\nname: git\ndefault: true\nasRoot: true\nneedsNetwork: true\nscript: build git\n"), 0o644))
+	_, err = startWith(t, h, offline)
+	var toolsErr *app.OfflineToolsError
+	assert.Assert(t, errors.As(err, &toolsErr), "got %v", err)
+	assert.DeepEqual(t, toolsErr.Tools, []string{"git"})
 }
 
 // The Identity's SSH keys (or its use of the host's agent) reach the runtime,
@@ -246,10 +260,10 @@ func TestStartMachine_PassesTheIdentitysSSHConfig(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
 	key := must(domain.ParseHostPath(`C:\Users\me\.ssh\id_ed25519`))
-	assert.NilError(t, h.store.CreateIdentity(domain.Identity{
+	assert.NilError(t, created(h.store.CreateIdentity(domain.Identity{
 		Name: must(domain.ParseIdentityName("git")),
 		SSH:  domain.SSHConfig{Keys: []domain.HostPath{key}},
-	}))
+	}, nil)))
 	m := must(h.svc.CreateMachine(t.Context(), app.CreateMachineRequest{Name: "work", Identity: "git"}))
 	plain := must(h.svc.CreateMachine(t.Context(), app.CreateMachineRequest{Name: "plain"}))
 
@@ -379,6 +393,117 @@ func TestListMachines_IncludesStatus(t *testing.T) {
 	assert.DeepEqual(t, got, []string{"alpha=not-created", "beta=running"})
 }
 
+// Each Machine is listed with the Tools it gets at start, so a client can
+// find the Machines with a Tool.
+func TestListMachines_IncludesTools(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t) // the host's language is Chinese
+	must(h.svc.CreateMachine(t.Context(), app.CreateMachineRequest{Name: "work"}))
+	assert.NilError(t, h.svc.UpdateMachine(t.Context(), "work", func(m *domain.Machine) error {
+		m.Tools = []domain.ToolSelection{{Name: must(domain.ParseToolName("claude-code"))}}
+		return nil
+	}))
+
+	list, _, err := h.svc.ListMachines(t.Context())
+
+	assert.NilError(t, err)
+	assert.Equal(t, len(list), 1)
+	assert.DeepEqual(t, list[0].Tools, []string{"cjk-fonts", "git", "node", "claude-code"})
+}
+
+// statusOf is the named Machine's status as ListMachines lists it.
+func statusOf(t *testing.T, svc *app.Service, name string) app.Status {
+	t.Helper()
+	list, _, err := svc.ListMachines(t.Context())
+	assert.NilError(t, err)
+	for _, s := range list {
+		if s.Machine.Name.String() == name {
+			return s.Status
+		}
+	}
+	assert.Assert(t, false, "%s is not listed", name)
+	return ""
+}
+
+// While a Machine starts or stops, the Runtime may see it half up or half
+// down (Lima reports it broken): ListMachines says what is going on instead.
+func TestListMachines_ReportsAStartOrStopInProgress(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	ctx := t.Context()
+	must(h.svc.CreateMachine(ctx, app.CreateMachineRequest{Name: "work"}))
+	var during app.Status
+	h.runtime.Meanwhile(func() { during = statusOf(t, h.svc, "work") })
+
+	assert.NilError(t, h.svc.StartMachine(ctx, "work"))
+	assert.Equal(t, during, app.StatusStarting)
+	assert.Equal(t, statusOf(t, h.svc, "work"), app.StatusRunning)
+
+	assert.NilError(t, h.svc.StopMachine(ctx, "work"))
+	assert.Equal(t, during, app.StatusStopping)
+	assert.Equal(t, statusOf(t, h.svc, "work"), app.StatusStopped)
+
+	h.runtime.Meanwhile(nil)
+	assert.NilError(t, h.svc.StartMachine(ctx, "work"))
+	h.runtime.Meanwhile(func() { during = statusOf(t, h.svc, "work") })
+	assert.NilError(t, h.svc.DeleteMachine(ctx, "work"))
+	assert.Equal(t, during, app.StatusStopping, "a delete stops a running Machine first")
+}
+
+func TestListMachines_AFailedStartIsNoLongerInProgress(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	ctx := t.Context()
+	must(h.svc.CreateMachine(ctx, app.CreateMachineRequest{Name: "work"}))
+	var during app.Status
+	h.runtime.Meanwhile(func() { during = statusOf(t, h.svc, "work") })
+	h.runtime.FailStart(errors.New("qemu exited"))
+
+	assert.ErrorContains(t, h.svc.StartMachine(ctx, "work"), "qemu exited")
+
+	assert.Equal(t, during, app.StatusStarting)
+	assert.Equal(t, statusOf(t, h.svc, "work"), app.StatusNotCreated)
+}
+
+func TestListMachines_AStartThatPanicsIsNoLongerInProgress(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	ctx := t.Context()
+	must(h.svc.CreateMachine(ctx, app.CreateMachineRequest{Name: "work"}))
+	h.runtime.Meanwhile(func() { panic("runtime bug") })
+
+	func() {
+		defer func() { assert.Equal(t, recover(), "runtime bug") }()
+		_ = h.svc.StartMachine(ctx, "work")
+	}()
+
+	h.runtime.Meanwhile(nil)
+	assert.Equal(t, statusOf(t, h.svc, "work"), app.StatusNotCreated)
+}
+
+// Two starts of one Machine may overlap (the Runtime runs them one after
+// the other): it is starting until both have ended.
+func TestListMachines_OverlappingStartsEndTogether(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	ctx := t.Context()
+	must(h.svc.CreateMachine(ctx, app.CreateMachineRequest{Name: "work"}))
+	inner := make(chan app.Status, 1)
+	first := true
+	h.runtime.Meanwhile(func() {
+		if first {
+			first = false
+			assert.NilError(t, h.svc.StartMachine(ctx, "work"))
+			inner <- statusOf(t, h.svc, "work")
+		}
+	})
+
+	assert.NilError(t, h.svc.StartMachine(ctx, "work"))
+
+	assert.Equal(t, <-inner, app.StatusStarting, "the first start has not ended yet")
+	assert.Equal(t, statusOf(t, h.svc, "work"), app.StatusRunning)
+}
+
 // The download cache keeps only what new Machines would download: both
 // kinds of image, from the mirrors and from their own location.
 func TestPruneImages_KeepsWhatNewMachinesWouldDownload(t *testing.T) {
@@ -413,8 +538,13 @@ func TestMoveStorage(t *testing.T) {
 	assert.DeepEqual(t, h.runtime.Moves(), [][2]string{{h.dataDir, big}, {big, h.dataDir}})
 	assert.Equal(t, must(h.store.LoadSettings()).Storage, domain.HostPath{})
 
-	// Where it already is: nothing to do.
-	assert.NilError(t, h.svc.MoveStorage(t.Context(), h.dataDir))
+	// Where it already is, or inside it: refused.
+	var moveErr *domain.StorageMoveError
+	assert.Assert(t, errors.As(h.svc.MoveStorage(t.Context(), h.dataDir), &moveErr))
+	assert.Equal(t, moveErr.Reason, domain.StorageMoveSame)
+	assert.Assert(t, errors.As(h.svc.MoveStorage(t.Context(), filepath.Join(h.dataDir, "lima", "x")), &moveErr))
+	assert.Equal(t, moveErr.Reason, domain.StorageMoveInside)
+	assert.Equal(t, moveErr.Storage.String(), h.dataDir)
 	assert.Equal(t, len(h.runtime.Moves()), 2)
 
 	var pathErr *domain.HostPathError
@@ -432,5 +562,26 @@ func TestMoveStorage_RefusesWhileMachinesRun(t *testing.T) {
 	var running *app.MachinesRunningError
 	assert.Assert(t, errors.As(err, &running), "got %v", err)
 	assert.DeepEqual(t, running.Machines, []string{"work"})
+	assert.Equal(t, len(h.runtime.Moves()), 0)
+}
+
+// A Machine starting or stopping holds its disk as one running does.
+func TestMoveStorage_RefusesWhileMachinesStartOrStop(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	must(h.svc.CreateMachine(t.Context(), app.CreateMachineRequest{Name: "work"}))
+	to := filepath.Join(t.TempDir(), "CagoData")
+	var errs []error
+	h.runtime.Meanwhile(func() { errs = append(errs, h.svc.MoveStorage(t.Context(), to)) })
+
+	assert.NilError(t, h.svc.StartMachine(t.Context(), "work"))
+	assert.NilError(t, h.svc.StopMachine(t.Context(), "work"))
+
+	assert.Equal(t, len(errs), 2)
+	for i, want := range []app.Status{app.StatusStarting, app.StatusStopping} {
+		busy, ok := errors.AsType[*app.MachinesRunningError](errs[i])
+		assert.Assert(t, ok, "while %s: got %v", want, errs[i])
+		assert.DeepEqual(t, busy.Machines, []string{"work"})
+	}
 	assert.Equal(t, len(h.runtime.Moves()), 0)
 }

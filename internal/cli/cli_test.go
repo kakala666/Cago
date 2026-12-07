@@ -6,28 +6,25 @@ package cli_test
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
-	"net"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
 
-	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials/insecure"
-	"google.golang.org/grpc/test/bufconn"
 	"gotest.tools/v3/assert"
 
 	cagov1 "github.com/kakala666/cago/api/gen/cago/v1"
 	"github.com/kakala666/cago/internal/app"
 	"github.com/kakala666/cago/internal/app/apptest"
+	"github.com/kakala666/cago/internal/cagodtest"
 	"github.com/kakala666/cago/internal/cli"
 	"github.com/kakala666/cago/internal/domain"
 	"github.com/kakala666/cago/internal/i18n"
 	"github.com/kakala666/cago/internal/runtime/fake"
-	"github.com/kakala666/cago/internal/server"
-	"github.com/kakala666/cago/internal/store"
 )
 
 type rig struct {
@@ -36,6 +33,14 @@ type rig struct {
 	secrets *apptest.Secrets
 	tty     bool // stdout is a terminal
 	errTTY  bool // stderr is a terminal
+	// terminal, if set, is stdin's terminal; term is TERM.
+	terminal cli.Terminal
+	term     string
+	// whileEditing, if set, runs while the editor has the file open.
+	whileEditing func(path string)
+	// edit, if set, is the user's edit of the file; otherwise they change
+	// "cpus: 4" to "cpus: 2".
+	edit func(doc string) string
 }
 
 func newRig(t *testing.T) rig {
@@ -45,24 +50,8 @@ func newRig(t *testing.T) rig {
 
 func newRigOn(t *testing.T, host apptest.Host) rig {
 	t.Helper()
-	st, err := store.Open(t.TempDir())
-	assert.NilError(t, err)
-	rt := fake.New()
-	secrets := apptest.NewSecrets()
-	svc := app.New(app.Deps{
-		Store: st, Runtime: rt, Secrets: secrets, Images: apptest.Image{}, Host: host, Catalog: apptest.Catalog{},
-	})
-	lis := bufconn.Listen(1 << 20)
-	srv := grpc.NewServer()
-	cagov1.RegisterCagoServiceServer(srv, server.New(svc, server.Versions{Cago: "1.2.3", Lima: "2.0.0"}))
-	go func() { _ = srv.Serve(lis) }()
-	t.Cleanup(srv.Stop)
-	conn, err := grpc.NewClient("passthrough:///bufconn",
-		grpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) { return lis.DialContext(ctx) }),
-		grpc.WithTransportCredentials(insecure.NewCredentials()))
-	assert.NilError(t, err)
-	t.Cleanup(func() { conn.Close() })
-	return rig{client: cagov1.NewCagoServiceClient(conn), runtime: rt, secrets: secrets}
+	d := cagodtest.New(t, cagodtest.Options{Host: host})
+	return rig{client: d.Client, runtime: d.Runtime, secrets: d.Secrets}
 }
 
 type result struct {
@@ -83,13 +72,21 @@ func (r rig) run(t *testing.T, stdin string, lang i18n.Lang, args ...string) res
 		Lang:           lang,
 		StdoutTerminal: r.tty,
 		StderrTerminal: r.errTTY,
+		Terminal:       r.terminal,
+		Term:           r.term,
 		Connect: func(context.Context) (cagov1.CagoServiceClient, func(), error) {
 			return r.client, func() {}, nil
 		},
 		Edit: func(path string) error {
+			if r.whileEditing != nil {
+				r.whileEditing(path)
+			}
 			data, err := os.ReadFile(path)
 			if err != nil {
 				return err
+			}
+			if r.edit != nil {
+				return os.WriteFile(path, []byte(r.edit(string(data))), 0o600)
 			}
 			return os.WriteFile(path, bytes.Replace(data, []byte("cpus: 4"), []byte("cpus: 2"), 1), 0o600)
 		},
@@ -109,11 +106,47 @@ func TestCreateAndList(t *testing.T) {
 	assert.Equal(t, res.code, 0, res.stderr)
 	assert.Assert(t, strings.Contains(res.stdout, "NAME"), res.stdout)
 	assert.Assert(t, strings.Contains(res.stdout, "work"), res.stdout)
-	assert.Assert(t, strings.Contains(res.stdout, "not created"), res.stdout)
+	assert.Assert(t, strings.Contains(res.stdout, "never started"), res.stdout)
 
 	res = r.run(t, "", i18n.Chinese, "ls")
 	assert.Assert(t, strings.Contains(res.stdout, "名称"), res.stdout)
-	assert.Assert(t, strings.Contains(res.stdout, "未创建"), res.stdout)
+	assert.Assert(t, strings.Contains(res.stdout, "从未启动"), res.stdout)
+}
+
+func TestListWhileStartingAndStopping(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	assert.Equal(t, r.run(t, "", i18n.English, "create", "work").code, 0)
+	var english, chinese string
+	r.runtime.Meanwhile(func() {
+		english = r.run(t, "", i18n.English, "ls").stdout
+		chinese = r.run(t, "", i18n.Chinese, "ls").stdout
+	})
+
+	assert.Equal(t, r.run(t, "", i18n.English, "start", "work").code, 0)
+	assert.Assert(t, strings.Contains(english, "starting"), english)
+	assert.Assert(t, strings.Contains(chinese, "启动中"), chinese)
+
+	assert.Equal(t, r.run(t, "", i18n.English, "stop", "work").code, 0)
+	assert.Assert(t, strings.Contains(english, "stopping"), english)
+	assert.Assert(t, strings.Contains(chinese, "停止中"), chinese)
+}
+
+func TestCatalogDescriptionsInTheLanguage(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+
+	res := r.run(t, "", i18n.English, "tool", "ls")
+	assert.Equal(t, res.code, 0, res.stderr)
+	assert.Assert(t, strings.Contains(res.stdout, "CJK fonts"), res.stdout)
+	res = r.run(t, "", i18n.Chinese, "tool", "ls")
+	assert.Assert(t, strings.Contains(res.stdout, "中日韩字体"), res.stdout)
+
+	res = r.run(t, "", i18n.English, "template", "ls")
+	assert.Equal(t, res.code, 0, res.stderr)
+	assert.Assert(t, strings.Contains(res.stdout, "Claude Code development"), res.stdout)
+	res = r.run(t, "", i18n.Chinese, "template", "ls")
+	assert.Assert(t, strings.Contains(res.stdout, "Claude Code 开发环境"), res.stdout)
 }
 
 func TestMachineFirstExec(t *testing.T) {
@@ -136,6 +169,13 @@ func TestMachineFirstExec(t *testing.T) {
 	res = r.run(t, "", i18n.English, "run", "work", "--", "ls", "-la")
 	assert.Equal(t, res.code, 5)
 	assert.Equal(t, res.stdout, "ls -la:")
+
+	res = r.run(t, "", i18n.English, "work", "--", "ls", "-la")
+	assert.Equal(t, res.code, 5)
+	assert.Equal(t, res.stdout, "ls -la:", "a leading -- only separates, as in cago run")
+
+	res = r.run(t, "", i18n.English, "work", "echo", "--", "x")
+	assert.Equal(t, res.stdout, "echo -- x:", "a later -- is the command's")
 }
 
 func TestUnknownMachineIsALocalizedError(t *testing.T) {
@@ -143,10 +183,10 @@ func TestUnknownMachineIsALocalizedError(t *testing.T) {
 	r := newRig(t)
 	res := r.run(t, "", i18n.English, "ghost", "true")
 	assert.Equal(t, res.code, 1)
-	assert.Assert(t, strings.Contains(res.stderr, "does not exist"), res.stderr)
+	assert.Equal(t, res.stderr, "Machine ghost does not exist.\n")
 
 	res = r.run(t, "", i18n.Chinese, "ghost", "true")
-	assert.Assert(t, strings.Contains(res.stderr, "不存在"), res.stderr)
+	assert.Equal(t, res.stderr, "机器 ghost 不存在。\n")
 
 	res = r.run(t, "", i18n.Chinese, "create", "ls")
 	assert.Equal(t, res.code, 1)
@@ -227,6 +267,30 @@ func TestStorageMove(t *testing.T) {
 	res = r.run(t, "", i18n.English, "storage", "move", big)
 	assert.Equal(t, res.code, 0, res.stderr)
 	assert.Assert(t, strings.Contains(res.stdout, "Moved the images and machine disks to "+big), res.stdout)
+
+	// Where it is now, or inside it: refused.
+	res = r.run(t, "", i18n.English, "storage", "move", big)
+	assert.Equal(t, res.code, 1)
+	assert.Assert(t, strings.Contains(res.stderr, "The storage is already in "+big+"."), res.stderr)
+	inside := filepath.Join(big, "lima", "x")
+	res = r.run(t, "", i18n.English, "storage", "move", inside)
+	assert.Equal(t, res.code, 1)
+	assert.Assert(t, strings.Contains(res.stderr,
+		inside+" is inside the storage's folder "+big+": choose a folder outside it."), res.stderr)
+	res = r.run(t, "", i18n.Chinese, "storage", "move", inside)
+	assert.Assert(t, strings.Contains(res.stderr, inside+" 在存放位置的文件夹 "+big+" 里面：请选择它外面的文件夹。"), res.stderr)
+
+	// A folder already holding a storage's lima or images: said as the
+	// UI's check before the move says it.
+	taken := t.TempDir()
+	occupied, err := domain.ParseHostPath(filepath.Join(taken, "images"))
+	assert.NilError(t, err)
+	r.runtime.FailMoveStorage(&domain.StorageMoveError{Reason: domain.StorageMoveOccupied, Occupied: occupied})
+	res = r.run(t, "", i18n.Chinese, "storage", "move", taken)
+	assert.Equal(t, res.code, 1)
+	assert.Equal(t, res.stderr, filepath.Join(taken, "images")+" 已经存在：请选择不含 lima 和 images 的文件夹。\n")
+	res = r.run(t, "", i18n.English, "storage", "move", taken)
+	assert.Equal(t, res.stderr, filepath.Join(taken, "images")+" already exists: choose a folder without lima or images in it.\n")
 }
 
 func TestMountSync(t *testing.T) {
@@ -280,7 +344,7 @@ func TestProxyPassword(t *testing.T) {
 
 	cfg, err := r.client.GetMachineConfig(t.Context(), &cagov1.GetMachineConfigRequest{Name: "work"})
 	assert.NilError(t, err)
-	doc := strings.Replace(cfg.GetYaml(), "  mode: direct", "  mode: proxy\n  proxy: http://alice@proxy.example:3128", 1)
+	doc := cfg.GetYaml() + "egress:\n  mode: proxy\n  proxy: http://alice@proxy.example:3128\n"
 	_, err = r.client.ApplyMachineConfig(t.Context(), &cagov1.ApplyMachineConfigRequest{Yaml: doc})
 	assert.NilError(t, err)
 
@@ -295,6 +359,65 @@ func TestProxyPassword(t *testing.T) {
 
 	res = r.run(t, "", i18n.English, "secret", "set", "--proxy", "--identity", "work")
 	assert.Equal(t, res.code, 2, "--proxy and --identity exclude each other: %s", res.stderr)
+}
+
+func TestIdentityList_ShowsTheDescription(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	assert.Equal(t, r.run(t, "", i18n.English, "identity", "create", "work").code, 0)
+	assert.Equal(t, r.run(t, "", i18n.English, "identity", "create", "home").code, 0)
+	_, err := r.client.ApplyIdentityConfig(t.Context(), &cagov1.ApplyIdentityConfigRequest{
+		Yaml: "apiVersion: cago/v1\nkind: Identity\nname: work\ndescription: Company account\nsecrets: [GH_TOKEN]\n",
+	})
+	assert.NilError(t, err)
+
+	res := r.run(t, "", i18n.English, "identity", "ls")
+
+	assert.Equal(t, res.code, 0, res.stderr)
+	assert.Equal(t, res.stdout, ""+
+		"NAME  DESCRIPTION      SECRETS   MOUNTS\n"+
+		"home  -                -         0\n"+
+		"work  Company account  GH_TOKEN  0\n")
+
+	res = r.run(t, "", i18n.Chinese, "identity", "ls")
+	header, _, _ := strings.Cut(res.stdout, "\n")
+	assert.DeepEqual(t, strings.Fields(header), []string{"名称", "说明", "机密", "挂载"})
+}
+
+func TestTables_AlignChineseByDisplayWidth(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	assert.Equal(t, r.run(t, "", i18n.English, "identity", "create", "work").code, 0)
+	assert.Equal(t, r.run(t, "", i18n.English, "identity", "create", "home").code, 0)
+	_, err := r.client.ApplyIdentityConfig(t.Context(), &cagov1.ApplyIdentityConfigRequest{
+		Yaml: "apiVersion: cago/v1\nkind: Identity\nname: work\ndescription: 公司账号\nsecrets: [GH_TOKEN]\n",
+	})
+	assert.NilError(t, err)
+
+	res := r.run(t, "", i18n.Chinese, "identity", "ls")
+	assert.Equal(t, res.code, 0, res.stderr)
+	assert.Equal(t, res.stdout, ""+
+		"名称  说明      机密      挂载\n"+
+		"home  -         -         0\n"+
+		"work  公司账号  GH_TOKEN  0\n")
+
+	res = r.run(t, "", i18n.English, "identity", "ls")
+	assert.Equal(t, res.code, 0, res.stderr)
+	assert.Equal(t, res.stdout, ""+
+		"NAME  DESCRIPTION  SECRETS   MOUNTS\n"+
+		"home  -            -         0\n"+
+		"work  公司账号     GH_TOKEN  0\n")
+
+	_, err = r.client.ApplyIdentityConfig(t.Context(), &cagov1.ApplyIdentityConfigRequest{
+		Yaml: "apiVersion: cago/v1\nkind: Identity\nname: work\ndescription: 公司 Company 账号\nsecrets: [GH_TOKEN]\n",
+	})
+	assert.NilError(t, err)
+	res = r.run(t, "", i18n.Chinese, "identity", "ls")
+	assert.Equal(t, res.code, 0, res.stderr)
+	assert.Equal(t, res.stdout, ""+
+		"名称  说明               机密      挂载\n"+
+		"home  -                  -         0\n"+
+		"work  公司 Company 账号  GH_TOKEN  0\n")
 }
 
 func TestSecretValueComesFromStdinOnly(t *testing.T) {
@@ -338,13 +461,114 @@ func TestEdit(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
 	assert.Equal(t, r.run(t, "", i18n.English, "create", "work").code, 0)
+	var edited string
+	r.edit = func(doc string) string {
+		edited = "# for the build\n" + doc + "resources:\n  cpus: 2 # enough\nworkdir: '/src'\n"
+		return edited
+	}
 
 	res := r.run(t, "", i18n.English, "edit", "work")
 	assert.Equal(t, res.code, 0, res.stderr)
 
 	cfg, err := r.client.GetMachineConfig(t.Context(), &cagov1.GetMachineConfigRequest{Name: "work"})
 	assert.NilError(t, err)
-	assert.Assert(t, strings.Contains(cfg.GetYaml(), "cpus: 2"), cfg.GetYaml())
+	assert.Equal(t, cfg.GetYaml(), edited, "saved as written: comments, quotes, no defaults")
+
+	// Edited again, the file opens as it was saved.
+	r.edit = func(doc string) string {
+		assert.Equal(t, doc, edited)
+		return strings.Replace(doc, "cpus: 2", "cpus: 3", 1)
+	}
+	res = r.run(t, "", i18n.English, "edit", "work")
+	assert.Equal(t, res.code, 0, res.stderr)
+	cfg, err = r.client.GetMachineConfig(t.Context(), &cagov1.GetMachineConfigRequest{Name: "work"})
+	assert.NilError(t, err)
+	assert.Equal(t, cfg.GetYaml(), strings.Replace(edited, "cpus: 2", "cpus: 3", 1))
+}
+
+// An edit that drops the proxy deletes its password; one that cannot is
+// saved all the same, with a warning saying how to remove it by hand.
+func TestEdit_WarnsOfAProxyPasswordLeft(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	assert.Equal(t, r.run(t, "", i18n.English, "create", "work").code, 0)
+	r.edit = func(doc string) string {
+		return doc + "egress:\n  mode: proxy\n  proxy: http://alice@proxy.example:3128\n"
+	}
+	assert.Equal(t, r.run(t, "", i18n.English, "edit", "work").code, 0)
+	assert.Equal(t, r.run(t, "hunter2\n", i18n.English, "secret", "set", "--proxy", "work").code, 0)
+	r.secrets.Fail(errors.New("locked"))
+	r.edit = func(doc string) string {
+		return strings.Replace(doc, "mode: proxy\n  proxy: http://alice@proxy.example:3128", "mode: direct", 1)
+	}
+
+	res := r.run(t, "", i18n.Chinese, "edit", "work")
+
+	assert.Equal(t, res.code, 0, res.stderr)
+	assert.Assert(t, strings.Contains(res.stderr, "机器 work 的设置已保存，但新设置不再使用的旧代理密码没能删除："), res.stderr)
+	assert.Assert(t, strings.Contains(res.stderr, "proxy/work/"), res.stderr)
+	cfg, err := r.client.GetMachineConfig(t.Context(), &cagov1.GetMachineConfigRequest{Name: "work"})
+	assert.NilError(t, err)
+	assert.Assert(t, strings.Contains(cfg.GetYaml(), "mode: direct"), cfg.GetYaml())
+}
+
+// keptFile finds the path of the file `cago edit` keeps the edits in.
+var keptFile = regexp.MustCompile(`\S+cago-\S+?\.yaml`)
+
+func TestEdit_RefusesToOverwriteAChangeMadeMeanwhile(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		lang  i18n.Lang
+		args  []string
+		scope *cagov1.SecretScope
+		want  string
+	}{
+		{
+			lang: i18n.English, args: []string{"edit", "work"},
+			scope: &cagov1.SecretScope{Owner: &cagov1.SecretScope_Machine{Machine: "work"}},
+			want:  "work was changed elsewhere while you edited it",
+		},
+		{
+			lang: i18n.Chinese, args: []string{"edit", "--identity", "team"},
+			scope: &cagov1.SecretScope{Owner: &cagov1.SecretScope_Identity{Identity: "team"}},
+			want:  "在你编辑期间，team 在别处被修改过",
+		},
+	} {
+		r := newRig(t)
+		assert.Equal(t, r.run(t, "", i18n.English, "create", "work").code, 0)
+		_, err := r.client.CreateIdentity(t.Context(), &cagov1.CreateIdentityRequest{Name: "team"})
+		assert.NilError(t, err)
+		r.whileEditing = func(path string) {
+			set, err := r.client.SetSecret(t.Context(), &cagov1.SetSecretRequest{Scope: tc.scope, Name: "TOKEN", Value: "v"})
+			assert.NilError(t, err)
+			assert.DeepEqual(t, set.GetSecrets(), []string{"TOKEN"})
+			f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
+			assert.NilError(t, err)
+			_, err = f.WriteString("# my edit\n")
+			assert.NilError(t, err)
+			assert.NilError(t, f.Close())
+		}
+
+		res := r.run(t, "", tc.lang, tc.args...)
+
+		assert.Equal(t, res.code, 1)
+		assert.Assert(t, strings.Contains(res.stderr, tc.want), res.stderr)
+		path := keptFile.FindString(res.stdout)
+		assert.Assert(t, path != "", res.stdout)
+		kept, err := os.ReadFile(path)
+		assert.NilError(t, err, "the edits are kept: %s", res.stdout)
+		t.Cleanup(func() { _ = os.Remove(path) })
+		assert.Assert(t, strings.Contains(string(kept), "# my edit"))
+		if tc.scope.GetMachine() != "" {
+			cfg, err := r.client.GetMachineConfig(t.Context(), &cagov1.GetMachineConfigRequest{Name: "work"})
+			assert.NilError(t, err)
+			assert.Assert(t, strings.Contains(cfg.GetYaml(), "TOKEN"), "the Secret stays: %s", cfg.GetYaml())
+		} else {
+			cfg, err := r.client.GetIdentityConfig(t.Context(), &cagov1.GetIdentityConfigRequest{Name: "team"})
+			assert.NilError(t, err)
+			assert.Assert(t, strings.Contains(cfg.GetYaml(), "TOKEN"), "the Secret stays: %s", cfg.GetYaml())
+		}
+	}
 }
 
 func TestEverySubcommandIsAReservedMachineName(t *testing.T) {

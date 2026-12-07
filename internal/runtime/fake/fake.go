@@ -17,18 +17,27 @@ import (
 
 // Runtime is an in-memory app.Runtime. It is safe for concurrent use.
 type Runtime struct {
-	mu       sync.Mutex
-	machines map[domain.MachineName]*instance
-	exitCode int
-	handler  ExecHandler
-	ports    map[domain.MachineName][]app.PortStatus
-	syncs    map[domain.MachineName][]app.MountSyncStatus
-	kept     []string
-	moves    [][2]string
-	startErr error
-	progress []app.StartProgress
-	changes  []machineChange
-	changed  chan struct{} // wakes Watch
+	mu        sync.Mutex
+	machines  map[domain.MachineName]*instance
+	exitCode  int
+	handler   ExecHandler
+	execErr   error
+	ports     map[domain.MachineName][]app.PortStatus
+	syncs     map[domain.MachineName][]app.MountSyncStatus
+	kept      []string
+	moves     [][2]string
+	moveErr   error
+	plan      app.StorageMovePlan
+	planErr   error
+	startErr  error
+	progress  []app.StartProgress
+	meanwhile func()
+	changes   []machineChange
+	changed   chan struct{} // wakes Watch
+	usage     map[domain.MachineName]app.MachineUsage
+	usageErr  error
+	// snapshotErr fails restores and deletes of Snapshots.
+	snapshotErr error
 }
 
 type machineChange struct {
@@ -74,12 +83,72 @@ func (r *Runtime) PruneImages(_ context.Context, keep []string) error {
 	return nil
 }
 
-// MoveStorage records the move.
+// MoveStorage records the move, or fails as FailMoveStorage says.
 func (r *Runtime) MoveStorage(_ context.Context, from, to string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.moveErr != nil {
+		return r.moveErr
+	}
 	r.moves = append(r.moves, [2]string{from, to})
 	return nil
+}
+
+// SetStoragePlan makes PlanStorageMove return plan, or fail with err if
+// it is not nil.
+func (r *Runtime) SetStoragePlan(plan app.StorageMovePlan, err error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.plan, r.planErr = plan, err
+}
+
+// PlanStorageMove returns what SetStoragePlan set: a rename on the same
+// disk, unless set otherwise.
+func (r *Runtime) PlanStorageMove(context.Context, string, string) (app.StorageMovePlan, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.planErr != nil {
+		return app.StorageMovePlan{}, r.planErr
+	}
+	if r.plan == (app.StorageMovePlan{}) {
+		return app.StorageMovePlan{SameDisk: true}, nil
+	}
+	return r.plan, nil
+}
+
+// FailMoveStorage makes MoveStorage fail with err; nil undoes it.
+func (r *Runtime) FailMoveStorage(err error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.moveErr = err
+}
+
+// SetUsage makes Usage report u for the named Machine, as it is: Started
+// included whatever the Machine's status.
+func (r *Runtime) SetUsage(name domain.MachineName, u app.MachineUsage) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.usage == nil {
+		r.usage = map[domain.MachineName]app.MachineUsage{}
+	}
+	r.usage[name] = u
+}
+
+// FailUsage makes Usage fail with err; nil undoes it.
+func (r *Runtime) FailUsage(err error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.usageErr = err
+}
+
+// Usage returns what SetUsage set, nothing if it was not.
+func (r *Runtime) Usage(_ context.Context, name domain.MachineName) (app.MachineUsage, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.usageErr != nil {
+		return app.MachineUsage{}, r.usageErr
+	}
+	return r.usage[name], nil
 }
 
 // Moves returns the storage moves so far, each from and to.
@@ -134,9 +203,47 @@ func (r *Runtime) ReportOnStart(steps ...app.StartProgress) {
 	r.progress = steps
 }
 
-// Start reports the progress set with ReportOnStart, then records spec and
-// marks the Machine running, unless FailStart was set.
+// Meanwhile makes every later Start and Stop call f before they do anything
+// else, with the Machine reported broken while f runs: as Lima reports one
+// whose host agent is coming up or going away.
+func (r *Runtime) Meanwhile(f func()) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.meanwhile = f
+}
+
+// during runs the function set with Meanwhile, if any.
+func (r *Runtime) during(name domain.MachineName) {
+	r.mu.Lock()
+	f := r.meanwhile
+	if f == nil {
+		r.mu.Unlock()
+		return
+	}
+	inst, ok := r.machines[name]
+	if !ok {
+		inst = &instance{status: app.StatusNotCreated}
+		r.machines[name] = inst
+	}
+	before := inst.status
+	inst.status = app.StatusBroken
+	r.mu.Unlock()
+	defer func() {
+		r.mu.Lock()
+		inst.status = before
+		if !ok {
+			delete(r.machines, name)
+		}
+		r.mu.Unlock()
+	}()
+	f()
+}
+
+// Start runs the function set with Meanwhile and reports the progress set
+// with ReportOnStart, then records spec and marks the Machine running,
+// unless FailStart was set.
 func (r *Runtime) Start(_ context.Context, spec app.MachineSpec, progress func(app.StartProgress)) error {
+	r.during(spec.Machine.Name)
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for _, p := range r.progress {
@@ -154,8 +261,10 @@ func (r *Runtime) Start(_ context.Context, spec app.MachineSpec, progress func(a
 	return nil
 }
 
-// Stop marks a created Machine stopped.
+// Stop runs the function set with Meanwhile, then marks a created Machine
+// stopped.
 func (r *Runtime) Stop(_ context.Context, name domain.MachineName) error {
+	r.during(name)
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if inst, ok := r.machines[name]; ok {
@@ -192,8 +301,8 @@ func (r *Runtime) LastSpec(name domain.MachineName) app.MachineSpec {
 	return app.MachineSpec{}
 }
 
-// Exec records the call, then runs the handler set with SetExecHandler, or
-// returns the exit code set with SetExitCode.
+// Exec records the call, then fails as FailExec set, or runs the handler
+// set with SetExecHandler, or returns the exit code set with SetExitCode.
 func (r *Runtime) Exec(_ context.Context, name domain.MachineName, workdir domain.GuestPath, command []string, stdio app.ExecIO) (int, error) {
 	r.mu.Lock()
 	inst, ok := r.machines[name]
@@ -202,8 +311,11 @@ func (r *Runtime) Exec(_ context.Context, name domain.MachineName, workdir domai
 		return 0, fmt.Errorf("machine %s is not running", name)
 	}
 	inst.lastExec = ExecCall{Workdir: workdir, Command: slices.Clone(command)}
-	handler, code := r.handler, r.exitCode
+	handler, code, execErr := r.handler, r.exitCode, r.execErr
 	r.mu.Unlock()
+	if execErr != nil {
+		return 0, execErr
+	}
 	if handler != nil {
 		return handler(command, stdio), nil
 	}
@@ -215,6 +327,14 @@ func (r *Runtime) SetExecHandler(h ExecHandler) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.handler = h
+}
+
+// FailExec makes Exec fail with err, as a command that could not run or
+// whose session broke.
+func (r *Runtime) FailExec(err error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.execErr = err
 }
 
 // SetExitCode sets the exit code Exec returns.
@@ -274,7 +394,7 @@ func (r *Runtime) CreateSnapshot(_ context.Context, name domain.MachineName, sna
 	defer r.mu.Unlock()
 	inst, ok := r.machines[name]
 	if !ok {
-		return fmt.Errorf("machine %s: %w", name, domain.ErrNotFound)
+		return domain.NotFound(domain.MachineEntry, name.String())
 	}
 	if slices.ContainsFunc(inst.snapshots, func(s domain.Snapshot) bool { return s.Name == snap }) {
 		return fmt.Errorf("snapshot %s: %w", snap, domain.ErrExists)
@@ -283,10 +403,21 @@ func (r *Runtime) CreateSnapshot(_ context.Context, name domain.MachineName, sna
 	return nil
 }
 
+// FailSnapshots makes every later restore and delete of a Snapshot fail
+// with err; nil undoes it.
+func (r *Runtime) FailSnapshots(err error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.snapshotErr = err
+}
+
 // ApplySnapshot checks that the Snapshot exists.
 func (r *Runtime) ApplySnapshot(_ context.Context, name domain.MachineName, snap domain.SnapshotName) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.snapshotErr != nil {
+		return r.snapshotErr
+	}
 	if _, err := r.snapshotIndex(name, snap); err != nil {
 		return err
 	}
@@ -297,6 +428,9 @@ func (r *Runtime) ApplySnapshot(_ context.Context, name domain.MachineName, snap
 func (r *Runtime) DeleteSnapshot(_ context.Context, name domain.MachineName, snap domain.SnapshotName) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.snapshotErr != nil {
+		return r.snapshotErr
+	}
 	i, err := r.snapshotIndex(name, snap)
 	if err != nil {
 		return err
@@ -319,11 +453,11 @@ func (r *Runtime) ListSnapshots(_ context.Context, name domain.MachineName) ([]d
 func (r *Runtime) snapshotIndex(name domain.MachineName, snap domain.SnapshotName) (int, error) {
 	inst, ok := r.machines[name]
 	if !ok {
-		return 0, fmt.Errorf("machine %s: %w", name, domain.ErrNotFound)
+		return 0, domain.NotFound(domain.MachineEntry, name.String())
 	}
 	i := slices.IndexFunc(inst.snapshots, func(s domain.Snapshot) bool { return s.Name == snap })
 	if i < 0 {
-		return 0, fmt.Errorf("snapshot %s: %w", snap, domain.ErrNotFound)
+		return 0, domain.NotFound(domain.SnapshotEntry, snap.String())
 	}
 	return i, nil
 }

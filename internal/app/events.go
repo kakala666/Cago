@@ -27,19 +27,59 @@ const (
 )
 
 // Event is something that happened to a Machine: it reached State, or, when
-// one of Progress, Port or Sync is set, its start got that far, one of its
-// Port Forwards changed, or the sync of one of its synced Mounts did.
+// one of Progress, Port, Sync, Config or Snapshot is set, its start got that
+// far, one of its Port Forwards changed, the sync of one of its synced Mounts
+// did, its configuration did, or one of its Snapshots did. An event with
+// Identity set is about that Identity, and Machine is empty: it does not
+// reach the subscribers to one Machine.
 type Event struct {
 	Machine string
 	// Dropped counts the events dropped just before this one because the
 	// subscriber read too slowly.
 	Dropped int
 	State   MachineState
-	// Error is why the operation that led to State failed, if it did.
+	// Error is why the operation that led to State failed, if it did, and
+	// Cause the error itself, which the API describes with a reason code.
 	Error    string
+	Cause    error
 	Progress *StartProgress
 	Port     *PortChange
 	Sync     *MountSyncStatus
+	Config   *ConfigChange
+	Snapshot *SnapshotChange
+	Identity *IdentityChange
+}
+
+// Change is what happened to a configuration or a Snapshot.
+type Change string
+
+// The changes.
+const (
+	ChangeCreated  Change = "created"
+	ChangeModified Change = "modified"
+	ChangeDeleted  Change = "deleted"
+	ChangeRestored Change = "restored" // a Snapshot the Machine was rolled back to
+)
+
+// ConfigChange says a Machine's configuration was saved, now at Version.
+// Its creation and deletion are State events.
+type ConfigChange struct {
+	Version string
+}
+
+// SnapshotChange says a Snapshot of the Machine was created, restored or
+// deleted.
+type SnapshotChange struct {
+	Name   string
+	Change Change
+}
+
+// IdentityChange says an Identity was created, modified or deleted. Version
+// is the version it is at now, "" once deleted.
+type IdentityChange struct {
+	Name    string
+	Change  Change
+	Version string
 }
 
 // WatchMachines publishes the changes of the running Machines' Port Forwards
@@ -238,15 +278,32 @@ func (s *Service) Subscribe(name string) (*Subscription, error) {
 }
 
 // transition publishes from, runs op and publishes to; if op fails, it
-// publishes the state the Machine was left in, with the error.
-func (s *Service) transition(ctx context.Context, name domain.MachineName, from, to MachineState, op func() error) error {
-	s.publish(name, from, nil)
-	if err := op(); err != nil {
+// publishes the state the Machine was left in, with the error. From just
+// before from is published until op has returned (or panicked), ListMachines
+// reports the Machine as doing, not as the Runtime sees it; so a subscriber
+// that reads the list again on an event never sees the Runtime's view of a
+// VM half up or half down.
+func (s *Service) transition(ctx context.Context, name domain.MachineName, doing Status, from, to MachineState, op func() error) error {
+	err := func() error {
+		defer s.busy.begin(name, doing)()
+		s.publish(name, from, nil)
+		return op()
+	}()
+	if err != nil {
 		s.publish(name, s.state(ctx, name), err)
 		return err
 	}
 	s.publish(name, to, nil)
 	return nil
+}
+
+// status is the Machine's status: starting or stopping while a start or
+// stop is in progress, otherwise the Runtime's.
+func (s *Service) status(ctx context.Context, name domain.MachineName) (Status, error) {
+	if status, ok := s.busy.doing(name); ok {
+		return status, nil
+	}
+	return s.d.Runtime.Status(ctx, name)
 }
 
 // state is the Machine's state as the Runtime sees it.
@@ -266,10 +323,49 @@ func (s *Service) state(ctx context.Context, name domain.MachineName) MachineSta
 	}
 }
 
+// busy tracks the starts and stops in progress. One Machine may have
+// several at once: the Runtime runs them one after the other, and the
+// Machine is reported as doing the first begun until it ends.
+type busy struct {
+	mu  sync.Mutex
+	ops map[domain.MachineName][]*Status
+}
+
+// begin records that the Machine is doing st and returns what ends it.
+func (b *busy) begin(name domain.MachineName, st Status) (end func()) {
+	op := &st
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.ops == nil {
+		b.ops = map[domain.MachineName][]*Status{}
+	}
+	b.ops[name] = append(b.ops[name], op)
+	return func() {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		ops := slices.DeleteFunc(b.ops[name], func(o *Status) bool { return o == op })
+		if len(ops) == 0 {
+			delete(b.ops, name)
+			return
+		}
+		b.ops[name] = ops
+	}
+}
+
+// doing is what the Machine is doing, if a start or stop is in progress.
+func (b *busy) doing(name domain.MachineName) (Status, bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if ops := b.ops[name]; len(ops) > 0 {
+		return *ops[0], true
+	}
+	return "", false
+}
+
 func (s *Service) publish(name domain.MachineName, state MachineState, err error) {
 	ev := Event{Machine: name.String(), State: state}
 	if err != nil {
-		ev.Error = err.Error()
+		ev.Error, ev.Cause = err.Error(), err
 	}
 	s.events.publish(ev)
 }

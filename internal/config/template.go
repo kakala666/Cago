@@ -10,10 +10,11 @@ import (
 )
 
 type templateFile struct {
-	APIVersion  string `yaml:"apiVersion"`
-	Kind        string `yaml:"kind"`
-	Name        string `yaml:"name"`
-	Description string `yaml:"description,omitempty"`
+	APIVersion string `yaml:"apiVersion"`
+	Kind       string `yaml:"kind"`
+	Name       string `yaml:"name"`
+	// Description is one text, or "{en: ..., zh: ...}".
+	Description any `yaml:"description,omitempty"`
 	MachineBody `yaml:",inline"`
 }
 
@@ -27,6 +28,10 @@ func ParseTemplate(data []byte) (domain.Template, error) {
 	if err != nil {
 		return domain.Template{}, fieldErr("name", err)
 	}
+	description, err := parseDescription(f.Description)
+	if err != nil {
+		return domain.Template{}, fieldErr("description", err)
+	}
 	m := domain.NewMachine(domain.MachineName{})
 	if err := applyBody(&m, f.MachineBody); err != nil {
 		return domain.Template{}, err
@@ -34,7 +39,7 @@ func ParseTemplate(data []byte) (domain.Template, error) {
 	if err := m.Validate(); err != nil {
 		return domain.Template{}, err
 	}
-	return domain.Template{Name: name, Description: f.Description, Machine: m}, nil
+	return domain.Template{Name: name, Description: description, Machine: m}, nil
 }
 
 // FormatTemplate renders a Template file, e.g. for export.
@@ -43,7 +48,7 @@ func FormatTemplate(t domain.Template) ([]byte, error) {
 		APIVersion:  APIVersion,
 		Kind:        "Template",
 		Name:        t.Name.String(),
-		Description: t.Description,
+		Description: formatDescription(t.Description),
 		MachineBody: formatBody(t.Machine),
 	})
 }
@@ -52,7 +57,7 @@ type toolDefinitionFile struct {
 	APIVersion   string   `yaml:"apiVersion"`
 	Kind         string   `yaml:"kind"`
 	Name         string   `yaml:"name"`
-	Description  string   `yaml:"description,omitempty"`
+	Description  any      `yaml:"description,omitempty"` // as a Template's
 	Versions     []string `yaml:"versions,omitempty"`
 	Default      bool     `yaml:"default,omitempty"`
 	AsRoot       bool     `yaml:"asRoot,omitempty"`
@@ -72,8 +77,12 @@ func ParseTool(data []byte) (domain.ToolDefinition, error) {
 	if err != nil {
 		return domain.ToolDefinition{}, fieldErr("name", err)
 	}
+	description, err := parseDescription(f.Description)
+	if err != nil {
+		return domain.ToolDefinition{}, fieldErr("description", err)
+	}
 	d := domain.ToolDefinition{
-		Name: name, Description: f.Description, Versions: f.Versions,
+		Name: name, Description: description, Versions: f.Versions,
 		Default: f.Default, AsRoot: f.AsRoot, NeedsNetwork: f.NeedsNetwork, Script: f.Script, Update: f.Update,
 	}
 	for i, req := range f.Requires {

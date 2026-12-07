@@ -11,15 +11,57 @@ import (
 	"github.com/kakala666/cago/internal/domain"
 )
 
-// GetMachine returns a Machine's configuration.
-func (s *Service) GetMachine(_ context.Context, name string) (domain.Machine, error) {
-	return s.load(name)
+// GetMachine returns a Machine's configuration and its version.
+func (s *Service) GetMachine(_ context.Context, name string) (domain.Machine, string, error) {
+	n, err := domain.ParseMachineName(name)
+	if err != nil {
+		return domain.Machine{}, "", err
+	}
+	return s.d.Store.LoadMachineVersion(n)
+}
+
+// MachineFile returns a Machine's file as written and its version.
+func (s *Service) MachineFile(_ context.Context, name string) (data []byte, version string, _ error) {
+	n, err := domain.ParseMachineName(name)
+	if err != nil {
+		return nil, "", err
+	}
+	_, data, version, err = s.d.Store.LoadMachineFile(n)
+	return data, version, err
+}
+
+// IdentityFile returns an Identity's file as written and its version.
+func (s *Service) IdentityFile(_ context.Context, name string) (data []byte, version string, _ error) {
+	n, err := domain.ParseIdentityName(name)
+	if err != nil {
+		return nil, "", err
+	}
+	_, data, version, err = s.d.Store.LoadIdentityFile(n)
+	return data, version, err
+}
+
+// MachineTools returns the Tools the named Machine gets when it next starts,
+// each with why: resolved as at start, its language following the host
+// replaced by the host's.
+func (s *Service) MachineTools(_ context.Context, name string) ([]domain.ResolvedTool, error) {
+	m, err := s.load(name)
+	if err != nil {
+		return nil, err
+	}
+	return s.tools(s.withHostLanguage(m))
 }
 
 // ReplaceMachine replaces a Machine's whole configuration (e.g. after `cago
-// edit`), with the same checks as UpdateMachine.
-func (s *Service) ReplaceMachine(ctx context.Context, m domain.Machine) error {
-	return s.UpdateMachine(ctx, m.Name.String(), func(current *domain.Machine) error {
+// edit`), with the same checks as UpdateMachine, and returns its new
+// version. A caller that read the configuration at version fails with
+// ConfigChangedError if it changed since; an empty version is not checked.
+// text is m as written, which replaces the file as written; nil writes m
+// into the file, changing it only where m does. A proxy password the new
+// configuration no longer takes (another proxy host, port or username, or
+// no proxy) is deleted once it is saved; if that fails, the error is a
+// ProxyPasswordLeftError and version is still the one saved.
+func (s *Service) ReplaceMachine(ctx context.Context, m domain.Machine, text []byte, version string) (string, error) {
+	return s.updateMachine(ctx, m.Name.String(), version, text, func(current *domain.Machine) error {
 		*current = m
 		return nil
 	})
@@ -30,20 +72,49 @@ func (s *Service) ListIdentities(_ context.Context) ([]domain.Identity, []domain
 	return s.d.Store.ListIdentities()
 }
 
-// GetIdentity returns an Identity's configuration.
-func (s *Service) GetIdentity(_ context.Context, name string) (domain.Identity, error) {
-	return s.loadIdentity(name)
+// GetIdentity returns an Identity's configuration and its version.
+func (s *Service) GetIdentity(_ context.Context, name string) (domain.Identity, string, error) {
+	n, err := domain.ParseIdentityName(name)
+	if err != nil {
+		return domain.Identity{}, "", err
+	}
+	return s.d.Store.LoadIdentityVersion(n)
 }
 
-// ReplaceIdentity replaces an existing Identity's whole configuration.
-func (s *Service) ReplaceIdentity(_ context.Context, id domain.Identity) error {
-	if _, err := s.d.Store.LoadIdentity(id.Name); err != nil {
-		return err
+// ReplaceIdentity replaces an existing Identity's whole configuration and
+// returns its new version. A caller that read the configuration at version
+// fails with ConfigChangedError if it changed since; an empty version is
+// not checked. text is id as written, as ReplaceMachine's.
+func (s *Service) ReplaceIdentity(_ context.Context, id domain.Identity, text []byte, version string) (string, error) {
+	defer s.lockIdentity(id.Name.String())()
+	before, current, err := s.d.Store.LoadIdentityVersion(id.Name)
+	if err != nil {
+		return "", err
+	}
+	if err := checkVersion(IdentityConfig, id.Name.String(), version, current); err != nil {
+		return "", err
+	}
+	// Refused when saved, not when read, as a Machine's display name.
+	if id.Description != before.Description {
+		if err := domain.CheckText("description", id.Description); err != nil {
+			return "", err
+		}
 	}
 	if err := id.Validate(); err != nil {
-		return err
+		return "", err
 	}
-	return s.d.Store.SaveIdentity(id)
+	return s.saveIdentity(id, text)
+}
+
+// saveIdentity saves an existing Identity, with text as Store.SaveIdentity,
+// and publishes the change. Call it while holding the Identity's lock.
+func (s *Service) saveIdentity(id domain.Identity, text []byte) (string, error) {
+	saved, err := s.d.Store.SaveIdentity(id, text)
+	if err != nil {
+		return "", err
+	}
+	s.events.publish(Event{Identity: &IdentityChange{Name: id.Name.String(), Change: ChangeModified, Version: saved}})
+	return saved, nil
 }
 
 // TemplateSummary is a Template and whether it ships with Cago.
@@ -97,8 +168,7 @@ func (s *Service) ListTools(_ context.Context) ([]ToolSummary, []domain.LoadProb
 	}
 	list := make([]ToolSummary, 0, len(catalog))
 	for _, d := range catalog {
-		isUser := slices.ContainsFunc(user, func(u domain.ToolDefinition) bool { return u.Name == d.Name })
-		list = append(list, ToolSummary{Definition: d, BuiltIn: !isUser})
+		list = append(list, ToolSummary{Definition: d, BuiltIn: d.BuiltIn})
 	}
 	return list, problems, nil
 }

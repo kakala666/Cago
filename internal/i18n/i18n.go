@@ -25,14 +25,23 @@ const (
 // the host language (a POSIX locale name such as "zh_CN.UTF-8"), English by default.
 func Detect(getenv func(string) string, hostLanguage string) Lang {
 	for _, v := range []string{getenv("CAGO_LANG"), hostLanguage} {
-		switch {
-		case strings.HasPrefix(v, "zh"):
-			return Chinese
-		case strings.HasPrefix(v, "en"):
-			return English
+		if l, ok := Parse(v); ok {
+			return l
 		}
 	}
 	return English
+}
+
+// Parse returns the language v names ("zh..." or "en...", as a POSIX locale
+// name does), and whether it names one.
+func Parse(v string) (Lang, bool) {
+	switch {
+	case strings.HasPrefix(v, "zh"):
+		return Chinese, true
+	case strings.HasPrefix(v, "en"):
+		return English, true
+	}
+	return "", false
 }
 
 // Printer formats messages in one language.
@@ -84,7 +93,7 @@ const (
 
 var catalog = map[string]message{
 	"machines.header":     {"NAME\tSTATUS\tIDENTITY\tCPUS\tMEMORY\tDISK\tEGRESS", "名称\t状态\t身份\tCPU\t内存\t磁盘\t出口"},
-	"status.not-created":  {"not created", "未创建"},
+	"status.not-created":  {"never started", "从未启动"},
 	"status.stopped":      {"stopped", "已停止"},
 	"status.running":      {"running", "运行中"},
 	"status.broken":       {"broken", "已损坏"},
@@ -102,20 +111,24 @@ var catalog = map[string]message{
 	"progress.bytes":      {"%s / %s (%d%%)", "%s / %s（%d%%）"},
 	"progress.files":      {"%d/%d files", "%d/%d 个文件"},
 
-	"identities.header": {"NAME\tSECRETS\tMOUNTS", "名称\t机密\t挂载"},
+	"identities.header": {"NAME\tDESCRIPTION\tSECRETS\tMOUNTS", "名称\t说明\t机密\t挂载"},
 	"templates.header":  {"NAME\tSOURCE\tTOOLS\tDESCRIPTION", "名称\t来源\t工具\t说明"},
 	"tools.header":      {"NAME (* default)\tSOURCE\tVERSIONS\tREQUIRES\tDESCRIPTION", "名称（* 为默认）\t来源\t版本\t依赖\t说明"},
-	"snapshots.header":  {"NAME\tCREATED", "名称\t创建时间"},
+	"snapshots.header":  {"NAME\tCREATED\tNOTE", "名称\t创建时间\t备注"},
 	"source.built-in":   {"built-in", "内置"},
 	"source.user":       {"user", "用户"},
 
-	"machine.created":          {"Created machine %s.", "已创建机器 %s。"},
-	"machine.started":          {"Started machine %s.", "已启动机器 %s。"},
-	"machine.stopped":          {"Stopped machine %s.", "已停止机器 %s。"},
-	"machine.deleted":          {"Deleted machine %s.", "已删除机器 %s。"},
-	"config.saved":             {"Saved %s; changes take effect on the next start.", "已保存 %s，下次启动时生效。"},
-	"config.unchanged":         {"No changes.", "没有修改。"},
-	"config.kept":              {"Your edits are kept in %s.", "你的修改保存在 %s。"},
+	"machine.created":  {"Created machine %s.", "已创建机器 %s。"},
+	"machine.started":  {"Started machine %s.", "已启动机器 %s。"},
+	"machine.stopped":  {"Stopped machine %s.", "已停止机器 %s。"},
+	"machine.deleted":  {"Deleted machine %s.", "已删除机器 %s。"},
+	"config.saved":     {"Saved %s; changes take effect on the next start.", "已保存 %s，下次启动时生效。"},
+	"config.unchanged": {"No changes.", "没有修改。"},
+	"config.kept":      {"Your edits are kept in %s.", "你的修改保存在 %s。"},
+	"config.changed": {
+		"Not saved: %s was changed elsewhere while you edited it, and saving would overwrite that. Run cago edit again and copy your edits over.",
+		"没有保存：在你编辑期间，%s 在别处被修改过，保存会覆盖那次修改。请重新运行 cago edit，再把你的修改复制过去。",
+	},
 	"identity.created":         {"Created identity %s.", "已创建身份 %s。"},
 	"identity.deleted":         {"Deleted identity %s.", "已删除身份 %s。"},
 	"secret.prompt":            {"Value for %s (input hidden): ", "请输入 %s 的值（输入不会显示）："},
@@ -129,8 +142,12 @@ var catalog = map[string]message{
 	},
 	"snapshot.created":  {"Created snapshot %s.", "已创建快照 %s。"},
 	"snapshot.restored": {"Restored snapshot %s.", "已恢复到快照 %s。"},
-	"snapshot.deleted":  {"Deleted snapshot %s.", "已删除快照 %s。"},
-	"version":           {"cago %s (lima %s)", "cago %s（lima %s）"},
+	"snapshot.note-ignored": {
+		"The note was not saved: this cagod is from an older Cago, without notes.",
+		"备注没有保存：这个 cagod 来自旧版 Cago，不支持备注。",
+	},
+	"snapshot.deleted": {"Deleted snapshot %s.", "已删除快照 %s。"},
+	"version":          {"cago %s (lima %s)", "cago %s（lima %s）"},
 
 	"cagod.starting": {"cagod is not running; starting it in the background...", "cagod 没有在运行，正在后台启动……"},
 	"cagod.version-mismatch": {
@@ -148,21 +165,91 @@ var catalog = map[string]message{
 	"error.not-found":         {"%s does not exist.", "%s 不存在。"},
 	"error.already-exists":    {"%s already exists.", "%s 已存在。"},
 	"error.reserved":          {"\"%s\" is a reserved word and cannot be used as a name.", "“%s”是保留字，不能用作名称。"},
+
+	// An operation that needs a stopped Machine, by the Machine's status:
+	// each a sentence of its own, as a status's label does not read well
+	// within one. Only the Snapshot operations need it.
+	"error.machine-state.not-created": {
+		"Machine %s has never been started, so it has no disk to snapshot yet; start it once first.",
+		"机器 %s 从未启动过，还没有可以拍快照的磁盘，请先启动一次。",
+	},
+	"error.machine-state.running":  {"Machine %s is running; stop it first.", "机器 %s 正在运行，请先停止它。"},
+	"error.machine-state.starting": {"Machine %s is starting; stop it once it has started.", "机器 %s 正在启动，请等它启动后再停止。"},
+	"error.machine-state.stopping": {"Machine %s is stopping; try again once it has stopped.", "机器 %s 正在停止，请等它停止后再试。"},
+	"error.machine-state.broken":   {"Machine %s is broken; this needs it stopped.", "机器 %s 已损坏，此操作需要机器处于停止状态。"},
+
+	// What does not exist, by its kind (domain.EntryKind).
+	"error.not-found.machine":  {"Machine %s does not exist.", "机器 %s 不存在。"},
+	"error.not-found.identity": {"Identity %s does not exist.", "身份 %s 不存在。"},
+	"error.not-found.snapshot": {"Snapshot %s does not exist.", "快照 %s 不存在。"},
+	"error.not-found.template": {"Template %s does not exist.", "模板 %s 不存在。"},
+	"error.not-found.tool":     {"Tool %s does not exist.", "工具 %s 不存在。"},
+	"error.not-found.secret":   {"Secret %s does not exist.", "机密 %s 不存在。"},
+
 	"error.invalid-name": {
 		"Invalid name \"%s\": use 1-32 letters, digits and '-', starting with a letter and not ending with '-'.",
 		"名称“%s”无效：只能使用 1～32 个字母、数字和“-”，以字母开头，且不能以“-”结尾。",
 	},
-	"error.machine-state":    {"Machine %s is %s; this needs a stopped machine.", "机器 %s 当前%s，此操作需要先停止机器。"},
-	"error.missing-secret":   {"Secret %s of %s %s has no value. Set it with: cago secret set", "%[2]s %[3]s 的机密 %[1]s 还没有值，请用 cago secret set 设置"},
-	"error.identity-in-use":  {"Identity %s is still used by: %s", "身份 %s 仍被这些机器使用：%s"},
-	"error.machines-running": {"Stop these machines first: %s", "请先停止这些机器：%s"},
-	"setup.none":             {"This host needs no setup.", "这台宿主机不需要额外设置。"},
-	"setup.done":             {"Set up: %s", "已设置：%s"},
+	"error.secrets-left": {
+		"Machine %[1]s was deleted, but its secrets could not be removed: %[2]s " +
+			"Remove them by hand in the system's credential store (Windows Credential Manager, macOS Keychain, or the Secret Service on Linux): " +
+			"the entries whose names contain machine/%[1]s/ or proxy/%[1]s/.",
+		"机器 %[1]s 已删除，但它的机密没能清理：%[2]s" +
+			"请在系统凭据存储（Windows 凭据管理器、macOS 钥匙串或 Linux 的 Secret Service）中手动删除名称含有 machine/%[1]s/ 或 proxy/%[1]s/ 的条目。",
+	},
+	"warning.proxy-password-left": {
+		"The settings of machine %[1]s were saved, but the old proxy password, which the new settings no longer use, could not be removed: %[2]s " +
+			"Remove it by hand in the system's credential store (Windows Credential Manager, macOS Keychain, or the Secret Service on Linux): " +
+			"the entry whose name contains proxy/%[1]s/.",
+		"机器 %[1]s 的设置已保存，但新设置不再使用的旧代理密码没能删除：%[2]s" +
+			"请在系统凭据存储（Windows 凭据管理器、macOS 钥匙串或 Linux 的 Secret Service）中手动删除名称含有 proxy/%[1]s/ 的条目。",
+	},
+	"name.empty":                  {"Enter a name.", "请输入名称。"},
+	"name.invalid-char":           {"Use only letters, digits and '-'.", "只能使用字母、数字和“-”。"},
+	"name.must-start-with-letter": {"The name must start with a letter.", "名称必须以字母开头。"},
+	"name.ends-with-hyphen":       {"The name cannot end with '-'.", "名称不能以“-”结尾。"},
+	"name.too-long":               {"Use at most 32 characters.", "最多 32 个字符。"},
+	"error.machine-state":         {"This needs machine %s to be stopped.", "此操作需要机器 %s 处于停止状态。"},
+	"error.missing-secret":        {"Secret %s of %s %s has no value. Set it with: cago secret set", "%[2]s %[3]s 的机密 %[1]s 还没有值，请用 cago secret set 设置"},
+	"error.identity-in-use":       {"Identity %s is still used by: %s", "身份 %s 仍被这些机器使用：%s"},
+	"error.machines-running":      {"Stop these machines first: %s", "请先停止这些机器：%s"},
+	"setup.none":                  {"This host needs no setup.", "这台宿主机不需要额外设置。"},
+	"setup.done":                  {"Set up: %s", "已设置：%s"},
 	"storage.moved": {
 		"Moved the images and machine disks to %s.",
 		"已把镜像和机器磁盘搬到 %s。",
 	},
+	"settings.storage-dir": {"# The storage in effect: %s", "# 生效的存放位置：%s"},
+	"settings.saved":       {"Saved the settings.", "已保存设置。"},
+	"settings.changed": {
+		"Not saved: the settings were changed elsewhere while you edited them, and saving would overwrite that. Run cago settings edit again and copy your edits over.",
+		"没有保存：在你编辑期间，设置在别处被修改过，保存会覆盖那次修改。请重新运行 cago settings edit，再把你的修改复制过去。",
+	},
+	"settings.move-storage": {
+		"To move the images and machine disks elsewhere, run: cago storage move DIR",
+		"要把镜像和机器磁盘搬到别处，请运行：cago storage move 目录",
+	},
+	"error.cagod-too-old": {
+		"This cagod is too old for this command: it is from an older Cago. To restart cagod, stop the process whose ID is in %s; the next cago command starts it again.",
+		"cagod 版本过旧，不支持这条命令。要重启 cagod，请结束进程号记录在 %s 中的进程，下一条 cago 命令会重新启动它。",
+	},
 	"error.not-running": {"Machine %s is not running. Start it with: cago start %[1]s", "机器 %s 没有在运行。请用 cago start %[1]s 启动。"},
+	"error.snapshot-note": {
+		"Snapshot %s of machine %s was taken, but its note could not be saved.",
+		"已创建机器 %[2]s 的快照 %[1]s，但备注没有保存。",
+	},
+	"error.machine-unreachable": {
+		"Cannot connect to machine %s: %s",
+		"连不上机器 %s：%s",
+	},
+	"error.host-key-mismatch": {
+		"The SSH server where machine %s should be presented host key %s, not the one pinned when it first booted (%s). Another program may be using its port; nothing was sent to it. Restart the machine with: cago stop %[1]s && cago start %[1]s",
+		"机器 %s 的位置上的 SSH 服务出示的主机密钥是 %s，与机器首次开机时固定的密钥（%s）不符。可能有别的程序占用了它的端口；没有向它发送任何内容。请重启机器：cago stop %[1]s && cago start %[1]s",
+	},
+	"error.session-lost": {
+		"The session in machine %s ended without an exit code (did the machine stop?)",
+		"机器 %s 里的会话没有返回退出码就断开了（机器是否已停止？）",
+	},
 	"error.offline-tools": {
 		"Machine %s is offline, but its image lacks these tools, which it would have to download: %s. Use the golden image, remove them from tools, or allow its network.",
 		"机器 %s 处于离线模式，但镜像里没有以下工具，需要联网下载：%s。请改用黄金镜像、从 tools 中去掉它们，或者放开它的网络。",
@@ -297,6 +384,199 @@ var catalog = map[string]message{
 		"there is no Secret Service on the D-Bus session bus. Cago keeps Secrets only there, never in plain files: install one, such as GNOME Keyring, then log in again.",
 		"D-Bus 会话总线上没有 Secret Service。Cago 只把机密保存在其中，不会退回明文文件：请安装一个（例如 GNOME Keyring），然后重新登录。",
 	},
+	"check.name.ping": {"Ping", "Ping"},
+	"check.ping/ok":   {"pings from machines can be sent without privileges", "机器里的 ping 可以不用特权从宿主发出"},
+	"check.ping/not-permitted": {
+		"net.ipv4.ping_group_range (%s) leaves out all your groups, so pings from machines go unanswered; everything else works. Allow every group, as systemd does by default.",
+		"net.ipv4.ping_group_range（%s）不包含你所在的任何组，因此机器里的 ping 收不到回复，其他功能不受影响。请像 systemd 的默认设置那样允许所有组。",
+	},
+	"check.ping/unknown": {
+		"cannot tell whether pings from machines can be sent: %s",
+		"无法确定机器里的 ping 能否从宿主发出：%s",
+	},
+	"error.image-mirror": {
+		"Invalid image mirror %s: use an http or https base URL, e.g. https://mirror.example/cago/",
+		"镜像站地址 %s 无效：请使用 http 或 https 的基础地址，例如 https://mirror.example/cago/",
+	},
+	"error.storage-change": {
+		"The storage is in %s; to put it elsewhere, move it instead of editing the settings.",
+		"存放位置在 %s；要换到别处，请搬迁存放位置，不要直接修改设置。",
+	},
+	"error.language-from-env": {
+		"The language is set by the environment variable CAGO_LANG.",
+		"语言由环境变量 CAGO_LANG 决定。",
+	},
+	"error.storage-same": {"The storage is already in %s.", "存放位置已经在 %s。"},
+	"error.storage-inside": {
+		"%s is inside the storage's folder %s: choose a folder outside it.",
+		"%s 在存放位置的文件夹 %s 里面：请选择它外面的文件夹。",
+	},
+	"error.storage-occupied": {
+		"%s already exists: choose a folder without lima or images in it.",
+		"%s 已经存在：请选择不含 lima 和 images 的文件夹。",
+	},
+	"error.storage-read-only": {
+		"%s cannot be written to: choose another folder.",
+		"无法写入 %s：请选择别的文件夹。",
+	},
+	"error.storage-no-space": {
+		"About %s is copied, but the disk of %s has only %s free.",
+		"要复制约 %s，但 %s 所在的盘只剩 %s 可用空间。",
+	},
+	"settings.choose-storage": {"Choose where to keep images and machine disks", "选择存放镜像和机器磁盘的位置"},
+	"identity.choose-ssh-key": {"Choose an SSH private key", "选择 SSH 私钥"},
+	"machines.choose-mount":   {"Choose a folder to mount", "选择要挂载的文件夹"},
+	"error.note-not-saved": {
+		"The snapshot %s was taken, but cagod is from an older Cago and did not keep its note.",
+		"已创建快照 %s，但 cagod 来自旧版 Cago，没有保存备注。",
+	},
+	"error.machine-renamed": {
+		"This is the configuration of %s: its name cannot change here",
+		"这是 %s 的配置：不能在这里改名称",
+	},
+	"error.config-changed": {
+		"%s was changed elsewhere after you opened it. Reload it and make your changes again.",
+		"%s 在你打开之后被别处修改过。请重新加载，再改一次。",
+	},
+	"error.settings-changed": {
+		"The settings were changed elsewhere after you opened them. Reload them and make your changes again.",
+		"设置在你打开之后被别处修改过。请重新加载，再改一次。",
+	},
 	"error.invalid-config": {"Invalid configuration: %s", "配置无效：%s"},
-	"error.generic":        {"Error: %s", "错误：%s"},
+	"error.at":             {"%s: %s", "%s：%s"},
+
+	// Reason codes of invalid configurations and values (internal/i18n/reason).
+	"name.kind.machine":                 {"machine", "机器"},
+	"name.kind.identity":                {"identity", "身份"},
+	"name.kind.snapshot":                {"snapshot", "快照"},
+	"error.name/empty":                  {"The %[1]s name cannot be empty.", "%[1]s名称不能为空。"},
+	"error.name/invalid-char":           {"Invalid %s name \"%s\": use only letters, digits and '-'.", "%s名称“%s”无效：只能使用字母、数字和“-”。"},
+	"error.name/must-start-with-letter": {"Invalid %s name \"%s\": it must start with a letter.", "%s名称“%s”无效：必须以字母开头。"},
+	"error.name/ends-with-hyphen":       {"Invalid %s name \"%s\": it cannot end with '-'.", "%s名称“%s”无效：不能以“-”结尾。"},
+	"error.name/too-long":               {"Invalid %s name \"%s\": use at most 32 characters.", "%s名称“%s”无效：最多 32 个字符。"},
+	"error.tool-name": {
+		"Invalid tool name \"%s\": use lowercase letters, digits and '-', starting with a letter.",
+		"工具名称“%s”无效：只能使用小写字母、数字和“-”，并以字母开头。",
+	},
+	"error.template-name": {
+		"Invalid template name \"%s\": use lowercase letters, digits and '-', starting with a letter.",
+		"模板名称“%s”无效：只能使用小写字母、数字和“-”，并以字母开头。",
+	},
+	"error.unknown-identity": {"Identity %s does not exist.", "身份 %s 不存在。"},
+	"error.yaml-exclusive":   {"With the whole configuration given as YAML, %s must be empty.", "给出完整的 YAML 配置时，%s 必须为空。"},
+	"error.config-syntax":    {"The YAML is not valid: %s", "YAML 格式有误：%s"},
+	"error.config-api-version": {
+		"Unsupported apiVersion \"%s\": this version of Cago reads cago/v1.",
+		"不支持的 apiVersion“%s”：这个版本的 Cago 读取 cago/v1。",
+	},
+	"error.config-kind": {"This file is of kind \"%s\", not %s.", "这个文件的 kind 是“%s”，不是 %s。"},
+	"error.env-name": {
+		"Invalid environment variable name \"%s\": use letters, digits and '_', not starting with a digit.",
+		"环境变量名“%s”无效：只能使用字母、数字和“_”，且不能以数字开头。",
+	},
+	"error.env-conflict":       {"%s is both an environment variable and a secret; keep only one.", "%s 同时是环境变量和机密，只能保留一种。"},
+	"error.proxy/empty":        {"The proxy address is empty.", "代理地址为空。"},
+	"error.proxy/malformed":    {"The proxy address is not a valid URL.", "代理地址不是有效的 URL。"},
+	"error.proxy/missing-host": {"The proxy address has no host.", "代理地址缺少主机名。"},
+	"error.proxy/invalid-host": {"The proxy's host is not valid.", "代理地址的主机名无效。"},
+	"error.proxy/missing-port": {"The proxy address needs a port, e.g. http://proxy.example:8080.", "代理地址需要端口，例如 http://proxy.example:8080。"},
+	"error.proxy/invalid-port": {"The proxy's port must be 1-65535.", "代理端口必须在 1～65535 之间。"},
+	"error.proxy/unsupported-scheme": {
+		"The proxy address must start with http://, https://, socks5:// or socks5h://.",
+		"代理地址必须以 http://、https://、socks5:// 或 socks5h:// 开头。",
+	},
+	"error.proxy/unexpected-path": {
+		"The proxy address must not have a path, query or fragment.",
+		"代理地址不能带路径、查询参数或片段。",
+	},
+	"error.proxy/password-in-file": {
+		"Do not write the proxy password in the configuration: store it as a secret, with cago secret set --proxy.",
+		"不要把代理密码写在配置里：请用 cago secret set --proxy 把它保存为机密。",
+	},
+	"error.egress/unknown-mode": {"Unknown egress mode \"%s\": use direct, proxy or offline.", "未知的出口模式“%s”：可选 direct、proxy 或 offline。"},
+	"error.egress/proxy-not-allowed": {
+		"A proxy is set only with egress mode proxy, not %s.",
+		"只有出口模式为 proxy 时才能设置代理，当前是 %s。",
+	},
+	"error.egress/proxy-required": {"Egress mode proxy needs a proxy address.", "出口模式为 proxy 时必须填写代理地址。"},
+	"error.guest-path/empty":      {"The path in the machine is empty.", "机器里的路径为空。"},
+	"error.guest-path/not-absolute": {
+		"The path in the machine \"%s\" must be absolute: start it with / or ~.",
+		"机器里的路径“%s”必须是绝对路径：以 / 或 ~ 开头。",
+	},
+	"error.guest-path/unsupported-tilde": {
+		"\"%s\": of the paths starting with ~, only ~ and ~/... are supported, the home directory of the machine's user.",
+		"“%s”：以 ~ 开头的路径只支持 ~ 和 ~/...，即机器默认用户的主目录。",
+	},
+	"error.guest-path/root": {"\"%s\" is the machine's root directory and cannot be used here.", "“%s”是机器的根目录，不能用在这里。"},
+	"error.host-path/empty": {"The host path is empty.", "宿主路径为空。"},
+	"error.host-path/not-absolute": {
+		"The host path \"%s\" must be absolute, e.g. D:/code/app or /home/me/app.",
+		"宿主路径“%s”必须是绝对路径，例如 D:/code/app 或 /home/me/app。",
+	},
+	"error.host-path/unsupported": {
+		"The host path \"%s\" is not supported yet (network shares are not).",
+		"暂不支持宿主路径“%s”（例如网络共享）。",
+	},
+	"error.mount/duplicate": {"Two mounts have the same target %s.", "有两个挂载的目标都是 %s。"},
+	"error.mount/overlapping": {
+		"The mounts at %s and %s are nested, but with different host directories or access; nested mounts must agree.",
+		"挂载 %s 和 %s 互相嵌套，但宿主目录或访问方式不一致；嵌套的挂载必须一致。",
+	},
+	"error.mount/overlapping-identity": {
+		"The mount at %s and the mount at %s of identity %s are nested, but with different host directories or access; nested mounts must agree.",
+		"挂载 %[1]s 和身份 %[3]s 的挂载 %[2]s 互相嵌套，但宿主目录或访问方式不一致；嵌套的挂载必须一致。",
+	},
+	"error.sync-mount": {
+		"The mount at %s cannot sync: it covers the home directory, which starting a sync would empty. Sync a directory inside it instead.",
+		"挂载 %s 不能同步：它覆盖了主目录，开始同步会清空机器里的这部分内容。请改为同步其中的子目录。",
+	},
+	"error.sync-mount-identity": {
+		"The mount at %s of identity %s cannot sync: it covers the home directory, which starting a sync would empty. Sync a directory inside it instead.",
+		"身份 %[2]s 的挂载 %[1]s 不能同步：它覆盖了主目录，开始同步会清空机器里的这部分内容。请改为同步其中的子目录。",
+	},
+	"error.locale/language": {
+		"Invalid language \"%s\": use a name such as zh_CN.UTF-8 or en_US.",
+		"语言“%s”无效：请使用 zh_CN.UTF-8、en_US 这样的名称。",
+	},
+	"error.locale/timezone": {"Invalid time zone \"%s\": use a name such as Asia/Shanghai.", "时区“%s”无效：请使用 Asia/Shanghai 这样的名称。"},
+	"error.size": {
+		"Invalid size \"%s\": use a whole number with MiB, GiB or TiB, e.g. 8GiB.",
+		"大小“%s”无效：请用整数加 MiB、GiB 或 TiB，例如 8GiB。",
+	},
+	"error.port":                  {"Invalid port %s: use 1-65535.", "端口 %s 无效：必须在 1～65535 之间。"},
+	"error.port-forward-conflict": {"Host port %s is used by more than one port forward.", "宿主端口 %s 被多个端口转发使用。"},
+	"error.resources/cpus":        {"At least %s CPU is needed.", "CPU 至少需要 %s 个。"},
+	"error.resources/memory":      {"At least %s of memory is needed.", "内存至少需要 %s。"},
+	"error.resources/disk":        {"At least %s of disk is needed.", "磁盘至少需要 %s。"},
+	"error.resources/disk-shrink": {"The disk can only grow: it is %s, so it cannot become %s.", "磁盘只能扩大：当前是 %s，不能改为 %s。"},
+	"error.tool-duplicate":        {"Tool %s is chosen twice.", "工具 %s 被选择了两次。"},
+	"error.tool-entry": {
+		"Write a tool as name, name: version, or name: {version: x, update: true}.",
+		"工具的写法是 name、name: version 或 name: {version: x, update: true}。",
+	},
+	"error.idle-stop": {
+		"Invalid idle stop \"%s\": use a duration such as 30m or 2h.",
+		"空闲停止时间“%s”无效：请使用 30m、2h 这样的时长。",
+	},
+	"error.unknown-tool":      {"There is no tool %s.", "没有名为 %s 的工具。"},
+	"error.tool-version":      {"Tool %s has no version %s; choose from: %s", "工具 %s 没有版本 %s，可选：%s"},
+	"error.tool-version-none": {"Tool %s has no versions to choose from.", "工具 %s 没有可选的版本。"},
+	"error.tool-update":       {"Tool %s has no update to run at start.", "工具 %s 没有可在启动时执行的更新。"},
+	"error.tool-definition":   {"Invalid definition of tool %s: %s", "工具 %s 的定义无效：%s"},
+	"error.image":             {"Unknown image \"%s\": use golden or minimal.", "未知的镜像“%s”：可选 golden 或 minimal。"},
+	"error.control-char":      {"Write it on one line, without tabs or invisible characters.", "请写成一行，不要包含换行、制表符或不可见字符。"},
+	"error.description":       {"Write a description as one text, or as {en: ..., zh: ...} with en required.", "说明写成一段文字，或写成 {en: ..., zh: ...}（en 必填）。"},
+	"error.ssh-exclusive":     {"Use either ssh.keys or ssh.hostAgent, not both.", "ssh.keys 和 ssh.hostAgent 只能二选一。"},
+	"error.generic":           {"Error: %s", "错误：%s"},
+
+	// The fixes after the M2 review.
+	"error.cagod-too-old-ui": {
+		"This cagod is too old for this: it is from an older Cago. To restart cagod, stop the process whose ID is in %s, then open the UI again.",
+		"cagod 版本过旧，不支持这项操作。要重启 cagod，请结束进程号记录在 %s 中的进程，再重新打开界面。",
+	},
+	"error.snapshot-name-shared": {
+		"Machine %s has %s snapshots named %s (QEMU IDs %s), so which one is meant is unclear. Delete all but one with qemu-img snapshot -d.",
+		"机器 %s 有 %s 个名为 %s 的快照（QEMU ID 为 %s），无法确定要操作哪一个。请用 qemu-img snapshot -d 删掉多余的，只留一个。",
+	},
 }

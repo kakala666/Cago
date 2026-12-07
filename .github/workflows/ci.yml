@@ -20,6 +20,10 @@ jobs:
     - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
       with:
         go-version-file: go.mod
+    # cmd/cago-ui imports Wails, which on Linux compiles against GTK 4 and
+    # WebKitGTK 6.0.
+    - name: Install the desktop UI's build dependencies
+      run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev
     - name: Run golangci-lint
       uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a  # v9.3.0
       with:
@@ -54,6 +58,9 @@ jobs:
     - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
       with:
         go-version-file: go.mod
+    - name: Install the desktop UI's build dependencies
+      if: runner.os == 'Linux'
+      run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev
     - name: Build
       run: go build ./...
     - name: Test
@@ -63,12 +70,65 @@ jobs:
     - name: Test Cago's changes to Lima
       working-directory: third_party/lima
       shell: bash
-      run: go test -shuffle=on -race ./pkg/portfwd/ ./pkg/osutil/ ./pkg/downloader/ ./pkg/driver/qemu/ ./pkg/instance/ ./pkg/iso9660util/ ./pkg/hostagent/events/
+      run: go test -shuffle=on -race ./pkg/portfwd/ ./pkg/osutil/ ./pkg/downloader/ ./pkg/driver/qemu/ ./pkg/instance/ ./pkg/iso9660util/ ./pkg/hostagent/events/ ./pkg/yqutil/
 
     - name: Test Cago's changes to Mutagen
       working-directory: third_party/mutagen
       shell: bash
       run: go test -shuffle=on -race ./pkg/filesystem/watching/ ./pkg/synchronization/endpoint/local/
+
+  ui:
+    name: Desktop UI (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      with:
+        persist-credentials: false
+    - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
+      with:
+        go-version-file: go.mod
+    # The version in ui/package.json's packageManager.
+    - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115  # v6.1.1
+      with:
+        package_json_file: ui/package.json
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+      with:
+        node-version: "24"
+        cache: pnpm
+        cache-dependency-path: ui/pnpm-lock.yaml
+    - name: Install the desktop UI's build dependencies
+      if: runner.os == 'Linux'
+      run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev
+    - name: Install the frontend's dependencies
+      run: pnpm -C ui install --frozen-lockfile
+    # Types, ESLint (with the layering rules), Stylelint, Prettier, Vitest.
+    - name: Check the frontend
+      run: pnpm -C ui check
+    - name: Generated bindings are up to date
+      run: |
+        go generate ./cmd/cago-ui 2>&1 | tee "$RUNNER_TEMP/generate.log" || { echo "::error title=go generate failed::$(tail -c 2000 "$RUNNER_TEMP/generate.log" | tr '\n' ' ')"; exit 1; }
+        if [ -n "$(git status --porcelain -- ui/bindings)" ]; then
+          git status --short -- ui/bindings
+          echo "::error title=Generated bindings differ::run go generate ./cmd/cago-ui and commit ui/bindings: $(git status --short -- ui/bindings | tr '\n' ' ')"
+          exit 1
+        fi
+    - name: Build
+      run: go run ./hack/build -ui=only
+    - name: The built UI reports its version
+      run: |
+        exe=
+        if [ "$RUNNER_OS" = Windows ]; then exe=.exe; fi
+        out=$("_output/bin/cago-ui$exe" -version)
+        echo "$out"
+        case $out in "cago-ui "*) ;; *) echo "::error title=Wrong version::$out"; exit 1 ;; esac
 
   integration-windows:
     name: Integration tests (Windows)
@@ -106,11 +166,26 @@ jobs:
         sudo apt-get update
         sudo ./third_party/lima/hack/install-qemu.sh
         sudo apt-get install -y gnome-keyring
-    # Brings Cago's virtiofsd into _output/bin, next to cago.
+        # go test ./... compiles cmd/cago-ui, whose Wails needs these.
+        sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev
+    # Brings Cago's virtiofsd into _output/bin, next to cago. The desktop UI
+    # is built and checked by the ui job.
     - name: Build
-      run: go run ./hack/build
+      run: go run ./hack/build -ui=skip
     - name: Set the host up (lets Cago's virtiofsd run its sandbox)
       run: sudo _output/bin/cago setup
+    # The runner keeps the kernel's net.ipv4.ping_group_range, which lets no
+    # group send pings without privileges: first test what Cago says then,
+    # then allow every group, as systemd does on desktops, so the
+    # integration tests send real pings.
+    - name: Integration tests with pings not permitted
+      env:
+        CAGO_TEST_PING_NOT_PERMITTED: "1"  # these tests must not skip
+      run: |
+        sudo sysctl -w net.ipv4.ping_group_range="1 0"
+        go test -tags=integration -shuffle=on -race -run 'NotPermitted' ./internal/egress/ ./internal/platform/
+    - name: Allow every group to send pings
+      run: sudo sysctl -w net.ipv4.ping_group_range="0 2147483647"
     - name: Integration tests
       # Secrets live in the Secret Service: a session bus with an unlocked
       # keyring stands in for a desktop login.

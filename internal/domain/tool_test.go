@@ -5,6 +5,8 @@ package domain_test
 
 import (
 	"errors"
+	"fmt"
+	"slices"
 	"testing"
 
 	"gotest.tools/v3/assert"
@@ -26,12 +28,13 @@ func guestPath(t *testing.T, s string) domain.GuestPath {
 	return p
 }
 
-// catalog has two default Tools, one with versions, and an optional one.
+// catalog has two built-in default Tools, one with versions, and optional
+// ones.
 func catalog(t *testing.T) []domain.ToolDefinition {
 	t.Helper()
 	return []domain.ToolDefinition{
-		{Name: toolName(t, "node"), Versions: []string{"24", "22"}, Default: true, AsRoot: true, NeedsNetwork: true, Script: "install node $VERSION"},
-		{Name: toolName(t, "git"), Default: true, AsRoot: true, NeedsNetwork: true, Script: "apt-get install -y git"},
+		{Name: toolName(t, "node"), Versions: []string{"24", "22"}, BuiltIn: true, Default: true, AsRoot: true, NeedsNetwork: true, Script: "install node $VERSION"},
+		{Name: toolName(t, "git"), BuiltIn: true, Default: true, AsRoot: true, NeedsNetwork: true, Script: "apt-get install -y git"},
 		{Name: toolName(t, "bun"), NeedsNetwork: true, Script: "curl bun.sh | bash"},
 		{
 			Name: toolName(t, "claude-code"), Requires: []domain.ToolName{toolName(t, "node")}, NeedsNetwork: true,
@@ -174,6 +177,78 @@ func TestWhatAGoldenImageAlreadyHolds(t *testing.T) {
 	defaults, err := domain.ResolveTools(nil, true, catalog(t))
 	assert.NilError(t, err)
 	assert.Equal(t, len(domain.ToolsToDownload(defaults, domain.GoldenImage)), 0)
+
+	// The image holds the built-in definition: one the user defines, or
+	// replaces, is not in it, even as a default Tool.
+	own := domain.ToolDefinition{Name: toolName(t, "git"), Default: true, NeedsNetwork: true, Script: "build git"}
+	merged, err := domain.MergeToolCatalogs(catalog(t), []domain.ToolDefinition{own})
+	assert.NilError(t, err)
+	tools, err = domain.ResolveTools(nil, true, merged)
+	assert.NilError(t, err)
+	assert.DeepEqual(t, domain.ToolsToDownload(tools, domain.GoldenImage), []string{"git"})
+}
+
+func TestPreinstalledMeansBuiltInDefaultAtItsDefaultVersion(t *testing.T) {
+	t.Parallel()
+	own := domain.ToolDefinition{Name: toolName(t, "git"), Default: true, Script: "build git"}
+	merged, err := domain.MergeToolCatalogs(catalog(t), []domain.ToolDefinition{own})
+	assert.NilError(t, err)
+	got := map[string]bool{}
+	for _, d := range merged {
+		got[d.Name.String()] = d.Preinstalled(d.DefaultVersion())
+	}
+	assert.DeepEqual(t, got, map[string]bool{"node": true, "git": false, "bun": false, "claude-code": false})
+	assert.Assert(t, !merged[slices.IndexFunc(merged, func(d domain.ToolDefinition) bool { return d.Name.String() == "node" })].Preinstalled("22"))
+}
+
+func TestMergeToolCatalogsMarksTheBuiltIns(t *testing.T) {
+	t.Parallel()
+	builtin := []domain.ToolDefinition{{Name: toolName(t, "git"), Script: "x"}, {Name: toolName(t, "jq"), Script: "x"}}
+	user := []domain.ToolDefinition{
+		{Name: toolName(t, "git"), Script: "y", BuiltIn: true}, // a user file cannot claim to be built in
+		{Name: toolName(t, "deno"), Script: "y"},
+	}
+	merged, err := domain.MergeToolCatalogs(builtin, user)
+	assert.NilError(t, err)
+	got := map[string]bool{}
+	for _, d := range merged {
+		got[d.Name.String()] = d.BuiltIn
+	}
+	assert.DeepEqual(t, got, map[string]bool{"deno": false, "git": false, "jq": true})
+}
+
+// sources lists each Tool with why it is installed.
+func sources(tools []domain.ResolvedTool) []string {
+	var out []string
+	for _, r := range tools {
+		s := fmt.Sprint(r.Sources)
+		out = append(out, r.Definition.Name.String()+"@"+r.Version+" "+s)
+	}
+	return out
+}
+
+func TestEachToolSaysWhyItIsInstalled(t *testing.T) {
+	t.Parallel()
+	sel := []domain.ToolSelection{{Name: toolName(t, "claude-code")}, {Name: toolName(t, "bun")}}
+	got, err := domain.ResolveTools(sel, true, catalog(t))
+	assert.NilError(t, err)
+	// node is a default Tool, and claude-code requires it.
+	assert.DeepEqual(t, sources(got), []string{
+		"node@24 [default dependency]",
+		"git@ [default]",
+		"claude-code@ [selected]",
+		"bun@ [selected]",
+	})
+
+	// Selected as well: every reason, the selection first.
+	sel = append(sel, domain.ToolSelection{Name: toolName(t, "node"), Version: "22"})
+	got, err = domain.ResolveTools(sel, false, catalog(t))
+	assert.NilError(t, err)
+	assert.DeepEqual(t, sources(got), []string{
+		"node@22 [selected dependency]",
+		"claude-code@ [selected]",
+		"bun@ [selected]",
+	})
 }
 
 func TestParseImageKind(t *testing.T) {
