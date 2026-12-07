@@ -2,6 +2,7 @@ import { AlertDialog } from "@base-ui/react/alert-dialog";
 import { Dialog as BaseDialog } from "@base-ui/react/dialog";
 import type { ReactNode } from "react";
 import { Button } from "../Button/Button";
+import { cx } from "../cx";
 import { Note } from "../Notice/Notice";
 import s from "./Dialog.module.css";
 
@@ -25,6 +26,10 @@ export interface DialogProps extends CommonProps {
   submitLabel: string;
   /** The form is submitted, with its button or Enter in a field. */
   onSubmit: () => void;
+  /** Another way out, before the submit button, as going back a step. */
+  secondary?: { label: string; onClick: () => void };
+  /** Wider, for a form with sections, as a wizard's. */
+  wide?: boolean;
 }
 
 /** A small form over the page, as for naming something to create. */
@@ -39,13 +44,15 @@ export function Dialog({
   onSubmit,
   busy,
   error,
+  secondary,
+  wide = false,
 }: DialogProps) {
   return (
     <BaseDialog.Root open={open} onOpenChange={onOpenChange}>
       <BaseDialog.Portal>
         <BaseDialog.Backdrop className={s.backdrop} />
         <BaseDialog.Viewport className={s.viewport}>
-          <BaseDialog.Popup className={s.popup}>
+          <BaseDialog.Popup className={cx(s.popup, wide && s.wide)}>
             <form
               className={s.form}
               onSubmit={(e) => {
@@ -69,6 +76,11 @@ export function Dialog({
                 >
                   {cancelLabel}
                 </Button>
+                {secondary && (
+                  <Button disabled={busy} onClick={secondary.onClick}>
+                    {secondary.label}
+                  </Button>
+                )}
                 <Button type="submit" variant="primary" disabled={busy}>
                   {submitLabel}
                 </Button>

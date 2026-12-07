@@ -50,6 +50,8 @@ export {
   useIdentityVersion,
   useSaveIdentityConfig,
   useCreateIdentity,
+  useCreateMachine,
+  useDeleteMachine,
   useDeleteIdentity,
   useIdentitySecret,
   useToolPlan,

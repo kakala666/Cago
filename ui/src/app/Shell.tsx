@@ -10,6 +10,7 @@ import { MachineState, useAppInfo, useCagodStatus, useMachines } from "../lib/ap
 import { TerminalDock } from "../features/terminal";
 import { useTranslation } from "../lib/i18n";
 import { navEntries } from "./nav";
+import { useShortcuts } from "./shortcuts";
 
 /**
  * The window around every page: the navigation rail, the page, the status
@@ -23,6 +24,7 @@ export function Shell() {
   const ready = cagod.data?.ready === true;
   const hostCheckMark = useHostCheckNavMark();
   const navigate = useNavigate();
+  useShortcuts();
 
   let page;
   if (cagod.isPending) {

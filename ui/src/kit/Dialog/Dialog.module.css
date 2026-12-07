@@ -26,6 +26,10 @@
   box-shadow: var(--shadow-float);
 }
 
+.wide {
+  width: var(--dialog-width-wide);
+}
+
 .form {
   display: flex;
   flex-direction: column;

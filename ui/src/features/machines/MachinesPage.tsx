@@ -1,8 +1,8 @@
 import { useState } from "react";
 import {
+  AddIcon,
   Button,
   Callout,
-  Code,
   EmptyState,
   List,
   ListPane,
@@ -19,11 +19,14 @@ import {
   Operation,
   useMachines,
   useStartMachine,
+  useWritesBlocked,
   type MachineRow,
 } from "../../lib/api";
 import { useTranslation } from "../../lib/i18n";
 import { StartStopButton, TerminalButton } from "./Actions";
 import { MachineDetail } from "./MachineDetail";
+import { NewMachine } from "./new/NewMachine";
+import { Welcome } from "./new/Welcome";
 import {
   failureTitle,
   filterMachines,
@@ -36,20 +39,38 @@ import {
 export interface MachinesPageProps {
   /** The selected Machine's name, from the address. */
   selected: string | undefined;
-  onSelect: (name: string) => void;
+  /** Selects a Machine, or none. */
+  onSelect: (name: string | undefined) => void;
   /** Opens a terminal on the named Machine, starting it first if needed. */
   onOpenTerminal: (name: string) => void;
+  /**
+   * The Template the new-machine wizard is open with ("" for a blank
+   * Machine); undefined while it is closed.
+   */
+  newMachine: string | undefined;
+  /** Opens the wizard with a Template ("" for none), or closes it (undefined). */
+  onNewMachine: (template: string | undefined) => void;
 }
 
 /** The machine list beside the selected Machine's details. */
-export function MachinesPage({ selected, onSelect, onOpenTerminal }: MachinesPageProps) {
+export function MachinesPage({
+  selected,
+  onSelect,
+  onOpenTerminal,
+  newMachine,
+  onNewMachine,
+}: MachinesPageProps) {
   const { t } = useTranslation();
   const machines = useMachines();
+  const writesBlocked = useWritesBlocked();
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<StateFilter>("all");
+  // A Machine deleted with its Secrets left: how to remove them, until dismissed.
+  const [leftover, setLeftover] = useState<string | undefined>(undefined);
 
   const all = machines.data ?? [];
   const shown = filterMachines(all, filter, query);
+  const none = machines.isSuccess && all.length === 0;
 
   let body;
   if (machines.isPending) {
@@ -64,7 +85,6 @@ export function MachinesPage({ selected, onSelect, onOpenTerminal }: MachinesPag
     body = (
       <EmptyState title={t("machines.empty")}>
         <p>{t("machines.emptyHint")}</p>
-        <Code>{t("machines.createCommand")}</Code>
       </EmptyState>
     );
   } else if (shown.length === 0) {
@@ -86,6 +106,17 @@ export function MachinesPage({ selected, onSelect, onOpenTerminal }: MachinesPag
     <ListPane
       title={t("machines.title")}
       count={machines.isSuccess ? all.length : undefined}
+      aside={
+        <Button
+          icon={<AddIcon size="sm" />}
+          disabled={writesBlocked}
+          onClick={() => {
+            onNewMachine("");
+          }}
+        >
+          {t("machines.new.new")}
+        </Button>
+      }
       toolbar={
         <>
           <SearchField
@@ -107,17 +138,60 @@ export function MachinesPage({ selected, onSelect, onOpenTerminal }: MachinesPag
         </>
       }
     >
+      {leftover !== undefined && (
+        <Callout
+          tone="error"
+          title={t("machines.delete.secretsLeft")}
+          action={
+            <Button
+              onClick={() => {
+                setLeftover(undefined);
+              }}
+            >
+              {t("machines.delete.dismiss")}
+            </Button>
+          }
+        >
+          {leftover}
+        </Callout>
+      )}
       {body}
     </ListPane>
   );
 
   return (
-    <MasterDetail
-      list={list}
-      detail={
-        <MachineDetail name={selected} machines={machines.data} onOpenTerminal={onOpenTerminal} />
-      }
-    />
+    <>
+      <MasterDetail
+        list={list}
+        detail={
+          none ? (
+            <Welcome blocked={writesBlocked} onNewMachine={onNewMachine} />
+          ) : (
+            <MachineDetail
+              name={selected}
+              machines={machines.data}
+              onOpenTerminal={onOpenTerminal}
+              onDeleted={(secretsLeft) => {
+                setLeftover(secretsLeft);
+                onSelect(undefined);
+              }}
+            />
+          )
+        }
+      />
+      {newMachine !== undefined && (
+        <NewMachine
+          template={newMachine}
+          onClose={() => {
+            onNewMachine(undefined);
+          }}
+          onCreated={(name) => {
+            onNewMachine(undefined);
+            onSelect(name);
+          }}
+        />
+      )}
+    </>
   );
 }
 

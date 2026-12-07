@@ -304,6 +304,39 @@ export function useSaveIdentityConfig(name: string) {
   });
 }
 
+/** Creating a Machine from its whole machine.yaml. */
+export function useCreateMachine() {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation<Created, ApiError, string>({
+    mutationFn: (yaml) => api.machines.create(yaml),
+    onSuccess: async (created) => {
+      qc.setQueryData(queryKeys.configVersion(created.name), created.version);
+      await qc.invalidateQueries({ queryKey: queryKeys.machines });
+    },
+  });
+}
+
+/**
+ * Deleting a Machine, by name. One deleted with its Secrets left (code
+ * secrets-left) is gone all the same: the list is read again either way.
+ */
+export function useDeleteMachine() {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation<unknown, ApiError, string>({
+    mutationFn: (name) => api.machines.delete(name),
+    onSettled: async (_, error, name) => {
+      if (error === null || error.code === "secrets-left") {
+        qc.removeQueries({ queryKey: queryKeys.machine(name) });
+        qc.removeQueries({ queryKey: queryKeys.machineConfig(name) });
+        qc.removeQueries({ queryKey: queryKeys.snapshots(name) });
+      }
+      await qc.invalidateQueries({ queryKey: queryKeys.machines });
+    },
+  });
+}
+
 /** Creating an Identity from its whole identity.yaml. */
 export function useCreateIdentity() {
   const api = useApi();

@@ -10,8 +10,10 @@ import {
   redirect,
   useNavigate,
   useParams,
+  useSearch,
   type RouterHistory,
 } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
 import { HostCheckPage } from "../features/host-check";
 import { IdentitiesPage } from "../features/identities";
 import { MachinesPage } from "../features/machines";
@@ -57,13 +59,32 @@ const machineRoute = createRoute({ getParentRoute: () => machinesRoute, path: "$
 
 function MachinesRoute() {
   const { name } = useParams({ strict: false });
+  const { newMachine: asked } = useSearch({ from: machinesRoute.id });
   const navigate = useNavigate();
   const openTerminal = useOpenTerminal();
+  // The Template the wizard is open with; undefined while it is closed.
+  const [wizard, setWizard] = useState<string | undefined>(undefined);
+  // The address asks for the wizard: open it once, and stop asking, so that
+  // going back or reloading does not open it again.
+  const [handled, setHandled] = useState<string | undefined>(undefined);
+  if (asked !== handled) {
+    setHandled(asked);
+    if (asked !== undefined) setWizard(asked);
+  }
+  useEffect(() => {
+    if (asked !== undefined) void navigate({ to: ".", search: {}, replace: true });
+  }, [asked, navigate]);
   return (
     <MachinesPage
       selected={name}
       onOpenTerminal={openTerminal}
-      onSelect={(next) => void navigate({ to: "/machines/$name", params: { name: next } })}
+      onSelect={(next) =>
+        void (next === undefined
+          ? navigate({ to: "/machines" })
+          : navigate({ to: "/machines/$name", params: { name: next } }))
+      }
+      newMachine={wizard}
+      onNewMachine={setWizard}
     />
   );
 }

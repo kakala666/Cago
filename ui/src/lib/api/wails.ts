@@ -116,6 +116,8 @@ export function createWailsApi(): Api {
       },
       chooseMountFolder: (start) => call(MachineService.ChooseMountFolder(start)),
       create: (yaml) => call(MachineService.Create(yaml)),
+      checkName: (name, taken) => call(MachineService.CheckName(name, taken)),
+      delete: (name) => call(MachineService.Delete(name)),
     },
     identities: {
       list: async () => (await call(IdentityService.List())) ?? [],
@@ -170,6 +172,10 @@ export function createWailsApi(): Api {
             mounts: m.mounts ?? [],
           },
         };
+      },
+      newMachine: async (template, machine) => {
+        const c = await call(TemplateService.NewMachine(template, machine));
+        return { ...c, settings: withLists(c.settings) };
       },
     },
     tools: {
