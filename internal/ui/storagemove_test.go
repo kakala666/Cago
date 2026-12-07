@@ -123,7 +123,9 @@ func TestPlanStorageMove_NothingToCopy(t *testing.T) {
 func TestPlanStorageMove_MeasuringTooLongGivesNoSize(t *testing.T) {
 	t.Parallel()
 	s, from := storageService(t, i18n.English)
-	s.SetStorageDisks(otherDisk, func(string) (uint64, error) { return 0, nil }, time.Nanosecond)
+	// Out of time at once: a timer of a nanosecond may fire only after the
+	// measuring, on Windows' coarse clock.
+	s.SetStorageDisks(otherDisk, func(string) (uint64, error) { return 0, nil }, -time.Nanosecond)
 	writeFile(t, filepath.Join(from, "lima", "work", "diffdisk"), 1<<20)
 
 	got, err := s.PlanStorageMove(t.Context(), filepath.Join(t.TempDir(), "CagoData"))
