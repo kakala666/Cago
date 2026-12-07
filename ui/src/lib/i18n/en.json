@@ -8,6 +8,31 @@
     "hostCheck": "Host checks",
     "settings": "Settings"
   },
+  "search": {
+    "label": "Search",
+    "placeholder": "Go to a page, machine, identity, template or tool…",
+    "empty": "Nothing matches.",
+    "pages": "Pages",
+    "page": "Page",
+    "machine": "Machine",
+    "identity": "Identity",
+    "template": "Template",
+    "tool": "Tool"
+  },
+  "shortcuts": {
+    "title": "Keyboard shortcuts",
+    "closePanel": "Close",
+    "search": "Search pages, machines, identities, templates and tools",
+    "newMachine": "New machine",
+    "terminals": "Show or hide the terminals",
+    "listMove": "Choose in a list or in the search",
+    "listEnds": "First or last in a list",
+    "searchGo": "Go to the one chosen in the search",
+    "close": "Close the search or a dialog",
+    "statusSearch": "Search",
+    "statusShortcuts": "Shortcuts",
+    "browserStandIn": "In a browser, {{standIn}} stands in for {{keys}}, which the browser keeps for itself."
+  },
   "cagod": {
     "connecting": "Connecting to cagod…",
     "connectingHint": "If cagod is not running, it is started in the background; this takes up to half a minute.",

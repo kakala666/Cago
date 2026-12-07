@@ -44,7 +44,28 @@ export {
   type TextAreaFieldProps,
   type TextFieldProps,
 } from "./Field/Field";
-export { ConfirmDialog, Dialog, type ConfirmDialogProps, type DialogProps } from "./Dialog/Dialog";
+export {
+  ConfirmDialog,
+  Dialog,
+  InfoDialog,
+  type ConfirmDialogProps,
+  type DialogProps,
+  type InfoDialogProps,
+} from "./Dialog/Dialog";
+export {
+  CommandPalette,
+  type CommandPaletteProps,
+  type PaletteGroup,
+  type PaletteItem,
+} from "./CommandPalette/CommandPalette";
+export {
+  Keys,
+  ShortcutHint,
+  ShortcutTable,
+  type KeysProps,
+  type ShortcutHintProps,
+  type ShortcutTableProps,
+} from "./Keys/Keys";
 export { Dock, DockPanel, type DockPanelProps, type DockProps, type DockTab } from "./Dock/Dock";
 export { Terminal, type TerminalProps, type TerminalScreen } from "./Terminal/Terminal";
 export * from "./icons";

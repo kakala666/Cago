@@ -284,6 +284,11 @@ export interface Api {
     info(): Promise<AppInfo>;
     /** Waits until connecting to cagod has ended, starting it if needed. */
     cagod(): Promise<CagodStatus>;
+    /**
+     * Whether the UI runs in a browser (`pnpm dev:fake`) rather than its
+     * own window, where the browser keeps some keys for itself.
+     */
+    inBrowser: boolean;
   };
   machines: {
     list(): Promise<MachineRow[]>;

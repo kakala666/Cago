@@ -8,6 +8,31 @@
     "hostCheck": "宿主检查",
     "settings": "全局设置"
   },
+  "search": {
+    "label": "搜索",
+    "placeholder": "跳到页面、机器、身份、模板或工具……",
+    "empty": "没有匹配的结果。",
+    "pages": "页面",
+    "page": "页面",
+    "machine": "机器",
+    "identity": "身份",
+    "template": "模板",
+    "tool": "工具"
+  },
+  "shortcuts": {
+    "title": "快捷键",
+    "closePanel": "关闭",
+    "search": "搜索页面、机器、身份、模板和工具",
+    "newMachine": "新建机器",
+    "terminals": "显示或隐藏终端面板",
+    "listMove": "在列表或搜索结果里上下选择",
+    "listEnds": "跳到列表的第一项或最后一项",
+    "searchGo": "跳到搜索里选中的一项",
+    "close": "关闭搜索或对话框",
+    "statusSearch": "搜索",
+    "statusShortcuts": "快捷键",
+    "browserStandIn": "在浏览器里，{{keys}} 被浏览器占用，改用 {{standIn}}。"
+  },
   "cagod": {
     "connecting": "正在连接 cagod……",
     "connectingHint": "cagod 没有在运行时，会在后台启动它，最多需要半分钟。",

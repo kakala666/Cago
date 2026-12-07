@@ -1,5 +1,5 @@
-// The navigation registry: one entry per page in the navigation rail (and,
-// later, Ctrl+K). A new page adds an entry here and a route in routes.tsx.
+// The navigation registry: one entry per page in the navigation rail and the
+// Ctrl+K search. A new page adds an entry here and a route in routes.tsx.
 import type { ParseKeys } from "i18next";
 import {
   HostCheckIcon,

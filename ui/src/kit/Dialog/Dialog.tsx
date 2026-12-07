@@ -81,6 +81,42 @@ export function Dialog({
   );
 }
 
+export interface InfoDialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  title: string;
+  closeLabel: string;
+  children: ReactNode;
+}
+
+/** Something to read over the page, with nothing to do but close it. */
+export function InfoDialog({ open, onOpenChange, title, closeLabel, children }: InfoDialogProps) {
+  return (
+    <BaseDialog.Root open={open} onOpenChange={onOpenChange}>
+      <BaseDialog.Portal>
+        <BaseDialog.Backdrop className={s.backdrop} />
+        <BaseDialog.Viewport className={s.viewport}>
+          <BaseDialog.Popup className={s.popup}>
+            <div className={s.form}>
+              <BaseDialog.Title className={s.title}>{title}</BaseDialog.Title>
+              {children}
+              <div className={s.actions}>
+                <Button
+                  onClick={() => {
+                    onOpenChange(false);
+                  }}
+                >
+                  {closeLabel}
+                </Button>
+              </div>
+            </div>
+          </BaseDialog.Popup>
+        </BaseDialog.Viewport>
+      </BaseDialog.Portal>
+    </BaseDialog.Root>
+  );
+}
+
 export interface ConfirmDialogProps extends CommonProps {
   /** What the action does and what it cannot undo. */
   children: ReactNode;
