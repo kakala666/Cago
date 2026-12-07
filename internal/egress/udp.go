@@ -32,8 +32,9 @@ const (
 
 // udpForwarder forwards the Machine's UDP (Direct mode only): each session,
 // the Machine's address and port to a destination address and port, gets a
-// socket on the host. Datagrams to the Machine are written without blocking:
-// one the stack cannot take is dropped and counted.
+// socket on the host. Datagrams to the Machine go through the forwarder's
+// queue, so a session never waits on the Machine: one that does not fit, or
+// that the stack cannot take, is dropped and counted.
 type udpForwarder struct {
 	stack *stack.Stack
 	host  map[uint16]bool // Host Access ports
@@ -42,6 +43,8 @@ type udpForwarder struct {
 	max   int
 	stats *forwarderStats
 	log   *rateLog
+	queue *guestQueue     // datagrams to the Machine
+	wg    *sync.WaitGroup // the sessions' loops
 
 	mu       sync.Mutex
 	closed   bool
@@ -62,9 +65,9 @@ type udpSession struct {
 	once sync.Once
 }
 
-func newUDPForwarder(s *stack.Stack, host map[uint16]bool, o options, stats *forwarderStats, log *rateLog) *udpForwarder {
+func newUDPForwarder(wg *sync.WaitGroup, s *stack.Stack, host map[uint16]bool, o options, stats *forwarderStats, log *rateLog, queue *guestQueue) *udpForwarder {
 	return &udpForwarder{
-		stack: s, host: host, now: o.now, idle: o.udpIdle, max: o.udpMaxSessions, stats: stats, log: log,
+		stack: s, host: host, now: o.now, idle: o.udpIdle, max: o.udpMaxSessions, stats: stats, log: log, queue: queue, wg: wg,
 		sessions: map[stack.TransportEndpointID]*udpSession{},
 		refused:  map[stack.TransportEndpointID]time.Time{},
 	}
@@ -153,10 +156,10 @@ func (f *udpForwarder) handle(r *udp.ForwarderRequest) bool {
 		return true
 	}
 	f.sessions[id] = s
+	f.wg.Go(func() { f.toHost(s) })
+	f.wg.Go(func() { f.toGuest(s) })
 	f.mu.Unlock()
 	f.stats.udpOpened.Add(1)
-	go f.toHost(s)
-	go f.toGuest(s)
 	return true
 }
 
@@ -189,8 +192,8 @@ func (f *udpForwarder) toHost(s *udpSession) {
 	}
 }
 
-// toGuest forwards the host socket's datagrams in s to the Machine, never
-// waiting on the stack.
+// toGuest forwards the host socket's datagrams in s to the Machine through
+// the forwarder's queue, so it never waits on the Machine.
 func (f *udpForwarder) toGuest(s *udpSession) {
 	buf := make([]byte, maxDatagram)
 	for {
@@ -200,12 +203,28 @@ func (f *udpForwarder) toGuest(s *udpSession) {
 			return
 		}
 		s.last.Store(f.now().UnixNano())
-		if _, err := s.ep.Write(bytes.NewReader(buf[:n]), tcpip.WriteOptions{}); err != nil {
-			f.stats.udpDropped.Add(1)
-			f.log.warn("udp-to-guest", errors.New(err.String()), "dropped a datagram to the Machine from %s:%d (%d so far)",
-				s.id.LocalAddress, s.id.LocalPort, f.stats.udpDropped.Load())
+		datagram := bytes.Clone(buf[:n])
+		if !f.queue.push(func() { f.write(s, datagram) }) {
+			f.dropped(s, errors.New("the queue to the Machine is full"))
 		}
 	}
+}
+
+// write writes datagram to the Machine, in the forwarder's queue.
+func (f *udpForwarder) write(s *udpSession, datagram []byte) {
+	if _, err := s.ep.Write(bytes.NewReader(datagram), tcpip.WriteOptions{}); err != nil {
+		select {
+		case <-s.done: // the session closed in the meantime
+		default:
+			f.dropped(s, errors.New(err.String()))
+		}
+	}
+}
+
+func (f *udpForwarder) dropped(s *udpSession, err error) {
+	f.stats.udpDropped.Add(1)
+	f.log.warn("udp-to-guest", err, "dropped a datagram to the Machine from %s:%d (%d so far)",
+		s.id.LocalAddress, s.id.LocalPort, f.stats.udpDropped.Load())
 }
 
 // end closes s after err in one of its directions. A destination that

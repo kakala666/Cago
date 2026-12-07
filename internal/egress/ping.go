@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"net/netip"
+	"sync"
 	"time"
 
 	"gvisor.dev/gvisor/pkg/buffer"
@@ -40,21 +41,27 @@ var ErrPingNotPermitted = errors.New("this user may not send echo requests (on L
 // pingForwarder forwards the Machine's echo requests (Direct mode only):
 // the host sends each with its Pinger, and the reply goes back to the
 // Machine with the request's identifier and sequence number. No reply in
-// time, no reply to the Machine.
+// time, no reply to the Machine. Replies go through the forwarder's queue,
+// so waiting for the Machine to take one holds up no other.
 type pingForwarder struct {
 	ctx      context.Context
+	wg       *sync.WaitGroup // the requests waiting for a reply
 	stack    *stack.Stack
 	pinger   Pinger
 	timeout  time.Duration
 	inFlight chan struct{}
 	stats    *forwarderStats
 	log      *rateLog
+	queue    *guestQueue // replies to the Machine
+
+	mu     sync.Mutex
+	closed bool
 }
 
-func newPingForwarder(ctx context.Context, s *stack.Stack, o options, stats *forwarderStats, log *rateLog) *pingForwarder {
+func newPingForwarder(ctx context.Context, wg *sync.WaitGroup, s *stack.Stack, o options, stats *forwarderStats, log *rateLog, queue *guestQueue) *pingForwarder {
 	return &pingForwarder{
-		ctx: ctx, stack: s, pinger: o.pinger, timeout: o.pingTimeout,
-		inFlight: make(chan struct{}, maxPingsInFlight), stats: stats, log: log,
+		ctx: ctx, wg: wg, stack: s, pinger: o.pinger, timeout: o.pingTimeout,
+		inFlight: make(chan struct{}, maxPingsInFlight), stats: stats, log: log, queue: queue,
 	}
 }
 
@@ -95,11 +102,25 @@ func (f *pingForwarder) handle(id stack.TransportEndpointID, pkt *stack.PacketBu
 		f.log.warn("ping-dropped", nil, "dropped an echo request to %s: %d are waiting for a reply", to, maxPingsInFlight)
 		return true
 	}
-	go func() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.closed {
+		<-f.inFlight
+		return true
+	}
+	f.wg.Go(func() {
 		defer func() { <-f.inFlight }()
 		f.forward(req)
-	}()
+	})
 	return true
+}
+
+// close stops new requests; the network then waits for the ones in flight
+// (wg), which end with its context.
+func (f *pingForwarder) close() {
+	f.mu.Lock()
+	f.closed = true
+	f.mu.Unlock()
 }
 
 func (f *pingForwarder) forward(req echoRequest) {
@@ -124,12 +145,18 @@ func (f *pingForwarder) forward(req echoRequest) {
 		f.log.warn("ping", err, "cannot forward the Machine's ping to %s", dst)
 		return
 	}
-	if err := f.reply(req, data); err != nil {
-		f.stats.pingErrors.Add(1)
-		f.log.warn("ping-reply", err, "cannot give the Machine the echo reply from %s", req.to)
-		return
+	write := func() {
+		if err := f.reply(req, data); err != nil {
+			f.stats.pingErrors.Add(1)
+			f.log.warn("ping-reply", err, "cannot give the Machine the echo reply from %s", req.to)
+			return
+		}
+		f.stats.pingsAnswered.Add(1)
 	}
-	f.stats.pingsAnswered.Add(1)
+	if !f.queue.push(write) {
+		f.stats.pingErrors.Add(1)
+		f.log.warn("ping-reply", nil, "dropped the echo reply from %s: the queue to the Machine is full", req.to)
+	}
 }
 
 // reply sends the Machine an echo reply to req, from the address it pinged.

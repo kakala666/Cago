@@ -33,7 +33,6 @@ func HostPinger() Pinger { return hostPinger{} }
 
 // ForwarderStats is what the forwarders counted.
 type ForwarderStats struct {
-	FramesDropped                                                                              int64
 	UDPOpen, UDPOpened, UDPIdle, UDPEvicted, UDPRefused, UDPDropped, UDPHostDropped, UDPErrors int64
 	PingsSent, PingsAnswered, PingsUnanswered, PingsDropped, PingErrors                        int64
 }
@@ -42,8 +41,7 @@ type ForwarderStats struct {
 func (n *Network) ForwarderStatsForTest() ForwarderStats {
 	s := &n.stats
 	st := ForwarderStats{
-		FramesDropped: s.framesDropped.Load(),
-		UDPOpened:     s.udpOpened.Load(), UDPIdle: s.udpIdle.Load(), UDPEvicted: s.udpEvicted.Load(),
+		UDPOpened: s.udpOpened.Load(), UDPIdle: s.udpIdle.Load(), UDPEvicted: s.udpEvicted.Load(),
 		UDPRefused: s.udpRefused.Load(), UDPDropped: s.udpDropped.Load(), UDPHostDropped: s.udpHostDropped.Load(),
 		UDPErrors: s.udpErrors.Load(),
 		PingsSent: s.pingsSent.Load(), PingsAnswered: s.pingsAnswered.Load(), PingsUnanswered: s.pingsUnanswered.Load(),

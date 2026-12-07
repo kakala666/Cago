@@ -15,19 +15,18 @@ import (
 // forwarderStats counts what the UDP and ping forwarders did, so that a lost
 // datagram or ping says where it was lost.
 type forwarderStats struct {
-	framesDropped   atomic.Int64 // frames to the Machine dropped: QEMU was not reading
 	udpOpened       atomic.Int64 // sessions opened
 	udpIdle         atomic.Int64 // sessions closed for being idle
 	udpEvicted      atomic.Int64 // sessions closed to make room for a new one
 	udpRefused      atomic.Int64 // datagrams answered with port unreachable
-	udpDropped      atomic.Int64 // datagrams to the Machine the stack could not take
+	udpDropped      atomic.Int64 // datagrams to the Machine not taken: the queue was full, or the stack refused
 	udpHostDropped  atomic.Int64 // datagrams from the Machine not forwarded (Host Access, addresses)
 	udpErrors       atomic.Int64 // sessions ended by an error
 	pingsSent       atomic.Int64 // echo requests sent from the host
 	pingsAnswered   atomic.Int64 // echo replies given to the Machine
 	pingsUnanswered atomic.Int64 // echo requests that got no reply in time
 	pingsDropped    atomic.Int64 // echo requests not sent: too many in flight
-	pingErrors      atomic.Int64 // echo requests that could not be sent
+	pingErrors      atomic.Int64 // echo requests that could not be sent, replies the Machine could not be given
 }
 
 // rateLog logs a warning of each kind at most once per interval, with how

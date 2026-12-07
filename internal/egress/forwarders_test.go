@@ -8,8 +8,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/netip"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -270,8 +272,9 @@ func (g *gate) release() {
 	g.mu.Unlock()
 }
 
-// Datagrams to a Machine that does not take them are dropped and counted;
-// the session keeps forwarding once it takes them again.
+// While QEMU does not read, the session keeps reading the host's datagrams:
+// the ones for the Machine that do not fit its queue are dropped and
+// counted. The session keeps forwarding once QEMU reads again.
 func TestUDPToAStalledMachineDropsInsteadOfBlocking(t *testing.T) {
 	t.Parallel()
 	peer := newUDPPeer(t)
@@ -284,14 +287,100 @@ func TestUDPToAStalledMachineDropsInsteadOfBlocking(t *testing.T) {
 
 	qemu.hold()
 	payload := bytes.Repeat([]byte("x"), 1000)
-	eventually(t, "datagrams to the stalled guest are dropped", func() bool {
+	blast := func() {
 		for range 50 {
 			peer.send(t, payload)
 		}
-		return n.ForwarderStatsForTest().FramesDropped > 0
+	}
+	eventually(t, "datagrams to the stalled guest are dropped", func() bool {
+		blast()
+		return n.ForwarderStatsForTest().UDPDropped > 0
+	})
+	dropped := n.ForwarderStatsForTest().UDPDropped
+	eventually(t, "the session still reads the host's datagrams", func() bool {
+		blast()
+		return n.ForwarderStatsForTest().UDPDropped > dropped
 	})
 	qemu.release()
 	echo(t, c, "after")
+}
+
+// pipeDialer connects the guest's TCP connection to a pipe whose other end
+// the test holds.
+type pipeDialer struct{ far chan net.Conn }
+
+func (d *pipeDialer) DialContext(context.Context, string, string) (net.Conn, error) {
+	near, far := net.Pipe()
+	d.far <- far
+	return near, nil
+}
+
+// TCP to a Machine whose QEMU does not read waits instead: no frame is
+// dropped, and every byte arrives once QEMU reads again.
+func TestTCPToAStalledMachineWaits(t *testing.T) {
+	t.Parallel()
+	// Several connections: together they have more frames in flight than
+	// a queue in front of QEMU could hold.
+	const conns = 4
+	d := &pipeDialer{far: make(chan net.Conn, conns)}
+	var qemu *gate
+	n, g := attachThrough(t, egress.Config{Mode: domain.EgressDirect, Dialer: d},
+		func(c net.Conn) net.Conn { qemu = &gate{Conn: c}; return qemu })
+	var guestEnds, hostEnds []net.Conn
+	for range conns {
+		c, err := dialFromGuest(t, g, "203.0.113.10:443")
+		assert.NilError(t, err)
+		defer c.Close()
+		host := <-d.far
+		defer host.Close()
+		guestEnds, hostEnds = append(guestEnds, c), append(hostEnds, host)
+	}
+
+	qemu.hold()
+	const size, chunk = 2 << 20, 4 << 10
+	data := bytes.Repeat([]byte("0123456789abcdef"), size/16)
+	var mu sync.Mutex
+	sent := make([]int, conns)
+	var writers sync.WaitGroup
+	for i, host := range hostEnds {
+		writers.Go(func() {
+			for off := 0; off < size; off += chunk {
+				if _, err := host.Write(data[off : off+chunk]); err != nil {
+					return
+				}
+				mu.Lock()
+				sent[i] = off + chunk
+				mu.Unlock()
+			}
+		})
+	}
+	eventually(t, "the host has written on each", func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return !slices.Contains(sent, 0)
+	})
+	mu.Lock()
+	assert.Assert(t, !slices.Contains(sent, size), "all of it was taken while QEMU did not read: %v", sent)
+	mu.Unlock()
+	qemu.release()
+
+	var readers sync.WaitGroup
+	for _, c := range guestEnds {
+		readers.Go(func() {
+			got := make([]byte, size)
+			assert.Check(t, c.SetReadDeadline(time.Now().Add(waitLimit)))
+			_, err := io.ReadFull(c, got)
+			assert.Check(t, err)
+			assert.Check(t, bytes.Equal(got, data), "the bytes arrived changed")
+		})
+	}
+	readers.Wait()
+	writers.Wait()
+	e, m := n.StackForTest().Stats(), g.Stats()
+	assert.Equal(t, e.NICs.TxPacketsDroppedNoBufferSpace.Value(), uint64(0))
+	eventually(t, "every frame the network sent reached the guest", func() bool {
+		return e.NICs.Tx.Packets.Value() == m.NICs.Rx.Packets.Value()
+	})
 }
 
 // A host port nobody listens on answers port unreachable, and so does the

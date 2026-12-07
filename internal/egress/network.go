@@ -50,7 +50,6 @@ const (
 	AgentAddr = "192.168.5.4:6010"
 
 	mtu         = 1500
-	txQueueLen  = 1000 // packets waiting for QEMU, as Linux's txqueuelen
 	gatewayMAC  = "5a:94:ef:e4:0c:dd"
 	nic         = 1
 	dialTimeout = 30 * time.Second
@@ -94,6 +93,8 @@ type Network struct {
 	udp   *udpForwarder
 	ping  *pingForwarder
 	stats forwarderStats
+	// wg counts the forwarders' goroutines, which Close waits for.
+	wg sync.WaitGroup
 
 	mu        sync.Mutex
 	listeners []net.Listener
@@ -127,8 +128,7 @@ func New(cfg Config) (*Network, error) {
 		sw: tap.NewSwitch(false), dialer: cfg.Dialer, host: map[uint16]bool{}, agent: cfg.Agent, ctx: ctx, cancel: cancel,
 		qemu: map[net.Conn]bool{},
 	}
-	log := newRateLog(o.now, 10*time.Second)
-	ep.Connect(newTxQueue(ctx, n.sw, txQueueLen, &n.stats, log))
+	ep.Connect(n.sw)
 	n.sw.Connect(ep)
 
 	s, err := newStack(ep)
@@ -152,10 +152,11 @@ func New(cfg Config) (*Network, error) {
 	if mode == domain.EgressDirect {
 		// UDP and ICMP cannot go through a proxy, so only the Direct mode
 		// forwards them; otherwise the stack drops them.
-		n.udp = newUDPForwarder(s, n.host, o, &n.stats, log)
+		log := newRateLog(o.now, 10*time.Second)
+		n.udp = newUDPForwarder(&n.wg, s, n.host, o, &n.stats, log, newGuestQueue(ctx, &n.wg))
 		s.SetTransportProtocolHandler(udp.ProtocolNumber, udp.NewForwarder(s, n.udp.handle).HandlePacket)
-		go n.udp.reapEvery(ctx, o.udpIdle/4)
-		n.ping = newPingForwarder(ctx, s, o, &n.stats, log)
+		n.wg.Go(func() { n.udp.reapEvery(ctx, o.udpIdle/4) })
+		n.ping = newPingForwarder(ctx, &n.wg, s, o, &n.stats, log, newGuestQueue(ctx, &n.wg))
 		s.SetTransportProtocolHandler(icmp.ProtocolNumber4, n.ping.handle)
 	}
 
@@ -375,20 +376,24 @@ func (n *Network) DialGuest(ctx context.Context, guestPort uint16) (net.Conn, er
 
 // Close stops the network.
 func (n *Network) Close() error {
-	n.cancel()
+	// In order: no new forwarder goroutine starts, the running ones are told
+	// to stop, QEMU's connections close (which ends a forwarder's write to
+	// the Machine waiting on a QEMU that stopped reading), the goroutines
+	// end, and only then the stack, which they write to, closes.
 	if n.udp != nil {
 		n.udp.close()
+		n.ping.close()
 	}
+	n.cancel()
 	n.mu.Lock()
 	for _, ln := range n.listeners {
 		ln.Close()
 	}
-	// Closing QEMU's connections ends a write to one that QEMU stopped
-	// reading, which would keep the queue to the Machine from stopping.
 	for c := range n.qemu {
 		c.Close()
 	}
 	n.mu.Unlock()
+	n.wg.Wait()
 	n.stack.Close()
 	return nil
 }
