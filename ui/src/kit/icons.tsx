@@ -2,6 +2,8 @@
 // app use these, never lucide-react itself.
 import {
   Circle,
+  Copy,
+  ExternalLink,
   Play,
   RotateCw,
   Square,
@@ -53,3 +55,5 @@ export const StopIcon = preset(Square);
 export const RetryIcon = preset(RotateCw);
 export const SettingsIcon = preset(Settings);
 export const FolderIcon = preset(FolderOpen);
+export const CopyIcon = preset(Copy);
+export const OpenExternalIcon = preset(ExternalLink);

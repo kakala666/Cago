@@ -1,7 +1,7 @@
 // Cago's component library: the only place that decides how the UI looks
 // (docs/ARCHITECTURE.md §10). It knows nothing of Cago's business: features
 // map their states and texts onto these components.
-export { Button, type ButtonProps } from "./Button/Button";
+export { Button, IconButton, type ButtonProps, type IconButtonProps } from "./Button/Button";
 export { StatusBadge, type StatusBadgeProps, type StatusTone } from "./StatusBadge/StatusBadge";
 export { NavRail, type NavRailItem, type NavRailProps } from "./NavRail/NavRail";
 export { List, ListRow, type ListProps, type ListRowProps } from "./List/List";
@@ -13,8 +13,12 @@ export { AppFrame, MasterDetail, SinglePane, StatusBar } from "./Frame/Frame";
 export {
   DetailPage,
   DetailSection,
+  type DetailIndexEntry,
   type DetailPageProps,
   type DetailSectionProps,
 } from "./DetailPage/DetailPage";
+export { Facts, type Fact, type FactsProps } from "./Facts/Facts";
+export { CellGroup, CellStack, Table, type TableColumn, type TableProps } from "./Table/Table";
+export { Tag, type TagProps } from "./Tag/Tag";
 export { TextAreaField, type TextAreaFieldProps } from "./Field/Field";
 export * from "./icons";

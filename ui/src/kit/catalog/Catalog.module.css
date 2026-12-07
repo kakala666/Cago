@@ -42,3 +42,11 @@
   width: 100%;
   border: var(--border-width) solid var(--hairline-soft);
 }
+
+.scroll {
+  width: var(--content-max-width);
+  height: var(--catalog-frame-height);
+  overflow-y: auto;
+  border: var(--border-width) solid var(--hairline);
+  background: var(--surface);
+}

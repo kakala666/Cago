@@ -23,6 +23,7 @@
   --hairline: #d1cfc5;
   --hairline-soft: #e3e1d8;
   --border-width: 1px;
+  --indicator-width: 2px;
 
   /* Accent */
   --accent: #c96442;
@@ -98,6 +99,7 @@
 
   /* Layers */
   --layer-base: 0;
+  --layer-sticky: 10;
   --layer-float: 100;
 
   /* Motion */

@@ -33,3 +33,27 @@ export function Button({
     </BaseButton>
   );
 }
+
+export interface IconButtonProps {
+  /** What it does, for screen readers and as its tooltip. */
+  label: string;
+  icon: ReactNode;
+  disabled?: boolean;
+  onClick?: () => void;
+}
+
+/** A small frameless button showing only an icon, as beside a value to copy. */
+export function IconButton({ label, icon, disabled, onClick }: IconButtonProps) {
+  return (
+    <BaseButton
+      type="button"
+      className={s.iconButton}
+      aria-label={label}
+      title={label}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      {icon}
+    </BaseButton>
+  );
+}
