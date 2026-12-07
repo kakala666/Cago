@@ -39,7 +39,7 @@ func (e *StorageMoveError) Error() string {
 
 // CheckStorageMove refuses to move the storage to target where it already
 // is or inside it: as the paths are written (case-insensitively on Windows)
-// and, with resolve (filepath.EvalSymlinks; nil not to), as the links and
+// and, with resolve (realpath.Resolve; nil not to), as the links and
 // junctions on the way to each lead, as far as each exists.
 func CheckStorageMove(storage, target HostPath, resolve func(string) (string, error)) error {
 	check := func(s, t HostPath) error {

@@ -74,6 +74,14 @@ linters:
           - "!$test"
           allow:
           - $gostd
+        # 路径经符号链接和 junction 通向哪里，是 Lima 适配层和界面共用的叶子包。
+        realpath-leaf:
+          files:
+          - "**/internal/realpath/**"
+          - "!$test"
+          allow:
+          - $gostd
+          - golang.org/x/sys
         # 应用层只依赖领域层与自身。
         app-layer:
           files:

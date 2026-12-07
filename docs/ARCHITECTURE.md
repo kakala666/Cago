@@ -46,10 +46,11 @@
 |---|---|
 | `internal/domain` | 只用标准库，以及 `controlchar` |
 | `internal/app` | `domain`，以及自己定义的接口 |
-| `internal/runtime/lima`、`internal/supervisor` | `domain`、Lima |
+| `internal/runtime/lima`、`internal/supervisor` | `domain`、Lima、`realpath` |
 | `internal/server` | `app`、`api`、`domain`（用例的参数和返回值）；例外：`config`，见下 |
 | `internal/cli` | `client`、`api`、`i18n`；例外：`hostsetup`，见下 |
-| `internal/ui` | `client`、`api`、`i18n`、`config`、`domain` 的纯类型；不 import Wails，见 §10 |
+| `internal/ui` | `client`、`api`、`i18n`、`config`、`domain` 的纯类型、`realpath`；不 import Wails，见 §10 |
+| `internal/realpath` | 只用标准库和 `golang.org/x/sys` |
 | `internal/client/autostart`（在后台启动 cagod） | 只有 `cmd/*` 可以 import 它 |
 | 其他所有包 | **禁止 import Lima**（`github.com/lima-vm/lima/...`） |
 
@@ -108,6 +109,7 @@ Cago/
 │  ├─ ui/                  桌面界面的 Go 服务，供前端调用（薄层：只调用 client）
 │  ├─ i18n/                中英文文案
 │  ├─ controlchar/         说明和显示名里控制字符的规则（只用标准库，各层共用）
+│  ├─ realpath/            路径经符号链接和 junction 通向哪里（Lima 适配层和界面共用）
 │  └─ platform/            平台差异（构建标签）
 ├─ ui/                     桌面界面的前端：src/，以及 Wails 从 internal/ui 生成的 bindings/（见 §10）
 ├─ images/debian13/        镜像的构建脚本
@@ -265,7 +267,7 @@ Cago 在所有宿主上都改为：监管进程经自己的网络栈，在进程
 └─ lima/                            机器的虚拟磁盘和运行状态（LIMA_HOME，内部使用，用户不应直接操作）
 ```
 
-- **搬迁存储目录**：`cago storage move <目录>` 在所有机器都停止时，把 `images/` 和 `lima/` 搬到新目录（同一个盘上直接改名，跨盘则复制后删除原处），再写入 `settings.yaml` 的 `storage`。cagod 不用重启：Lima 每次都重新读取 `LIMA_HOME`。机器目录是自包含的（Lima 把镜像转换成独立的磁盘文件，不引用外部的底层镜像），整体搬走即可。配置文件原地不动，所以安装实例和它的机密都不受影响。API 是 `MoveStorage`，界面的全局设置页也用它（有机器在运行时报 `machines-running`，列出要停止的机器）。目标就是当前存储目录时报 `storage-same`，在它里面时报 `storage-inside`（`storage`、`target`）：按字面判断（Windows 不区分大小写），Lima 适配层搬迁前再按符号链接和 junction 解析后判断一次，规则在领域层的 `CheckStorageMove`，界面搬迁前的确认也用它。
+- **搬迁存储目录**：`cago storage move <目录>` 在所有机器都停止时，把 `images/` 和 `lima/` 搬到新目录（同一个盘上直接改名，跨盘则复制后删除原处），再写入 `settings.yaml` 的 `storage`。cagod 不用重启：Lima 每次都重新读取 `LIMA_HOME`。机器目录是自包含的（Lima 把镜像转换成独立的磁盘文件，不引用外部的底层镜像），整体搬走即可。配置文件原地不动，所以安装实例和它的机密都不受影响。API 是 `MoveStorage`，界面的全局设置页也用它（有机器在运行时报 `machines-running`，列出要停止的机器）。目标就是当前存储目录时报 `storage-same`，在它里面时报 `storage-inside`（`storage`、`target`）：按字面判断（Windows 不区分大小写），Lima 适配层搬迁前再按符号链接和 junction 解析后判断一次，规则在领域层的 `CheckStorageMove`，界面搬迁前的确认也用它。解析用 `internal/realpath` 的 `Resolve`：Go 1.23 起 Windows 上的 `filepath.EvalSymlinks` 不再跟随 junction，所以 Windows 上改为打开路径后用 `GetFinalPathNameByHandle` 取最终路径，其他平台仍用 `filepath.EvalSymlinks`。
 - **读写全局设置**：API 的 `GetSettings` 返回 `settings.yaml` 和当前的存储目录（没设 `storage` 时就是配置目录）；`ApplySettings` 用一份 `settings.yaml` 替换全局设置，和机器、身份的配置一样整份交换，提交的文本原样保存（见"配置文件"）。`ApplySettings` 不能改 `storage`：它必须是当前的存储目录（或不写），否则报 `storage-change`（字段 `storage`），因为换位置要连同里面的东西一起搬，只能经 `MoveStorage`。镜像站地址无效时报 `image-mirror`，字段路径如 `imageMirrors[1]`。cagod 串行处理对 `settings.yaml` 的修改，搬迁期间保存的设置不会被搬迁覆盖。命令行的 `cago settings show` 原样打印 `GetSettings` 的 `settings.yaml`，再以 YAML 注释的形式给出生效的存放位置（`storage_dir`），输出仍是一份合法的设置文件；`cago settings edit` 和 `cago edit` 一样在编辑器里打开它（临时文件名 `cago-settings-*.yaml`），保存时经 `ApplySettings` 校验并带上读到的版本，被拒绝时保留编辑过的文件并按原因代码说明（改了 `storage` 时另外提示用 `cago storage move`）。cagod 没有这个 RPC（`Unimplemented`，M1 的 cagod）时，命令行提示 cagod 版本过旧以及如何重启它，所有命令都如此。
 
 ### 安装实例的命名空间

@@ -6,7 +6,9 @@ package lima
 import (
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"gotest.tools/v3/assert"
@@ -70,21 +72,41 @@ func TestMoveStorage(t *testing.T) {
 	assert.Equal(t, readFile(t, filepath.Join(to, "lima", "work", "disk")), "disk data", "nothing moved")
 }
 
-// A folder that is the storage's, or inside it, through a link: the copy
-// would go into what it copies.
+// linkDir makes link lead to the folder target: a junction on Windows (as
+// mklink /J makes, which needs no privilege), a symbolic link elsewhere.
+func linkDir(t *testing.T, target, link string) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		out, err := exec.Command("cmd", "/c", "mklink", "/J", link, target).CombinedOutput()
+		assert.NilError(t, err, "mklink: %s", out)
+		// Removes the junction, not what it leads to.
+		t.Cleanup(func() { assert.NilError(t, os.Remove(link)) })
+		return
+	}
+	assert.NilError(t, os.Symlink(target, link))
+}
+
+// A folder that is the storage's, or inside it, through a link or a
+// junction: the copy would go into what it copies.
 func TestMoveStorage_RefusesThroughLinks(t *testing.T) {
 	t.Parallel()
 	from := t.TempDir()
 	writeFile(t, filepath.Join(from, "lima", "work", "disk"), "disk data")
-	link := filepath.Join(t.TempDir(), "link")
-	if err := os.Symlink(from, link); err != nil {
-		t.Skipf("no symbolic links here: %v", err)
-	}
+	links := t.TempDir()
+	self, inner := filepath.Join(links, "self"), filepath.Join(links, "inner")
+	linkDir(t, from, self)
+	linkDir(t, filepath.Join(from, "lima"), inner)
 
-	for _, to := range []string{link, filepath.Join(link, "lima", "new")} {
+	for to, reason := range map[string]domain.StorageMoveReason{
+		self:                                domain.StorageMoveSame,
+		inner:                               domain.StorageMoveInside,
+		filepath.Join(self, "lima", "new"):  domain.StorageMoveInside,
+		filepath.Join(inner, "new", "more"): domain.StorageMoveInside,
+	} {
 		err := moveStorage(from, to)
 		var moveErr *domain.StorageMoveError
 		assert.Assert(t, errors.As(err, &moveErr), "%s: got %v", to, err)
+		assert.Equal(t, moveErr.Reason, reason, to)
 		assert.Equal(t, moveErr.Target.String(), to)
 	}
 	assert.Equal(t, readFile(t, filepath.Join(from, "lima", "work", "disk")), "disk data", "nothing moved")
