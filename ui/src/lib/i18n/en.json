@@ -84,7 +84,8 @@
     "sections": {
       "overview": "Overview",
       "ports": "Port forwards",
-      "mounts": "Mounts"
+      "mounts": "Mounts",
+      "snapshots": "Snapshots"
     },
     "overview": {
       "separator": ", ",
@@ -138,6 +139,31 @@
         "conflicts": "Changed on both sides: {{paths}}",
         "problems": "Could not read or write: {{paths}}"
       }
+    },
+    "snapshots": {
+      "none": "No snapshots yet.",
+      "loadFailed": "Could not read the snapshots",
+      "stopFirst": "Stop the machine to take, restore or delete snapshots.",
+      "startFirst": "Start the machine once before taking snapshots: it has no disk yet.",
+      "name": "Name",
+      "created": "Taken",
+      "createdUnknown": "Unknown",
+      "actions": "Actions",
+      "take": "Take snapshot",
+      "takeTitle": "Take a snapshot of {{machine}}",
+      "takeWhat": "A snapshot saves the machine's whole disk as it is now, to roll back to later. It does not include folders mounted from the host.",
+      "nameHint": "1-32 letters, digits and '-', starting with a letter.",
+      "cancel": "Cancel",
+      "restore": "Restore",
+      "restoreTitle": "Restore {{machine}} to {{snapshot}}?",
+      "restoreLoses": "Changes made in the machine since the snapshot was taken will be lost.",
+      "restoreKeeps": "Folders mounted from the host are not affected.",
+      "restoreSync": "Synced folders sync again from the host when the machine next starts.",
+      "restored": "Restored to {{snapshot}}.",
+      "restoredSync": "Synced folders sync again from the host when the machine next starts.",
+      "delete": "Delete",
+      "deleteTitle": "Delete snapshot {{snapshot}}?",
+      "deleteWhat": "The snapshot is removed for good; the machine stays as it is."
     }
   },
   "settings": {

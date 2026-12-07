@@ -22,6 +22,7 @@ import type {
   StartProgress,
   StartProgressEvent,
   Settings as GoSettings,
+  Snapshot,
   ToolChoice,
   VersionMismatch,
 } from "../../../bindings/github.com/kakala666/cago/internal/ui/models";
@@ -53,6 +54,7 @@ export type {
   ReloadEvent,
   Resources,
   StartProgress,
+  Snapshot,
   StartProgressEvent,
   ToolChoice,
   VersionMismatch,
@@ -94,6 +96,19 @@ export interface Api {
     start(name: string): Promise<void>;
     /** Stops a Machine; resolves once it has stopped. */
     stop(name: string): Promise<void>;
+  };
+  snapshots: {
+    /** A Machine's Snapshots, in cagod's order. */
+    list(machine: string): Promise<Snapshot[]>;
+    /**
+     * Takes a Snapshot of a stopped Machine (code machine-state otherwise);
+     * a taken or invalid name fails with field "name".
+     */
+    create(machine: string, name: string): Promise<void>;
+    /** Rolls a stopped Machine's disk back to a Snapshot. */
+    restore(machine: string, name: string): Promise<void>;
+    /** Deletes a Snapshot of a stopped Machine. */
+    delete(machine: string, name: string): Promise<void>;
   };
   hostChecks: {
     /** Runs the Host Checks, in cagod's order, with their texts translated. */

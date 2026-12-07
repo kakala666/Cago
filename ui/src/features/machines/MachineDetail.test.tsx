@@ -298,7 +298,12 @@ describe("the section index", () => {
     const { user } = await open("/machines/work");
     const index = screen.getByRole("navigation", { name: "Sections" });
     const links = within(index).getAllByRole("link");
-    expect(links.map((l) => l.textContent)).toEqual(["Overview", "Port forwards", "Mounts"]);
+    expect(links.map((l) => l.textContent)).toEqual([
+      "Overview",
+      "Port forwards",
+      "Mounts",
+      "Snapshots",
+    ]);
     expect(links[0]).toHaveAttribute("aria-current", "location");
 
     await user.click(within(index).getByRole("link", { name: "Mounts" }));

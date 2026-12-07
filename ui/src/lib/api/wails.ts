@@ -9,6 +9,7 @@ import {
   HostCheckService,
   MachineService,
   SettingsService,
+  SnapshotService,
   type Settings as GoSettings,
 } from "../../../bindings/github.com/kakala666/cago/internal/ui";
 import { ApiError, type Api, type Settings } from "./types";
@@ -64,6 +65,12 @@ export function createWailsApi(): Api {
           mounts: d.mounts ?? [],
         };
       },
+    },
+    snapshots: {
+      list: async (machine) => (await call(SnapshotService.List(machine))) ?? [],
+      create: (machine, name) => call(SnapshotService.Create(machine, name)),
+      restore: (machine, name) => call(SnapshotService.Restore(machine, name)),
+      delete: (machine, name) => call(SnapshotService.Delete(machine, name)),
     },
     system: {
       copyText: (text) => call(Clipboard.SetText(text)),

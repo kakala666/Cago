@@ -5,6 +5,7 @@ import {
   sampleFailures,
   sampleHostChecks,
   sampleMachines,
+  sampleSnapshots,
 } from "./fake";
 import type { Api } from "./types";
 
@@ -30,6 +31,8 @@ export {
   useStartMachine,
   useStopMachine,
   useSettings,
+  useSnapshotOperation,
+  useSnapshots,
   useHostChecks,
   useCopyToClipboard,
 } from "./context";
@@ -48,6 +51,7 @@ export async function loadApi(): Promise<Api> {
       details: sampleDetails(),
       failStarts: sampleFailures(),
       hostChecks: sampleHostChecks(),
+      snapshots: sampleSnapshots(),
       moveStorageMs: 1500,
       lang: lang.startsWith("zh") ? "zh" : "en",
     });

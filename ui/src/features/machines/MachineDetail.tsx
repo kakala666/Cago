@@ -39,7 +39,12 @@ function Page({ machine: m }: { machine: MachineRow }) {
     const shown = shownSections(props);
     index = shown.map((s) => ({ id: s.id, label: t(s.title) }));
     body = shown.map((s) => (
-      <DetailSection key={s.id} id={s.id} title={t(s.title)}>
+      <DetailSection
+        key={s.id}
+        id={s.id}
+        title={t(s.title)}
+        aside={s.Aside && <s.Aside {...props} />}
+      >
         <s.Component {...props} />
       </DetailSection>
     ));
