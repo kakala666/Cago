@@ -161,6 +161,30 @@ func TestDescribe_AnUnknownIdentityIsNamed(t *testing.T) {
 	assert.Equal(t, reason.Message(zh, gone, "work"), "work 不存在。")
 }
 
+// A Machine in the wrong status for an operation is said in a sentence of
+// its own for each status, not with the status's label put in one.
+func TestDescribe_MachineStateReadsAsASentence(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ status, en, zh string }{
+		{
+			"not-created",
+			"Machine x has never been started, so it has no disk to snapshot yet; start it once first.",
+			"机器 x 从未启动过，还没有可以拍快照的磁盘，请先启动一次。",
+		},
+		{"running", "Machine x is running; stop it first.", "机器 x 正在运行，请先停止它。"},
+		{"starting", "Machine x is starting; stop it once it has started.", "机器 x 正在启动，请等它启动后再停止。"},
+		{"stopping", "Machine x is stopping; try again once it has stopped.", "机器 x 正在停止，请等它停止后再试。"},
+		{"broken", "Machine x is broken; this needs it stopped.", "机器 x 已损坏，此操作需要机器处于停止状态。"},
+		// From a newer cagod.
+		{"paused", "This needs machine x to be stopped.", "此操作需要机器 x 处于停止状态。"},
+	} {
+		err := apiError(t, codes.FailedPrecondition, "machine x is "+tc.status, "machine-state",
+			map[string]string{"machine": "x", "status": tc.status})
+		assert.Equal(t, reason.Describe(en, err, "x"), tc.en)
+		assert.Equal(t, reason.Describe(zh, err, "x"), tc.zh)
+	}
+}
+
 // What does not exist is said by its kind, not taken for what the user
 // named first: a Snapshot is no Machine.
 func TestDescribe_NotFoundSaysWhatIsMissing(t *testing.T) {

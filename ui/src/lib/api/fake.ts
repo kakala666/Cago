@@ -333,11 +333,12 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
       return Promise.reject(new ApiError("not-found", `Machine ${machine} does not exist.`));
     }
     if (m.state !== MachineState.MachineStopped) {
-      const status = m.state === MachineState.MachineNotCreated ? "never started" : m.state;
       return Promise.reject(
         new ApiError(
           "machine-state",
-          `Machine ${machine} is ${status}; this needs a stopped machine.`,
+          m.state === MachineState.MachineNotCreated
+            ? `Machine ${machine} has never been started, so it has no disk to snapshot yet; start it once first.`
+            : `Machine ${machine} is ${m.state}; stop it first.`,
         ),
       );
     }

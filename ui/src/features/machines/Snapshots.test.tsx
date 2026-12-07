@@ -174,7 +174,7 @@ describe("snapshots", () => {
     );
     await user.click(within(dialog).getByRole("button", { name: "Restore" }));
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(
-      "Machine oss is running; this needs a stopped machine.",
+      "Machine oss is running; stop it first.",
     );
   });
 

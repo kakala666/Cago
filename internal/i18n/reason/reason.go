@@ -227,7 +227,10 @@ func Text(p i18n.Printer, code string, meta map[string]string, message, subject 
 		}
 		return p.T("error.already-exists", subject)
 	case "machine-state":
-		return p.T("error.machine-state", meta["machine"], p.T("status."+meta["status"]))
+		if key := "error.machine-state." + meta["status"]; p.Raw(key) != "" {
+			return p.T(key, meta["machine"])
+		}
+		return p.T("error.machine-state", meta["machine"])
 	case "host-check", "secret-store":
 		details := maps.Clone(meta)
 		delete(details, "check")

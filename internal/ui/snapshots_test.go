@@ -127,7 +127,7 @@ func TestSnapshots_NeedAStoppedMachine(t *testing.T) {
 
 	e := uiError(t, s.Create(ctx, "work", "clean", ""))
 	assert.Equal(t, e.Code, "machine-state")
-	assert.Equal(t, e.Message, "机器 work 当前运行中，此操作需要先停止机器。")
+	assert.Equal(t, e.Message, "机器 work 正在运行，请先停止它。")
 	assert.Equal(t, e.Field, "", "not about the name the user typed")
 	assert.Equal(t, uiError(t, s.Restore(ctx, "work", "clean")).Code, "machine-state")
 	assert.Equal(t, uiError(t, s.Delete(ctx, "work", "clean")).Code, "machine-state")
