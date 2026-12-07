@@ -20,6 +20,26 @@
     "machines": "Machines: {{count}}, running: {{running}}",
     "version": "Version {{version}}"
   },
+  "edit": {
+    "tabsLabel": "Edit as",
+    "form": "Form",
+    "yaml": "YAML",
+    "save": "Save",
+    "cancel": "Cancel",
+    "barLabel": "Edit actions",
+    "unsaved": "Unsaved changes",
+    "noChanges": "No changes",
+    "saveFailed": "Could not save",
+    "convertFailed": "Could not switch views",
+    "loadFailed": "Could not read the configuration",
+    "line": "Line {{line}}",
+    "discardTitle": "Discard your changes?",
+    "discard": "Discard changes",
+    "keepEditing": "Keep editing",
+    "copyYaml": "Copy my YAML",
+    "copied": "Your YAML is on the clipboard",
+    "reload": "Reload"
+  },
   "machines": {
     "title": "Machines",
     "searchLabel": "Search machines",
@@ -170,25 +190,10 @@
     "edit": {
       "edit": "Edit",
       "title": "Editing settings",
-      "tabsLabel": "Edit as",
-      "form": "Form",
-      "yaml": "YAML",
       "yamlLabel": "machine.yaml",
-      "save": "Save",
-      "cancel": "Cancel",
-      "barLabel": "Edit actions",
-      "unsaved": "Unsaved changes",
-      "noChanges": "No changes",
       "saved": "Settings of {{name}} saved",
       "savedHint": "They take effect the next time it starts.",
-      "saveFailed": "Could not save the settings",
-      "convertFailed": "Could not switch views",
-      "loadFailed": "Could not read the configuration",
-      "line": "Line {{line}}",
-      "discardTitle": "Discard your changes?",
       "discardText": "The changes to {{name}} have not been saved.",
-      "discard": "Discard changes",
-      "keepEditing": "Keep editing",
       "editScripts": "Edit the init scripts",
       "sections": {
         "general": "General",
@@ -210,10 +215,7 @@
       "idleStop": "Stop when idle",
       "idleStopHint": "Stops after idling this long, for example 30m or 2h. Empty: never.",
       "conflictTitle": "These settings were changed elsewhere",
-      "conflictText": "They were saved elsewhere, for example with the CLI, after you opened them here, and saving yours would overwrite that. Reload to edit them as they are now; to keep your changes, copy your YAML first.",
-      "copyYaml": "Copy my YAML",
-      "copied": "Your YAML is on the clipboard",
-      "reload": "Reload"
+      "conflictText": "They were saved elsewhere, for example with the CLI, after you opened them here, and saving yours would overwrite that. Reload to edit them as they are now; to keep your changes, copy your YAML first."
     }
   },
   "terminal": {

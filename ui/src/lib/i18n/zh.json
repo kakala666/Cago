@@ -20,6 +20,26 @@
     "machines": "机器 {{count}} 台，运行中 {{running}} 台",
     "version": "版本 {{version}}"
   },
+  "edit": {
+    "tabsLabel": "编辑方式",
+    "form": "表单",
+    "yaml": "YAML",
+    "save": "保存",
+    "cancel": "取消",
+    "barLabel": "编辑操作",
+    "unsaved": "有未保存的修改",
+    "noChanges": "没有修改",
+    "saveFailed": "无法保存",
+    "convertFailed": "无法切换编辑方式",
+    "loadFailed": "无法读取配置",
+    "line": "第 {{line}} 行",
+    "discardTitle": "放弃未保存的修改？",
+    "discard": "放弃修改",
+    "keepEditing": "继续编辑",
+    "copyYaml": "复制我的 YAML",
+    "copied": "你的 YAML 已复制到剪贴板",
+    "reload": "重新加载"
+  },
   "machines": {
     "title": "机器",
     "searchLabel": "搜索机器",
@@ -170,25 +190,10 @@
     "edit": {
       "edit": "编辑",
       "title": "正在编辑设置",
-      "tabsLabel": "编辑方式",
-      "form": "表单",
-      "yaml": "YAML",
       "yamlLabel": "machine.yaml",
-      "save": "保存",
-      "cancel": "取消",
-      "barLabel": "编辑操作",
-      "unsaved": "有未保存的修改",
-      "noChanges": "没有修改",
       "saved": "{{name}} 的设置已保存",
       "savedHint": "下次启动时生效。",
-      "saveFailed": "无法保存设置",
-      "convertFailed": "无法切换编辑方式",
-      "loadFailed": "无法读取配置",
-      "line": "第 {{line}} 行",
-      "discardTitle": "放弃未保存的修改？",
       "discardText": "对 {{name}} 的修改还没有保存。",
-      "discard": "放弃修改",
-      "keepEditing": "继续编辑",
       "editScripts": "修改初始化脚本",
       "sections": {
         "general": "基本",
@@ -210,10 +215,7 @@
       "idleStop": "空闲停止",
       "idleStopHint": "空闲这么久后停止，例如 30m 或 2h；留空表示不停止。",
       "conflictTitle": "这些设置已在别处被修改",
-      "conflictText": "在你打开之后，它们在别处（例如命令行）被保存过，保存你的修改会覆盖那次修改。请重新加载，按现在的设置编辑；要保留你的修改，请先复制你的 YAML。",
-      "copyYaml": "复制我的 YAML",
-      "copied": "你的 YAML 已复制到剪贴板",
-      "reload": "重新加载"
+      "conflictText": "在你打开之后，它们在别处（例如命令行）被保存过，保存你的修改会覆盖那次修改。请重新加载，按现在的设置编辑；要保留你的修改，请先复制你的 YAML。"
     }
   },
   "terminal": {
