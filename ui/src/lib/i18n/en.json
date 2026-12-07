@@ -2,6 +2,7 @@
   "nav": {
     "label": "Navigation",
     "machines": "Machines",
+    "identities": "Identities",
     "hostCheck": "Host checks",
     "settings": "Settings"
   },
@@ -216,6 +217,131 @@
       "idleStopHint": "Stops after idling this long, for example 30m or 2h. Empty: never.",
       "conflictTitle": "These settings were changed elsewhere",
       "conflictText": "They were saved elsewhere, for example with the CLI, after you opened them here, and saving yours would overwrite that. Reload to edit them as they are now; to keep your changes, copy your YAML first."
+    }
+  },
+  "identities": {
+    "title": "Identities",
+    "listLabel": "Identities",
+    "empty": "No identities yet",
+    "emptyHint": "An identity brings your git user, SSH keys, environment, secrets and mounts to the machines bound to it.",
+    "loadFailed": "Could not read the identities",
+    "selectHint": "Select an identity to see it",
+    "notFound": "There is no identity {{name}}",
+    "cancel": "Cancel",
+    "notSet": "Not set",
+    "detail": {
+      "loadFailed": "Could not read this identity",
+      "indexLabel": "Sections of the identity"
+    },
+    "sections": {
+      "git": "Git",
+      "ssh": "SSH",
+      "env": "Environment variables",
+      "secrets": "Secrets",
+      "mounts": "Mounts",
+      "scripts": "Scripts",
+      "machines": "Machines using it"
+    },
+    "git": {
+      "userName": "User name",
+      "email": "Email"
+    },
+    "ssh": {
+      "keys": "Private keys",
+      "noKeys": "None",
+      "hostAgent": "Host's ssh-agent",
+      "forwarded": "Forwarded to the machines",
+      "notForwarded": "Not forwarded"
+    },
+    "env": {
+      "name": "Name",
+      "value": "Value",
+      "none": "No environment variables."
+    },
+    "secrets": {
+      "none": "No secrets.",
+      "name": "Name",
+      "value": "Value",
+      "nameHint": "An environment variable name, for example ANTHROPIC_API_KEY.",
+      "valueHint": "Kept in the system's credential store and given to the machines as an environment variable. It is never shown again.",
+      "add": "Add secret",
+      "addTitle": "Add a secret",
+      "replace": "Replace",
+      "replaceTitle": "Replace the value of {{name}}",
+      "delete": "Delete",
+      "deleteLabel": "Delete {{name}}",
+      "replaceLabel": "Replace the value of {{name}}",
+      "deleteTitle": "Delete the secret {{name}}?",
+      "deleteText": "Its value is removed from the credential store, and the machines using this identity no longer get it.",
+      "save": "Save",
+      "saved": "Secret {{name}} saved",
+      "deleted": "Secret {{name}} deleted",
+      "failed": "Could not change the secret"
+    },
+    "mounts": {
+      "host": "On this computer",
+      "target": "In the machine",
+      "how": "How",
+      "none": "No mounts.",
+      "shared": "Shared",
+      "synced": "Synced",
+      "writable": "Writable",
+      "readOnly": "Read-only"
+    },
+    "scripts": {
+      "provision": "Run once, after a machine is created",
+      "startup": "Run at every start",
+      "asRoot": "As root",
+      "none": "No scripts."
+    },
+    "machines": {
+      "none": "No machine uses it.",
+      "open": "Open {{name}}"
+    },
+    "edit": {
+      "edit": "Edit",
+      "yamlLabel": "identity.yaml",
+      "saved": "{{name}} saved",
+      "savedHint": "Machines using it get the changes the next time they start.",
+      "conflictTitle": "This identity was changed elsewhere",
+      "conflictText": "It was saved elsewhere, for example with the CLI, after you opened it here, and saving yours would overwrite that. Reload to edit it as it is now; to keep your changes, copy your YAML first.",
+      "discardText": "The changes to {{name}} have not been saved.",
+      "sections": {
+        "general": "General",
+        "git": "Git",
+        "ssh": "SSH",
+        "secrets": "Secrets"
+      },
+      "description": "Description",
+      "descriptionHint": "For you, for example \"work account\". Optional.",
+      "userNameHint": "Set as git's user.name in the machines. Optional.",
+      "emailHint": "Set as git's user.email in the machines. Optional.",
+      "key": "Private key {{n}}",
+      "keysHint": "Private keys on this computer. Machines use them through ssh-agent; the files never enter a machine.",
+      "addKey": "Add key",
+      "chooseKey": "Choose the file of private key {{n}}",
+      "removeKey": "Remove private key {{n}}",
+      "hostAgent": "Use the host's ssh-agent",
+      "hostAgentHint": "Machines use the keys of this computer's own ssh-agent. Not together with keys above.",
+      "secretsHint": "Saved at once, not with the rest of the form."
+    },
+    "new": {
+      "new": "New identity",
+      "title": "New identity",
+      "name": "Name",
+      "nameHint": "Letters, digits and '-', for example work.",
+      "create": "Create",
+      "created": "Identity {{name}} created",
+      "hint": "Keys, environment, secrets and mounts are set afterwards, by editing it."
+    },
+    "delete": {
+      "delete": "Delete",
+      "title": "Delete the identity {{name}}?",
+      "text": "Its configuration and its secrets are removed. This cannot be undone.",
+      "deleted": "Identity {{name}} deleted",
+      "inUseTitle": "{{name}} cannot be deleted",
+      "inUseText": "These machines use it. Bind them to another identity, or to none, first:",
+      "dismiss": "Close"
     }
   },
   "terminal": {

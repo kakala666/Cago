@@ -2,6 +2,7 @@
   "nav": {
     "label": "导航",
     "machines": "机器",
+    "identities": "身份",
     "hostCheck": "宿主检查",
     "settings": "全局设置"
   },
@@ -216,6 +217,131 @@
       "idleStopHint": "空闲这么久后停止，例如 30m 或 2h；留空表示不停止。",
       "conflictTitle": "这些设置已在别处被修改",
       "conflictText": "在你打开之后，它们在别处（例如命令行）被保存过，保存你的修改会覆盖那次修改。请重新加载，按现在的设置编辑；要保留你的修改，请先复制你的 YAML。"
+    }
+  },
+  "identities": {
+    "title": "身份",
+    "listLabel": "身份",
+    "empty": "还没有身份",
+    "emptyHint": "身份把你的 git 用户、SSH 密钥、环境变量、机密和挂载带给绑定它的机器。",
+    "loadFailed": "无法读取身份",
+    "selectHint": "选择一个身份查看",
+    "notFound": "没有名为 {{name}} 的身份",
+    "cancel": "取消",
+    "notSet": "未设置",
+    "detail": {
+      "loadFailed": "无法读取这个身份",
+      "indexLabel": "身份的小节"
+    },
+    "sections": {
+      "git": "Git",
+      "ssh": "SSH",
+      "env": "环境变量",
+      "secrets": "机密",
+      "mounts": "挂载",
+      "scripts": "脚本",
+      "machines": "在用它的机器"
+    },
+    "git": {
+      "userName": "用户名",
+      "email": "邮箱"
+    },
+    "ssh": {
+      "keys": "私钥",
+      "noKeys": "无",
+      "hostAgent": "宿主的 ssh-agent",
+      "forwarded": "转发给机器",
+      "notForwarded": "不转发"
+    },
+    "env": {
+      "name": "名称",
+      "value": "值",
+      "none": "没有环境变量。"
+    },
+    "secrets": {
+      "none": "没有机密。",
+      "name": "名称",
+      "value": "值",
+      "nameHint": "环境变量的名称，例如 ANTHROPIC_API_KEY。",
+      "valueHint": "保存在系统的凭据存储里，作为环境变量交给机器。保存后不再显示。",
+      "add": "添加机密",
+      "addTitle": "添加机密",
+      "replace": "替换",
+      "replaceTitle": "替换 {{name}} 的值",
+      "delete": "删除",
+      "deleteLabel": "删除 {{name}}",
+      "replaceLabel": "替换 {{name}} 的值",
+      "deleteTitle": "删除机密 {{name}}？",
+      "deleteText": "它的值会从凭据存储中删除，使用这个身份的机器不再得到它。",
+      "save": "保存",
+      "saved": "机密 {{name}} 已保存",
+      "deleted": "机密 {{name}} 已删除",
+      "failed": "无法修改机密"
+    },
+    "mounts": {
+      "host": "本机",
+      "target": "机器里",
+      "how": "方式",
+      "none": "没有挂载。",
+      "shared": "共享",
+      "synced": "同步",
+      "writable": "可写",
+      "readOnly": "只读"
+    },
+    "scripts": {
+      "provision": "机器创建后执行一次",
+      "startup": "每次启动时执行",
+      "asRoot": "以 root 运行",
+      "none": "没有脚本。"
+    },
+    "machines": {
+      "none": "没有机器在用它。",
+      "open": "打开 {{name}}"
+    },
+    "edit": {
+      "edit": "编辑",
+      "yamlLabel": "identity.yaml",
+      "saved": "{{name}} 已保存",
+      "savedHint": "在用它的机器下次启动时生效。",
+      "conflictTitle": "这个身份已在别处被修改",
+      "conflictText": "在你打开之后，它在别处（例如命令行）被保存过，保存你的修改会覆盖那次修改。请重新加载，按现在的配置编辑；要保留你的修改，请先复制你的 YAML。",
+      "discardText": "对 {{name}} 的修改还没有保存。",
+      "sections": {
+        "general": "基本",
+        "git": "Git",
+        "ssh": "SSH",
+        "secrets": "机密"
+      },
+      "description": "说明",
+      "descriptionHint": "写给自己看，例如“公司账号”，可以不填。",
+      "userNameHint": "设为机器里 git 的 user.name，可以不填。",
+      "emailHint": "设为机器里 git 的 user.email，可以不填。",
+      "key": "私钥 {{n}}",
+      "keysHint": "本机上的私钥文件。机器通过 ssh-agent 使用它们，文件不会进入机器。",
+      "addKey": "添加私钥",
+      "chooseKey": "选择私钥 {{n}} 的文件",
+      "removeKey": "移除私钥 {{n}}",
+      "hostAgent": "使用宿主的 ssh-agent",
+      "hostAgentHint": "机器使用本机 ssh-agent 里的密钥。不能和上面的私钥同时使用。",
+      "secretsHint": "立即保存，不随表单的其他内容一起保存。"
+    },
+    "new": {
+      "new": "新建身份",
+      "title": "新建身份",
+      "name": "名称",
+      "nameHint": "字母、数字和“-”，例如 work。",
+      "create": "创建",
+      "created": "已创建身份 {{name}}",
+      "hint": "密钥、环境变量、机密和挂载在创建后编辑身份时设置。"
+    },
+    "delete": {
+      "delete": "删除",
+      "title": "删除身份 {{name}}？",
+      "text": "它的配置和机密都会删除，无法撤销。",
+      "deleted": "已删除身份 {{name}}",
+      "inUseTitle": "无法删除 {{name}}",
+      "inUseText": "以下机器在用它。请先把它们改为绑定别的身份或不绑定：",
+      "dismiss": "关闭"
     }
   },
   "terminal": {

@@ -98,7 +98,7 @@ function parse(text: string): Parsed {
     top.push([m[1] ?? "", m[2] ?? ""]);
     blocks.set(m[1] ?? "", []);
   });
-  const value = (key: string) => top.find(([k]) => k === key)?.[1] ?? "";
+  const value = (key: string) => unquote(top.find(([k]) => k === key)?.[1] ?? "");
   const sub = (key: string, field: string) =>
     (blocks.get(key) ?? [])
       .map((l) => /^\s+(\w+):\s*(.*)$/.exec(l))
@@ -167,4 +167,14 @@ export function identitySettingsToYaml(text: string, settings: IdentitySettings)
 export function parseIdentity(text: string): { name: string; settings: IdentitySettings } {
   const p = parse(text);
   return { name: p.name, settings: p.settings };
+}
+
+/** A scalar as YAML reads it: a double-quoted one without its quotes. */
+function unquote(v: string): string {
+  if (!v.startsWith('"')) return v;
+  try {
+    return String(JSON.parse(v));
+  } catch {
+    return v;
+  }
 }
