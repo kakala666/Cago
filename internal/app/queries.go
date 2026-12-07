@@ -35,6 +35,10 @@ func (s *Service) MachineTools(_ context.Context, name string) ([]domain.Resolve
 // edit`), with the same checks as UpdateMachine, and returns its new
 // version. A caller that read the configuration at version fails with
 // ConfigChangedError if it changed since; an empty version is not checked.
+// A proxy password the new configuration no longer takes (another proxy
+// host, port or username, or no proxy) is deleted once it is saved; if
+// that fails, the error is a ProxyPasswordLeftError and version is still
+// the one saved.
 func (s *Service) ReplaceMachine(ctx context.Context, m domain.Machine, version string) (string, error) {
 	return s.updateMachine(ctx, m.Name.String(), version, func(current *domain.Machine) error {
 		*current = m

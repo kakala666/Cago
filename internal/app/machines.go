@@ -265,7 +265,8 @@ func (s *Service) DeleteMachine(ctx context.Context, name string) error {
 }
 
 // UpdateMachine applies change to a Machine's configuration and saves it if
-// the result is valid. Changes take effect on the next start.
+// the result is valid. Changes take effect on the next start. A proxy
+// password left behind is a ProxyPasswordLeftError, as for ReplaceMachine.
 func (s *Service) UpdateMachine(ctx context.Context, name string, change func(*domain.Machine) error) error {
 	_, err := s.updateMachine(ctx, name, "", change)
 	return err
@@ -273,8 +274,10 @@ func (s *Service) UpdateMachine(ctx context.Context, name string, change func(*d
 
 // updateMachine is UpdateMachine for a caller that read the configuration
 // at version ("" not to check): it fails with ConfigChangedError if the
-// configuration changed since. It returns the version saved.
-func (s *Service) updateMachine(_ context.Context, name, version string, change func(*domain.Machine) error) (string, error) {
+// configuration changed since. It returns the version saved. Once saved,
+// it deletes the proxy password if the new Egress no longer takes it;
+// failing that, it returns the version saved with ProxyPasswordLeftError.
+func (s *Service) updateMachine(ctx context.Context, name, version string, change func(*domain.Machine) error) (string, error) {
 	n, err := domain.ParseMachineName(name)
 	if err != nil {
 		return "", err
@@ -307,7 +310,11 @@ func (s *Service) updateMachine(_ context.Context, name, version string, change 
 	if err := s.check(after); err != nil {
 		return "", err
 	}
-	return s.saveMachine(after)
+	saved, err := s.saveMachine(after)
+	if err != nil {
+		return "", err
+	}
+	return saved, s.forgetStaleProxyPassword(ctx, before, after)
 }
 
 // saveMachine saves an existing Machine and publishes the change. Call it

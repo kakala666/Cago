@@ -82,6 +82,14 @@ export function Save(name: string, text: string, version: string): $CancellableP
 }
 
 /**
+ * SecretStatus says which of the named Identity's Secrets have a value, as
+ * MachineService.SecretStatus.
+ */
+export function SecretStatus(name: string): $CancellablePromise<$models.SecretStatus> {
+    return $Call.ByID(2482503924, name);
+}
+
+/**
  * SetSecret stores the value of the Identity's Secret name, adding it or
  * replacing the value it had, and declares it in the configuration.
  */

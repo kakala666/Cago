@@ -21,7 +21,7 @@ import {
   YamlEditor,
   useToast,
 } from "../../kit";
-import { ApiError, useApi } from "../../lib/api";
+import { ApiError, useApi, type Saved } from "../../lib/api";
 import { isWithin, toFormPath } from "../../lib/fieldPath";
 import { useTranslation } from "../../lib/i18n";
 import s from "./ConfigEditor.module.css";
@@ -115,8 +115,12 @@ export interface ConfigEditorProps<T extends FieldValues, S extends { control: C
   config: UseQueryResult<EditableConfig<T>>;
   /** The version the configuration was last known to be at, by reads, saves and events. */
   latestVersion: string | undefined;
-  /** Saves a YAML text at a version; resolves to the new version. */
-  save: UseMutationResult<string, ApiError, { yaml: string; version: string }>;
+  /**
+   * Saves a YAML text at a version; resolves to the new version, and a
+   * warning if the save left something undone, which editing then shows
+   * before it ends.
+   */
+  save: UseMutationResult<Saved, ApiError, { yaml: string; version: string }>;
   /** The form's part of a YAML text. */
   fromYaml: (yaml: string) => Promise<T>;
   /** The YAML text with the form's settings written in. */
@@ -216,7 +220,7 @@ function Editor<T extends FieldValues, S extends { control: Control<T> }>({
     (base.version !== "" &&
       latest !== undefined &&
       latest !== base.version &&
-      latest !== save.data &&
+      latest !== save.data?.version &&
       !save.isPending &&
       !owning);
   const form = useForm<T>({ defaultValues: initial.settings as DefaultValues<T> });
@@ -234,6 +238,9 @@ function Editor<T extends FieldValues, S extends { control: Control<T> }>({
     { message: string; retry: () => Promise<void> } | undefined
   >();
   const [storingAside, setStoringAside] = useState(false);
+  // Saved, but the save left something undone: what, and how to do it by
+  // hand; editing ends once the user has read it.
+  const [savedWarning, setSavedWarning] = useState<string | undefined>();
   const [focusLine] = useState(() =>
     start.focus === undefined ? undefined : lineOfKey(initial.yaml, start.focus),
   );
@@ -366,11 +373,18 @@ function Editor<T extends FieldValues, S extends { control: Control<T> }>({
       save.mutate(
         { yaml: text, version: base.version },
         {
-          onSuccess: () => {
+          onSuccess: (saved) => {
             if (store === undefined) {
-              finish();
+              if (saved.warning === undefined) {
+                finish();
+                return;
+              }
+              done.current = true;
+              setSavedWarning(saved.warning);
               return;
             }
+            // What is stored beside replaces what the warning is about (as
+            // a new proxy password replaces the old one).
             // Saved: leaving now loses only what is beside the settings.
             done.current = true;
             void storeAside(store);
@@ -422,6 +436,19 @@ function Editor<T extends FieldValues, S extends { control: Control<T> }>({
           }
         >
           {asideFailure.message}
+        </Callout>
+      )}
+      {savedWarning !== undefined && (
+        <Callout
+          tone="warning"
+          title={t("edit.savedWithWarning")}
+          action={
+            <Button variant="primary" onClick={finish}>
+              {t("edit.done")}
+            </Button>
+          }
+        >
+          {savedWarning}
         </Callout>
       )}
       {topError !== undefined && (
@@ -492,7 +519,13 @@ function Editor<T extends FieldValues, S extends { control: Control<T> }>({
         </Button>
         <Button
           variant="primary"
-          disabled={working || !dirty || changedElsewhere || asideFailure !== undefined}
+          disabled={
+            working ||
+            !dirty ||
+            changedElsewhere ||
+            asideFailure !== undefined ||
+            savedWarning !== undefined
+          }
           onClick={() => void onSave()}
         >
           {t("edit.save")}

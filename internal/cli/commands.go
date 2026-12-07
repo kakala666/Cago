@@ -191,7 +191,10 @@ func (c *cmdCtx) editCmd() *cobra.Command {
 					r, err := client.GetMachineConfig(c.ctx, &cagov1.GetMachineConfigRequest{Name: a[0]})
 					return r.GetYaml(), r.GetVersion(), err
 				}, func(doc, version string) error {
-					_, err := client.ApplyMachineConfig(c.ctx, &cagov1.ApplyMachineConfigRequest{Yaml: doc, Version: version})
+					resp, err := client.ApplyMachineConfig(c.ctx, &cagov1.ApplyMachineConfigRequest{Yaml: doc, Version: version})
+					if left := resp.GetProxyPasswordLeft(); err == nil && left != nil {
+						c.printf(c.env.Stderr, "%s\n", reason.ProxyPasswordLeft(c.p, a[0], left))
+					}
 					return err
 				})
 			})

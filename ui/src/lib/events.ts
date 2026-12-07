@@ -84,21 +84,22 @@ const handlers: Handlers = {
   },
   /**
    * The Machine's configuration was saved, here or elsewhere: its row and
-   * details are read again, as are the Tools' Machines, and an editor of it
-   * learns the version it is at.
+   * details are read again, as are the Tools' Machines and which of its
+   * Secrets are set, and an editor of it learns the version it is at.
    */
   "machine:config": (qc, ev) => {
     qc.setQueryData(queryKeys.configVersion(ev.machine), ev.version);
     void qc.invalidateQueries({ queryKey: queryKeys.machine(ev.machine) });
     void qc.invalidateQueries({ queryKey: queryKeys.machines });
     void qc.invalidateQueries({ queryKey: [queryKeys.tool("")[0]] });
+    void qc.invalidateQueries({ queryKey: queryKeys.machineSecrets(ev.machine) });
   },
   /** The Machine's Snapshots: read again. */
   "machine:snapshot": (qc, ev) => {
     void qc.invalidateQueries({ queryKey: queryKeys.snapshots(ev.machine) });
   },
   /**
-   * The Identities, the Identity's details, and the details of the Machines
+   * The Identities, the Identity's details and Secrets' status, and the details of the Machines
    * bound to it, which show its Mounts; an editor of it learns the version
    * it is at.
    */
@@ -106,6 +107,7 @@ const handlers: Handlers = {
     if (ev.version !== "") qc.setQueryData(queryKeys.identityVersion(ev.identity), ev.version);
     void qc.invalidateQueries({ queryKey: queryKeys.identities });
     void qc.invalidateQueries({ queryKey: queryKeys.identity(ev.identity) });
+    void qc.invalidateQueries({ queryKey: queryKeys.identitySecrets(ev.identity) });
     void qc.invalidateQueries({
       predicate: (q) =>
         q.queryKey[0] === queryKeys.machine("")[0] &&

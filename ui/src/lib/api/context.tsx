@@ -16,7 +16,9 @@ import {
   type Language,
   type LanguageChoice,
   type MachineSettings,
+  type Saved,
   type SecretChange,
+  type SecretStatus,
   type UIPrefs,
 } from "./types";
 
@@ -295,9 +297,11 @@ function refreshIdentity(qc: QueryClient, name: string) {
 export function useSaveIdentityConfig(name: string) {
   const api = useApi();
   const qc = useQueryClient();
-  return useMutation<string, ApiError, { yaml: string; version: string }>({
-    mutationFn: ({ yaml, version }) => api.identities.save(name, yaml, version),
-    onSuccess: async (version) => {
+  return useMutation<Saved, ApiError, { yaml: string; version: string }>({
+    mutationFn: async ({ yaml, version }) => ({
+      version: await api.identities.save(name, yaml, version),
+    }),
+    onSuccess: async ({ version }) => {
       qc.setQueryData(queryKeys.identityVersion(name), version);
       await refreshIdentity(qc, name);
     },
@@ -376,10 +380,28 @@ export function useIdentitySecret(identity: string) {
       value === undefined
         ? api.identities.deleteSecret(identity, name)
         : api.identities.setSecret(identity, name, value),
-    onSuccess: async (change) => {
+    onSuccess: async (change, { name, value }) => {
       if (change.version !== "") {
         qc.setQueryData(queryKeys.identityVersion(identity), change.version);
       }
+      // What it did is the status from then on: a read begun before it may
+      // say otherwise.
+      const key = queryKeys.identitySecrets(identity);
+      await qc.cancelQueries({ queryKey: key });
+      qc.setQueryData<SecretStatus>(
+        key,
+        (st) =>
+          st && {
+            ...st,
+            secrets: change.secrets.map((n) => ({
+              name: n,
+              set:
+                n === name
+                  ? value !== undefined
+                  : (st.secrets.find((s) => s.name === n)?.set ?? false),
+            })),
+          },
+      );
       await refreshIdentity(qc, identity);
     },
   });
@@ -392,15 +414,59 @@ export function useIdentitySecret(identity: string) {
 export function useSaveMachineConfig(name: string) {
   const api = useApi();
   const qc = useQueryClient();
-  return useMutation<string, ApiError, { yaml: string; version: string }>({
-    mutationFn: ({ yaml, version }) => api.machines.saveConfig(name, yaml, version),
-    onSuccess: async (version) => {
+  return useMutation<Saved, ApiError, { yaml: string; version: string }>({
+    mutationFn: async ({ yaml, version }) => {
+      const saved = await api.machines.saveConfig(name, yaml, version);
+      return { version: saved.version, warning: saved.proxyPasswordLeft };
+    },
+    onSuccess: async ({ version }) => {
       qc.setQueryData(queryKeys.configVersion(name), version);
       await Promise.all([
         qc.invalidateQueries({ queryKey: queryKeys.machine(name) }),
         qc.invalidateQueries({ queryKey: queryKeys.machines }),
+        // A proxy password the save deleted.
+        qc.invalidateQueries({ queryKey: queryKeys.machineSecrets(name) }),
       ]);
     },
+  });
+}
+
+/**
+ * Which of a Machine's Secrets, and whether its proxy password, have a
+ * value: read again when its configuration changes.
+ */
+export function useMachineSecretStatus(name: string) {
+  const api = useApi();
+  return useQuery({
+    queryKey: queryKeys.machineSecrets(name),
+    queryFn: () => api.machines.secretStatus(name),
+  });
+}
+
+/**
+ * Setting the password of a Machine's proxy. What it did is the status
+ * from then on: a read begun before it may say otherwise, so none is
+ * awaited.
+ */
+export function useSetProxyPassword(name: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation<unknown, ApiError, string>({
+    mutationFn: (password) => api.machines.setProxyPassword(name, password),
+    onSuccess: async () => {
+      const key = queryKeys.machineSecrets(name);
+      await qc.cancelQueries({ queryKey: key });
+      qc.setQueryData<SecretStatus>(key, (st) => st && { ...st, proxyPassword: true });
+    },
+  });
+}
+
+/** Which of an Identity's Secrets have a value: read again when it changes. */
+export function useIdentitySecretStatus(name: string) {
+  const api = useApi();
+  return useQuery({
+    queryKey: queryKeys.identitySecrets(name),
+    queryFn: () => api.identities.secretStatus(name),
   });
 }
 

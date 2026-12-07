@@ -73,6 +73,7 @@ const (
 	CagoService_GetTemplateConfig_FullMethodName   = "/cago.v1.CagoService/GetTemplateConfig"
 	CagoService_ListTools_FullMethodName           = "/cago.v1.CagoService/ListTools"
 	CagoService_WatchEvents_FullMethodName         = "/cago.v1.CagoService/WatchEvents"
+	CagoService_GetSecretStatus_FullMethodName     = "/cago.v1.CagoService/GetSecretStatus"
 )
 
 // CagoServiceClient is the client API for CagoService service.
@@ -136,6 +137,13 @@ type CagoServiceClient interface {
 	// causes. A caller that reads too slowly loses the oldest events; the next
 	// one it receives says how many.
 	WatchEvents(ctx context.Context, in *WatchEventsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[WatchEventsResponse], error)
+	// GetSecretStatus reports whether Secrets have a value, never the value:
+	// a Machine's or an Identity's, or a Machine's proxy password. It does
+	// not take the configuration's lock, so a status read while a Secret is
+	// being set may be the one before; a client that sets one goes by what
+	// SetSecret returned. A cagod older than it answers UNIMPLEMENTED: the
+	// status is then unknown, not "not set".
+	GetSecretStatus(ctx context.Context, in *GetSecretStatusRequest, opts ...grpc.CallOption) (*GetSecretStatusResponse, error)
 }
 
 type cagoServiceClient struct {
@@ -468,6 +476,16 @@ func (c *cagoServiceClient) WatchEvents(ctx context.Context, in *WatchEventsRequ
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type CagoService_WatchEventsClient = grpc.ServerStreamingClient[WatchEventsResponse]
 
+func (c *cagoServiceClient) GetSecretStatus(ctx context.Context, in *GetSecretStatusRequest, opts ...grpc.CallOption) (*GetSecretStatusResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetSecretStatusResponse)
+	err := c.cc.Invoke(ctx, CagoService_GetSecretStatus_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // CagoServiceServer is the server API for CagoService service.
 // All implementations must embed UnimplementedCagoServiceServer
 // for forward compatibility.
@@ -529,6 +547,13 @@ type CagoServiceServer interface {
 	// causes. A caller that reads too slowly loses the oldest events; the next
 	// one it receives says how many.
 	WatchEvents(*WatchEventsRequest, grpc.ServerStreamingServer[WatchEventsResponse]) error
+	// GetSecretStatus reports whether Secrets have a value, never the value:
+	// a Machine's or an Identity's, or a Machine's proxy password. It does
+	// not take the configuration's lock, so a status read while a Secret is
+	// being set may be the one before; a client that sets one goes by what
+	// SetSecret returned. A cagod older than it answers UNIMPLEMENTED: the
+	// status is then unknown, not "not set".
+	GetSecretStatus(context.Context, *GetSecretStatusRequest) (*GetSecretStatusResponse, error)
 	mustEmbedUnimplementedCagoServiceServer()
 }
 
@@ -631,6 +656,9 @@ func (UnimplementedCagoServiceServer) ListTools(context.Context, *ListToolsReque
 }
 func (UnimplementedCagoServiceServer) WatchEvents(*WatchEventsRequest, grpc.ServerStreamingServer[WatchEventsResponse]) error {
 	return status.Error(codes.Unimplemented, "method WatchEvents not implemented")
+}
+func (UnimplementedCagoServiceServer) GetSecretStatus(context.Context, *GetSecretStatusRequest) (*GetSecretStatusResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetSecretStatus not implemented")
 }
 func (UnimplementedCagoServiceServer) mustEmbedUnimplementedCagoServiceServer() {}
 func (UnimplementedCagoServiceServer) testEmbeddedByValue()                     {}
@@ -1193,6 +1221,24 @@ func _CagoService_WatchEvents_Handler(srv interface{}, stream grpc.ServerStream)
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type CagoService_WatchEventsServer = grpc.ServerStreamingServer[WatchEventsResponse]
 
+func _CagoService_GetSecretStatus_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetSecretStatusRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CagoServiceServer).GetSecretStatus(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CagoService_GetSecretStatus_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CagoServiceServer).GetSecretStatus(ctx, req.(*GetSecretStatusRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // CagoService_ServiceDesc is the grpc.ServiceDesc for CagoService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -1315,6 +1361,10 @@ var CagoService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListTools",
 			Handler:    _CagoService_ListTools_Handler,
+		},
+		{
+			MethodName: "GetSecretStatus",
+			Handler:    _CagoService_GetSecretStatus_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

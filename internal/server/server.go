@@ -7,6 +7,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	"google.golang.org/grpc/codes"
@@ -181,6 +182,10 @@ func (s *Server) ApplyMachineConfig(ctx context.Context, req *cagov1.ApplyMachin
 		return nil, toStatus(err)
 	}
 	version, err := s.svc.ReplaceMachine(ctx, m, req.GetVersion())
+	if left, ok := errors.AsType[*app.ProxyPasswordLeftError](err); ok {
+		// Saved all the same.
+		return &cagov1.ApplyMachineConfigResponse{Version: version, ProxyPasswordLeft: toProblem(left)}, nil
+	}
 	if err != nil {
 		return nil, toStatus(err)
 	}
@@ -387,6 +392,30 @@ func (s *Server) DeleteSecret(ctx context.Context, req *cagov1.DeleteSecretReque
 		return nil, toStatus(err)
 	}
 	return &cagov1.DeleteSecretResponse{Secrets: list.Names, Version: list.Version}, nil
+}
+
+// GetSecretStatus reports which Secrets have a value, never the values.
+func (s *Server) GetSecretStatus(ctx context.Context, req *cagov1.GetSecretStatusRequest) (*cagov1.GetSecretStatusResponse, error) {
+	if machine, ok := req.GetScope().GetOwner().(*cagov1.SecretScope_Proxy); ok {
+		set, err := s.svc.ProxyPasswordSet(ctx, machine.Proxy)
+		if err != nil {
+			return nil, toStatus(err)
+		}
+		return &cagov1.GetSecretStatusResponse{Secrets: []*cagov1.SecretStatus{{Name: domain.ProxyPasswordName, Set: set}}}, nil
+	}
+	scope, err := toScope(req.GetScope())
+	if err != nil {
+		return nil, err
+	}
+	states, err := s.svc.SecretStatus(ctx, scope, req.GetNames())
+	if err != nil {
+		return nil, toStatus(err)
+	}
+	resp := &cagov1.GetSecretStatusResponse{}
+	for _, st := range states {
+		resp.Secrets = append(resp.Secrets, &cagov1.SecretStatus{Name: st.Name, Set: st.Set})
+	}
+	return resp, nil
 }
 
 // ListTemplates lists built-in and user Templates.

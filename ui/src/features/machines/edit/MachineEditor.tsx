@@ -6,7 +6,10 @@ import {
   useConfigVersion,
   useIdentities,
   useMachineConfig,
+  useMachineDetail,
+  useMachineSecretStatus,
   useSaveMachineConfig,
+  useSetProxyPassword,
   type MachineRow,
 } from "../../../lib/api";
 import { useTranslation } from "../../../lib/i18n";
@@ -30,6 +33,9 @@ export function MachineEditor({ machine, start, onDone }: MachineEditorProps) {
   const { t } = useTranslation();
   const api = useApi();
   const identities = useIdentities();
+  const secretStatus = useMachineSecretStatus(machine.name);
+  const storePassword = useSetProxyPassword(machine.name);
+  const saved = useMachineDetail(machine.name).data?.egress;
   // The proxy password typed: stored as a secret once the settings are saved.
   const [proxyPassword, setProxyPassword] = useState("");
   return (
@@ -44,6 +50,8 @@ export function MachineEditor({ machine, start, onDone }: MachineEditorProps) {
         identities: identities.data ?? [],
         proxyPassword,
         onProxyPasswordChange: setProxyPassword,
+        secretStatus,
+        savedProxy: saved?.mode === EgressMode.EgressProxy ? (saved.proxy ?? "") : "",
       }}
       texts={{
         yamlLabel: t("machines.edit.yamlLabel"),
@@ -59,7 +67,9 @@ export function MachineEditor({ machine, start, onDone }: MachineEditorProps) {
           proxyPassword !== "" &&
           settings.egress.mode === EgressMode.EgressProxy &&
           hasUser(settings.egress.proxy)
-            ? () => api.machines.setProxyPassword(machine.name, proxyPassword)
+            ? async () => {
+                await storePassword.mutateAsync(proxyPassword);
+              }
             : undefined,
         reset: () => {
           setProxyPassword("");
