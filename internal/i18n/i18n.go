@@ -363,6 +363,16 @@ var catalog = map[string]message{
 		"there is no Secret Service on the D-Bus session bus. Cago keeps Secrets only there, never in plain files: install one, such as GNOME Keyring, then log in again.",
 		"D-Bus 会话总线上没有 Secret Service。Cago 只把机密保存在其中，不会退回明文文件：请安装一个（例如 GNOME Keyring），然后重新登录。",
 	},
+	"check.name.ping": {"Ping", "Ping"},
+	"check.ping/ok":   {"pings from machines can be sent without privileges", "机器里的 ping 可以不用特权从宿主发出"},
+	"check.ping/not-permitted": {
+		"net.ipv4.ping_group_range (%s) leaves out all your groups, so pings from machines go unanswered; everything else works. Allow every group, as systemd does by default.",
+		"net.ipv4.ping_group_range（%s）不包含你所在的任何组，因此机器里的 ping 收不到回复，其他功能不受影响。请像 systemd 的默认设置那样允许所有组。",
+	},
+	"check.ping/unknown": {
+		"cannot tell whether pings from machines can be sent: %s",
+		"无法确定机器里的 ping 能否从宿主发出：%s",
+	},
 	"error.image-mirror": {
 		"Invalid image mirror %s: use an http or https base URL, e.g. https://mirror.example/cago/",
 		"镜像站地址 %s 无效：请使用 http 或 https 的基础地址，例如 https://mirror.example/cago/",

@@ -68,6 +68,11 @@ const (
 	SecretServiceOK           HostCheckReason = "secret-service/ok"
 	SecretServiceNoSessionBus HostCheckReason = "secret-service/no-session-bus" // error
 	SecretServiceMissing      HostCheckReason = "secret-service/missing"
+
+	// Pings from Machines, sent without privileges (Linux).
+	PingOK           HostCheckReason = "ping/ok"
+	PingNotPermitted HostCheckReason = "ping/not-permitted" // range
+	PingUnknown      HostCheckReason = "ping/unknown"       // error
 )
 
 // HostCheckReasons lists every Host Check reason, for clients to describe
@@ -80,6 +85,7 @@ func HostCheckReasons() []HostCheckReason {
 		KVMOK, KVMNoAccess, KVMMissing, KVMError,
 		VirtiofsdOK, VirtiofsdAppArmor, VirtiofsdSandbox, VirtiofsdMissing,
 		SecretServiceOK, SecretServiceNoSessionBus, SecretServiceMissing,
+		PingOK, PingNotPermitted, PingUnknown,
 	}
 }
 
