@@ -297,6 +297,15 @@ var catalog = map[string]message{
 		"there is no Secret Service on the D-Bus session bus. Cago keeps Secrets only there, never in plain files: install one, such as GNOME Keyring, then log in again.",
 		"D-Bus 会话总线上没有 Secret Service。Cago 只把机密保存在其中，不会退回明文文件：请安装一个（例如 GNOME Keyring），然后重新登录。",
 	},
-	"error.invalid-config": {"Invalid configuration: %s", "配置无效：%s"},
-	"error.generic":        {"Error: %s", "错误：%s"},
+	"error.image-mirror": {
+		"Invalid image mirror %s: use an http or https base URL, e.g. https://mirror.example/cago/",
+		"镜像站地址 %s 无效：请使用 http 或 https 的基础地址，例如 https://mirror.example/cago/",
+	},
+	"error.storage-change": {
+		"The storage is in %s; to put it elsewhere, move it instead of editing the settings.",
+		"存放位置在 %s；要换到别处，请搬迁存放位置，不要直接修改设置。",
+	},
+	"settings.choose-storage": {"Choose where to keep images and machine disks", "选择存放镜像和机器磁盘的位置"},
+	"error.invalid-config":    {"Invalid configuration: %s", "配置无效：%s"},
+	"error.generic":           {"Error: %s", "错误：%s"},
 }

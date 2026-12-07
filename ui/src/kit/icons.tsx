@@ -6,9 +6,11 @@ import {
   RotateCw,
   Square,
   CircleAlert,
+  FolderOpen,
   LoaderCircle,
   Monitor,
   Search,
+  Settings,
   TriangleAlert,
   type LucideIcon,
 } from "lucide-react";
@@ -49,3 +51,5 @@ export const WarningIcon = preset(CircleAlert);
 export const StartIcon = preset(Play);
 export const StopIcon = preset(Square);
 export const RetryIcon = preset(RotateCw);
+export const SettingsIcon = preset(Settings);
+export const FolderIcon = preset(FolderOpen);

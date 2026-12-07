@@ -20,6 +20,7 @@ export {
   useMachines,
   useStartMachine,
   useStopMachine,
+  useSettings,
 } from "./context";
 
 /**
@@ -34,6 +35,7 @@ export async function loadApi(): Promise<Api> {
     return createFakeApi({
       machines: sampleMachines(),
       failStarts: sampleFailures(),
+      moveStorageMs: 1500,
       lang: lang.startsWith("zh") ? "zh" : "en",
     });
   }

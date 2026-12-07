@@ -7,8 +7,10 @@ import "../../../bindings/events";
 import {
   AppService,
   MachineService,
+  SettingsService,
+  type Settings as GoSettings,
 } from "../../../bindings/github.com/kakala666/cago/internal/ui";
-import { ApiError, type Api } from "./types";
+import { ApiError, type Api, type Settings } from "./types";
 
 interface GoError {
   code: string;
@@ -58,5 +60,15 @@ export function createWailsApi(): Api {
           handler(ev.data);
         }),
     },
+    settings: {
+      get: async () => withMirrors(await call(SettingsService.Get())),
+      setImageMirrors: (mirrors) => call(SettingsService.SetImageMirrors(mirrors)),
+      chooseStorageDir: () => call(SettingsService.ChooseStorageDir()),
+      moveStorage: async (dir) => withMirrors(await call(SettingsService.MoveStorage(dir))),
+    },
   };
+}
+
+function withMirrors(s: GoSettings): Settings {
+  return { ...s, imageMirrors: s.imageMirrors ?? [] };
 }

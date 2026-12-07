@@ -11,6 +11,7 @@ import {
   type MachineRow,
   type StartProgress,
   type UIEventName,
+  type Settings,
   type UIEvents,
 } from "./types";
 
@@ -27,6 +28,11 @@ export interface FakeOptions {
   manual?: boolean;
   /** Machines whose start fails, on their own, and how. */
   failStarts?: Record<string, Failure>;
+  settings?: Settings;
+  /** What the folder dialog answers; "" is a cancel. */
+  chosenFolder?: string;
+  /** How long moving the storage takes, in milliseconds. */
+  moveStorageMs?: number;
 }
 
 /** What a test does as cagod would, on the fake Api. */
@@ -54,6 +60,8 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
   const listeners = new Map<string, Set<Handler>>();
   const pending = new Map<string, { resolve: () => void; reject: (e: ApiError) => void }>();
   const calls: [string, string][] = [];
+  let settings: Settings = { ...(opts.settings ?? defaultSettings) };
+  const copy = (): Settings => ({ ...settings, imageMirrors: [...settings.imageMirrors] });
 
   function emit<K extends UIEventName>(name: K, data: UIEvents[K]) {
     for (const h of listeners.get(name) ?? []) (h as (d: UIEvents[K]) => void)(data);
@@ -131,8 +139,60 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
         };
       },
     },
+    settings: {
+      get: () => Promise.resolve(copy()),
+      setImageMirrors: (mirrors) => {
+        const kept = mirrors.map((m) => m.trim()).filter((m) => m !== "");
+        const bad = kept.findIndex((m) => !validMirror(m));
+        if (bad >= 0) {
+          return Promise.reject(
+            new ApiError(
+              "image-mirror",
+              `Invalid image mirror ${kept[bad] ?? ""}: use an http or https base URL, e.g. https://mirror.example/cago/`,
+              `imageMirrors[${String(bad)}]`,
+            ),
+          );
+        }
+        settings = { ...settings, imageMirrors: kept };
+        return Promise.resolve();
+      },
+      chooseStorageDir: () => Promise.resolve(opts.chosenFolder ?? "D:\\CagoData"),
+      moveStorage: async (dir) => {
+        const running = machines
+          .filter((m) => m.state === MachineState.MachineRunning)
+          .map((m) => m.name)
+          .sort();
+        if (running.length > 0) {
+          throw new ApiError(
+            "machines-running",
+            `Stop these machines first: ${running.join(", ")}`,
+          );
+        }
+        await new Promise((resolve) => setTimeout(resolve, opts.moveStorageMs ?? 0));
+        settings = { ...settings, storageDir: dir };
+        return copy();
+      },
+    },
   };
   return { api, control };
+}
+
+const defaultSettings: Settings = { imageMirrors: [], storageDir: "C:\\Users\\me\\.cago" };
+
+/** As cagod checks an image mirror: an http(s) URL with a host, no query, fragment or user. */
+function validMirror(m: string): boolean {
+  try {
+    const u = new URL(m);
+    return (
+      (u.protocol === "http:" || u.protocol === "https:") &&
+      u.host !== "" &&
+      u.search === "" &&
+      u.hash === "" &&
+      u.username === ""
+    );
+  } catch {
+    return false;
+  }
 }
 
 export function createFakeApi(opts: FakeOptions = {}): Api {

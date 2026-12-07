@@ -12,6 +12,7 @@ import type {
   ReloadEvent,
   StartProgress,
   StartProgressEvent,
+  Settings as GoSettings,
   VersionMismatch,
 } from "../../../bindings/github.com/kakala666/cago/internal/ui/models";
 
@@ -42,6 +43,9 @@ export type {
 export type UIEvents = Events.CustomEvents;
 export type UIEventName = keyof UIEvents;
 
+/** Cago's own settings; the Go side never sends null mirrors. */
+export type Settings = Omit<GoSettings, "imageMirrors"> & { imageMirrors: string[] };
+
 export interface Api {
   app: {
     /** The UI's language and version. */
@@ -59,6 +63,15 @@ export interface Api {
   events: {
     /** Calls handler with each event of that name; returns what stops it. */
     on<K extends UIEventName>(name: K, handler: (data: UIEvents[K]) => void): () => void;
+  };
+  settings: {
+    get(): Promise<Settings>;
+    /** Replaces the image mirrors; an invalid one fails with field imageMirrors[i]. */
+    setImageMirrors(mirrors: string[]): Promise<void>;
+    /** Asks for a folder with the system's dialog; "" when canceled. */
+    chooseStorageDir(): Promise<string>;
+    /** Moves the storage to dir, while no machine runs (code machines-running). */
+    moveStorage(dir: string): Promise<Settings>;
   };
 }
 

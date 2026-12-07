@@ -69,3 +69,9 @@ export function useStartMachine() {
 export function useStopMachine() {
   return useMachineOperation("stop");
 }
+
+/** Cago's own settings. */
+export function useSettings() {
+  const api = useApi();
+  return useQuery({ queryKey: queryKeys.settings, queryFn: () => api.settings.get() });
+}

@@ -83,7 +83,7 @@ Cago/
 │  ├─ cago/                命令行
 │  ├─ cagod/               常驻服务
 │  ├─ cago-supervisor/     监管进程，每台机器一个
-│  └─ cago-ui/             桌面界面（Wails v3，ADR-0005）
+│  └─ cago-ui/             桌面界面（Wails v3，ADR-0005）；launcher/ 是 Linux 上的启动脚本
 ├─ internal/
 │  ├─ domain/              机器、身份、模板、工具、挂载、出口……的模型和校验
 │  ├─ app/                 用例：创建、启动、停止、执行命令、快照……
@@ -122,12 +122,26 @@ Cago/
 
 ### 预览版发布包
 
-`.github/workflows/release.yml` 在推送标签 `v<版本>` 时（或手动运行，此时由它创建标签）构建发布包，发布为同名的 GitHub Release；版本带后缀（如 `v0.1.0-preview.1`）时是预发布。每个平台在自己的 runner 上原生运行 `hack/build`（Linux arm64 用 arm64 runner），版本号通过 `-ldflags -X` 写进 `internal/version`，`_output/bin/` 的内容加上 `LICENSE`、`NOTICE` 打包成：
+`.github/workflows/release.yml` 在推送标签 `v<版本>` 时（或手动运行，此时由它创建标签）构建发布包，发布为同名的 GitHub Release；版本带后缀（如 `v0.1.0-preview.1`）时是预发布。每个平台在自己的 runner 上原生运行 `hack/build`（Linux arm64 用 arm64 runner），版本号经环境变量 `CAGO_VERSION` 交给 `hack/build`，由它用 `-ldflags -X` 写进 `internal/version`，`_output/bin/` 的内容加上 `LICENSE`、`NOTICE` 打包成：
 
 - Windows x64：`cago-<版本>-windows-amd64.zip`，含自带的 QEMU（`qemu/`）；
 - Linux x64、arm64：`cago-<版本>-linux-<架构>.tar.gz`，含随 Cago 发布的 virtiofsd，不含 QEMU（ADR-0016）。
 
-打包后先检查必需的文件都在，再像用户那样解压并运行 `cagod -version`，确认版本号写对了。所有发布包的 SHA-256 汇总在 `SHA256SUMS` 里，也写进发布说明。
+两种发布包都含桌面界面 `cago-ui`（见下面"桌面界面的构建"）。打包后先检查必需的文件都在，再像用户那样解压并运行 `cagod -version` 和 `cago-ui -version`，确认版本号写对了。所有发布包的 SHA-256 汇总在 `SHA256SUMS` 里，也写进发布说明。
+
+### 桌面界面的构建
+
+`hack/build` 默认也构建桌面界面：先 `pnpm -C ui install --frozen-lockfile` 和 `pnpm -C ui build`（前端构建到 `ui/dist/app`），再 `go build ./cmd/cago-ui` 把它嵌入。`cago-ui` 用 `production` 标签构建（不带开发工具和开发服务器的代理）；版本号和别的命令一样来自 `CAGO_VERSION`，而且和 Windows 的 `-H windowsgui` 合在同一个 `-ldflags` 里，因为第二个 `-ldflags` 会覆盖第一个（所以版本号不再经 `GOFLAGS` 传入）。不用界面的 CI 任务（集成测试、端到端测试）运行 `hack/build -ui=skip`，不需要 Node 和 pnpm；`-ui=only` 只构建界面。`cagod`、`cago`、`cago-supervisor` 的构建方式不变。
+
+| | Windows | Linux |
+|---|---|---|
+| 构建 | `CGO_ENABLED=0`，`-H windowsgui`（不弹控制台窗口） | `CGO_ENABLED=1`，需要 C 编译器和 GTK 4、WebKitGTK 6.0 的开发包（`libgtk-4-dev libwebkitgtk-6.0-dev`） |
+| 发布包里 | `cago-ui.exe` | `cago-ui`（启动脚本）和 `cago-ui-bin`（程序），放在 `cagod` 旁边：界面在同一目录里找 `cagod` 并在后台启动它 |
+| 运行时需要 | WebView2 运行时（Windows 11 自带） | GTK 4、WebKitGTK 6.0（Debian 12、Ubuntu 24.04 及以上） |
+
+**Linux 上缺少 GTK 4 或 WebKitGTK 6.0 的提示由启动脚本给出**，不放进 `cago doctor`。cgo 构建的程序直接链接这两个库，缺少时动态链接器在程序的第一行代码之前就失败，只留下一句 `error while loading shared libraries`，程序自己没有机会解释；而 `cago doctor` 是给机器用的检查，用户打不开界面时不会想到去运行它，界面也不影响机器能否运行。所以发布包里的 `cago-ui` 是一个 sh 脚本（源码在 `cmd/cago-ui/launcher/cago-ui.sh`）：先用 `ldd` 看 `cago-ui-bin` 有没有找不到的库，有就列出缺少的库和常见发行版的安装命令（和 `cago doctor` 一样列 Debian/Ubuntu、Fedora、Arch Linux、openSUSE），以非零状态退出；没有就 `exec` 程序，参数原样传过去。`ldd` 不存在或判断不了时（例如别的 libc）照常运行程序，不因为检查本身挡住用户。提示的语言和命令行的规则相同：`CAGO_LANG`，否则 `LC_ALL`/`LANG`（§9）。没有用 Wails 的 purego 后端（运行时才加载 GTK，能自己报告缺少的库）：它在 v3.1 里还是实验性的。
+
+CI 的 `ui` 任务在 Windows 和 Linux 上：运行前端的 `pnpm -C ui check`（类型检查、ESLint 含分层规则、Stylelint、Prettier、Vitest），`go generate ./cmd/cago-ui` 重新生成绑定并与提交的比较，再用 `hack/build -ui=only` 构建界面并运行 `cago-ui -version`（Linux 上经过启动脚本）。
 
 ## 4. 与 Lima 的关系
 
@@ -248,7 +262,8 @@ Cago 在所有宿主上都改为：监管进程经自己的网络栈，在进程
 └─ lima/                            机器的虚拟磁盘和运行状态（LIMA_HOME，内部使用，用户不应直接操作）
 ```
 
-- **搬迁存储目录**：`cago storage move <目录>` 在所有机器都停止时，把 `images/` 和 `lima/` 搬到新目录（同一个盘上直接改名，跨盘则复制后删除原处），再写入 `settings.yaml` 的 `storage`。cagod 不用重启：Lima 每次都重新读取 `LIMA_HOME`。机器目录是自包含的（Lima 把镜像转换成独立的磁盘文件，不引用外部的底层镜像），整体搬走即可。配置文件原地不动，所以安装实例和它的机密都不受影响。
+- **搬迁存储目录**：`cago storage move <目录>` 在所有机器都停止时，把 `images/` 和 `lima/` 搬到新目录（同一个盘上直接改名，跨盘则复制后删除原处），再写入 `settings.yaml` 的 `storage`。cagod 不用重启：Lima 每次都重新读取 `LIMA_HOME`。机器目录是自包含的（Lima 把镜像转换成独立的磁盘文件，不引用外部的底层镜像），整体搬走即可。配置文件原地不动，所以安装实例和它的机密都不受影响。API 是 `MoveStorage`，界面的全局设置页也用它（有机器在运行时报 `machines-running`，列出要停止的机器）。
+- **读写全局设置**：API 的 `GetSettings` 返回 `settings.yaml` 和当前的存储目录（没设 `storage` 时就是配置目录）；`ApplySettings` 用一份 `settings.yaml` 替换全局设置，和机器、身份的配置一样整份交换。`ApplySettings` 不能改 `storage`：它必须是当前的存储目录（或不写），否则报 `storage-change`（字段 `storage`），因为换位置要连同里面的东西一起搬，只能经 `MoveStorage`。镜像站地址无效时报 `image-mirror`，字段路径如 `imageMirrors[1]`。cagod 串行处理对 `settings.yaml` 的修改，搬迁期间保存的设置不会被搬迁覆盖。命令行暂时没有对应的命令（`cago storage move` 除外）。
 
 ### 安装实例的命名空间
 
@@ -430,7 +445,7 @@ cagod              业务全在这里
 - **按资源划分服务，不按页面**：机器、快照、身份、模板、工具、宿主检查、全局设置、界面偏好（读写 `ui.yaml`）、终端；资源稳定，页面会变。`cmd/cago-ui` 只做组装：确保 cagod 在运行并连接（`client.Ensure` 加 `client/autostart`，和命令行共用，见 §2）、决定语言、注册服务、开窗口。
 - **给前端的数据结构单独定义**，不直接返回 proto 类型：proto 的 oneof 和内部字段生成到 TS 里很难用，界面要的形状（例如列表的一行合并了状态、启动进度和失败原因）也和 API 不同，隔一层后 API 演进时前端不必跟着改。导出方法的签名里不能出现 `api/gen` 的类型，由测试检查。
 - **只依赖** `client`、`api`、`i18n`、`config`（见 §2）和 `domain` 的纯类型，不碰 `app`、`store`、`runtime` 等适配层，也不启动进程（depguard 的 `ui-layer` 规则）。
-- **不 import Wails**：服务是普通的 Go 结构体，由 `cmd/cago-ui` 注册给 Wails；以后要发事件，也经 `internal/ui` 自己定义的小接口，由 `cmd/cago-ui` 注入 Wails 的实现。这样 `internal/ui` 在任何平台上编译和测试都不需要 GTK（Linux 上只有编译 `cmd/cago-ui` 才需要 GTK 4 和 WebKitGTK 6.0 的开发包）。
+- **不 import Wails**：服务是普通的 Go 结构体，由 `cmd/cago-ui` 注册给 Wails；要发事件、弹系统对话框，也经 `internal/ui` 自己定义的小接口，由 `cmd/cago-ui` 注入 Wails 的实现（例如选文件夹的 `FolderPicker`：全局设置服务用它让用户选择新的存放位置，标题由 Go 侧翻译，测试里换成假实现）。这样 `internal/ui` 在任何平台上编译和测试都不需要 GTK（Linux 上只有编译 `cmd/cago-ui` 才需要 GTK 4 和 WebKitGTK 6.0 的开发包）。
 - **连接 cagod 在后台进行**：窗口立即打开，服务的方法等连接结束；前端先问语言和版本，再等 cagod 的状态，期间显示"正在连接"，失败时显示原因和日志位置。
 - **不保存业务状态**，只有连接状态：
   - **事件**：只订阅一次 WatchEvents，翻译成带类型的界面事件（机器状态、启动进度、与 cagod 的连接，以后加端口变化、同步状态），经 `internal/ui` 的 `Emitter` 接口发出，由 `cmd/cago-ui` 用 Wails 实现并逐个登记（`RegisterEvent`），生成的绑定因此带有每种事件的 TS 类型。失败的状态事件带上失败的操作（启动、停止）和启动失败在哪一步。订阅断开后带退避地重新订阅（gRPC 连接自己重连），期间状态栏显示"正在重新连接"。每次订阅建立（包括第一次：前端最初的读取可能早于订阅）和 cagod 报告丢弃了事件（`dropped`）后，发出"需要重新加载"，前端作废全部缓存后重新读取，所以最后总与 cagod 一致。
@@ -511,7 +526,7 @@ ui/
 
 ### 界面布局
 
-三栏：最左是窄导航栏（机器、身份、模板、工具、宿主检查、全局设置）；中间是列表栏（搜索、按状态筛选、键盘上下选择，每行直接有启动、停止、终端）；右侧是详情栏，一整页分节的文档，顶部的小节索引吸附在上方。终端在底部的停靠面板里，可以同时开多台机器的终端。底部状态栏显示后台服务的状态、宿主检查和快捷键。身份、模板、工具用同样的"列表 + 详情"结构。
+三栏：最左是窄导航栏（机器、身份、模板、工具、宿主检查、全局设置）；中间是列表栏（搜索、按状态筛选、键盘上下选择，每行直接有启动、停止、终端）；右侧是详情栏，一整页分节的文档，顶部的小节索引吸附在上方。终端在底部的停靠面板里，可以同时开多台机器的终端。底部状态栏显示后台服务的状态、宿主检查和快捷键。身份、模板、工具用同样的"列表 + 详情"结构。全局设置没有列表，是单独一页：镜像站（每行一个地址，整体保存，地址无效时在输入框下说明）和存放位置（显示当前位置；有机器在运行时不能搬迁，并列出要停止的机器；选好文件夹后开始搬迁，期间显示正在搬到哪里）。
 
 机器的设置页有两种编辑方式，编辑的是同一份配置：**表单**覆盖常用项（显示名、身份、资源、出口、挂载、端口转发、工具、区域设置、自动启动、空闲停止），**YAML 编辑器**可以编辑全部内容。表单没覆盖的字段始终能在 YAML 里改；新建机器用向导，只用表单。保存后提示"下次启动生效"，端口转发除外（立即生效）。
 

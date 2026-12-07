@@ -173,6 +173,21 @@ export interface ReloadEvent {
 }
 
 /**
+ * Settings are Cago's own settings as the settings page shows them.
+ */
+export interface Settings {
+    /**
+     * ImageMirrors are base URLs tried before GitHub to download images.
+     */
+    "imageMirrors": string[] | null;
+
+    /**
+     * StorageDir is where the images and the Machines' disks are kept.
+     */
+    "storageDir": string;
+}
+
+/**
  * StartProgress is how far a start has got. Done and Total count bytes while
  * downloading the image and files while syncing; Total is 0 when unknown,
  * and both are 0 in the other steps.

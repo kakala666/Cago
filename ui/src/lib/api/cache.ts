@@ -11,6 +11,7 @@ export const queryKeys = {
   appInfo: ["appInfo"] as const,
   cagod: ["cagod"] as const,
   machines: ["machines"] as const,
+  settings: ["settings"] as const,
 };
 
 /**

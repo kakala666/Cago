@@ -11,6 +11,9 @@ package main
 
 import (
 	"context"
+	"flag"
+	"fmt"
+	"io"
 	"os"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -25,15 +28,26 @@ import (
 )
 
 func main() {
-	os.Exit(run())
+	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
 }
 
-func run() int {
+func run(args []string, stdout, stderr io.Writer) int {
+	flags := flag.NewFlagSet("cago-ui", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	showVersion := flags.Bool("version", false, "print version and exit")
+	if err := flags.Parse(args); err != nil {
+		return 2
+	}
+	if *showVersion {
+		_, _ = fmt.Fprintf(stdout, "cago-ui %s\n", version.Version)
+		return 0
+	}
+
 	assets, built := frontend.Frontend()
 	// A development build serves the frontend from Vite instead, when told
 	// where it runs.
 	if !built && os.Getenv("FRONTEND_DEVSERVER_URL") == "" {
-		_, _ = os.Stderr.WriteString("cago-ui: the frontend is not built; run pnpm -C ui build first\n")
+		_, _ = io.WriteString(stderr, "cago-ui: the frontend is not built; run pnpm -C ui build first\n")
 		return 1
 	}
 
@@ -52,11 +66,13 @@ func run() int {
 	})
 
 	watched := make(chan struct{})
+	folders := &folderPicker{}
 	app := application.New(application.Options{
 		Name: "Cago",
 		Services: []application.Service{
 			application.NewService(ui.NewAppService(backend, version.Version)),
 			application.NewService(ui.NewMachineService(backend)),
+			application.NewService(ui.NewSettingsService(backend, folders)),
 		},
 		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(assets)},
 		OnShutdown: func() {
@@ -70,6 +86,7 @@ func run() int {
 		defer close(watched)
 		backend.Watch(ctx, emitter{app.Event})
 	}()
+	folders.app = app
 	app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name:      "main",
 		Title:     "Cago",
@@ -82,8 +99,27 @@ func run() int {
 		BackgroundColour: application.NewRGB(0xFA, 0xF9, 0xF5),
 	})
 	if err := app.Run(); err != nil {
-		_, _ = os.Stderr.WriteString("cago-ui: " + err.Error() + "\n")
+		_, _ = io.WriteString(stderr, "cago-ui: "+err.Error()+"\n")
 		return 1
 	}
 	return 0
+}
+
+// folderPicker is ui.FolderPicker on the system's dialog, over the window
+// in front.
+type folderPicker struct {
+	app *application.App // set once the app exists, before it runs
+}
+
+func (p *folderPicker) ChooseFolder(title, start string) (string, error) {
+	d := p.app.Dialog.OpenFile().
+		CanChooseDirectories(true).
+		CanChooseFiles(false).
+		CanCreateDirectories(true).
+		SetTitle(title).
+		SetDirectory(start)
+	if w := p.app.Window.Current(); w != nil {
+		d.AttachToWindow(w)
+	}
+	return d.PromptForSingleSelection()
 }

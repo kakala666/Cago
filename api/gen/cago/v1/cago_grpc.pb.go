@@ -56,6 +56,8 @@ const (
 	CagoService_SetSecret_FullMethodName           = "/cago.v1.CagoService/SetSecret"
 	CagoService_DeleteSecret_FullMethodName        = "/cago.v1.CagoService/DeleteSecret"
 	CagoService_MoveStorage_FullMethodName         = "/cago.v1.CagoService/MoveStorage"
+	CagoService_GetSettings_FullMethodName         = "/cago.v1.CagoService/GetSettings"
+	CagoService_ApplySettings_FullMethodName       = "/cago.v1.CagoService/ApplySettings"
 	CagoService_ListTemplates_FullMethodName       = "/cago.v1.CagoService/ListTemplates"
 	CagoService_ListTools_FullMethodName           = "/cago.v1.CagoService/ListTools"
 	CagoService_WatchEvents_FullMethodName         = "/cago.v1.CagoService/WatchEvents"
@@ -101,6 +103,10 @@ type CagoServiceClient interface {
 	// MoveStorage moves the images and the Machines' disks to another
 	// directory, while no Machine runs.
 	MoveStorage(ctx context.Context, in *MoveStorageRequest, opts ...grpc.CallOption) (*MoveStorageResponse, error)
+	// Settings: Cago's own settings.yaml. ApplySettings replaces them all
+	// but the storage, which only MoveStorage changes.
+	GetSettings(ctx context.Context, in *GetSettingsRequest, opts ...grpc.CallOption) (*GetSettingsResponse, error)
+	ApplySettings(ctx context.Context, in *ApplySettingsRequest, opts ...grpc.CallOption) (*ApplySettingsResponse, error)
 	// Catalogs.
 	ListTemplates(ctx context.Context, in *ListTemplatesRequest, opts ...grpc.CallOption) (*ListTemplatesResponse, error)
 	ListTools(ctx context.Context, in *ListToolsRequest, opts ...grpc.CallOption) (*ListToolsResponse, error)
@@ -363,6 +369,26 @@ func (c *cagoServiceClient) MoveStorage(ctx context.Context, in *MoveStorageRequ
 	return out, nil
 }
 
+func (c *cagoServiceClient) GetSettings(ctx context.Context, in *GetSettingsRequest, opts ...grpc.CallOption) (*GetSettingsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetSettingsResponse)
+	err := c.cc.Invoke(ctx, CagoService_GetSettings_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *cagoServiceClient) ApplySettings(ctx context.Context, in *ApplySettingsRequest, opts ...grpc.CallOption) (*ApplySettingsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ApplySettingsResponse)
+	err := c.cc.Invoke(ctx, CagoService_ApplySettings_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *cagoServiceClient) ListTemplates(ctx context.Context, in *ListTemplatesRequest, opts ...grpc.CallOption) (*ListTemplatesResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ListTemplatesResponse)
@@ -442,6 +468,10 @@ type CagoServiceServer interface {
 	// MoveStorage moves the images and the Machines' disks to another
 	// directory, while no Machine runs.
 	MoveStorage(context.Context, *MoveStorageRequest) (*MoveStorageResponse, error)
+	// Settings: Cago's own settings.yaml. ApplySettings replaces them all
+	// but the storage, which only MoveStorage changes.
+	GetSettings(context.Context, *GetSettingsRequest) (*GetSettingsResponse, error)
+	ApplySettings(context.Context, *ApplySettingsRequest) (*ApplySettingsResponse, error)
 	// Catalogs.
 	ListTemplates(context.Context, *ListTemplatesRequest) (*ListTemplatesResponse, error)
 	ListTools(context.Context, *ListToolsRequest) (*ListToolsResponse, error)
@@ -532,6 +562,12 @@ func (UnimplementedCagoServiceServer) DeleteSecret(context.Context, *DeleteSecre
 }
 func (UnimplementedCagoServiceServer) MoveStorage(context.Context, *MoveStorageRequest) (*MoveStorageResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method MoveStorage not implemented")
+}
+func (UnimplementedCagoServiceServer) GetSettings(context.Context, *GetSettingsRequest) (*GetSettingsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetSettings not implemented")
+}
+func (UnimplementedCagoServiceServer) ApplySettings(context.Context, *ApplySettingsRequest) (*ApplySettingsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ApplySettings not implemented")
 }
 func (UnimplementedCagoServiceServer) ListTemplates(context.Context, *ListTemplatesRequest) (*ListTemplatesResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListTemplates not implemented")
@@ -984,6 +1020,42 @@ func _CagoService_MoveStorage_Handler(srv interface{}, ctx context.Context, dec 
 	return interceptor(ctx, in, info, handler)
 }
 
+func _CagoService_GetSettings_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetSettingsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CagoServiceServer).GetSettings(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CagoService_GetSettings_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CagoServiceServer).GetSettings(ctx, req.(*GetSettingsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _CagoService_ApplySettings_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ApplySettingsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CagoServiceServer).ApplySettings(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CagoService_ApplySettings_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CagoServiceServer).ApplySettings(ctx, req.(*ApplySettingsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _CagoService_ListTemplates_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ListTemplatesRequest)
 	if err := dec(in); err != nil {
@@ -1129,6 +1201,14 @@ var CagoService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "MoveStorage",
 			Handler:    _CagoService_MoveStorage_Handler,
+		},
+		{
+			MethodName: "GetSettings",
+			Handler:    _CagoService_GetSettings_Handler,
+		},
+		{
+			MethodName: "ApplySettings",
+			Handler:    _CagoService_ApplySettings_Handler,
 		},
 		{
 			MethodName: "ListTemplates",

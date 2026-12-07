@@ -100,6 +100,10 @@ func Describe(p i18n.Printer, err error, subject string) string {
 		return p.T("error.identity-in-use", meta["identity"], meta["machines"])
 	case reason == "machines-running":
 		return p.T("error.machines-running", meta["machines"])
+	case reason == "image-mirror":
+		return p.T("error.image-mirror", meta["mirror"])
+	case reason == "storage-change":
+		return p.T("error.storage-change", meta["storage"])
 	case st.Code() == codes.InvalidArgument:
 		return p.T("error.invalid-config", st.Message())
 	default:

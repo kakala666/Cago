@@ -3,7 +3,8 @@
 // #/catalog). Development only; its sample texts are not UI texts.
 import { useState, type ReactNode } from "react";
 import { Button } from "../Button/Button";
-import { DetailPage } from "../DetailPage/DetailPage";
+import { DetailPage, DetailSection } from "../DetailPage/DetailPage";
+import { TextAreaField } from "../Field/Field";
 import { StatusBar } from "../Frame/Frame";
 import { List, ListRow } from "../List/List";
 import { ListPane } from "../ListPane/ListPane";
@@ -21,6 +22,8 @@ import {
   SearchIcon,
   StartIcon,
   StopIcon,
+  FolderIcon,
+  SettingsIcon,
   WarningIcon,
 } from "../icons";
 import s from "./Catalog.module.css";
@@ -53,6 +56,7 @@ const rows = [
 
 export function Catalog() {
   const [query, setQuery] = useState("");
+  const [text, setText] = useState("");
   const [filter, setFilter] = useState<"all" | "running" | "notRunning">("all");
   const [selected, setSelected] = useState<string | undefined>("work");
   return (
@@ -87,6 +91,8 @@ export function Catalog() {
         <StartIcon label="start" />
         <StopIcon label="stop" />
         <RetryIcon label="retry" />
+        <SettingsIcon label="settings" />
+        <FolderIcon label="folder" />
         <SearchIcon size="sm" label="small" />
       </Entry>
 
@@ -193,6 +199,39 @@ export function Catalog() {
           >
             <p>Section text in the reading face.</p>
           </DetailPage>
+        </div>
+        <div className={s.wide}>
+          <DetailPage title="Settings">
+            <DetailSection
+              title="A section"
+              aside={<Button icon={<FolderIcon size="sm" />}>Action…</Button>}
+            >
+              <p>What the section is about.</p>
+            </DetailSection>
+          </DetailPage>
+        </div>
+      </Entry>
+
+      <Entry name="TextAreaField (plain, invalid, disabled)">
+        <div className={s.wide}>
+          <TextAreaField
+            label="Lines"
+            description="One per line."
+            placeholder="https://mirror.example/cago/"
+            value={text}
+            onChange={setText}
+          />
+        </div>
+        <div className={s.wide}>
+          <TextAreaField
+            label="Invalid"
+            value="ftp://bad.example/"
+            onChange={() => undefined}
+            error="What is wrong with it."
+          />
+        </div>
+        <div className={s.wide}>
+          <TextAreaField label="Disabled" value="saving…" onChange={() => undefined} disabled />
         </div>
       </Entry>
 

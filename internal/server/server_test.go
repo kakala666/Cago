@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -190,6 +191,76 @@ func TestMachineConfig_GetEditApply(t *testing.T) {
 	assert.Equal(t, code, codes.InvalidArgument)
 	assert.Equal(t, info.GetReason(), "egress/unknown-mode")
 	assert.Equal(t, info.GetMetadata()["field"], "egress.mode")
+}
+
+func TestSettings_GetEditApply(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	ctx := t.Context()
+
+	got, err := e.client.GetSettings(ctx, &cagov1.GetSettingsRequest{})
+	assert.NilError(t, err)
+	assert.Equal(t, got.GetYaml(), "apiVersion: cago/v1\nkind: Settings\n")
+	configDir := got.GetStorageDir()
+	assert.Assert(t, filepath.IsAbs(configDir), "the configuration directory by default, got %q", configDir)
+
+	_, err = e.client.ApplySettings(ctx, &cagov1.ApplySettingsRequest{
+		Yaml: "apiVersion: cago/v1\nkind: Settings\nimageMirrors:\n  - https://mirror.example/cago/\n",
+	})
+	assert.NilError(t, err)
+	got, err = e.client.GetSettings(ctx, &cagov1.GetSettingsRequest{})
+	assert.NilError(t, err)
+	assert.Equal(t, got.GetYaml(), "apiVersion: cago/v1\nkind: Settings\nimageMirrors:\n  - https://mirror.example/cago/\n")
+
+	// Moved elsewhere, the storage shows; applying it unchanged is fine.
+	big := filepath.Join(t.TempDir(), "CagoData")
+	_, err = e.client.MoveStorage(ctx, &cagov1.MoveStorageRequest{Dir: big})
+	assert.NilError(t, err)
+	got, err = e.client.GetSettings(ctx, &cagov1.GetSettingsRequest{})
+	assert.NilError(t, err)
+	assert.Equal(t, got.GetStorageDir(), big)
+	assert.Assert(t, strings.Contains(got.GetYaml(), "storage: "+filepath.ToSlash(big)), got.GetYaml())
+	_, err = e.client.ApplySettings(ctx, &cagov1.ApplySettingsRequest{Yaml: got.GetYaml()})
+	assert.NilError(t, err)
+	assert.Equal(t, len(e.runtime.Moves()), 1)
+}
+
+func TestApplySettings_Errors(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	ctx := t.Context()
+	const head = "apiVersion: cago/v1\nkind: Settings\n"
+
+	for _, tc := range []struct {
+		name, yaml, reason string
+		metadata           map[string]string
+	}{
+		{name: "syntax", yaml: head + "imageMirrors: [\n", reason: "config-syntax"},
+		{name: "unknown field", yaml: head + "mirrors: []\n", reason: "config-syntax"},
+		{name: "kind", yaml: "apiVersion: cago/v1\nkind: Machine\n", reason: "config-header"},
+		{
+			name: "mirror", yaml: head + "imageMirrors:\n  - https://ok.example/\n  - ftp://mirror.example/\n",
+			reason: "image-mirror", metadata: map[string]string{"field": "imageMirrors[1]"},
+		},
+		{
+			// Moving the storage takes MoveStorage, which moves what is there.
+			name: "storage", yaml: head + "storage: D:/elsewhere\n",
+			reason: "storage-change", metadata: map[string]string{"field": "storage"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := e.client.ApplySettings(ctx, &cagov1.ApplySettingsRequest{Yaml: tc.yaml})
+			code, info := errorInfo(t, err)
+			assert.Equal(t, code, codes.InvalidArgument)
+			assert.Equal(t, info.GetReason(), tc.reason)
+			for k, v := range tc.metadata {
+				assert.Equal(t, info.GetMetadata()[k], v)
+			}
+		})
+	}
+	got, err := e.client.GetSettings(ctx, &cagov1.GetSettingsRequest{})
+	assert.NilError(t, err)
+	assert.Equal(t, got.GetYaml(), head, "nothing applied")
 }
 
 func TestExec_StreamsIOAndTheExitCode(t *testing.T) {
