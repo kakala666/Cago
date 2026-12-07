@@ -1,7 +1,7 @@
 import type { UseMutationResult, UseQueryResult } from "@tanstack/react-query";
 import { useBlocker } from "@tanstack/react-router";
 import type { ParseKeys } from "i18next";
-import { useRef, useState, type ComponentType } from "react";
+import { useEffect, useRef, useState, type ComponentType } from "react";
 import {
   useForm,
   useWatch,
@@ -233,7 +233,8 @@ function Editor<T extends FieldValues, S extends { control: Control<T> }>({
   const [yamlError, setYamlError] = useState<ApiError | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
-  // An error about no field the form shows, shown above it.
+  // An error about no field the form shows, shown above it. No change to a
+  // field says it is put right, so it stays until the next save or switch.
   const [topError, setTopError] = useState<{ title: string; message: string } | undefined>();
   // The settings are saved, but storing what is edited beside them failed:
   // why, and the step to retry.
@@ -250,6 +251,17 @@ function Editor<T extends FieldValues, S extends { control: Control<T> }>({
   // The YAML and the form's settings last made to agree.
   const synced = useRef({ yaml: initial.yaml, settings: initial.settings });
   const done = useRef(false);
+  // The fields with an error from the last save or conversion, and their
+  // values then: an error goes once its field's value changes, as the user
+  // may have put it right; the next save says again if not.
+  const fieldErrors = useRef<{ path: Path<T>; value: unknown }[]>([]);
+  useEffect(() => {
+    const now = fieldErrors.current;
+    const stale = now.filter((e) => !same(form.getValues(e.path), e.value));
+    if (stale.length === 0) return;
+    fieldErrors.current = now.filter((e) => !stale.includes(e));
+    form.clearErrors(stale.map((e) => e.path));
+  }, [values, form]);
 
   const dirty = yaml !== base.yaml || !same(values, base.settings) || aside?.changed === true;
   const blocker = useBlocker({
@@ -266,7 +278,12 @@ function Editor<T extends FieldValues, S extends { control: Control<T> }>({
     const e = err instanceof ApiError ? err : new ApiError("internal", String(err));
     const path = e.field === undefined ? undefined : toFormPath(e.field);
     if (view === "form" && path !== undefined && sectionOf(path) !== undefined) {
-      form.setError(path as Path<T>, { message: e.message }, { shouldFocus: true });
+      const at = path as Path<T>;
+      fieldErrors.current = [
+        ...fieldErrors.current.filter((f) => f.path !== at),
+        { path: at, value: form.getValues(at) },
+      ];
+      form.setError(at, { message: e.message }, { shouldFocus: true });
       return;
     }
     if (e.field !== undefined || e.line !== undefined) {
@@ -282,6 +299,7 @@ function Editor<T extends FieldValues, S extends { control: Control<T> }>({
   async function currentYaml(): Promise<string | undefined> {
     const settings = form.getValues();
     if (same(settings, synced.current.settings)) return yaml;
+    fieldErrors.current = [];
     form.clearErrors();
     try {
       const next = await toYaml(yaml, settings);
@@ -300,6 +318,7 @@ function Editor<T extends FieldValues, S extends { control: Control<T> }>({
     try {
       const settings = await fromYaml(yaml);
       synced.current = { yaml, settings };
+      fieldErrors.current = [];
       form.reset(settings);
       setYamlError(undefined);
       return true;

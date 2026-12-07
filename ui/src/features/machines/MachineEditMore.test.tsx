@@ -120,6 +120,36 @@ describe("editing mounts", () => {
     expect(alert).toHaveTextContent("covers the home directory");
     expect(fake.saved).toHaveLength(0);
   });
+
+  it("drops a save's error about a mount's field once that field is changed", async () => {
+    const { user, fake } = await openEditor({
+      yaml: workYaml.replace(
+        'mounts: [{"host":"D:/data","target":"/data"}]',
+        'mounts: [{"host":"D:/data","target":"/data"},{"host":"data2","target":"/data2"}]',
+      ),
+    });
+    const second = within(section("Mounts")).getByRole("group", { name: "Mount 2" });
+    const host = within(second).getByLabelText("Host folder");
+    await user.type(host, "x");
+    const refusal = '"data2x" is not an absolute path.';
+    fake.fail(
+      "machines.saveConfig",
+      new ApiError("host-path/not-absolute", refusal, "mounts[1].host"),
+    );
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await within(second).findByText(refusal)).toBeVisible();
+
+    // Its other fields, and the other mount, leave it.
+    await user.type(within(second).getByLabelText("Path in the machine"), "x");
+    const first = within(section("Mounts")).getByRole("group", { name: "Mount 1" });
+    await user.type(within(first).getByLabelText("Path in the machine"), "x");
+    expect(within(second).getByText(refusal)).toBeVisible();
+
+    await user.clear(host);
+    await user.type(host, "D:/data2");
+    expect(within(second).queryByText(refusal)).toBeNull();
+    expect(host).not.toHaveAttribute("aria-invalid", "true");
+  });
 });
 
 describe("editing port forwards", () => {
@@ -256,6 +286,38 @@ describe("editing the egress", () => {
     // The refusal was cagod's: the next save goes through.
     await user.click(screen.getByRole("button", { name: "Save" }));
     await screen.findByText("They take effect the next time it starts.");
+  });
+
+  it("drops a save's error about the address once it is changed, under the check as typed", async () => {
+    const wrong = "proxy: want a URL such as http://proxy.example:3128";
+    const refused = "proxy: p cannot be reached";
+    const { user, fake } = await openEditor({
+      proxyAccount: (_, after) =>
+        after.proxy.startsWith("http://")
+          ? {}
+          : { problem: { code: "invalid-config", message: wrong, field: "egress.proxy" } },
+    });
+    const egress = section("Egress");
+    await user.selectOptions(within(egress).getByLabelText("Egress"), "proxy");
+    const address = within(egress).getByLabelText("Proxy address");
+    await user.type(address, "http://p:1");
+    fake.fail("machines.saveConfig", new ApiError("invalid-config", refused, "egress.proxy"));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await within(egress).findByText(refused)).toBeVisible();
+
+    // The check as typed speaks for the address now…
+    await user.clear(address);
+    await user.type(address, "p");
+    expect(await within(egress).findByText(wrong)).toBeVisible();
+    expect(within(egress).queryByText(refused)).toBeNull();
+    // …and once it is happy, the save's refusal does not come back.
+    await user.clear(address);
+    await user.type(address, "http://p:2");
+    await waitFor(() => {
+      expect(within(egress).queryByText(wrong)).toBeNull();
+    });
+    expect(within(egress).queryByText(refused)).toBeNull();
+    expect(address).not.toHaveAttribute("aria-invalid", "true");
   });
 });
 
