@@ -10,7 +10,15 @@
 // lima-guestagent.Linux-<arch>.gz next to cagod, and Mutagen's agent likewise
 // (mutagen-agent.Linux-<arch>.gz). On Linux it fetches virtiofsd, on Windows
 // Cago's QEMU (into qemu/). CAGO_GUEST_ARCHES (e.g. "amd64") limits the guest
-// architectures, to save time in CI.
+// architectures, to save time in CI. CAGO_VERSION, when set, is the version
+// the commands report.
+//
+// It also builds the desktop UI, cago-ui: the frontend with pnpm, then the
+// program that embeds it. On Linux that needs cgo and the development
+// packages of GTK 4 and WebKitGTK 6.0, and cago-ui is a launcher script that
+// checks for those libraries before it runs the program, cago-ui-bin.
+// -ui=skip leaves the UI out (for CI jobs that do not use it), -ui=only builds
+// nothing else.
 package main
 
 import (
@@ -20,6 +28,8 @@ import (
 	"crypto/sha256"
 	"crypto/sha512"
 	"encoding/hex"
+	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"net/http"
@@ -32,13 +42,19 @@ import (
 )
 
 func main() {
-	if err := build(); err != nil {
+	ui := flag.String("ui", "include", "the desktop UI: include, skip, or only")
+	flag.Parse()
+	if !slices.Contains([]string{"include", "skip", "only"}, *ui) {
+		fmt.Fprintln(os.Stderr, "build: -ui must be include, skip or only")
+		os.Exit(2)
+	}
+	if err := build(*ui); err != nil {
 		fmt.Fprintln(os.Stderr, "build:", err)
 		os.Exit(1)
 	}
 }
 
-func build() error {
+func build(ui string) error {
 	out, err := filepath.Abs(filepath.Join("_output", "bin"))
 	if err != nil {
 		return err
@@ -46,12 +62,29 @@ func build() error {
 	if err := os.MkdirAll(out, 0o755); err != nil {
 		return err
 	}
+	if ui != "skip" {
+		if err := buildUI(out); err != nil {
+			return err
+		}
+	}
+	if ui != "only" {
+		if err := buildCLI(out); err != nil {
+			return err
+		}
+	}
+	fmt.Fprintln(os.Stdout, "built into", out)
+	return nil
+}
+
+// buildCLI builds everything but the desktop UI into out.
+func buildCLI(out string) error {
 	suffix := ""
 	if runtime.GOOS == "windows" {
 		suffix = ".exe"
 	}
 	for _, cmd := range []string{"cago", "cagod", "cago-supervisor"} {
-		if err := goBuild("", nil, filepath.Join(out, cmd+suffix), "./cmd/"+cmd); err != nil {
+		f := commandFlags(runtime.GOOS, cmd, os.Getenv("CAGO_VERSION"))
+		if err := goBuild("", f.Env, filepath.Join(out, cmd+suffix), "./cmd/"+cmd, f.Args...); err != nil {
 			return err
 		}
 	}
@@ -87,8 +120,74 @@ func build() error {
 			return err
 		}
 	}
-	fmt.Fprintln(os.Stdout, "built into", out)
 	return nil
+}
+
+// buildUI builds the frontend (into ui/dist/app), then cago-ui, which embeds
+// it. On Linux the program is cago-ui-bin, behind the launcher script
+// cago-ui.
+func buildUI(out string) error {
+	for _, args := range [][]string{
+		{"-C", "ui", "install", "--frozen-lockfile"},
+		{"-C", "ui", "build"},
+	} {
+		cmd := exec.Command("pnpm", args...)
+		cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+		fmt.Fprintln(os.Stdout, "pnpm", args)
+		if err := cmd.Run(); errors.Is(err, exec.ErrNotFound) {
+			return fmt.Errorf("the desktop UI needs pnpm (see ui/package.json), or leave it out with -ui=skip: %w", err)
+		} else if err != nil {
+			return err
+		}
+	}
+	f := commandFlags(runtime.GOOS, "cago-ui", os.Getenv("CAGO_VERSION"))
+	switch runtime.GOOS {
+	case "windows":
+		return goBuild("", f.Env, filepath.Join(out, "cago-ui.exe"), "./cmd/cago-ui", f.Args...)
+	case "linux":
+		if err := goBuild("", f.Env, filepath.Join(out, "cago-ui-bin"), "./cmd/cago-ui", f.Args...); err != nil {
+			return err
+		}
+		launcher, err := os.ReadFile(filepath.Join("cmd", "cago-ui", "launcher", "cago-ui.sh"))
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(filepath.Join(out, "cago-ui"), launcher, 0o755) //nolint:gosec // an executable
+	default:
+		return goBuild("", f.Env, filepath.Join(out, "cago-ui"), "./cmd/cago-ui", f.Args...)
+	}
+}
+
+// goFlags are the extra arguments and environment of one `go build`.
+type goFlags struct {
+	Args, Env []string
+}
+
+// commandFlags returns how to build one of Cago's commands for goos: with
+// the version, when one is given, and for the desktop UI the flags of a
+// release build of Wails.
+func commandFlags(goos, cmd, version string) goFlags {
+	var f goFlags
+	var ldflags []string
+	if version != "" {
+		ldflags = append(ldflags, "-X github.com/kakala666/cago/internal/version.Version="+version)
+	}
+	if cmd == "cago-ui" {
+		// Without developer tools and the development server's proxy.
+		f.Args = append(f.Args, "-tags=production")
+		if goos == "windows" {
+			// Wails needs no cgo on Windows; no console window either.
+			f.Env = []string{"CGO_ENABLED=0"}
+			ldflags = append(ldflags, "-H windowsgui")
+		} else {
+			f.Env = []string{"CGO_ENABLED=1"}
+		}
+	}
+	// One -ldflags: a second would replace the first.
+	if len(ldflags) > 0 {
+		f.Args = append(f.Args, "-ldflags="+strings.Join(ldflags, " "))
+	}
+	return f
 }
 
 // virtiofsdSource is where a static virtiofsd v1.15.0 build comes from, pinned
@@ -225,9 +324,10 @@ func unzipFile(f *zip.File, dir string) error {
 	return out.Close()
 }
 
-// goBuild runs `go build` in dir (the main module if empty) with extra env.
-func goBuild(dir string, env []string, output, pkg string) error {
-	args := []string{"build", "-trimpath", "-o", output, pkg}
+// goBuild runs `go build` in dir (the main module if empty) with extra env
+// and flags.
+func goBuild(dir string, env []string, output, pkg string, flags ...string) error {
+	args := append(append([]string{"build", "-trimpath"}, flags...), "-o", output, pkg)
 	cmd := exec.Command("go", args...)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), env...)
