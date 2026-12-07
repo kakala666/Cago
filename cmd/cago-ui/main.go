@@ -87,6 +87,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 		backend.Watch(ctx, emitter{app.Event})
 	}()
 	folders.app = app
+	// Each terminal session is a stream connection of its own;
+	// *application.StreamConn is a ui.Conn.
+	terminals := ui.NewTerminals(backend)
+	app.HandleStream(ui.TerminalStream, func(c *application.StreamConn) { terminals.Serve(c) })
 	app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name:      "main",
 		Title:     "Cago",
