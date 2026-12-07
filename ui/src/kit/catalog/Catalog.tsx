@@ -32,7 +32,13 @@ import {
   SettingsIcon,
   HostCheckIcon,
   WarningIcon,
+  TerminalIcon,
+  CloseIcon,
+  CollapseIcon,
+  ExpandIcon,
 } from "../icons";
+import { Dock, DockPanel } from "../Dock/Dock";
+import { Terminal } from "../Terminal/Terminal";
 import s from "./Catalog.module.css";
 
 function Entry({ name, children }: { name: string; children: ReactNode }) {
@@ -102,6 +108,10 @@ export function Catalog() {
         <FolderIcon label="folder" />
         <CopyIcon label="copy" />
         <OpenExternalIcon label="open externally" />
+        <TerminalIcon label="terminal" />
+        <CloseIcon label="close" />
+        <CollapseIcon label="collapse" />
+        <ExpandIcon label="expand" />
         <SearchIcon size="sm" label="small" />
       </Entry>
 
@@ -392,6 +402,12 @@ export function Catalog() {
         </div>
       </Entry>
 
+      <Entry name="Dock, Terminal (tabs with states; drag the top edge; collapse)">
+        <div className={s.wide}>
+          <CatalogDock />
+        </div>
+      </Entry>
+
       <Entry name="StatusBar">
         <div className={s.wide}>
           <StatusBar
@@ -413,5 +429,56 @@ export function Catalog() {
         </div>
       </Entry>
     </div>
+  );
+}
+
+function CatalogDock() {
+  const [active, setActive] = useState("a");
+  const [expanded, setExpanded] = useState(true);
+  const [height, setHeight] = useState(160);
+  const [tabs, setTabs] = useState([
+    { key: "a", label: "work" },
+    { key: "b", label: "oss", status: <StatusBadge tone="busy" label="Starting" /> },
+    { key: "c", label: "spike", status: <StatusBadge tone="stopped" label="Ended" /> },
+  ]);
+  return (
+    <Dock
+      label="Terminals"
+      tabs={tabs}
+      activeKey={active}
+      onSelect={setActive}
+      onClose={(key) => {
+        setTabs((ts) => ts.filter((t) => t.key !== key));
+      }}
+      closeLabel={(t) => `Close ${t.label}`}
+      expanded={expanded}
+      onExpandedChange={setExpanded}
+      expandLabel="Show"
+      collapseLabel="Hide"
+      height={height}
+      onHeightChange={setHeight}
+      resizeLabel="Height"
+      empty="No terminal is open."
+    >
+      {tabs.map((t) => (
+        <DockPanel key={t.key} tabKey={t.key} active={t.key === active}>
+          <Terminal
+            label={t.label}
+            active={expanded && t.key === active}
+            onReady={(screen) => {
+              screen.write(`[1m${t.label}[0m $ ls
+README.md  src  [34mdocs[0m
+$ `);
+            }}
+            onInput={() => {
+              /* no shell behind it */
+            }}
+            onResize={() => {
+              /* nothing to tell */
+            }}
+          />
+        </DockPanel>
+      ))}
+    </Dock>
   );
 }

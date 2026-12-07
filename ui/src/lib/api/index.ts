@@ -17,6 +17,7 @@ export {
   sampleMachines,
   type FakeControl,
   type FakeOptions,
+  type FakeTerminal,
 } from "./fake";
 export {
   ApiProvider,

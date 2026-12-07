@@ -18,6 +18,10 @@ import {
   type MountSync,
   type PortForward,
   type StartProgress,
+  type TerminalEnd,
+  type TerminalHandlers,
+  type TerminalSession,
+  type TerminalSize,
   type UIEventName,
   type Settings,
   type UIEvents,
@@ -71,9 +75,31 @@ export interface FakeControl {
   readonly opened: string[];
   /** The connection to cagod breaks, or is back. */
   connection(connected: boolean): void;
+  /** The terminal sessions opened so far, in order. */
+  readonly terminals: readonly FakeTerminal[];
+  /** The shell of the i-th session writes data. */
+  output(i: number, data: string): void;
+  /** The i-th session ends. */
+  endTerminal(i: number, end: TerminalEnd): void;
   /** The host changes: the Host Checks come out so from now on. */
   setHostChecks(checks: HostCheck[]): void;
 }
+
+/** A terminal session on the fake, with what the UI sent it. */
+export interface FakeTerminal {
+  readonly machine: string;
+  /** Every key sent, in order. */
+  readonly input: string;
+  /** The size it opened with, then each resize. */
+  readonly sizes: readonly TerminalSize[];
+  /** Whether the UI closed it. */
+  readonly closed: boolean;
+  /** How it ended, if it did. */
+  readonly ended: TerminalEnd | undefined;
+}
+
+/** The end of a shell whose Machine stopped under it, as ssh reports it. */
+const machineGone: TerminalEnd = { exitCode: 255 };
 
 type Handler = (data: never) => void;
 
@@ -99,14 +125,23 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
   const copy = (): Settings => ({ ...settings, imageMirrors: [...settings.imageMirrors] });
   let hostChecks = opts.hostChecks ?? passingHostChecks();
 
+  const terminals: FakeShell[] = [];
+
   function emit<K extends UIEventName>(name: K, data: UIEvents[K]) {
     for (const h of listeners.get(name) ?? []) (h as (d: UIEvents[K]) => void)(data);
+  }
+
+  function endTerminal(t: FakeShell, end: TerminalEnd) {
+    if (t.ended || t.closed) return;
+    t.ended = end;
+    t.handlers.end(end);
   }
 
   const control: FakeControl = {
     calls,
     copied,
     opened,
+    terminals,
     state(name, state, failure) {
       machines =
         state === MachineState.MachineDeleted
@@ -124,6 +159,17 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
         });
       }
       emit("machine:state", { machine: name, state, failure: failure ?? null });
+      if (state !== MachineState.MachineRunning) {
+        for (const t of terminals) if (t.machine === name) endTerminal(t, machineGone);
+      }
+    },
+    output(i, data) {
+      const t = terminals[i];
+      if (t && !t.ended && !t.closed) t.handlers.output(data);
+    },
+    endTerminal(i, end) {
+      const t = terminals[i];
+      if (t) endTerminal(t, end);
     },
     port(name, port, removed = false) {
       const d = detailOf(name);
@@ -237,6 +283,47 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
         };
       },
     },
+    terminals: {
+      open(machine, size, handlers) {
+        const t: FakeShell = {
+          machine,
+          input: "",
+          sizes: [size],
+          closed: false,
+          ended: undefined,
+          handlers,
+          line: "",
+        };
+        terminals.push(t);
+        // As the real one, asynchronously: output arrives after open returns.
+        queueMicrotask(() => {
+          const m = machines.find((x) => x.name === machine);
+          if (!m) {
+            endTerminal(t, { error: `${machine} does not exist.` });
+          } else if (m.state !== MachineState.MachineRunning) {
+            endTerminal(t, { error: `${machine} is not running.` });
+          } else if (!t.closed) {
+            handlers.output(`Welcome to ${machine}, a fake machine. Type exit to leave.\r\n$ `);
+          }
+        });
+        const session: TerminalSession = {
+          input(keys) {
+            if (t.closed || t.ended) return;
+            t.input += keys;
+            fakeShellInput(t, keys, (end) => {
+              endTerminal(t, end);
+            });
+          },
+          resize(next) {
+            if (!t.closed) t.sizes.push(next);
+          },
+          close() {
+            t.closed = true;
+          },
+        };
+        return session;
+      },
+    },
     settings: {
       get: () => Promise.resolve(copy()),
       setImageMirrors: (mirrors) => {
@@ -348,6 +435,47 @@ function simulateStop(control: FakeControl, name: string) {
     control.state(name, MachineState.MachineStopped);
     control.finish(name);
   }, stepDelay * 2);
+}
+
+interface FakeShell {
+  machine: string;
+  input: string;
+  sizes: TerminalSize[];
+  closed: boolean;
+  ended: TerminalEnd | undefined;
+  handlers: TerminalHandlers;
+  /** The line typed so far. */
+  line: string;
+}
+
+/**
+ * A shell to type into in `pnpm dev:fake`: it echoes keys, and answers each
+ * line; "exit" ends it, "yes" writes a lot, to watch the terminal keep up.
+ */
+function fakeShellInput(t: FakeShell, keys: string, end: (e: TerminalEnd) => void) {
+  for (const key of keys) {
+    if (key === "\r") {
+      const line = t.line.trim();
+      t.line = "";
+      if (line === "exit") {
+        t.handlers.output("\r\n");
+        end({ exitCode: 0 });
+        return;
+      }
+      let answer = "";
+      if (line === "yes") answer = "y\r\n".repeat(5000);
+      else if (line !== "") answer = `${line}: command not found\r\n`;
+      t.handlers.output(`\r\n${answer}$ `);
+    } else if (key === "\x7f") {
+      if (t.line !== "") {
+        t.line = t.line.slice(0, -1);
+        t.handlers.output("\b \b");
+      }
+    } else if (key >= " ") {
+      t.line += key;
+      t.handlers.output(key);
+    }
+  }
 }
 
 /** Machines to look at in `pnpm dev:fake`: one in each state. */

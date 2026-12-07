@@ -16,7 +16,7 @@ import tseslint from "typescript-eslint";
 /** Packages any layer may use. */
 const COMMON_LIBS = ["react", "react-dom", "@tanstack/*", "i18next", "react-i18next"];
 /** Packages that decide how the UI looks: kit only. */
-const UI_LIBS = ["@base-ui/react", "lucide-react"];
+const UI_LIBS = ["@base-ui/react", "lucide-react", "@xterm/*"];
 /** Packages for tests. */
 const TEST_LIBS = ["vitest", "@testing-library/*"];
 

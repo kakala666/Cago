@@ -22,7 +22,7 @@ import {
   type MachineRow,
 } from "../../lib/api";
 import { useTranslation } from "../../lib/i18n";
-import { StartStopButton } from "./Actions";
+import { StartStopButton, TerminalButton } from "./Actions";
 import { MachineDetail } from "./MachineDetail";
 import {
   failureTitle,
@@ -37,10 +37,12 @@ export interface MachinesPageProps {
   /** The selected Machine's name, from the address. */
   selected: string | undefined;
   onSelect: (name: string) => void;
+  /** Opens a terminal on the named Machine, starting it first if needed. */
+  onOpenTerminal: (name: string) => void;
 }
 
 /** The machine list beside the selected Machine's details. */
-export function MachinesPage({ selected, onSelect }: MachinesPageProps) {
+export function MachinesPage({ selected, onSelect, onOpenTerminal }: MachinesPageProps) {
   const { t } = useTranslation();
   const machines = useMachines();
   const [query, setQuery] = useState("");
@@ -75,7 +77,7 @@ export function MachinesPage({ selected, onSelect }: MachinesPageProps) {
         getKey={(m) => m.name}
         selectedKey={selected}
         onSelect={onSelect}
-        renderRow={(m) => <MachineListRow machine={m} />}
+        renderRow={(m) => <MachineListRow machine={m} onOpenTerminal={onOpenTerminal} />}
       />
     );
   }
@@ -110,11 +112,22 @@ export function MachinesPage({ selected, onSelect }: MachinesPageProps) {
   );
 
   return (
-    <MasterDetail list={list} detail={<MachineDetail name={selected} machines={machines.data} />} />
+    <MasterDetail
+      list={list}
+      detail={
+        <MachineDetail name={selected} machines={machines.data} onOpenTerminal={onOpenTerminal} />
+      }
+    />
   );
 }
 
-function MachineListRow({ machine: m }: { machine: MachineRow }) {
+function MachineListRow({
+  machine: m,
+  onOpenTerminal,
+}: {
+  machine: MachineRow;
+  onOpenTerminal: (name: string) => void;
+}) {
   const { t } = useTranslation();
   const start = useStartMachine();
   const state = stateView(m.state);
@@ -161,7 +174,12 @@ function MachineListRow({ machine: m }: { machine: MachineRow }) {
         m.ports > 0 && t("machines.ports", { count: m.ports }),
       ]}
       footer={footer}
-      actions={<StartStopButton machine={m} />}
+      actions={
+        <>
+          <StartStopButton machine={m} />
+          <TerminalButton machine={m} onOpen={onOpenTerminal} />
+        </>
+      }
     />
   );
 }
