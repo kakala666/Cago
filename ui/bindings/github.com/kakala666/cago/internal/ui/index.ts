@@ -5,11 +5,13 @@ import * as AppService from "./appservice.js";
 import * as HostCheckService from "./hostcheckservice.js";
 import * as MachineService from "./machineservice.js";
 import * as SettingsService from "./settingsservice.js";
+import * as SnapshotService from "./snapshotservice.js";
 export {
     AppService,
     HostCheckService,
     MachineService,
-    SettingsService
+    SettingsService,
+    SnapshotService
 };
 
 export {
@@ -41,6 +43,7 @@ export type {
     ReloadEvent,
     Resources,
     Settings,
+    Snapshot,
     StartProgress,
     StartProgressEvent,
     ToolChoice,

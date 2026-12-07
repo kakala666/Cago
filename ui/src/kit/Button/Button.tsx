@@ -5,8 +5,11 @@ import s from "./Button.module.css";
 
 export interface ButtonProps {
   children: ReactNode;
-  /** primary: the one main action of a view; quiet: no frame until hovered. */
-  variant?: "default" | "primary" | "quiet";
+  /**
+   * primary: the one main action of a view; danger: one that destroys
+   * something, as in a confirmation; quiet: no frame until hovered.
+   */
+  variant?: "default" | "primary" | "danger" | "quiet";
   icon?: ReactNode;
   disabled?: boolean;
   onClick?: () => void;

@@ -27,6 +27,7 @@ var services = []any{
 	&ui.HostCheckService{},
 	&ui.MachineService{},
 	&ui.SettingsService{},
+	&ui.SnapshotService{},
 }
 
 // TestServicesListed checks that services lists every service, so that the

@@ -85,7 +85,8 @@
     "sections": {
       "overview": "概览",
       "ports": "端口转发",
-      "mounts": "挂载"
+      "mounts": "挂载",
+      "snapshots": "快照"
     },
     "overview": {
       "separator": "、",
@@ -139,6 +140,31 @@
         "conflicts": "两边都改过：{{paths}}",
         "problems": "无法读写：{{paths}}"
       }
+    },
+    "snapshots": {
+      "none": "还没有快照。",
+      "loadFailed": "无法读取快照",
+      "stopFirst": "停止机器后才能创建、恢复或删除快照。",
+      "startFirst": "机器还没有磁盘，先启动一次才能创建快照。",
+      "name": "名称",
+      "created": "创建时间",
+      "createdUnknown": "未知",
+      "actions": "操作",
+      "take": "创建快照",
+      "takeTitle": "为 {{machine}} 创建快照",
+      "takeWhat": "快照保存机器此刻的完整磁盘，以后可以回滚到这个状态。不包含从宿主挂载的目录。",
+      "nameHint": "1～32 个字母、数字和“-”，以字母开头。",
+      "cancel": "取消",
+      "restore": "恢复",
+      "restoreTitle": "将 {{machine}} 恢复到快照 {{snapshot}}？",
+      "restoreLoses": "创建快照之后机器里的改动都会丢失。",
+      "restoreKeeps": "从宿主挂载的目录不受影响。",
+      "restoreSync": "下次启动机器时，同步的目录会以宿主为准重新同步。",
+      "restored": "已恢复到快照 {{snapshot}}。",
+      "restoredSync": "下次启动机器时，同步的目录会以宿主为准重新同步。",
+      "delete": "删除",
+      "deleteTitle": "删除快照 {{snapshot}}？",
+      "deleteWhat": "快照会被永久删除，机器保持现状。"
     }
   },
   "terminal": {

@@ -7,7 +7,8 @@ import { Facts } from "../Facts/Facts";
 import { CellGroup, CellStack, Table } from "../Table/Table";
 import { Tag } from "../Tag/Tag";
 import { DetailPage, DetailSection } from "../DetailPage/DetailPage";
-import { TextAreaField } from "../Field/Field";
+import { TextAreaField, TextField } from "../Field/Field";
+import { ConfirmDialog, Dialog } from "../Dialog/Dialog";
 import { StatusBar } from "../Frame/Frame";
 import { List, ListRow } from "../List/List";
 import { ListPane } from "../ListPane/ListPane";
@@ -70,6 +71,8 @@ const rows = [
 export function Catalog() {
   const [query, setQuery] = useState("");
   const [text, setText] = useState("");
+  const [line, setLine] = useState("");
+  const [dialog, setDialog] = useState<"form" | "confirm" | "failed" | undefined>(undefined);
   const [filter, setFilter] = useState<"all" | "running" | "notRunning">("all");
   const [selected, setSelected] = useState<string | undefined>("work");
   return (
@@ -80,6 +83,7 @@ export function Catalog() {
         <Button>Default</Button>
         <Button variant="primary">Primary</Button>
         <Button variant="quiet">Quiet</Button>
+        <Button variant="danger">Danger</Button>
         <Button icon={<SearchIcon size="sm" />}>With icon</Button>
         <Button disabled>Disabled</Button>
         <Button variant="primary" disabled>
@@ -351,6 +355,72 @@ export function Catalog() {
         <div className={s.wide}>
           <TextAreaField label="Disabled" value="saving…" onChange={() => undefined} disabled />
         </div>
+      </Entry>
+
+      <Entry name="TextField (plain, mono, invalid, disabled)">
+        <TextField label="Name" description="What to call it." value={line} onChange={setLine} />
+        <TextField label="Mono" value="before-upgrade" onChange={() => undefined} mono />
+        <TextField
+          label="Invalid"
+          value="not ok"
+          onChange={() => undefined}
+          error="What is wrong with it."
+        />
+        <TextField label="Disabled" value="saving…" onChange={() => undefined} disabled />
+      </Entry>
+
+      <Entry name="Dialog, ConfirmDialog (click to open)">
+        <Button
+          onClick={() => {
+            setDialog("form");
+          }}
+        >
+          Form dialog
+        </Button>
+        <Button
+          onClick={() => {
+            setDialog("confirm");
+          }}
+        >
+          Confirm dialog
+        </Button>
+        <Button
+          onClick={() => {
+            setDialog("failed");
+          }}
+        >
+          Confirm dialog, failed
+        </Button>
+        <Dialog
+          open={dialog === "form"}
+          onOpenChange={() => {
+            setDialog(undefined);
+          }}
+          title="Name it"
+          description="What the form is for."
+          submitLabel="Create"
+          cancelLabel="Cancel"
+          onSubmit={() => {
+            setDialog(undefined);
+          }}
+        >
+          <TextField label="Name" value={line} onChange={setLine} mono />
+        </Dialog>
+        <ConfirmDialog
+          open={dialog === "confirm" || dialog === "failed"}
+          onOpenChange={() => {
+            setDialog(undefined);
+          }}
+          title="Discard it?"
+          confirmLabel="Discard"
+          cancelLabel="Cancel"
+          error={dialog === "failed" ? "Why it failed." : undefined}
+          onConfirm={() => {
+            setDialog(undefined);
+          }}
+        >
+          <p>What is lost, and what is kept.</p>
+        </ConfirmDialog>
       </Entry>
 
       <Entry name="Callout">

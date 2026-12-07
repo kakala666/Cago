@@ -91,6 +91,28 @@ export function useStopMachine() {
   return useMachineOperation("stop");
 }
 
+/** A Machine's Snapshots. */
+export function useSnapshots(machine: string) {
+  const api = useApi();
+  return useQuery({
+    queryKey: queryKeys.snapshots(machine),
+    queryFn: () => api.snapshots.list(machine),
+  });
+}
+
+/**
+ * Taking, restoring or deleting a Snapshot of machine, by name; the list is
+ * read again once it is done, whether it worked or not.
+ */
+export function useSnapshotOperation(machine: string, op: "create" | "restore" | "delete") {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation<unknown, ApiError, string>({
+    mutationFn: (name) => api.snapshots[op](machine, name),
+    onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.snapshots(machine) }),
+  });
+}
+
 /** Cago's own settings. */
 export function useSettings() {
   const api = useApi();

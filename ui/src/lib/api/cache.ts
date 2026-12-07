@@ -15,6 +15,8 @@ export const queryKeys = {
   machine: (name: string) => ["machine", name] as const,
   /** When the UI saw the Machine start running; cagod does not say. */
   runningSince: (name: string) => ["runningSince", name] as const,
+  /** A Machine's Snapshots; no event tells of them, so changes read them again. */
+  snapshots: (name: string) => ["snapshots", name] as const,
   settings: ["settings"] as const,
   hostChecks: ["hostChecks"] as const,
 };

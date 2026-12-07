@@ -459,6 +459,19 @@ export interface Settings {
 }
 
 /**
+ * Snapshot is one Snapshot of a Machine.
+ */
+export interface Snapshot {
+    "name": string;
+
+    /**
+     * Created is when it was taken, in milliseconds since the epoch; 0 when
+     * the runtime does not say.
+     */
+    "created": number;
+}
+
+/**
  * StartProgress is how far a start has got. Done and Total count bytes while
  * downloading the image and files while syncing; Total is 0 when unknown,
  * and both are 0 in the other steps.

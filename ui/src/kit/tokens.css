@@ -37,6 +37,7 @@
   --state-error: #b3412e;
   --state-stopped: #87867f;
   --state-error-soft: #f6e1dc;
+  --state-error-strong: #9a3727;
   --state-busy-soft: #f5ead6;
 
   /* Terminal */
@@ -106,11 +107,17 @@
   --dock-header-height: 32px;
   --dock-handle-size: 5px;
   --dock-tab-max-width: 200px;
+  --dialog-width: 440px;
+  --dialog-margin: 24px;
+
+  /* What is behind a dialog: dimmed */
+  --backdrop: #1414134d;
 
   /* Layers */
   --layer-base: 0;
   --layer-sticky: 10;
   --layer-float: 100;
+  --layer-dialog: 200;
 
   /* Motion */
   --duration-fast: 120ms;

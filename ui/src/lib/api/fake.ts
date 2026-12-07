@@ -24,6 +24,7 @@ import {
   type TerminalSize,
   type UIEventName,
   type Settings,
+  type Snapshot,
   type UIEvents,
 } from "./types";
 
@@ -49,11 +50,16 @@ export interface FakeOptions {
   moveStorageMs?: number;
   /** The Host Checks' results; by default, every check passes. */
   hostChecks?: HostCheck[];
+  /** The Machines' Snapshots; none by default. */
+  snapshots?: Record<string, Snapshot[]>;
 }
 
 /** What a test does as cagod would, on the fake Api. */
 export interface FakeControl {
-  /** The calls to start and stop so far, as [operation, machine]. */
+  /**
+   * The calls to start and stop so far, as [operation, machine], and those
+   * that restore a Snapshot, as ["restore-snapshot", "machine/snapshot"].
+   */
   readonly calls: [string, string][];
   /** A Machine reaches a state, as cagod reports it. */
   state(name: string, state: MachineState, failure?: Failure): void;
@@ -124,6 +130,49 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
   let settings: Settings = { ...(opts.settings ?? defaultSettings) };
   const copy = (): Settings => ({ ...settings, imageMirrors: [...settings.imageMirrors] });
   let hostChecks = opts.hostChecks ?? passingHostChecks();
+  const snapshots = new Map(
+    Object.entries(opts.snapshots ?? {}).map(([k, list]) => [k, list.map((x) => ({ ...x }))]),
+  );
+
+  /** Runs a Snapshot operation as cagod does: on a stopped Machine, with a valid name. */
+  function snapshotOp(machine: string, name: string, op: (list: Snapshot[], name: string) => void) {
+    const m = machines.find((x) => x.name === machine);
+    if (m === undefined) {
+      return Promise.reject(new ApiError("not-found", `${machine} does not exist.`));
+    }
+    if (m.state !== MachineState.MachineStopped) {
+      const status = m.state === MachineState.MachineNotCreated ? "not created" : m.state;
+      return Promise.reject(
+        new ApiError(
+          "machine-state",
+          `Machine ${machine} is ${status}; this needs a stopped machine.`,
+        ),
+      );
+    }
+    if (!/^[A-Za-z]([A-Za-z0-9-]{0,30}[A-Za-z0-9])?$/.test(name)) {
+      return Promise.reject(
+        new ApiError(
+          "snapshot-name/invalid-char",
+          `Invalid name "${name}": use 1-32 letters, digits and '-', starting with a letter and not ending with '-'.`,
+          "name",
+        ),
+      );
+    }
+    const list = snapshots.get(machine) ?? [];
+    snapshots.set(machine, list);
+    try {
+      op(list, name.toLowerCase());
+    } catch (e) {
+      return Promise.reject(e instanceof Error ? e : new Error(String(e)));
+    }
+    return Promise.resolve();
+  }
+
+  function snapshotIndex(list: Snapshot[], name: string): number {
+    const i = list.findIndex((x) => x.name === name);
+    if (i < 0) throw new ApiError("not-found", `${name} does not exist.`);
+    return i;
+  }
 
   const terminals: FakeShell[] = [];
 
@@ -255,6 +304,30 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
       },
       start: (name) => operation("start", name),
       stop: (name) => operation("stop", name),
+    },
+    snapshots: {
+      list: (machine) => {
+        if (!machines.some((m) => m.name === machine)) {
+          return Promise.reject(new ApiError("not-found", `${machine} does not exist.`));
+        }
+        return Promise.resolve((snapshots.get(machine) ?? []).map((x) => ({ ...x })));
+      },
+      create: (machine, name) =>
+        snapshotOp(machine, name, (list, n) => {
+          if (list.some((x) => x.name === n)) {
+            throw new ApiError("already-exists", `${n} already exists.`, "name");
+          }
+          list.push({ name: n, created: Date.now() });
+        }),
+      restore: (machine, name) =>
+        snapshotOp(machine, name, (list, n) => {
+          snapshotIndex(list, n);
+          calls.push(["restore-snapshot", `${machine}/${n}`]);
+        }),
+      delete: (machine, name) =>
+        snapshotOp(machine, name, (list, n) => {
+          list.splice(snapshotIndex(list, n), 1);
+        }),
     },
     hostChecks: {
       check: () => Promise.resolve(hostChecks.map((c) => ({ ...c, fixes: [...c.fixes] }))),
@@ -534,6 +607,18 @@ export function sampleHostChecks(): HostCheck[] {
       fixes: [{ label: "AppArmor", command: "sudo cago setup" }],
     },
   ];
+}
+
+/** In `pnpm dev:fake`, Snapshots to look at: oss is stopped, so they can be changed. */
+export function sampleSnapshots(): Record<string, Snapshot[]> {
+  const day = 24 * 60 * 60 * 1000;
+  return {
+    oss: [
+      { name: "clean", created: Date.now() - 30 * day },
+      { name: "before-upgrade", created: Date.now() - 2 * day },
+    ],
+    work: [{ name: "baseline", created: Date.now() - 7 * day }],
+  };
 }
 
 /** In `pnpm dev:fake`, a start that fails, to look at. */

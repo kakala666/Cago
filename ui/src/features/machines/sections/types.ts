@@ -18,6 +18,8 @@ export interface MachineSection {
   title: ParseKeys;
   /** Its content; the page puts it under its title. */
   Component: ComponentType<SectionProps>;
+  /** Beside its title, if given: the section's own action, such as adding to it. */
+  Aside?: ComponentType<SectionProps>;
   /** Whether it shows for this Machine; always, if not given. */
   shown?: (props: SectionProps) => boolean;
 }

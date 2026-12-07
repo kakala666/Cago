@@ -4,9 +4,10 @@
 import { mounts } from "./Mounts";
 import { overview } from "./Overview";
 import { ports } from "./Ports";
+import { snapshots } from "./Snapshots";
 import type { MachineSection, SectionProps } from "./types";
 
-export const sections: readonly MachineSection[] = [overview, ports, mounts];
+export const sections: readonly MachineSection[] = [overview, ports, mounts, snapshots];
 
 /** The sections that show for this Machine, in page order. */
 export function shownSections(props: SectionProps): MachineSection[] {
