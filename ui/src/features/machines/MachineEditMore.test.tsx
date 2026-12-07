@@ -216,6 +216,47 @@ describe("editing the egress", () => {
     expect(savedYaml(fake)).toContain("proxy: http://proxy.example:3128");
     expect(fake.proxyPasswords).toEqual({});
   });
+
+  it("says at once what is wrong with an address, as saving would, and only once", async () => {
+    const wrong = "proxy: want a URL such as http://proxy.example:3128";
+    const { user, fake } = await openEditor({
+      // The Go side's answer: an address without a scheme is not valid.
+      proxyAccount: (_, after) =>
+        after.proxy.startsWith("http://")
+          ? {}
+          : { problem: { code: "invalid-config", message: wrong, field: "egress.proxy" } },
+    });
+    const egress = section("Egress");
+    await user.selectOptions(within(egress).getByLabelText("Egress"), "proxy");
+    // Not before anything is typed.
+    expect(within(egress).queryByText(wrong)).toBeNull();
+    const address = within(egress).getByLabelText("Proxy address");
+
+    await user.type(address, "proxy.example");
+    expect(await within(egress).findByText(wrong)).toBeVisible();
+    expect(address).toHaveAttribute("aria-invalid", "true");
+
+    await user.clear(address);
+    await user.type(address, "http://proxy.example:3128");
+    await waitFor(() => {
+      expect(within(egress).queryByText(wrong)).toBeNull();
+    });
+
+    await user.clear(address);
+    await user.type(address, "proxy.example");
+    await within(egress).findByText(wrong);
+    fake.fail("machines.saveConfig", new ApiError("invalid-config", wrong, "egress.proxy"));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+    });
+    expect(within(egress).getAllByText(wrong)).toHaveLength(1);
+    expect(fake.saved).toHaveLength(0);
+    // The refusal was cagod's: the next save goes through.
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByText("They take effect the next time it starts.");
+  });
 });
 
 describe("the proxy password stored", () => {
