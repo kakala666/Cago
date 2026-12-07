@@ -44,7 +44,8 @@ type MachineBody struct {
 }
 
 type resourcesFile struct {
-	CPUs   int    `yaml:"cpus,omitempty"`
+	// CPUs is nil when not written: 0 written is below the minimum.
+	CPUs   *int   `yaml:"cpus,omitempty"`
 	Memory string `yaml:"memory,omitempty"`
 	Disk   string `yaml:"disk,omitempty"`
 }
@@ -151,8 +152,8 @@ func applyResources(m *domain.Machine, f MachineBody) error {
 	if f.Resources == nil {
 		return nil
 	}
-	if f.Resources.CPUs != 0 {
-		m.Resources.CPUs = f.Resources.CPUs
+	if f.Resources.CPUs != nil {
+		m.Resources.CPUs = *f.Resources.CPUs
 	}
 	for _, s := range []struct {
 		field, value string
@@ -165,10 +166,16 @@ func applyResources(m *domain.Machine, f MachineBody) error {
 			continue
 		}
 		size, err := domain.ParseSize(s.value)
-		if err != nil {
+		switch {
+		case domain.IsZeroSize(s.value):
+			// Written, so not the default: below the minimum, as
+			// validating the resources says.
+			*s.dst = domain.Size{}
+		case err != nil:
 			return fieldErr(s.field, err)
+		default:
+			*s.dst = size
 		}
-		*s.dst = size
 	}
 	return nil
 }
