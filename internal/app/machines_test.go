@@ -141,8 +141,9 @@ func startWith(t *testing.T, h harness, edit func(*domain.Machine)) (app.Machine
 	t.Helper()
 	m := must(h.svc.CreateMachine(t.Context(), app.CreateMachineRequest{Name: "work"}))
 	edit(&m)
-	assert.NilError(t, h.store.SaveMachine(m))
-	err := h.svc.StartMachine(t.Context(), "work")
+	_, err := h.store.SaveMachine(m)
+	assert.NilError(t, err)
+	err = h.svc.StartMachine(t.Context(), "work")
 	return h.runtime.LastSpec(m.Name), err
 }
 

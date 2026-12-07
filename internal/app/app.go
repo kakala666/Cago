@@ -140,23 +140,29 @@ type ExecIO struct {
 	TTY    bool // allocate a terminal (interactive use)
 }
 
-// Store keeps configuration files.
+// Store keeps configuration files. Each file of a Machine, an Identity and
+// the settings has a version: an opaque string that changes whenever the
+// file does, edits by hand included. The Load*Version methods return it with
+// what they read, and the Save methods the version of what they wrote.
 type Store interface {
 	CreateMachine(m domain.Machine) error
-	SaveMachine(m domain.Machine) error
+	SaveMachine(m domain.Machine) (string, error)
 	LoadMachine(name domain.MachineName) (domain.Machine, error)
+	LoadMachineVersion(name domain.MachineName) (domain.Machine, string, error)
 	DeleteMachine(name domain.MachineName) error
 	ListMachines() ([]domain.Machine, []domain.LoadProblem)
 	CreateIdentity(id domain.Identity) error
-	SaveIdentity(id domain.Identity) error
+	SaveIdentity(id domain.Identity) (string, error)
 	LoadIdentity(name domain.IdentityName) (domain.Identity, error)
+	LoadIdentityVersion(name domain.IdentityName) (domain.Identity, string, error)
 	DeleteIdentity(name domain.IdentityName) error
 	ListIdentities() ([]domain.Identity, []domain.LoadProblem)
 	LoadTemplate(name domain.TemplateName) (domain.Template, error)
 	ListTemplates() ([]domain.Template, []domain.LoadProblem)
 	// LoadSettings reads Cago's own settings, the defaults if there are none.
 	LoadSettings() (domain.Settings, error)
-	SaveSettings(s domain.Settings) error
+	LoadSettingsVersion() (domain.Settings, string, error)
+	SaveSettings(s domain.Settings) (string, error)
 	// ConfigDir is the configuration directory the store keeps its files in.
 	ConfigDir() domain.HostPath
 	// ListTools lists the user's own Tool definitions (ADR-0014).
@@ -211,11 +217,37 @@ type Service struct {
 	d      Deps
 	events events
 	// settingsMu serializes the changes of settings.yaml: a storage move
-	// must not lose settings saved while it runs.
+	// must not lose settings saved while it runs, and a save checks the
+	// version it was read at and writes in one step.
 	settingsMu sync.Mutex
+	// configs serializes the changes of each Machine's and Identity's
+	// configuration, for the same reason.
+	configs keyedMutex
 }
 
 // New returns a Service.
 func New(d Deps) *Service {
 	return &Service{d: d, events: events{subs: map[*Subscription]struct{}{}}}
+}
+
+// keyedMutex is a mutex per key.
+type keyedMutex struct {
+	mu    sync.Mutex
+	locks map[string]*sync.Mutex
+}
+
+// lock locks key's mutex and returns its unlock.
+func (k *keyedMutex) lock(key string) (unlock func()) {
+	k.mu.Lock()
+	if k.locks == nil {
+		k.locks = map[string]*sync.Mutex{}
+	}
+	l := k.locks[key]
+	if l == nil {
+		l = &sync.Mutex{}
+		k.locks[key] = l
+	}
+	k.mu.Unlock()
+	l.Lock()
+	return l.Unlock
 }

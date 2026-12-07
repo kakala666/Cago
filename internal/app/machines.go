@@ -238,25 +238,52 @@ func (s *Service) DeleteMachine(ctx context.Context, name string) error {
 
 // UpdateMachine applies change to a Machine's configuration and saves it if
 // the result is valid. Changes take effect on the next start.
-func (s *Service) UpdateMachine(_ context.Context, name string, change func(*domain.Machine) error) error {
-	before, err := s.load(name)
+func (s *Service) UpdateMachine(ctx context.Context, name string, change func(*domain.Machine) error) error {
+	_, err := s.updateMachine(ctx, name, "", change)
+	return err
+}
+
+// updateMachine is UpdateMachine for a caller that read the configuration
+// at version ("" not to check): it fails with ConfigChangedError if the
+// configuration changed since. It returns the version saved.
+func (s *Service) updateMachine(_ context.Context, name, version string, change func(*domain.Machine) error) (string, error) {
+	n, err := domain.ParseMachineName(name)
 	if err != nil {
-		return err
+		return "", err
+	}
+	defer s.lockMachine(n.String())()
+	before, current, err := s.d.Store.LoadMachineVersion(n)
+	if err != nil {
+		return "", err
+	}
+	if err := checkVersion(MachineConfig, n.String(), version, current); err != nil {
+		return "", err
 	}
 	after := before
 	if err := change(&after); err != nil {
-		return err
+		return "", err
 	}
 	if after.Name != before.Name {
-		return errors.New("a Machine cannot be renamed")
+		return "", errors.New("a Machine cannot be renamed")
 	}
 	if err := domain.ValidateResourceChange(before.Resources, after.Resources); err != nil {
-		return err
+		return "", err
 	}
 	if err := s.check(after); err != nil {
-		return err
+		return "", err
 	}
-	return s.d.Store.SaveMachine(after)
+	return s.saveMachine(after)
+}
+
+// saveMachine saves an existing Machine and publishes the change. Call it
+// while holding the Machine's lock.
+func (s *Service) saveMachine(m domain.Machine) (string, error) {
+	saved, err := s.d.Store.SaveMachine(m)
+	if err != nil {
+		return "", err
+	}
+	s.events.publish(Event{Machine: m.Name.String(), Config: &ConfigChange{Version: saved}})
+	return saved, nil
 }
 
 // ListMachines lists Machines with their status. Configuration files that

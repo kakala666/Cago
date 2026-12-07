@@ -104,12 +104,17 @@ func classify(err error) classified {
 		toolDef         *domain.ToolDefinitionError
 		imageMirror     *domain.ImageMirrorError
 		storageChange   *app.StorageChangeError
+		configChanged   *app.ConfigChangedError
 	)
 	switch {
 	case errors.Is(err, domain.ErrNotFound):
 		return classified{code: codes.NotFound, reason: "not-found"}
 	case errors.Is(err, domain.ErrExists):
 		return classified{code: codes.AlreadyExists, reason: "already-exists"}
+	case errors.As(err, &configChanged):
+		return classified{code: codes.Aborted, reason: "config-changed", metadata: map[string]string{
+			"kind": string(configChanged.Kind), "name": configChanged.Name,
+		}}
 	case errors.As(err, &stateErr):
 		return classified{
 			code: codes.FailedPrecondition, reason: "machine-state",

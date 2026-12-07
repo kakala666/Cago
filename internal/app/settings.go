@@ -24,32 +24,38 @@ func (e *StorageChangeError) Error() string {
 		e.Storage.Slash(), e.Asked.Slash())
 }
 
-// Settings returns Cago's own settings and the storage directory they put
-// the images and the Machines' disks in.
-func (s *Service) Settings(context.Context) (domain.Settings, domain.HostPath, error) {
+// Settings returns Cago's own settings, the storage directory they put the
+// images and the Machines' disks in, and the settings' version.
+func (s *Service) Settings(context.Context) (domain.Settings, domain.HostPath, string, error) {
 	s.settingsMu.Lock()
 	defer s.settingsMu.Unlock()
-	settings, err := s.d.Store.LoadSettings()
+	settings, version, err := s.d.Store.LoadSettingsVersion()
 	if err != nil {
-		return domain.Settings{}, domain.HostPath{}, err
+		return domain.Settings{}, domain.HostPath{}, "", err
 	}
-	return settings, settings.StorageDir(s.d.Store.ConfigDir()), nil
+	return settings, settings.StorageDir(s.d.Store.ConfigDir()), version, nil
 }
 
-// ReplaceSettings replaces Cago's own settings. Their storage must stay where
-// it is (StorageChangeError): MoveStorage moves it. Naming the configuration
-// directory is the same as leaving the storage unset.
-func (s *Service) ReplaceSettings(_ context.Context, settings domain.Settings) error {
+// ReplaceSettings replaces Cago's own settings and returns their new
+// version. Their storage must stay where it is (StorageChangeError):
+// MoveStorage moves it. Naming the configuration directory is the same as
+// leaving the storage unset. A caller that read the settings at version
+// fails with ConfigChangedError if they changed since; an empty version is
+// not checked.
+func (s *Service) ReplaceSettings(_ context.Context, settings domain.Settings, version string) (string, error) {
 	s.settingsMu.Lock()
 	defer s.settingsMu.Unlock()
-	current, err := s.d.Store.LoadSettings()
+	current, now, err := s.d.Store.LoadSettingsVersion()
 	if err != nil {
-		return err
+		return "", err
+	}
+	if err := checkVersion(SettingsConfig, "", version, now); err != nil {
+		return "", err
 	}
 	configDir := s.d.Store.ConfigDir()
-	now, asked := current.StorageDir(configDir), settings.StorageDir(configDir)
-	if !asked.Equal(now) {
-		return &StorageChangeError{Storage: now, Asked: asked}
+	storage, asked := current.StorageDir(configDir), settings.StorageDir(configDir)
+	if !asked.Equal(storage) {
+		return "", &StorageChangeError{Storage: storage, Asked: asked}
 	}
 	settings.Storage = current.Storage
 	return s.d.Store.SaveSettings(settings)

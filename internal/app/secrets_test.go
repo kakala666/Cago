@@ -19,9 +19,9 @@ func TestSetSecret_DeclaresAndStoresIt(t *testing.T) {
 	m := must(h.svc.CreateMachine(t.Context(), app.CreateMachineRequest{Name: "work"}))
 	must(h.svc.CreateIdentity(t.Context(), "team"))
 
-	assert.NilError(t, h.svc.SetSecret(t.Context(), app.MachineScope("work"), "GH_TOKEN", "v1"))
-	assert.NilError(t, h.svc.SetSecret(t.Context(), app.MachineScope("work"), "GH_TOKEN", "v2"))
-	assert.NilError(t, h.svc.SetSecret(t.Context(), app.IdentityScope("team"), "ANTHROPIC_API_KEY", "sk"))
+	assert.NilError(t, errOf(h.svc.SetSecret(t.Context(), app.MachineScope("work"), "GH_TOKEN", "v1")))
+	assert.NilError(t, errOf(h.svc.SetSecret(t.Context(), app.MachineScope("work"), "GH_TOKEN", "v2")))
+	assert.NilError(t, errOf(h.svc.SetSecret(t.Context(), app.IdentityScope("team"), "ANTHROPIC_API_KEY", "sk")))
 
 	assert.DeepEqual(t, must(h.store.LoadMachine(m.Name)).Layer.Secrets, []string{"GH_TOKEN"})
 	team := must(h.store.LoadIdentity(must(domain.ParseIdentityName("team"))))
@@ -40,10 +40,10 @@ func TestSetSecret_Errors(t *testing.T) {
 	}))
 
 	var nameErr *domain.EnvNameError
-	assert.Assert(t, errors.As(h.svc.SetSecret(t.Context(), app.MachineScope("work"), "BAD-NAME", "x"), &nameErr))
+	assert.Assert(t, errors.As(errOf(h.svc.SetSecret(t.Context(), app.MachineScope("work"), "BAD-NAME", "x")), &nameErr))
 	var conflict *domain.EnvConflictError
-	assert.Assert(t, errors.As(h.svc.SetSecret(t.Context(), app.MachineScope("work"), "PLAIN", "x"), &conflict))
-	assert.Assert(t, errors.Is(h.svc.SetSecret(t.Context(), app.MachineScope("ghost"), "TOKEN", "x"), domain.ErrNotFound))
+	assert.Assert(t, errors.As(errOf(h.svc.SetSecret(t.Context(), app.MachineScope("work"), "PLAIN", "x")), &conflict))
+	assert.Assert(t, errors.Is(errOf(h.svc.SetSecret(t.Context(), app.MachineScope("ghost"), "TOKEN", "x")), domain.ErrNotFound))
 	assert.Equal(t, len(h.secrets.All()), 0, "nothing was stored")
 }
 
@@ -51,13 +51,13 @@ func TestDeleteSecret(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
 	m := must(h.svc.CreateMachine(t.Context(), app.CreateMachineRequest{Name: "work"}))
-	assert.NilError(t, h.svc.SetSecret(t.Context(), app.MachineScope("work"), "GH_TOKEN", "v"))
+	assert.NilError(t, errOf(h.svc.SetSecret(t.Context(), app.MachineScope("work"), "GH_TOKEN", "v")))
 
-	assert.NilError(t, h.svc.DeleteSecret(t.Context(), app.MachineScope("work"), "GH_TOKEN"))
+	assert.NilError(t, errOf(h.svc.DeleteSecret(t.Context(), app.MachineScope("work"), "GH_TOKEN")))
 
 	assert.Equal(t, len(must(h.store.LoadMachine(m.Name)).Layer.Secrets), 0)
 	assert.Equal(t, len(h.secrets.All()), 0)
-	assert.Assert(t, errors.Is(h.svc.DeleteSecret(t.Context(), app.MachineScope("work"), "GH_TOKEN"), domain.ErrNotFound))
+	assert.Assert(t, errors.Is(errOf(h.svc.DeleteSecret(t.Context(), app.MachineScope("work"), "GH_TOKEN")), domain.ErrNotFound))
 }
 
 // withProxy gives the Machine the Proxy Egress mode with proxyURL.
@@ -120,11 +120,14 @@ func TestDeletingAMachineOrIdentityRemovesItsSecrets(t *testing.T) {
 	h := newHarness(t)
 	must(h.svc.CreateMachine(t.Context(), app.CreateMachineRequest{Name: "work"}))
 	must(h.svc.CreateIdentity(t.Context(), "team"))
-	assert.NilError(t, h.svc.SetSecret(t.Context(), app.MachineScope("work"), "GH_TOKEN", "v"))
-	assert.NilError(t, h.svc.SetSecret(t.Context(), app.IdentityScope("team"), "API_KEY", "v"))
+	assert.NilError(t, errOf(h.svc.SetSecret(t.Context(), app.MachineScope("work"), "GH_TOKEN", "v")))
+	assert.NilError(t, errOf(h.svc.SetSecret(t.Context(), app.IdentityScope("team"), "API_KEY", "v")))
 
 	assert.NilError(t, h.svc.DeleteMachine(t.Context(), "work"))
 	assert.NilError(t, h.svc.DeleteIdentity(t.Context(), "team"))
 
 	assert.Equal(t, len(h.secrets.All()), 0, "no orphaned credentials are left behind")
 }
+
+// errOf is the error of a call that also returns a value.
+func errOf[T any](_ T, err error) error { return err }

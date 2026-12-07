@@ -108,7 +108,7 @@ func (s *Server) DeleteMachine(ctx context.Context, req *cagov1.DeleteMachineReq
 
 // GetMachineConfig returns a Machine's machine.yaml.
 func (s *Server) GetMachineConfig(ctx context.Context, req *cagov1.GetMachineConfigRequest) (*cagov1.GetMachineConfigResponse, error) {
-	m, err := s.svc.GetMachine(ctx, req.GetName())
+	m, version, err := s.svc.GetMachine(ctx, req.GetName())
 	if err != nil {
 		return nil, toStatus(err)
 	}
@@ -116,16 +116,21 @@ func (s *Server) GetMachineConfig(ctx context.Context, req *cagov1.GetMachineCon
 	if err != nil {
 		return nil, toStatus(err)
 	}
-	return &cagov1.GetMachineConfigResponse{Yaml: string(data)}, nil
+	return &cagov1.GetMachineConfigResponse{Yaml: string(data), Version: version}, nil
 }
 
-// ApplyMachineConfig replaces the configuration of the Machine the document names.
+// ApplyMachineConfig replaces the configuration of the Machine the document
+// names, if it is still at the version the caller read.
 func (s *Server) ApplyMachineConfig(ctx context.Context, req *cagov1.ApplyMachineConfigRequest) (*cagov1.ApplyMachineConfigResponse, error) {
 	m, err := config.ParseMachine([]byte(req.GetYaml()))
 	if err != nil {
 		return nil, toStatus(err)
 	}
-	return &cagov1.ApplyMachineConfigResponse{}, toStatus(s.svc.ReplaceMachine(ctx, m))
+	version, err := s.svc.ReplaceMachine(ctx, m, req.GetVersion())
+	if err != nil {
+		return nil, toStatus(err)
+	}
+	return &cagov1.ApplyMachineConfigResponse{Version: version}, nil
 }
 
 // ListSnapshots lists a Machine's Snapshots.
@@ -185,7 +190,7 @@ func (s *Server) DeleteIdentity(ctx context.Context, req *cagov1.DeleteIdentityR
 
 // GetIdentityConfig returns an Identity's identity.yaml.
 func (s *Server) GetIdentityConfig(ctx context.Context, req *cagov1.GetIdentityConfigRequest) (*cagov1.GetIdentityConfigResponse, error) {
-	id, err := s.svc.GetIdentity(ctx, req.GetName())
+	id, version, err := s.svc.GetIdentity(ctx, req.GetName())
 	if err != nil {
 		return nil, toStatus(err)
 	}
@@ -193,16 +198,21 @@ func (s *Server) GetIdentityConfig(ctx context.Context, req *cagov1.GetIdentityC
 	if err != nil {
 		return nil, toStatus(err)
 	}
-	return &cagov1.GetIdentityConfigResponse{Yaml: string(data)}, nil
+	return &cagov1.GetIdentityConfigResponse{Yaml: string(data), Version: version}, nil
 }
 
-// ApplyIdentityConfig replaces the configuration of the Identity the document names.
+// ApplyIdentityConfig replaces the configuration of the Identity the
+// document names, if it is still at the version the caller read.
 func (s *Server) ApplyIdentityConfig(ctx context.Context, req *cagov1.ApplyIdentityConfigRequest) (*cagov1.ApplyIdentityConfigResponse, error) {
 	id, err := config.ParseIdentity([]byte(req.GetYaml()))
 	if err != nil {
 		return nil, toStatus(err)
 	}
-	return &cagov1.ApplyIdentityConfigResponse{}, toStatus(s.svc.ReplaceIdentity(ctx, id))
+	version, err := s.svc.ReplaceIdentity(ctx, id, req.GetVersion())
+	if err != nil {
+		return nil, toStatus(err)
+	}
+	return &cagov1.ApplyIdentityConfigResponse{Version: version}, nil
 }
 
 // ListPorts lists a running Machine's Port Forwards as they are.
@@ -229,7 +239,7 @@ func (s *Server) MoveStorage(ctx context.Context, req *cagov1.MoveStorageRequest
 
 // GetSettings returns settings.yaml and the storage directory.
 func (s *Server) GetSettings(ctx context.Context, _ *cagov1.GetSettingsRequest) (*cagov1.GetSettingsResponse, error) {
-	settings, storage, err := s.svc.Settings(ctx)
+	settings, storage, version, err := s.svc.Settings(ctx)
 	if err != nil {
 		return nil, toStatus(err)
 	}
@@ -237,16 +247,21 @@ func (s *Server) GetSettings(ctx context.Context, _ *cagov1.GetSettingsRequest) 
 	if err != nil {
 		return nil, toStatus(err)
 	}
-	return &cagov1.GetSettingsResponse{Yaml: string(data), StorageDir: storage.String()}, nil
+	return &cagov1.GetSettingsResponse{Yaml: string(data), StorageDir: storage.String(), Version: version}, nil
 }
 
-// ApplySettings replaces settings.yaml, but for the storage.
+// ApplySettings replaces settings.yaml, but for the storage, if it is still
+// at the version the caller read.
 func (s *Server) ApplySettings(ctx context.Context, req *cagov1.ApplySettingsRequest) (*cagov1.ApplySettingsResponse, error) {
 	settings, err := config.ParseSettings([]byte(req.GetYaml()))
 	if err != nil {
 		return nil, toStatus(err)
 	}
-	return &cagov1.ApplySettingsResponse{}, toStatus(s.svc.ReplaceSettings(ctx, settings))
+	version, err := s.svc.ReplaceSettings(ctx, settings, req.GetVersion())
+	if err != nil {
+		return nil, toStatus(err)
+	}
+	return &cagov1.ApplySettingsResponse{Version: version}, nil
 }
 
 // GetMountSync reports the sync of a running Machine's synced Mounts.
@@ -278,7 +293,11 @@ func (s *Server) SetSecret(ctx context.Context, req *cagov1.SetSecretRequest) (*
 	if err != nil {
 		return nil, err
 	}
-	return &cagov1.SetSecretResponse{}, toStatus(s.svc.SetSecret(ctx, scope, req.GetName(), req.GetValue()))
+	list, err := s.svc.SetSecret(ctx, scope, req.GetName(), req.GetValue())
+	if err != nil {
+		return nil, toStatus(err)
+	}
+	return &cagov1.SetSecretResponse{Secrets: list.Names, Version: list.Version}, nil
 }
 
 // DeleteSecret removes a Secret.
@@ -290,7 +309,11 @@ func (s *Server) DeleteSecret(ctx context.Context, req *cagov1.DeleteSecretReque
 	if err != nil {
 		return nil, err
 	}
-	return &cagov1.DeleteSecretResponse{}, toStatus(s.svc.DeleteSecret(ctx, scope, req.GetName()))
+	list, err := s.svc.DeleteSecret(ctx, scope, req.GetName())
+	if err != nil {
+		return nil, toStatus(err)
+	}
+	return &cagov1.DeleteSecretResponse{Secrets: list.Names, Version: list.Version}, nil
 }
 
 // ListTemplates lists built-in and user Templates.

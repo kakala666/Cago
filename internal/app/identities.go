@@ -29,9 +29,15 @@ func (s *Service) CreateIdentity(_ context.Context, name string) (domain.Identit
 		return domain.Identity{}, err
 	}
 	id := domain.Identity{Name: n}
+	defer s.lockIdentity(n.String())()
 	if err := s.d.Store.CreateIdentity(id); err != nil {
 		return domain.Identity{}, err
 	}
+	change := &IdentityChange{Name: n.String(), Change: ChangeCreated}
+	if _, v, err := s.d.Store.LoadIdentityVersion(n); err == nil {
+		change.Version = v
+	}
+	s.events.publish(Event{Identity: change})
 	return id, nil
 }
 
@@ -53,10 +59,20 @@ func (s *Service) DeleteIdentity(ctx context.Context, name string) error {
 		slices.Sort(users)
 		return &IdentityInUseError{Identity: id.Name.String(), Machines: users}
 	}
-	if err := s.d.Store.DeleteIdentity(id.Name); err != nil {
+	if err := s.deleteIdentity(id.Name); err != nil {
 		return err
 	}
 	return s.forgetSecrets(ctx, domain.FromIdentity, id.Name.String(), id.Layer.Secrets)
+}
+
+// deleteIdentity deletes the Identity's files and publishes it.
+func (s *Service) deleteIdentity(name domain.IdentityName) error {
+	defer s.lockIdentity(name.String())()
+	if err := s.d.Store.DeleteIdentity(name); err != nil {
+		return err
+	}
+	s.events.publish(Event{Identity: &IdentityChange{Name: name.String(), Change: ChangeDeleted}})
+	return nil
 }
 
 func (s *Service) loadIdentity(name string) (domain.Identity, error) {

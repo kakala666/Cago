@@ -10,6 +10,16 @@
 // google.rpc.ErrorInfo with domain "cago.v1" and a stable reason code
 // (e.g. "machine-name/reserved", "not-found"), from which clients build
 // localized messages; metadata holds values such as the field path.
+//
+// Versions: a Machine's and an Identity's configuration and the settings
+// each have a version, an opaque string that changes whenever the file
+// does (edits by hand included). Get* returns it with the document; a save
+// (Apply*) that sends the version it read is refused with ABORTED, reason
+// "config-changed", if the file changed since, so it never overwrites a
+// change it has not seen; an empty version saves without checking, as
+// before versions existed. Every response that changes a configuration
+// returns its new version, to send with the next save. A response without
+// a version comes from a cagod that does not check them.
 syntax = "proto3";
 
 package cago.v1;
@@ -182,13 +192,17 @@ message GetMachineConfigRequest {
 
 message GetMachineConfigResponse {
   string yaml = 1; // a machine.yaml document
+  string version = 2;
 }
 
 message ApplyMachineConfigRequest {
   string yaml = 1; // replaces the whole configuration of the Machine it names
+  string version = 2; // the version yaml was read at; empty: not checked
 }
 
-message ApplyMachineConfigResponse {}
+message ApplyMachineConfigResponse {
+  string version = 1;
+}
 
 message ExecRequest {
   oneof msg {
@@ -285,13 +299,17 @@ message GetIdentityConfigRequest {
 
 message GetIdentityConfigResponse {
   string yaml = 1; // an identity.yaml document
+  string version = 2;
 }
 
 message ApplyIdentityConfigRequest {
   string yaml = 1;
+  string version = 2; // the version yaml was read at; empty: not checked
 }
 
-message ApplyIdentityConfigResponse {}
+message ApplyIdentityConfigResponse {
+  string version = 1;
+}
 
 message ListPortsRequest {
   string machine = 1;
@@ -324,15 +342,19 @@ message GetSettingsResponse {
   // Where the images and the Machines' disks are kept: the settings'
   // storage, or the configuration directory when it is unset.
   string storage_dir = 2;
+  string version = 3;
 }
 
 message ApplySettingsRequest {
   // A settings.yaml document. Its storage must be the current one (unset
   // for the default): moving the storage is MoveStorage's job.
   string yaml = 1;
+  string version = 2; // the version yaml was read at; empty: not checked
 }
 
-message ApplySettingsResponse {}
+message ApplySettingsResponse {
+  string version = 1;
+}
 
 message GetMountSyncRequest {
   string machine = 1;
@@ -373,14 +395,24 @@ message SetSecretRequest {
   string value = 3;
 }
 
-message SetSecretResponse {}
+// SetSecretResponse and DeleteSecretResponse carry what the change did to
+// the configuration of the Machine or Identity the Secret belongs to: the
+// Secrets it declares now, and its new version. A proxy password changes no
+// configuration: both are then empty.
+message SetSecretResponse {
+  repeated string secrets = 1;
+  string version = 2;
+}
 
 message DeleteSecretRequest {
   SecretScope scope = 1;
   string name = 2;
 }
 
-message DeleteSecretResponse {}
+message DeleteSecretResponse {
+  repeated string secrets = 1;
+  string version = 2;
+}
 
 message TemplateSummary {
   string name = 1;
@@ -466,7 +498,41 @@ message PortChanged {
   bool removed = 2;
 }
 
+// What happened to a configuration or a Snapshot.
+enum Change {
+  CHANGE_UNSPECIFIED = 0;
+  CHANGE_CREATED = 1;
+  CHANGE_MODIFIED = 2;
+  CHANGE_DELETED = 3;
+  CHANGE_RESTORED = 4; // a Snapshot the Machine was rolled back to
+}
+
+// ConfigChanged reports that a Machine's configuration was saved (by
+// ApplyMachineConfig, or SetSecret and DeleteSecret, which declare the
+// Secret's name in it). Its creation and deletion are machine_state events.
+message ConfigChanged {
+  string version = 1; // the version it is at now
+}
+
+// SnapshotChanged reports a Snapshot of the Machine created, restored or
+// deleted.
+message SnapshotChanged {
+  string snapshot = 1;
+  Change change = 2;
+}
+
+// IdentityChanged reports an Identity created, modified or deleted.
+message IdentityChanged {
+  string identity = 1;
+  Change change = 2;
+  string version = 3; // the version it is at now; empty once deleted
+}
+
+// A caller ignores the events it does not know: a newer cagod may send
+// more kinds.
 message WatchEventsResponse {
+  // The Machine the event is about; empty for an identity_changed event,
+  // which a subscription to one Machine does not receive.
   string machine = 1;
   // dropped counts the events lost just before this one because the caller
   // read too slowly.
@@ -479,5 +545,8 @@ message WatchEventsResponse {
     // Mounts. While only its progress changes, it comes at most once a
     // second.
     MountSync mount_sync = 6;
+    ConfigChanged config_changed = 7;
+    SnapshotChanged snapshot_changed = 8;
+    IdentityChanged identity_changed = 9;
   }
 }

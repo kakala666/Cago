@@ -18,23 +18,27 @@ func TestGetAndReplaceMachine(t *testing.T) {
 	h := newHarness(t)
 	must(h.svc.CreateMachine(t.Context(), app.CreateMachineRequest{Name: "work"}))
 
-	m, err := h.svc.GetMachine(t.Context(), "work")
+	m, _, err := h.svc.GetMachine(t.Context(), "work")
 	assert.NilError(t, err)
 	m.Resources.CPUs = 2
 	m.DisplayName = "edited"
-	assert.NilError(t, h.svc.ReplaceMachine(t.Context(), m))
+	_, err = h.svc.ReplaceMachine(t.Context(), m, "")
+	assert.NilError(t, err)
 
-	again := must(h.svc.GetMachine(t.Context(), "work"))
+	again, _, err := h.svc.GetMachine(t.Context(), "work")
+	assert.NilError(t, err)
 	assert.Equal(t, again.DisplayName, "edited")
 	assert.Equal(t, again.Resources.CPUs, 2)
 
 	shrink := again
 	shrink.Resources.Disk = must(domain.ParseSize("20GiB"))
 	var resErr *domain.ResourcesError
-	assert.Assert(t, errors.As(h.svc.ReplaceMachine(t.Context(), shrink), &resErr), "same checks as UpdateMachine")
+	_, err = h.svc.ReplaceMachine(t.Context(), shrink, "")
+	assert.Assert(t, errors.As(err, &resErr), "same checks as UpdateMachine")
 
 	ghost := domain.NewMachine(must(domain.ParseMachineName("ghost")))
-	assert.Assert(t, errors.Is(h.svc.ReplaceMachine(t.Context(), ghost), domain.ErrNotFound))
+	_, err = h.svc.ReplaceMachine(t.Context(), ghost, "")
+	assert.Assert(t, errors.Is(err, domain.ErrNotFound))
 }
 
 func TestIdentitiesQueriesAndReplace(t *testing.T) {
@@ -48,13 +52,18 @@ func TestIdentitiesQueriesAndReplace(t *testing.T) {
 	assert.Equal(t, len(ids), 2)
 	assert.Equal(t, ids[0].Name.String(), "home")
 
-	id := must(h.svc.GetIdentity(t.Context(), "work"))
+	id, _, err := h.svc.GetIdentity(t.Context(), "work")
+	assert.NilError(t, err)
 	id.Git = domain.GitConfig{UserName: "kakala666", Email: "a@example.com"}
-	assert.NilError(t, h.svc.ReplaceIdentity(t.Context(), id))
-	assert.Equal(t, must(h.svc.GetIdentity(t.Context(), "work")).Git.UserName, "kakala666")
+	_, err = h.svc.ReplaceIdentity(t.Context(), id, "")
+	assert.NilError(t, err)
+	again, _, err := h.svc.GetIdentity(t.Context(), "work")
+	assert.NilError(t, err)
+	assert.Equal(t, again.Git.UserName, "kakala666")
 
 	ghost := domain.Identity{Name: must(domain.ParseIdentityName("ghost"))}
-	assert.Assert(t, errors.Is(h.svc.ReplaceIdentity(t.Context(), ghost), domain.ErrNotFound))
+	_, err = h.svc.ReplaceIdentity(t.Context(), ghost, "")
+	assert.Assert(t, errors.Is(err, domain.ErrNotFound))
 }
 
 func TestListTemplates_UserTemplatesOverrideBuiltIns(t *testing.T) {
