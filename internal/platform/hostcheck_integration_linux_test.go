@@ -33,3 +33,18 @@ func TestHostChecks_NoSessionBus(t *testing.T) {
 	assert.Equal(t, got.Reason, domain.SecretServiceNoSessionBus)
 	assert.Assert(t, got.Details["error"] != "", "names the cause")
 }
+
+// TestHostChecks_Ping: the ping check reads the host's real
+// net.ipv4.ping_group_range and tells either way.
+func TestHostChecks_Ping(t *testing.T) {
+	t.Parallel()
+	h, err := platform.DetectHost()
+	assert.NilError(t, err)
+	var got domain.HostCheck
+	for _, c := range h.Check(t.Context()) {
+		if c.Name == "ping" {
+			got = c
+		}
+	}
+	assert.Assert(t, got.Reason == domain.PingOK || got.Reason == domain.PingNotPermitted, "%+v", got)
+}

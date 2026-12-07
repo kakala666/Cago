@@ -19,7 +19,6 @@ import (
 
 	"github.com/containers/gvisor-tap-vsock/pkg/services/dhcp"
 	"github.com/containers/gvisor-tap-vsock/pkg/services/dns"
-	"github.com/containers/gvisor-tap-vsock/pkg/services/forwarder"
 	"github.com/containers/gvisor-tap-vsock/pkg/tap"
 	"github.com/containers/gvisor-tap-vsock/pkg/types"
 	miekgdns "github.com/miekg/dns"
@@ -75,6 +74,8 @@ type Config struct {
 	// nil refuses them.
 	Agent    func(net.Conn)
 	GuestMAC string // the MAC address of the Machine's network card
+
+	opts options // tests' clock, limits and Pinger (export_test.go)
 }
 
 // Network is one Machine's network.
@@ -88,8 +89,16 @@ type Network struct {
 	ctx    context.Context
 	cancel context.CancelFunc
 
+	// The Direct mode's forwarders; nil in the others.
+	udp   *udpForwarder
+	ping  *pingForwarder
+	stats forwarderStats
+	// wg counts the forwarders' goroutines, which Close waits for.
+	wg sync.WaitGroup
+
 	mu        sync.Mutex
 	listeners []net.Listener
+	qemu      map[net.Conn]bool // QEMU's connections, closed with the network
 }
 
 // New builds a Machine's network. It serves DHCP (the Machine always gets
@@ -113,16 +122,21 @@ func New(cfg Config) (*Network, error) {
 	if err != nil {
 		return nil, err
 	}
-	sw := tap.NewSwitch(false)
-	ep.Connect(sw)
-	sw.Connect(ep)
+	ctx, cancel := context.WithCancel(context.Background())
+	o := cfg.opts.withDefaults()
+	n := &Network{
+		sw: tap.NewSwitch(false), dialer: cfg.Dialer, host: map[uint16]bool{}, agent: cfg.Agent, ctx: ctx, cancel: cancel,
+		qemu: map[net.Conn]bool{},
+	}
+	ep.Connect(n.sw)
+	n.sw.Connect(ep)
 
 	s, err := newStack(ep)
 	if err != nil {
+		cancel()
 		return nil, err
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	n := &Network{stack: s, sw: sw, dialer: cfg.Dialer, host: map[uint16]bool{}, agent: cfg.Agent, ctx: ctx, cancel: cancel}
+	n.stack = s
 	for _, p := range cfg.HostPorts {
 		n.host[p] = true
 	}
@@ -138,16 +152,12 @@ func New(cfg Config) (*Network, error) {
 	if mode == domain.EgressDirect {
 		// UDP and ICMP cannot go through a proxy, so only the Direct mode
 		// forwards them; otherwise the stack drops them.
-		var natMu sync.Mutex
-		nat := map[tcpip.Address]tcpip.Address{ipv4Addr(GatewayIP): ipv4Addr("127.0.0.1")}
-		udpForwarder := forwarder.UDP(s, nat, &natMu, false)
-		s.SetTransportProtocolHandler(udp.ProtocolNumber, func(id stack.TransportEndpointID, pkt *stack.PacketBuffer) bool {
-			if id.LocalAddress == ipv4Addr(GatewayIP) && !n.host[id.LocalPort] {
-				return true // dropped: Host Access does not give this port
-			}
-			return udpForwarder.HandlePacket(id, pkt)
-		})
-		s.SetTransportProtocolHandler(icmp.ProtocolNumber4, forwarder.ICMP(s, nat, &natMu).HandlePacket)
+		log := newRateLog(o.log, o.now, 10*time.Second)
+		n.udp = newUDPForwarder(&n.wg, s, n.host, o, &n.stats, log, newGuestQueue(ctx, &n.wg))
+		s.SetTransportProtocolHandler(udp.ProtocolNumber, n.udp.handlePacket(udp.NewForwarder(s, n.udp.handle)))
+		n.wg.Go(func() { n.udp.reapEvery(ctx, o.udpIdle/4) })
+		n.ping = newPingForwarder(ctx, &n.wg, s, o, &n.stats, log, newGuestQueue(ctx, &n.wg))
+		s.SetTransportProtocolHandler(icmp.ProtocolNumber4, n.ping.handle)
 	}
 
 	server, err := dhcp.New(&types.Configuration{Subnet: Subnet, GatewayIP: GatewayIP, MTU: mtu}, s, pool)
@@ -314,6 +324,14 @@ func splice(a, b net.Conn) {
 // AcceptQEMU serves a QEMU network card connected with
 // -netdev stream (or socket), until conn closes.
 func (n *Network) AcceptQEMU(ctx context.Context, conn net.Conn) error {
+	n.mu.Lock()
+	n.qemu[conn] = true
+	n.mu.Unlock()
+	defer func() {
+		n.mu.Lock()
+		delete(n.qemu, conn)
+		n.mu.Unlock()
+	}()
 	return n.sw.Accept(ctx, conn, types.QemuProtocol)
 }
 
@@ -358,12 +376,24 @@ func (n *Network) DialGuest(ctx context.Context, guestPort uint16) (net.Conn, er
 
 // Close stops the network.
 func (n *Network) Close() error {
+	// In order: no new forwarder goroutine starts, the running ones are told
+	// to stop, QEMU's connections close (which ends a forwarder's write to
+	// the Machine waiting on a QEMU that stopped reading), the goroutines
+	// end, and only then the stack, which they write to, closes.
+	if n.udp != nil {
+		n.udp.close()
+		n.ping.close()
+	}
 	n.cancel()
 	n.mu.Lock()
 	for _, ln := range n.listeners {
 		ln.Close()
 	}
+	for c := range n.qemu {
+		c.Close()
+	}
 	n.mu.Unlock()
+	n.wg.Wait()
 	n.stack.Close()
 	return nil
 }

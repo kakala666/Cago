@@ -300,6 +300,86 @@ func TestCheckSecretService(t *testing.T) {
 	}
 }
 
+func TestCheckPing(t *testing.T) {
+	t.Parallel()
+	allow := []domain.HostFix{{
+		Label:   "Linux",
+		Command: "echo 'net.ipv4.ping_group_range = 0 2147483647' | sudo tee /etc/sysctl.d/90-cago-ping.conf && sudo sysctl --system",
+	}}
+	tests := []struct {
+		name        string
+		groupRange  string
+		readErr     error
+		groups      []int
+		wantStatus  domain.HostCheckStatus
+		wantReason  domain.HostCheckReason
+		wantDetails map[string]string
+		wantFix     []domain.HostFix
+	}{
+		{
+			// systemd's default
+			name:       "every group",
+			groupRange: "0\t2147483647\n",
+			groups:     []int{1000},
+			wantStatus: domain.HostCheckPassed,
+			wantReason: "ping/ok",
+		},
+		{
+			name:       "one of the user's groups",
+			groupRange: "27\t27\n",
+			groups:     []int{1000, 27},
+			wantStatus: domain.HostCheckPassed,
+			wantReason: "ping/ok",
+		},
+		{
+			// the kernel's default
+			name:        "no group",
+			groupRange:  "1\t0\n",
+			groups:      []int{1000},
+			wantStatus:  domain.HostCheckWarning,
+			wantReason:  "ping/not-permitted",
+			wantDetails: map[string]string{"range": "1 0"},
+			wantFix:     allow,
+		},
+		{
+			name:        "not the user's groups",
+			groupRange:  "27\t27\n",
+			groups:      []int{1000},
+			wantStatus:  domain.HostCheckWarning,
+			wantReason:  "ping/not-permitted",
+			wantDetails: map[string]string{"range": "27 27"},
+			wantFix:     allow,
+		},
+		{
+			name:        "unreadable",
+			readErr:     errors.New("open /proc/sys/net/ipv4/ping_group_range: no such file or directory"),
+			groups:      []int{1000},
+			wantStatus:  domain.HostCheckWarning,
+			wantReason:  "ping/unknown",
+			wantDetails: map[string]string{"error": "open /proc/sys/net/ipv4/ping_group_range: no such file or directory"},
+		},
+		{
+			name:        "unparsable",
+			groupRange:  "everyone\n",
+			groups:      []int{1000},
+			wantStatus:  domain.HostCheckWarning,
+			wantReason:  "ping/unknown",
+			wantDetails: map[string]string{"error": `cannot read net.ipv4.ping_group_range "everyone"`},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			c := platform.CheckPing(func() (string, error) { return tt.groupRange, tt.readErr }, tt.groups)
+			assert.Equal(t, c.Name, "ping")
+			assert.Equal(t, c.Status, tt.wantStatus)
+			assert.Equal(t, c.Reason, tt.wantReason)
+			assert.DeepEqual(t, c.Details, tt.wantDetails)
+			assert.DeepEqual(t, c.Fix, tt.wantFix)
+		})
+	}
+}
+
 func TestCheckQEMU_FixInstallsTheHostsArchitecture(t *testing.T) {
 	t.Parallel()
 	missing := func(context.Context, string) (string, error) { return "", errors.New("not found") }

@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"regexp"
 	"strconv"
+	"strings"
 
 	"github.com/kakala666/cago/internal/domain"
 )
@@ -154,6 +155,45 @@ func CheckSecretService(ctx context.Context, available func(context.Context) (bo
 	default:
 		check.Status, check.Reason = domain.HostCheckPassed, domain.SecretServiceOK
 	}
+	return check
+}
+
+// CheckPing checks that Machines' pings can be sent from the host without
+// privileges (Linux's ICMP datagram sockets): net.ipv4.ping_group_range must
+// take in one of the user's groups (systemd's default takes in all; the
+// kernel's, none). Without it pings from Machines go unanswered, nothing
+// else, so this is a warning at most. groupRange reads the setting; groups
+// are the user's group IDs.
+func CheckPing(groupRange func() (string, error), groups []int) domain.HostCheck {
+	check := domain.HostCheck{Name: "ping", Status: domain.HostCheckWarning, Reason: domain.PingUnknown}
+	s, err := groupRange()
+	if err != nil {
+		check.Details = map[string]string{"error": err.Error()}
+		return check
+	}
+	fields := strings.Fields(s)
+	var low, high int
+	if len(fields) == 2 {
+		low, err = strconv.Atoi(fields[0])
+		if err == nil {
+			high, err = strconv.Atoi(fields[1])
+		}
+	}
+	if len(fields) != 2 || err != nil {
+		check.Details = map[string]string{"error": fmt.Sprintf("cannot read net.ipv4.ping_group_range %q", strings.TrimSpace(s))}
+		return check
+	}
+	for _, g := range groups {
+		if low <= g && g <= high {
+			return domain.HostCheck{Name: "ping", Status: domain.HostCheckPassed, Reason: domain.PingOK}
+		}
+	}
+	check.Reason = domain.PingNotPermitted
+	check.Details = map[string]string{"range": strings.Join(fields, " ")}
+	check.Fix = []domain.HostFix{{
+		Label:   "Linux",
+		Command: "echo 'net.ipv4.ping_group_range = 0 2147483647' | sudo tee /etc/sysctl.d/90-cago-ping.conf && sudo sysctl --system",
+	}}
 	return check
 }
 

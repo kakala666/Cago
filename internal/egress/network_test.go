@@ -26,6 +26,8 @@ import (
 	"gvisor.dev/gvisor/pkg/tcpip/network/arp"
 	"gvisor.dev/gvisor/pkg/tcpip/network/ipv4"
 	"gvisor.dev/gvisor/pkg/tcpip/stack"
+	"gvisor.dev/gvisor/pkg/tcpip/transport/icmp"
+	"gvisor.dev/gvisor/pkg/tcpip/transport/raw"
 	"gvisor.dev/gvisor/pkg/tcpip/transport/tcp"
 	"gvisor.dev/gvisor/pkg/tcpip/transport/udp"
 
@@ -75,7 +77,8 @@ func guest(t *testing.T, conn net.Conn) *stack.Stack {
 	ch := channel.New(256, 1500, tcpip.LinkAddress(mac))
 	s := stack.New(stack.Options{
 		NetworkProtocols:   []stack.NetworkProtocolFactory{ipv4.NewProtocol, arp.NewProtocol},
-		TransportProtocols: []stack.TransportProtocolFactory{tcp.NewProtocol, udp.NewProtocol},
+		TransportProtocols: []stack.TransportProtocolFactory{tcp.NewProtocol, udp.NewProtocol, icmp.NewProtocol4},
+		RawFactory:         raw.EndpointFactory{}, // to see the ICMP errors the network sends
 	})
 	t.Cleanup(func() { s.Close(); conn.Close() })
 	nicErr := s.CreateNIC(1, ethernet.New(ch))
@@ -131,13 +134,20 @@ func attachMode(t *testing.T, mode domain.EgressMode, d egress.Dialer) (*egress.
 
 func attachConfig(t *testing.T, cfg egress.Config) (*egress.Network, *stack.Stack) {
 	t.Helper()
+	return attachThrough(t, cfg, func(c net.Conn) net.Conn { return c })
+}
+
+// attachThrough is attachConfig with the guest's end of QEMU's connection
+// passed through wrap.
+func attachThrough(t *testing.T, cfg egress.Config, wrap func(net.Conn) net.Conn) (*egress.Network, *stack.Stack) {
+	t.Helper()
 	cfg.GuestMAC = guestMAC
 	n, err := egress.New(cfg)
 	assert.NilError(t, err)
 	t.Cleanup(func() { n.Close() })
 	host, inGuest := net.Pipe()
 	go func() { _ = n.AcceptQEMU(t.Context(), host) }()
-	return n, guest(t, inGuest)
+	return n, guest(t, wrap(inGuest))
 }
 
 func dialFromGuest(t *testing.T, s *stack.Stack, addr string) (net.Conn, error) {
@@ -295,13 +305,14 @@ func pathStats(n *egress.Network, g *stack.Stack) string {
 	e, m := n.StackForTest().Stats(), g.Stats()
 	return fmt.Sprintf("network: udp received %d, ip sent %d send errors %d, frames sent %d, arp requests sent %d replies received %d, "+
 		"unreachable neighbor lookups %d; "+
-		"guest: udp received %d unknown port %d checksum errors %d buffer errors %d malformed %d, ip received %d invalid destination %d, arp replies sent %d",
+		"guest: udp received %d unknown port %d checksum errors %d buffer errors %d malformed %d, ip received %d invalid destination %d, arp replies sent %d; "+
+		"forwarders: %+v",
 		e.UDP.PacketsReceived.Value(), e.IP.PacketsSent.Value(), e.IP.OutgoingPacketErrors.Value(), e.NICs.Tx.Packets.Value(),
 		e.ARP.OutgoingRequestsSent.Value(), e.ARP.RepliesReceived.Value(),
 		e.NICs.Neighbor.UnreachableEntryLookups.Value(),
 		m.UDP.PacketsReceived.Value(), m.UDP.UnknownPortErrors.Value(), m.UDP.ChecksumErrors.Value(), m.UDP.ReceiveBufferErrors.Value(),
 		m.UDP.MalformedPacketsReceived.Value(), m.IP.PacketsReceived.Value(), m.IP.InvalidDestinationAddressesReceived.Value(),
-		m.ARP.OutgoingRepliesSent.Value())
+		m.ARP.OutgoingRepliesSent.Value(), n.ForwarderStatsForTest())
 }
 
 // udpEchoes sends datagrams to the host's port for 2 seconds and says whether

@@ -305,6 +305,9 @@ var checkArgs = map[string][]string{
 	"secret-service/ok":             nil,
 	"secret-service/no-session-bus": {"error"},
 	"secret-service/missing":        nil,
+	"ping/ok":                       nil,
+	"ping/not-permitted":            {"range"},
+	"ping/unknown":                  {"error"},
 }
 
 // ProxyPasswordLeft says that the settings of the Machine named machine
