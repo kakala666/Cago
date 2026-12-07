@@ -87,6 +87,11 @@ func (u upClient) ListMachines(context.Context, *cagov1.ListMachinesRequest, ...
 	return resp, nil
 }
 
+// CreateSnapshot is an older cagod's, which knows no notes.
+func (upClient) CreateSnapshot(context.Context, *cagov1.CreateSnapshotRequest, ...grpc.CallOption) (*cagov1.CreateSnapshotResponse, error) {
+	return &cagov1.CreateSnapshotResponse{}, nil
+}
+
 func runWithCagod(ctx context.Context, f *fakeCagod, lang i18n.Lang, args ...string) result {
 	var stdout, stderr bytes.Buffer
 	code := cli.Run(ctx, cli.Env{

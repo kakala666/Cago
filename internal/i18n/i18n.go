@@ -114,7 +114,7 @@ var catalog = map[string]message{
 	"identities.header": {"NAME\tDESCRIPTION\tSECRETS\tMOUNTS", "名称\t说明\t机密\t挂载"},
 	"templates.header":  {"NAME\tSOURCE\tTOOLS\tDESCRIPTION", "名称\t来源\t工具\t说明"},
 	"tools.header":      {"NAME (* default)\tSOURCE\tVERSIONS\tREQUIRES\tDESCRIPTION", "名称（* 为默认）\t来源\t版本\t依赖\t说明"},
-	"snapshots.header":  {"NAME\tCREATED", "名称\t创建时间"},
+	"snapshots.header":  {"NAME\tCREATED\tNOTE", "名称\t创建时间\t备注"},
 	"source.built-in":   {"built-in", "内置"},
 	"source.user":       {"user", "用户"},
 
@@ -142,6 +142,10 @@ var catalog = map[string]message{
 	},
 	"snapshot.created":  {"Created snapshot %s.", "已创建快照 %s。"},
 	"snapshot.restored": {"Restored snapshot %s.", "已恢复到快照 %s。"},
+	"snapshot.note-ignored": {
+		"The note was not saved: this cagod is from an older Cago, without notes.",
+		"备注没有保存：这个 cagod 来自旧版 Cago，不支持备注。",
+	},
 	"snapshot.deleted":  {"Deleted snapshot %s.", "已删除快照 %s。"},
 	"version":           {"cago %s (lima %s)", "cago %s（lima %s）"},
 

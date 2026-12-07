@@ -311,16 +311,17 @@ func (c *cmdCtx) snapshotCmd() *cobra.Command {
 						if s.GetCreatedUnix() != 0 {
 							created = time.Unix(s.GetCreatedUnix(), 0).Format(time.DateTime)
 						}
-						w.Row(s.GetName(), created)
+						note := s.GetNote()
+						if note == "" {
+							note = "-"
+						}
+						w.Row(s.GetName(), created, note)
 					}
 					return w.Flush()
 				})
 			},
 		},
-		c.snapshotOp("create", "snapshot.created", func(client cagov1.CagoServiceClient, m, s string) error {
-			_, err := client.CreateSnapshot(c.ctx, &cagov1.CreateSnapshotRequest{Machine: m, Snapshot: s})
-			return err
-		}),
+		c.snapshotCreateCmd(),
 		c.snapshotOp("restore", "snapshot.restored", func(client cagov1.CagoServiceClient, m, s string) error {
 			_, err := client.RestoreSnapshot(c.ctx, &cagov1.RestoreSnapshotRequest{Machine: m, Snapshot: s})
 			return err
@@ -330,6 +331,20 @@ func (c *cmdCtx) snapshotCmd() *cobra.Command {
 			return err
 		}),
 	)
+	return cmd
+}
+
+func (c *cmdCtx) snapshotCreateCmd() *cobra.Command {
+	var note string
+	cmd := c.snapshotOp("create", "snapshot.created", func(client cagov1.CagoServiceClient, m, s string) error {
+		resp, err := client.CreateSnapshot(c.ctx, &cagov1.CreateSnapshotRequest{Machine: m, Snapshot: s, Note: note})
+		if err == nil && strings.TrimSpace(note) != "" && resp.GetSnapshot() == nil {
+			// A cagod older than notes took the Snapshot without it.
+			c.printf(c.env.Stderr, "%s\n", c.p.T("snapshot.note-ignored"))
+		}
+		return err
+	})
+	cmd.Flags().StringVar(&note, "note", "", "a note about the snapshot, on one line")
 	return cmd
 }
 
