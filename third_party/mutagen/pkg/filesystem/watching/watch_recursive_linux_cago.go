@@ -77,7 +77,7 @@ func NewRecursiveWatcherSkipping(target string, skip func(string) bool) (Recursi
 		events:  make(chan string),
 		errors:  make(chan error, 1),
 	}
-	if err := w.watchTree("", false); err != nil {
+	if err := w.watchTree("", nil); err != nil {
 		w.close()
 		return nil, err
 	}
@@ -123,8 +123,10 @@ type linuxRecursiveWatcher struct {
 }
 
 // watchTree watches the directory at rel and every directory under it that
-// isn't skipped, reporting their paths if report is set.
-func (w *linuxRecursiveWatcher) watchTree(rel string, report bool) error {
+// isn't skipped, adding the paths it watches to found if that is set. Each
+// directory is watched before it is read, so nothing created in it later goes
+// unseen.
+func (w *linuxRecursiveWatcher) watchTree(rel string, found *[]string) error {
 	if rel != "" && w.skip != nil && w.skip(rel) {
 		return nil
 	}
@@ -143,8 +145,8 @@ func (w *linuxRecursiveWatcher) watchTree(rel string, report bool) error {
 	w.forgetWatch(int32(wd))
 	w.paths[int32(wd)] = rel
 	w.wds[rel] = int32(wd)
-	if report && rel != "" {
-		w.push(rel)
+	if found != nil {
+		*found = append(*found, rel)
 	}
 	entries, err := os.ReadDir(abs)
 	if err != nil {
@@ -152,7 +154,7 @@ func (w *linuxRecursiveWatcher) watchTree(rel string, report bool) error {
 	}
 	for _, entry := range entries {
 		if entry.IsDir() {
-			if err := w.watchTree(path.Join(rel, entry.Name()), report); err != nil {
+			if err := w.watchTree(path.Join(rel, entry.Name()), found); err != nil {
 				return err
 			}
 		}
@@ -243,17 +245,26 @@ func (w *linuxRecursiveWatcher) handle(wd int32, mask uint32, name string) error
 		return nil
 	}
 	p := path.Join(dir, name)
-	w.push(p)
-	if mask&unix.IN_ISDIR == 0 {
-		return nil
-	}
-	switch {
-	case mask&unix.IN_MOVED_FROM != 0:
-		w.unwatchTree(p)
-	case mask&(unix.IN_CREATE|unix.IN_MOVED_TO) != 0:
-		if err := w.watchTree(p, true); err != nil {
+	if mask&unix.IN_ISDIR != 0 && mask&(unix.IN_CREATE|unix.IN_MOVED_TO) != 0 {
+		// A directory that appears is reported, with every directory in it,
+		// only once all of them are watched: whoever reacts to the report
+		// then sees, by watching or by scanning, everything written in them.
+		var found []string
+		if err := w.watchTree(p, &found); err != nil {
 			return err
 		}
+		if len(found) == 0 || found[0] != p {
+			// Skipped, or gone again: reported as its parent's content.
+			w.push(p)
+		}
+		for _, f := range found {
+			w.push(f)
+		}
+		return nil
+	}
+	w.push(p)
+	if mask&(unix.IN_ISDIR|unix.IN_MOVED_FROM) == unix.IN_ISDIR|unix.IN_MOVED_FROM {
+		w.unwatchTree(p)
 	}
 	return nil
 }
