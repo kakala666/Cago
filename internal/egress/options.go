@@ -3,9 +3,13 @@
 
 package egress
 
-import "time"
+import (
+	"time"
 
-// options are the forwarders' clock, limits and Pinger; tests set them
+	"github.com/sirupsen/logrus"
+)
+
+// options are the forwarders' clock, limits, Pinger and log; tests set them
 // (export_test.go), New fills in the rest.
 type options struct {
 	now            func() time.Time
@@ -13,6 +17,7 @@ type options struct {
 	udpIdle        time.Duration
 	udpMaxSessions int
 	pingTimeout    time.Duration
+	log            *logrus.Logger
 }
 
 func (o options) withDefaults() options {
@@ -30,6 +35,9 @@ func (o options) withDefaults() options {
 	}
 	if o.pingTimeout == 0 {
 		o.pingTimeout = pingTimeout
+	}
+	if o.log == nil {
+		o.log = logrus.StandardLogger()
 	}
 	return o
 }

@@ -35,6 +35,14 @@ func (hostPinger) Echo(ctx context.Context, dst netip.Addr, data []byte) ([]byte
 		return nil, err
 	}
 	defer c.Close()
+	// The socket itself, for Linux's error queue, where the ICMP errors
+	// about its requests go.
+	sock, _ := c.IPv4PacketConn().PacketConn.(syscall.Conn)
+	if sock != nil {
+		if err := keepICMPErrors(sock); err != nil {
+			return nil, err
+		}
+	}
 	if deadline, ok := ctx.Deadline(); ok {
 		if err := c.SetDeadline(deadline); err != nil {
 			return nil, err
@@ -68,15 +76,31 @@ func (hostPinger) Echo(ctx context.Context, dst netip.Addr, data []byte) ([]byte
 			if errors.Is(err, os.ErrDeadlineExceeded) {
 				return nil, context.DeadlineExceeded
 			}
+			// On Linux, the read fails when the network answered with an
+			// ICMP error, which waits in the error queue.
+			if sock != nil {
+				if icmpErr := readICMPError(sock); icmpErr != nil {
+					return nil, icmpErr
+				}
+			}
 			return nil, err
+		}
+		from, _ := peer.(*net.UDPAddr)
+		if from == nil {
+			continue
+		}
+		fromAddr, _ := netip.AddrFromSlice(from.IP)
+		// macOS gives the socket the ICMP errors, as it does the replies,
+		// about every request: the one about this request quotes it.
+		if icmpErr := echoErrorFrom(buf[:n], fromAddr, dst, ident, seq); icmpErr != nil {
+			return nil, icmpErr
 		}
 		m, err := icmp.ParseMessage(1, buf[:n]) // 1: ICMP for IPv4
 		if err != nil || m.Type != xipv4.ICMPTypeEchoReply {
 			continue
 		}
 		echo, ok := m.Body.(*icmp.Echo)
-		from, _ := peer.(*net.UDPAddr)
-		if !ok || echo.ID != ident || echo.Seq != seq || from == nil || !from.IP.Equal(dst.AsSlice()) {
+		if !ok || echo.ID != ident || echo.Seq != seq || !from.IP.Equal(dst.AsSlice()) {
 			continue // a reply to another request (macOS gives every socket all of them)
 		}
 		return echo.Data, nil

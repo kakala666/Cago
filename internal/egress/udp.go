@@ -49,10 +49,15 @@ type udpForwarder struct {
 	mu       sync.Mutex
 	closed   bool
 	sessions map[stack.TransportEndpointID]*udpSession
-	// refused holds the sessions whose destination answered port
-	// unreachable, and when: the Machine's next datagram in each is
-	// answered the same way.
-	refused map[stack.TransportEndpointID]time.Time
+	// refused holds the sessions whose destination answered with an ICMP
+	// error: the Machine's next datagram in each is answered the same way.
+	refused map[stack.TransportEndpointID]refusal
+}
+
+// refusal is an ICMP error a destination answered with, and when.
+type refusal struct {
+	err *ICMPError
+	at  time.Time
 }
 
 type udpSession struct {
@@ -69,7 +74,7 @@ func newUDPForwarder(wg *sync.WaitGroup, s *stack.Stack, host map[uint16]bool, o
 	return &udpForwarder{
 		stack: s, host: host, now: o.now, idle: o.udpIdle, max: o.udpMaxSessions, stats: stats, log: log, queue: queue, wg: wg,
 		sessions: map[stack.TransportEndpointID]*udpSession{},
-		refused:  map[stack.TransportEndpointID]time.Time{},
+		refused:  map[stack.TransportEndpointID]refusal{},
 	}
 }
 
@@ -81,8 +86,37 @@ var linkLocal = func() tcpip.Subnet {
 	return s
 }()
 
+// handlePacket is the stack's UDP handler: fwd's, but for the datagrams in
+// a session whose destination answered with an ICMP error.
+func (f *udpForwarder) handlePacket(fwd *udp.Forwarder) func(stack.TransportEndpointID, *stack.PacketBuffer) bool {
+	return func(id stack.TransportEndpointID, pkt *stack.PacketBuffer) bool {
+		f.mu.Lock()
+		refused, ok := f.refused[id]
+		if ok {
+			delete(f.refused, id)
+		}
+		f.mu.Unlock()
+		if !ok {
+			return fwd.HandlePacket(id, pkt)
+		}
+		f.stats.udpRefused.Add(1)
+		nicID, src, msg := pkt.NICID, refused.err.source(id.LocalAddress), refused.err.message(quote(pkt))
+		if !f.queue.push(func() {
+			if err := writeICMP(f.stack, nicID, src, id.RemoteAddress, msg); err != nil {
+				f.stats.udpErrors.Add(1)
+				f.log.warn("udp-to-guest", err, "cannot give the Machine the ICMP error for its UDP to %s:%d", id.LocalAddress, id.LocalPort)
+			}
+		}) {
+			f.stats.udpDropped.Add(1)
+			f.log.warn("udp-to-guest", nil, "dropped the ICMP error for the Machine's UDP to %s:%d: the queue to the Machine is full",
+				id.LocalAddress, id.LocalPort)
+		}
+		return true
+	}
+}
+
 // handle is the udp.Forwarder's handler: it is called for a datagram no
-// session has yet. Returning false has the stack answer port unreachable.
+// session has yet.
 func (f *udpForwarder) handle(r *udp.ForwarderRequest) bool {
 	id := r.ID()
 	if linkLocal.Contains(id.LocalAddress) || id.LocalAddress == header.IPv4Broadcast {
@@ -103,12 +137,6 @@ func (f *udpForwarder) handle(r *udp.ForwarderRequest) bool {
 	if f.closed {
 		f.mu.Unlock()
 		return true
-	}
-	if _, ok := f.refused[id]; ok {
-		delete(f.refused, id)
-		f.mu.Unlock()
-		f.stats.udpRefused.Add(1)
-		return false
 	}
 	var evict *udpSession
 	if len(f.sessions) >= f.max {
@@ -133,7 +161,7 @@ func (f *udpForwarder) handle(r *udp.ForwarderRequest) bool {
 		f.log.warn("udp-dial", err, "cannot forward the Machine's UDP to %s:%d", target, id.LocalPort)
 		return true
 	}
-	if err := reportPortUnreachable(host); err != nil {
+	if err := reportICMPErrors(host); err != nil {
 		host.Close()
 		f.stats.udpErrors.Add(1)
 		f.log.warn("udp-dial", err, "cannot forward the Machine's UDP to %s:%d", target, id.LocalPort)
@@ -228,23 +256,27 @@ func (f *udpForwarder) dropped(s *udpSession, err error) {
 }
 
 // end closes s after err in one of its directions. A destination that
-// answered port unreachable is remembered, so that the Machine's next
-// datagram to it is answered the same way.
+// answered with an ICMP error is remembered, so that the Machine's next
+// datagram to it is answered the same way: that is the network's answer,
+// not a failure, so it is not warned.
 func (f *udpForwarder) end(s *udpSession, err error) {
 	select {
 	case <-s.done:
 		return // closed already: idle, evicted, or the network closed
 	default:
 	}
+	icmpErr := hostICMPError(s.host, err)
 	f.mu.Lock()
 	if f.sessions[s.id] == s {
 		delete(f.sessions, s.id)
 	}
-	if isPortUnreachable(err) && !f.closed {
-		f.refused[s.id] = f.now()
+	if icmpErr != nil && !f.closed {
+		f.refused[s.id] = refusal{err: icmpErr, at: f.now()}
 	}
 	f.mu.Unlock()
-	if !isPortUnreachable(err) {
+	if icmpErr != nil {
+		f.log.debug("the Machine's UDP to %s:%d was answered with %v", s.id.LocalAddress, s.id.LocalPort, icmpErr)
+	} else {
 		f.stats.udpErrors.Add(1)
 		f.log.warn("udp-session", err, "UDP session to %s:%d ended", s.id.LocalAddress, s.id.LocalPort)
 	}
@@ -263,8 +295,8 @@ func (f *udpForwarder) reap() {
 			delete(f.sessions, id)
 		}
 	}
-	for id, at := range f.refused {
-		if now.Sub(at) >= f.idle {
+	for id, r := range f.refused {
+		if now.Sub(r.at) >= f.idle {
 			delete(f.refused, id)
 		}
 	}

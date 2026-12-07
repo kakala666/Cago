@@ -10,11 +10,9 @@ import (
 	"sync"
 	"time"
 
-	"gvisor.dev/gvisor/pkg/buffer"
 	"gvisor.dev/gvisor/pkg/tcpip"
 	"gvisor.dev/gvisor/pkg/tcpip/checksum"
 	"gvisor.dev/gvisor/pkg/tcpip/header"
-	"gvisor.dev/gvisor/pkg/tcpip/network/ipv4"
 	"gvisor.dev/gvisor/pkg/tcpip/stack"
 )
 
@@ -30,7 +28,8 @@ const (
 // IcmpSendEcho2, ICMP datagram sockets on Linux and macOS.
 type Pinger interface {
 	// Echo sends an echo request with data to dst and returns the data of
-	// its reply. It gives up when ctx ends.
+	// its reply, or an *ICMPError when the network answered with one. It
+	// gives up when ctx ends.
 	Echo(ctx context.Context, dst netip.Addr, data []byte) ([]byte, error)
 }
 
@@ -72,6 +71,7 @@ type echoRequest struct {
 	ident    uint16
 	seq      uint16
 	data     []byte
+	quoted   []byte // what an ICMP error about the request quotes
 }
 
 // handle is the stack's ICMP handler; the stack hands it every echo
@@ -93,7 +93,7 @@ func (f *pingForwarder) handle(id stack.TransportEndpointID, pkt *stack.PacketBu
 	}
 	req := echoRequest{
 		nic: pkt.NICID, from: id.RemoteAddress, to: to, ident: h.Ident(), seq: h.Sequence(),
-		data: pkt.Data().AsRange().ToSlice(),
+		data: pkt.Data().AsRange().ToSlice(), quoted: quote(pkt),
 	}
 	select {
 	case f.inFlight <- struct{}{}:
@@ -129,8 +129,14 @@ func (f *pingForwarder) forward(req echoRequest) {
 	dst := netip.AddrFrom4(req.to.As4())
 	f.stats.pingsSent.Add(1)
 	data, err := f.pinger.Echo(ctx, dst, req.data)
+	var icmpErr *ICMPError
 	switch {
 	case err == nil:
+	case errors.As(err, &icmpErr):
+		// The network's answer, as the host's own ping would show it.
+		f.log.debug("the Machine's ping to %s was answered with %v", dst, icmpErr)
+		f.giveError(req, icmpErr)
+		return
 	case errors.Is(err, context.DeadlineExceeded):
 		f.stats.pingsUnanswered.Add(1)
 		return
@@ -159,6 +165,22 @@ func (f *pingForwarder) forward(req echoRequest) {
 	}
 }
 
+// giveError gives the Machine icmpErr, the network's answer to req.
+func (f *pingForwarder) giveError(req echoRequest, icmpErr *ICMPError) {
+	write := func() {
+		if err := writeICMP(f.stack, req.nic, icmpErr.source(req.to), req.from, icmpErr.message(req.quoted)); err != nil {
+			f.stats.pingErrors.Add(1)
+			f.log.warn("ping-reply", err, "cannot give the Machine the ICMP error for its ping to %s", req.to)
+			return
+		}
+		f.stats.pingICMPErrors.Add(1)
+	}
+	if !f.queue.push(write) {
+		f.stats.pingErrors.Add(1)
+		f.log.warn("ping-reply", nil, "dropped the ICMP error for the Machine's ping to %s: the queue to the Machine is full", req.to)
+	}
+}
+
 // reply sends the Machine an echo reply to req, from the address it pinged.
 func (f *pingForwarder) reply(req echoRequest, data []byte) error {
 	msg := make([]byte, header.ICMPv4MinimumSize+len(data))
@@ -169,20 +191,5 @@ func (f *pingForwarder) reply(req echoRequest, data []byte) error {
 	h.SetSequence(req.seq)
 	copy(h.Payload(), data)
 	h.SetChecksum(^checksum.Checksum(msg, 0))
-
-	r, tcpErr := f.stack.FindRoute(req.nic, req.to, req.from, ipv4.ProtocolNumber, false)
-	if tcpErr != nil {
-		return errors.New(tcpErr.String())
-	}
-	defer r.Release()
-	pkt := stack.NewPacketBuffer(stack.PacketBufferOptions{
-		ReserveHeaderBytes: int(r.MaxHeaderLength()),
-		Payload:            buffer.MakeWithData(msg),
-	})
-	defer pkt.DecRef()
-	pkt.TransportProtocolNumber = header.ICMPv4ProtocolNumber
-	if tcpErr := r.WritePacket(stack.NetworkHeaderParams{Protocol: header.ICMPv4ProtocolNumber, TTL: 64}, pkt); tcpErr != nil {
-		return errors.New(tcpErr.String())
-	}
-	return nil
+	return writeICMP(f.stack, req.nic, req.to, req.from, msg)
 }

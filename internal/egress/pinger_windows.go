@@ -76,9 +76,13 @@ func (hostPinger) Echo(ctx context.Context, dst netip.Addr, data []byte) ([]byte
 		uintptr(unsafe.Pointer(&request[0])), uintptr(len(data)), 0,
 		uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)), uintptr(timeout.Milliseconds()))
 	if n == 0 {
-		var errno syscall.Errno
-		if errors.As(err, &errno) && errno == ipReqTimedOut {
-			return nil, context.DeadlineExceeded
+		if errno, ok := errors.AsType[syscall.Errno](err); ok {
+			if errno == ipReqTimedOut {
+				return nil, context.DeadlineExceeded
+			}
+			if icmpErr := icmpErrorForStatus(uint32(errno), [4]byte{}); icmpErr != nil {
+				return nil, icmpErr // the network's answer, with no reply to say who gave it
+			}
 		}
 		return nil, fmt.Errorf("IcmpSendEcho2: %w", err)
 	}
@@ -86,6 +90,11 @@ func (hostPinger) Echo(ctx context.Context, dst netip.Addr, data []byte) ([]byte
 	if reply.Status != ipSuccess {
 		if reply.Status == ipReqTimedOut {
 			return nil, context.DeadlineExceeded
+		}
+		var from [4]byte
+		binary.LittleEndian.PutUint32(from[:], reply.Address) // the address's bytes in order
+		if icmpErr := icmpErrorForStatus(reply.Status, from); icmpErr != nil {
+			return nil, icmpErr
 		}
 		return nil, fmt.Errorf("IcmpSendEcho2: status %d", reply.Status)
 	}
