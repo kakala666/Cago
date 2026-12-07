@@ -7,6 +7,7 @@ package watching
 import (
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 )
@@ -68,11 +69,50 @@ func TestRecursiveWatcherFollowsNewlyCreatedDirectories(t *testing.T) {
 
 	mustMkdirAll(t, filepath.Join(root, "x/y/z"))
 	verifyWatchEvent(t, watcher, map[string]bool{"x": true})
-	// Give the watcher a moment to reach the deepest directory: anything
-	// created in it before that is reported through its parent's paths.
-	time.Sleep(100 * time.Millisecond)
 	mustWrite(t, filepath.Join(root, "x/y/z/file"))
 	verifyWatchEvent(t, watcher, map[string]bool{"x/y/z/file": true})
+}
+
+// stallBeforeWatching returns a skip function that holds the watcher just
+// before it starts watching dir, until release is called or a second has
+// passed, so that a test can act in that window if the watcher has already
+// reported anything by then.
+func stallBeforeWatching(dir string) (skip func(string) bool, release func()) {
+	released := make(chan struct{})
+	var once sync.Once
+	skip = func(p string) bool {
+		if p == dir {
+			select {
+			case <-released:
+			case <-time.After(time.Second):
+			}
+		}
+		return false
+	}
+	return skip, func() { once.Do(func() { close(released) }) }
+}
+
+// A new directory, or any directory under it, must not be reported before it
+// is watched: whoever reacts to the report by writing in it (or by scanning
+// it) would otherwise miss what happens before the watch is in place.
+func TestRecursiveWatcherReportsANewDirectoryOnlyOnceItIsWatched(t *testing.T) {
+	for name, tc := range map[string]struct{ create, stall, reported, file string }{
+		"the new directory":              {"sub", "sub", "sub", "sub/file"},
+		"a directory deep in a new tree": {"x/y/z", "x/y/z", "x", "x/y/z/file"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			skip, release := stallBeforeWatching(tc.stall)
+			t.Cleanup(release)
+			watcher := newWatcher(t, root, skip)
+
+			mustMkdirAll(t, filepath.Join(root, tc.create))
+			verifyWatchEvent(t, watcher, map[string]bool{tc.reported: true})
+			mustWrite(t, filepath.Join(root, tc.file))
+			release()
+			verifyWatchEvent(t, watcher, map[string]bool{tc.file: true})
+		})
+	}
 }
 
 func TestRecursiveWatcherReportsEveryDirectoryOfATreeMovedIn(t *testing.T) {
@@ -134,7 +174,6 @@ func TestRecursiveWatcherLeavesSkippedDirectoriesUnwatched(t *testing.T) {
 	// parent's content, but not watched inside.
 	mustMkdirAll(t, filepath.Join(root, "app/node_modules/pkg"))
 	verifyWatchEvent(t, watcher, map[string]bool{"app": true})
-	time.Sleep(100 * time.Millisecond)
 	mustWrite(t, filepath.Join(root, "app/node_modules/pkg/file"))
 	expectNoEvent(t, watcher, "app/node_modules/pkg/file")
 }
