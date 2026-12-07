@@ -133,3 +133,38 @@ export function useCopyToClipboard() {
   const api = useApi();
   return useMutation({ mutationFn: (text: string) => api.system.copyText(text) });
 }
+
+/**
+ * A Machine's configuration, to start editing from: read afresh each time
+ * editing starts, and not kept after.
+ */
+export function useMachineConfig(name: string) {
+  const api = useApi();
+  return useQuery({
+    queryKey: queryKeys.machineConfig(name),
+    queryFn: () => api.machines.config(name),
+    staleTime: 0,
+    gcTime: 0,
+  });
+}
+
+/** The Identities, to choose one from. */
+export function useIdentities() {
+  const api = useApi();
+  return useQuery({ queryKey: queryKeys.identities, queryFn: () => api.identities.list() });
+}
+
+/** Saving a Machine's configuration; its row and details are read again after. */
+export function useSaveMachineConfig(name: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (yaml: string) => api.machines.saveConfig(name, yaml),
+    onSuccess: async () => {
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: queryKeys.machine(name) }),
+        qc.invalidateQueries({ queryKey: queryKeys.machines }),
+      ]);
+    },
+  });
+}

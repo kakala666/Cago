@@ -19,6 +19,9 @@ export const queryKeys = {
   snapshots: (name: string) => ["snapshots", name] as const,
   settings: ["settings"] as const,
   hostChecks: ["hostChecks"] as const,
+  /** A Machine's configuration, as editing starts from it. */
+  machineConfig: (name: string) => ["machineConfig", name] as const,
+  identities: ["identities"] as const,
 };
 
 /** Changes the named Machine's details, once they have been read. */

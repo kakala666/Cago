@@ -14,9 +14,16 @@ import globals from "globals";
 import tseslint from "typescript-eslint";
 
 /** Packages any layer may use. */
-const COMMON_LIBS = ["react", "react-dom", "@tanstack/*", "i18next", "react-i18next"];
+const COMMON_LIBS = [
+  "react",
+  "react-dom",
+  "@tanstack/*",
+  "i18next",
+  "react-i18next",
+  "react-hook-form",
+];
 /** Packages that decide how the UI looks: kit only. */
-const UI_LIBS = ["@base-ui/react", "lucide-react", "@xterm/*"];
+const UI_LIBS = ["@base-ui/react", "lucide-react", "@xterm/*", "codemirror", "@codemirror/*"];
 /** Packages for tests. */
 const TEST_LIBS = ["vitest", "@testing-library/*"];
 

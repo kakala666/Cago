@@ -15,6 +15,13 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 import * as $models from "./models.js";
 
 /**
+ * Config returns the named Machine's configuration, to edit.
+ */
+export function Config(name: string): $CancellablePromise<$models.MachineConfig> {
+    return $Call.ByID(374729649, name);
+}
+
+/**
  * Detail returns the named Machine's details.
  */
 export function Detail(name: string): $CancellablePromise<$models.MachineDetail> {
@@ -26,6 +33,25 @@ export function Detail(name: string): $CancellablePromise<$models.MachineDetail>
  */
 export function List(): $CancellablePromise<$models.MachineRow[] | null> {
     return $Call.ByID(3547178299);
+}
+
+/**
+ * SaveConfig replaces the named Machine's configuration with the
+ * machine.yaml text; it takes effect at the next start. An error about a
+ * field or a line of the text says which (Field, Line). The text must name
+ * the Machine (code machine-renamed).
+ */
+export function SaveConfig(name: string, text: string): $CancellablePromise<void> {
+    return $Call.ByID(1296363032, name, text);
+}
+
+/**
+ * SettingsToYAML writes settings into the machine.yaml text, keeping
+ * everything else in it, and returns the result, formatted as cagod does.
+ * A setting cagod would refuse fails with its field.
+ */
+export function SettingsToYAML(text: string, settings: $models.MachineSettings): $CancellablePromise<string> {
+    return $Call.ByID(1128421556, text, settings);
 }
 
 /**
@@ -42,4 +68,13 @@ export function Start(name: string): $CancellablePromise<void> {
  */
 export function Stop(name: string): $CancellablePromise<void> {
     return $Call.ByID(657713467, name);
+}
+
+/**
+ * YAMLToSettings reads the form's part of a machine.yaml text, as the form
+ * shows it after the YAML was edited. A text cagod would refuse fails with
+ * the field and the line it is about.
+ */
+export function YAMLToSettings(text: string): $CancellablePromise<$models.MachineSettings> {
+    return $Call.ByID(1366505744, text);
 }

@@ -55,3 +55,45 @@
   color: var(--state-error);
   font-size: var(--text-sm);
 }
+
+.switchLabel {
+  display: inline-flex;
+  gap: var(--space-2);
+  align-items: center;
+  color: var(--ink);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+
+.switch {
+  display: inline-flex;
+  align-items: center;
+  width: var(--switch-width);
+  height: var(--switch-height);
+  padding: var(--switch-inset);
+  border-radius: var(--radius-full);
+  background: var(--hairline);
+  transition: var(--transition-colors);
+
+  &[data-checked] {
+    background: var(--accent);
+  }
+
+  &:focus-visible {
+    outline: var(--focus-width) solid var(--focus-color);
+    outline-offset: var(--focus-offset);
+  }
+}
+
+.thumb {
+  width: var(--switch-thumb);
+  height: var(--switch-thumb);
+  border-radius: var(--radius-full);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-float);
+  transition: var(--transition-move);
+
+  &[data-checked] {
+    translate: calc(var(--switch-width) - var(--switch-thumb) - 2 * var(--switch-inset)) 0;
+  }
+}

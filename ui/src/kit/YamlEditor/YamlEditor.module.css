@@ -1,0 +1,26 @@
+.editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.host {
+  overflow: hidden;
+  border: var(--border-width) solid var(--hairline);
+  border-radius: var(--radius-md);
+
+  &[data-invalid] {
+    border-color: var(--state-error);
+  }
+}
+
+.error {
+  display: flex;
+  gap: var(--space-2);
+  color: var(--state-error);
+  font-size: var(--text-sm);
+}
+
+.line {
+  font-weight: var(--weight-medium);
+}

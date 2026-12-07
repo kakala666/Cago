@@ -4,6 +4,7 @@ import {
   sampleDetails,
   sampleFailures,
   sampleHostChecks,
+  sampleConfigs,
   sampleMachines,
   sampleSnapshots,
 } from "./fake";
@@ -36,6 +37,9 @@ export {
   useSnapshots,
   useHostChecks,
   useCopyToClipboard,
+  useIdentities,
+  useMachineConfig,
+  useSaveMachineConfig,
 } from "./context";
 
 /**
@@ -49,6 +53,7 @@ export async function loadApi(): Promise<Api> {
       new URLSearchParams(window.location.search).get("lang") ?? window.navigator.language;
     return createFakeApi({
       machines: sampleMachines(),
+      configs: sampleConfigs(),
       details: sampleDetails(),
       failStarts: sampleFailures(),
       hostChecks: sampleHostChecks(),

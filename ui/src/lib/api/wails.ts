@@ -7,6 +7,7 @@ import "../../../bindings/events";
 import {
   AppService,
   HostCheckService,
+  IdentityService,
   MachineService,
   SettingsService,
   SnapshotService,
@@ -19,6 +20,7 @@ interface GoError {
   code: string;
   message: string;
   field?: string;
+  line?: number;
 }
 
 function isGoError(v: unknown): v is GoError {
@@ -33,7 +35,7 @@ function isGoError(v: unknown): v is GoError {
 /** Turns a rejected call into an ApiError: internal/ui's Error arrives as the cause. */
 function toApiError(e: unknown): ApiError {
   if (e instanceof Call.RuntimeError && isGoError(e.cause)) {
-    return new ApiError(e.cause.code, e.cause.message, e.cause.field);
+    return new ApiError(e.cause.code, e.cause.message, e.cause.field, e.cause.line);
   }
   return new ApiError("internal", e instanceof Error ? e.message : String(e));
 }
@@ -66,6 +68,13 @@ export function createWailsApi(): Api {
           mounts: d.mounts ?? [],
         };
       },
+      config: (name) => call(MachineService.Config(name)),
+      yamlToSettings: (yaml) => call(MachineService.YAMLToSettings(yaml)),
+      settingsToYaml: (yaml, settings) => call(MachineService.SettingsToYAML(yaml, settings)),
+      saveConfig: (name, yaml) => call(MachineService.SaveConfig(name, yaml)),
+    },
+    identities: {
+      list: async () => (await call(IdentityService.List())) ?? [],
     },
     snapshots: {
       list: async (machine) => (await call(SnapshotService.List(machine))) ?? [],

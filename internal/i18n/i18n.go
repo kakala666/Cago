@@ -306,6 +306,10 @@ var catalog = map[string]message{
 		"存放位置在 %s；要换到别处，请搬迁存放位置，不要直接修改设置。",
 	},
 	"settings.choose-storage": {"Choose where to keep images and machine disks", "选择存放镜像和机器磁盘的位置"},
-	"error.invalid-config":    {"Invalid configuration: %s", "配置无效：%s"},
-	"error.generic":           {"Error: %s", "错误：%s"},
+	"error.machine-renamed": {
+		"This is the configuration of %s: its name cannot change here",
+		"这是 %s 的配置：不能在这里改名称",
+	},
+	"error.invalid-config": {"Invalid configuration: %s", "配置无效：%s"},
+	"error.generic":        {"Error: %s", "错误：%s"},
 }

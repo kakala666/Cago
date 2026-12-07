@@ -20,6 +20,7 @@ import {
   useSettings,
   type Settings,
 } from "../../lib/api";
+import { isWithin, toFormPath } from "../../lib/fieldPath";
 import { useTranslation } from "../../lib/i18n";
 import s from "./SettingsPage.module.css";
 
@@ -71,7 +72,9 @@ function ImageMirrors({ saved }: { saved: string[] }) {
   });
   const text = draft ?? savedText;
   const fieldError =
-    save.error instanceof ApiError && save.error.field?.startsWith("imageMirrors") === true
+    save.error instanceof ApiError &&
+    save.error.field !== undefined &&
+    isWithin(toFormPath(save.error.field), "imageMirrors")
       ? save.error.message
       : undefined;
 

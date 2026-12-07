@@ -3,12 +3,14 @@
 
 import * as AppService from "./appservice.js";
 import * as HostCheckService from "./hostcheckservice.js";
+import * as IdentityService from "./identityservice.js";
 import * as MachineService from "./machineservice.js";
 import * as SettingsService from "./settingsservice.js";
 import * as SnapshotService from "./snapshotservice.js";
 export {
     AppService,
     HostCheckService,
+    IdentityService,
     MachineService,
     SettingsService,
     SnapshotService
@@ -32,8 +34,11 @@ export type {
     Failure,
     HostCheck,
     HostFix,
+    IdentityRow,
+    MachineConfig,
     MachineDetail,
     MachineRow,
+    MachineSettings,
     MachineStateEvent,
     Mount,
     MountSync,
@@ -41,6 +46,7 @@ export type {
     PortChangedEvent,
     PortForward,
     ReloadEvent,
+    ResourceSettings,
     Resources,
     Settings,
     Snapshot,

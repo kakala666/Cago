@@ -29,8 +29,13 @@ export { Facts, type Fact, type FactsProps } from "./Facts/Facts";
 export { CellGroup, CellStack, Table, type TableColumn, type TableProps } from "./Table/Table";
 export { Tag, type TagProps } from "./Tag/Tag";
 export {
+  SelectField,
+  SwitchField,
   TextAreaField,
   TextField,
+  type SelectFieldProps,
+  type SelectOption,
+  type SwitchFieldProps,
   type TextAreaFieldProps,
   type TextFieldProps,
 } from "./Field/Field";
@@ -38,3 +43,7 @@ export { ConfirmDialog, Dialog, type ConfirmDialogProps, type DialogProps } from
 export { Dock, DockPanel, type DockPanelProps, type DockProps, type DockTab } from "./Dock/Dock";
 export { Terminal, type TerminalProps, type TerminalScreen } from "./Terminal/Terminal";
 export * from "./icons";
+export { Tabs, type Tab, type TabsProps } from "./Tabs/Tabs";
+export { ToastProvider, useToast, type ToastMessage } from "./Toast/Toast";
+export { EditBar, type EditBarProps } from "./EditBar/EditBar";
+export { YamlEditor, type YamlEditorProps } from "./YamlEditor/YamlEditor";
