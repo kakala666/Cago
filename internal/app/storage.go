@@ -45,11 +45,12 @@ func (s *Service) MoveStorage(ctx context.Context, dir string) error {
 	machines, _ := s.d.Store.ListMachines()
 	var running []string
 	for _, m := range machines {
-		status, err := s.d.Runtime.Status(ctx, m.Name)
+		status, err := s.status(ctx, m.Name)
 		if err != nil {
 			return err
 		}
-		if status == StatusRunning {
+		// One starting or stopping holds its disk as one running does.
+		if status == StatusRunning || status == StatusStarting || status == StatusStopping {
 			running = append(running, m.Name.String())
 		}
 	}

@@ -546,3 +546,24 @@ func TestMoveStorage_RefusesWhileMachinesRun(t *testing.T) {
 	assert.DeepEqual(t, running.Machines, []string{"work"})
 	assert.Equal(t, len(h.runtime.Moves()), 0)
 }
+
+// A Machine starting or stopping holds its disk as one running does.
+func TestMoveStorage_RefusesWhileMachinesStartOrStop(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	must(h.svc.CreateMachine(t.Context(), app.CreateMachineRequest{Name: "work"}))
+	to := filepath.Join(t.TempDir(), "CagoData")
+	var errs []error
+	h.runtime.Meanwhile(func() { errs = append(errs, h.svc.MoveStorage(t.Context(), to)) })
+
+	assert.NilError(t, h.svc.StartMachine(t.Context(), "work"))
+	assert.NilError(t, h.svc.StopMachine(t.Context(), "work"))
+
+	assert.Equal(t, len(errs), 2)
+	for i, want := range []app.Status{app.StatusStarting, app.StatusStopping} {
+		busy, ok := errors.AsType[*app.MachinesRunningError](errs[i])
+		assert.Assert(t, ok, "while %s: got %v", want, errs[i])
+		assert.DeepEqual(t, busy.Machines, []string{"work"})
+	}
+	assert.Equal(t, len(h.runtime.Moves()), 0)
+}

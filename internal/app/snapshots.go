@@ -123,7 +123,7 @@ func (s *Service) withStoppedSnapshot(ctx context.Context, machine, snapshot str
 		return err
 	}
 	defer s.configs.lock("snapshots/" + m.Name.String())()
-	status, err := s.d.Runtime.Status(ctx, m.Name)
+	status, err := s.status(ctx, m.Name)
 	if err != nil {
 		return err
 	}

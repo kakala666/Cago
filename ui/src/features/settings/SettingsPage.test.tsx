@@ -225,6 +225,22 @@ describe("the settings page", () => {
     expect(within(section).getByRole("button", { name: "Move…" })).toBeDisabled();
   });
 
+  it("counts machines starting or stopping among those to stop", async () => {
+    await renderApp("/settings", {
+      machines: [
+        ...stopped,
+        { name: "up", state: MachineState.MachineStarting, ports: 0 },
+        { name: "down", state: MachineState.MachineStopping, ports: 0 },
+      ],
+    });
+    await mirrorsField();
+    const section = storageSection();
+    expect(
+      await within(section).findByText("Stop these machines before moving: up, down"),
+    ).toBeInTheDocument();
+    expect(within(section).getByRole("button", { name: "Move…" })).toBeDisabled();
+  });
+
   it("saves nothing while cagod is of another version", async () => {
     const { user } = await renderApp("/settings", {
       machines: stopped,

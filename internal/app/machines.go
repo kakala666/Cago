@@ -344,12 +344,9 @@ func (s *Service) ListMachines(ctx context.Context) ([]MachineSummary, []domain.
 	machines, problems := s.d.Store.ListMachines()
 	list := make([]MachineSummary, 0, len(machines))
 	for _, m := range machines {
-		status, ok := s.busy.doing(m.Name)
-		if !ok {
-			var err error
-			if status, err = s.d.Runtime.Status(ctx, m.Name); err != nil {
-				return nil, nil, err
-			}
+		status, err := s.status(ctx, m.Name)
+		if err != nil {
+			return nil, nil, err
 		}
 		list = append(list, MachineSummary{Machine: m, Status: status, Usage: s.usage(ctx, m.Name, status)})
 	}

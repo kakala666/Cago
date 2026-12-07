@@ -201,6 +201,13 @@ function ImageMirrors({ saved, version }: { saved: string[]; version: string }) 
   );
 }
 
+/** The states in which a machine's disk is in use, so the storage cannot move. */
+const holdsDisk: ReadonlySet<MachineState> = new Set([
+  MachineState.MachineRunning,
+  MachineState.MachineStarting,
+  MachineState.MachineStopping,
+]);
+
 /**
  * Where the storage is, and moving it to a folder the user picks, once they
  * confirm what the move does.
@@ -211,8 +218,9 @@ function Storage({ dir }: { dir: string }) {
   const queryClient = useQueryClient();
   const machines = useMachines();
   const writesBlocked = useWritesBlocked();
+  // A machine starting or stopping holds its disk as one running does.
   const running = (machines.data ?? [])
-    .filter((m) => m.state === MachineState.MachineRunning)
+    .filter((m) => holdsDisk.has(m.state))
     .map((m) => m.name);
   // The folder moved to, once confirmed.
   const [target, setTarget] = useState<string | undefined>(undefined);
