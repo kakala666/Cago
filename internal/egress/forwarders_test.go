@@ -330,9 +330,8 @@ func TestTCPToAStalledMachineWaits(t *testing.T) {
 	for range conns {
 		c, err := dialFromGuest(t, g, "203.0.113.10:443")
 		assert.NilError(t, err)
-		defer c.Close()
 		host := <-d.far
-		defer host.Close()
+		t.Cleanup(func() { c.Close(); host.Close() })
 		guestEnds, hostEnds = append(guestEnds, c), append(hostEnds, host)
 	}
 
