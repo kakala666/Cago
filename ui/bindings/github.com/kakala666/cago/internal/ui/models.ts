@@ -479,6 +479,25 @@ export interface MountSyncEvent {
 }
 
 /**
+ * NewMachineConfig is a new Machine's configuration made from a Template,
+ * for the new-machine wizard to fill its form with.
+ */
+export interface NewMachineConfig {
+    /**
+     * YAML is the whole machine.yaml, naming the Machine, ready to create
+     * it from.
+     */
+    "yaml": string;
+    "settings": MachineSettings;
+
+    /**
+     * DroppedIdentity is the Identity the Template suggests, left out
+     * because there is none of that name here; "" when none was.
+     */
+    "droppedIdentity"?: string;
+}
+
+/**
  * Operation is what is done to a Machine that can fail on its way.
  */
 export enum Operation {
@@ -737,6 +756,68 @@ export enum SyncPhase {
      */
     SyncFailed = "failed",
 };
+
+/**
+ * TemplateConfig is a Template's whole configuration, as the template page
+ * shows it.
+ */
+export interface TemplateConfig {
+    "name": string;
+    "builtIn": boolean;
+
+    /**
+     * Description is in English, or the only text a user's file has;
+     * DescriptionZh is in Chinese, "" when there is none (then show
+     * Description).
+     */
+    "description": string;
+    "descriptionZh": string;
+
+    /**
+     * YAML is the Template's file as written: what it does not set is not
+     * in it.
+     */
+    "yaml": string;
+
+    /**
+     * SetFields are the fields the Template sets, as machine.yaml paths
+     * ("resources.cpus", "egress.mode", "tools"), sorted; the rest of
+     * Machine are the defaults.
+     */
+    "setFields": string[] | null;
+
+    /**
+     * Machine is the configuration a Machine made from it gets.
+     */
+    "machine": TemplateMachine;
+}
+
+/**
+ * TemplateMachine is the configuration of a Machine made from a Template,
+ * shaped as a Machine's details.
+ */
+export interface TemplateMachine {
+    /**
+     * Identity is the Identity the Template suggests, "" for none.
+     */
+    "identity"?: string;
+    "resources": Resources;
+    "image": ImageKind;
+    "egress": Egress;
+    "hostAccess": number[] | null;
+    "defaultTools": boolean;
+    "tools": ToolChoice[] | null;
+
+    /**
+     * Ports are the Port Forward rules, by port in the Machine.
+     */
+    "ports": PortForward[] | null;
+
+    /**
+     * Mounts are the Template's own, without the suggested Identity's.
+     */
+    "mounts": Mount[] | null;
+}
 
 /**
  * ToolChoice is a Tool the configuration asks for, with its version if it
