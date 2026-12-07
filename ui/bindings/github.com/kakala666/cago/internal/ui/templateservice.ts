@@ -32,9 +32,9 @@ export function List(): $CancellablePromise<$models.TemplateList> {
 /**
  * NewMachine returns the configuration of a new Machine named machine made
  * from the named Template, as creating it from the Template would make it;
- * template "" is a blank Machine, with the defaults. An Identity the Template suggests that this host does not have is left
- * out, and DroppedIdentity names it. An invalid name fails with field
- * "name".
+ * template "" is a blank Machine, with the defaults. An Identity the
+ * Template suggests that this host does not have is left out, and
+ * DroppedIdentity names it. An invalid name fails with field "name".
  */
 export function NewMachine(template: string, machine: string): $CancellablePromise<$models.NewMachineConfig> {
     return $Call.ByID(1270670005, template, machine);

@@ -155,9 +155,9 @@ func (s *TemplateService) Config(ctx context.Context, name string) (TemplateConf
 
 // NewMachine returns the configuration of a new Machine named machine made
 // from the named Template, as creating it from the Template would make it;
-// template "" is a blank Machine, with the defaults. An Identity the Template suggests that this host does not have is left
-// out, and DroppedIdentity names it. An invalid name fails with field
-// "name".
+// template "" is a blank Machine, with the defaults. An Identity the
+// Template suggests that this host does not have is left out, and
+// DroppedIdentity names it. An invalid name fails with field "name".
 func (s *TemplateService) NewMachine(ctx context.Context, template, machine string) (NewMachineConfig, error) {
 	name, err := domain.ParseMachineName(machine)
 	if err != nil {
