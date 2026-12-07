@@ -12,10 +12,19 @@ import (
 	"github.com/kakala666/cago/internal/domain"
 )
 
-// SecretScope says whether a Secret belongs to a Machine or an Identity.
+// SecretScope says whether a Secret belongs to a Machine, an Identity, or
+// a Machine's proxy.
 type SecretScope struct {
 	origin domain.SecretOrigin
 	owner  string
+}
+
+// ProxyScope addresses the password of a Machine's proxy, its one Secret
+// (domain.ProxyPasswordName). It lives only in the credential store:
+// cago-supervisor reads it there to reach the proxy, it is not declared in
+// the configuration, and it is never given to the Machine.
+func ProxyScope(machine string) SecretScope {
+	return SecretScope{origin: domain.FromProxy, owner: machine}
 }
 
 // MachineScope addresses the Secrets of a Machine.
@@ -37,7 +46,12 @@ type SecretList struct {
 
 // SetSecret stores a Secret value and declares the name in the Machine's or
 // Identity's configuration. A plain variable of the same name is a conflict.
+// A proxy's password is only stored, whatever name is given; it changes no
+// configuration, so the list is empty.
 func (s *Service) SetSecret(ctx context.Context, scope SecretScope, name, value string) (SecretList, error) {
+	if scope.origin == domain.FromProxy {
+		return SecretList{}, s.setProxyPassword(ctx, scope.owner, value)
+	}
 	if _, err := domain.ParseEnvName(name); err != nil {
 		return SecretList{}, err
 	}
@@ -53,8 +67,12 @@ func (s *Service) SetSecret(ctx context.Context, scope SecretScope, name, value 
 	})
 }
 
-// DeleteSecret removes a Secret from the configuration and the credential store.
+// DeleteSecret removes a Secret from the configuration and the credential
+// store; a proxy's password, from the credential store.
 func (s *Service) DeleteSecret(ctx context.Context, scope SecretScope, name string) (SecretList, error) {
+	if scope.origin == domain.FromProxy {
+		return SecretList{}, s.deleteProxyPassword(ctx, scope.owner)
+	}
 	var owner string
 	list, err := s.editLayer(scope, func(o string, l *domain.Layer) error {
 		i := slices.Index(l.Secrets, name)
@@ -81,10 +99,9 @@ func (e *NoProxyUserError) Error() string {
 	return fmt.Sprintf("machine %s has no proxy with a username", e.Machine)
 }
 
-// SetProxyPassword stores the password of the Machine's proxy. It lives only
-// in the credential store: cago-supervisor reads it there to reach the
-// proxy, and it is never given to the Machine.
-func (s *Service) SetProxyPassword(ctx context.Context, machine, password string) error {
+// setProxyPassword stores the password of the Machine's proxy, which needs
+// a username to go with it.
+func (s *Service) setProxyPassword(ctx context.Context, machine, password string) error {
 	m, err := s.load(machine)
 	if err != nil {
 		return err
@@ -95,8 +112,8 @@ func (s *Service) SetProxyPassword(ctx context.Context, machine, password string
 	return s.d.Secrets.SetSecret(ctx, domain.FromProxy, m.Name.String(), domain.ProxyPasswordName, password)
 }
 
-// DeleteProxyPassword removes the password of the Machine's proxy.
-func (s *Service) DeleteProxyPassword(ctx context.Context, machine string) error {
+// deleteProxyPassword removes the password of the Machine's proxy.
+func (s *Service) deleteProxyPassword(ctx context.Context, machine string) error {
 	m, err := s.load(machine)
 	if err != nil {
 		return err
@@ -114,8 +131,16 @@ type SecretState struct {
 // Identity have a value: those of names, or, if names is empty, every one
 // its configuration declares, in order. A name it does not declare has
 // none. It reads the configuration without its lock, so a status read
-// while a Secret is being set may be the one before.
+// while a Secret is being set may be the one before. A proxy has its
+// password alone, whatever names are given.
 func (s *Service) SecretStatus(ctx context.Context, scope SecretScope, names []string) ([]SecretState, error) {
+	if scope.origin == domain.FromProxy {
+		set, err := s.proxyPasswordSet(ctx, scope.owner)
+		if err != nil {
+			return nil, err
+		}
+		return []SecretState{{Name: domain.ProxyPasswordName, Set: set}}, nil
+	}
 	owner, declared, err := s.declaredSecrets(scope)
 	if err != nil {
 		return nil, err
@@ -136,9 +161,9 @@ func (s *Service) SecretStatus(ctx context.Context, scope SecretScope, names []s
 	return states, nil
 }
 
-// ProxyPasswordSet reports whether the password of the Machine's proxy has
+// proxyPasswordSet reports whether the password of the Machine's proxy has
 // a value.
-func (s *Service) ProxyPasswordSet(ctx context.Context, machine string) (bool, error) {
+func (s *Service) proxyPasswordSet(ctx context.Context, machine string) (bool, error) {
 	m, err := s.load(machine)
 	if err != nil {
 		return false, err
