@@ -37,6 +37,8 @@ export const queryKeys = {
   toolPlan: (defaultTools: boolean, tools: readonly ToolSettings[], language: string) =>
     ["toolPlan", defaultTools, tools, language] as const,
   localeChoices: ["localeChoices"] as const,
+  /** The UI's own preferences, from ui.yaml. */
+  uiPrefs: ["uiPrefs"] as const,
 };
 
 /** Changes the named Machine's details, once they have been read. */

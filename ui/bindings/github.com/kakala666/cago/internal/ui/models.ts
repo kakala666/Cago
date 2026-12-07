@@ -348,6 +348,45 @@ export interface InstalledTool {
 }
 
 /**
+ * Language is the UI's language and how it is decided.
+ */
+export interface Language {
+    /**
+     * Lang is the language the UI is in, "zh" or "en".
+     */
+    "lang": string;
+
+    /**
+     * Choice is the user's choice, which CAGO_LANG overrides.
+     */
+    "choice": LanguageChoice;
+
+    /**
+     * FromEnv is set when CAGO_LANG decides the language, so that it
+     * cannot be chosen in the UI.
+     */
+    "fromEnv": boolean;
+}
+
+/**
+ * LanguageChoice is the UI's language as the user chose it on the settings
+ * page.
+ */
+export enum LanguageChoice {
+    /**
+     * The Go zero value for the underlying type of the enum.
+     */
+    $zero = "",
+
+    /**
+     * The choices of language; LanguageSystem follows the system's.
+     */
+    LanguageSystem = "system",
+    LanguageChinese = "zh",
+    LanguageEnglish = "en",
+};
+
+/**
  * LocaleChoices are what the form offers for the language and time zone:
  * the common ones (others valid may be entered too), and the host's, which
  * a Machine that follows the host gets.
@@ -767,8 +806,9 @@ export interface PortForwardSettings {
 
 /**
  * ReloadEvent says what the frontend has read of cagod may be out of date:
- * events were lost, or may have been while there was no subscription. It
- * reads everything again.
+ * events were lost, or may have been while there was no subscription, or
+ * the language switched, which the messages it got were translated into.
+ * It reads everything again.
  */
 export interface ReloadEvent {
 }
@@ -1166,6 +1206,19 @@ export enum ToolSource {
      */
     ToolLocale = "locale",
 };
+
+/**
+ * UIPrefs are the UI's preferences the frontend reads.
+ */
+export interface UIPrefs {
+    "language": Language;
+
+    /**
+     * TerminalHeight is the terminals' panel's height in pixels, 0 if never
+     * changed.
+     */
+    "terminalHeight": number;
+}
 
 /**
  * VersionMismatch is a running cagod of another version than the UI, as

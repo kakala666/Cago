@@ -30,6 +30,7 @@ var services = []any{
 	&ui.SettingsService{},
 	&ui.SnapshotService{},
 	&ui.TemplateService{},
+	&ui.UIPrefsService{},
 }
 
 // TestServicesListed checks that services lists every service, so that the

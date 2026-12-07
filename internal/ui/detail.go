@@ -334,7 +334,7 @@ func (b *Backend) portForward(rules []domain.PortForward, p *cagov1.PortStatus) 
 		wanted = int(rules[i].Host.Number())
 	}
 	if e := p.GetError(); e != "" {
-		pf.Failure = b.p.T("error.generic", e)
+		pf.Failure = b.printer().T("error.generic", e)
 		return pf
 	}
 	pf.Host = p.GetHostAddress()

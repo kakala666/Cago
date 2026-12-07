@@ -13,6 +13,8 @@ export interface SegmentedProps<V extends string> {
   options: readonly SegmentedOption<V>[];
   value: V;
   onChange: (value: V) => void;
+  /** Shows the choice, which cannot be changed. */
+  disabled?: boolean;
 }
 
 /** A row of mutually exclusive choices, one always chosen, as a filter. */
@@ -21,11 +23,13 @@ export function Segmented<V extends string>({
   options,
   value,
   onChange,
+  disabled = false,
 }: SegmentedProps<V>) {
   return (
     <ToggleGroup
       className={s.group}
       aria-label={label}
+      disabled={disabled}
       value={[value]}
       onValueChange={(next) => {
         // Pressing the chosen option again would leave none chosen.

@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
@@ -51,11 +52,22 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 
+	// The UI's own preferences, in ui.yaml in the configuration directory;
+	// without one, they are not kept.
+	prefsPath := ""
+	if env, err := platform.CurrentEnv(); err == nil {
+		if dir, err := platform.ConfigDir(env); err == nil {
+			prefsPath = filepath.Join(dir, "ui.yaml")
+		}
+	}
+	prefs := ui.NewUIPrefsFile(prefsPath)
+
 	hostLanguage := ""
 	if h, err := platform.DetectHost(); err == nil {
 		hostLanguage = h.Language().String()
 	}
-	p := i18n.New(i18n.Detect(os.Getenv, hostLanguage))
+	langs := ui.LangSources{Env: os.Getenv("CAGO_LANG"), Host: hostLanguage}
+	p := i18n.New(langs.Resolve(prefs.Language()))
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -67,6 +79,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 
 	watched := make(chan struct{})
 	folders := &folderPicker{}
+	events := &emitter{}
 	app := application.New(application.Options{
 		Name: "Cago",
 		Services: []application.Service{
@@ -77,6 +90,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 			application.NewService(ui.NewSettingsService(backend, folders)),
 			application.NewService(ui.NewSnapshotService(backend)),
 			application.NewService(ui.NewTemplateService(backend)),
+			application.NewService(ui.NewUIPrefsService(backend, prefs, langs, events)),
 		},
 		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(assets)},
 		OnShutdown: func() {
@@ -85,17 +99,18 @@ func run(args []string, stdout, stderr io.Writer) int {
 			backend.Close()
 		},
 	})
+	events.events = app.Event
 	// cagod's events reach the frontend for as long as the UI runs.
 	go func() {
 		defer close(watched)
-		backend.Watch(ctx, emitter{app.Event})
+		backend.Watch(ctx, events)
 	}()
 	folders.app = app
 	// Each terminal session is a stream connection of its own;
 	// *application.StreamConn is a ui.Conn.
 	terminals := ui.NewTerminals(backend)
 	app.HandleStream(ui.TerminalStream, func(c *application.StreamConn) { terminals.Serve(c) })
-	app.Window.NewWithOptions(application.WebviewWindowOptions{
+	openWindow(app, prefs, application.WebviewWindowOptions{
 		Name:      "main",
 		Title:     "Cago",
 		Width:     1280,

@@ -58,7 +58,7 @@ func NewAppService(b *Backend, version string) *AppService {
 
 // Info returns the UI's language and version.
 func (s *AppService) Info() AppInfo {
-	return AppInfo{Lang: string(s.b.p.Lang()), Version: s.version}
+	return AppInfo{Lang: string(s.b.printer().Lang()), Version: s.version}
 }
 
 // Cagod waits until connecting to cagod has ended, starting it if needed,

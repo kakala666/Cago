@@ -71,9 +71,9 @@ func (s *HostCheckService) Check(ctx context.Context) ([]HostCheck, error) {
 		}
 		checks = append(checks, HostCheck{
 			Name:    check.GetName(),
-			Title:   reason.CheckName(s.b.p, check.GetName()),
+			Title:   reason.CheckName(s.b.printer(), check.GetName()),
 			Status:  hostCheckStatus(check.GetStatus()),
-			Message: reason.CheckMessage(s.b.p, check),
+			Message: reason.CheckMessage(s.b.printer(), check),
 			Fixes:   fixes,
 		})
 	}

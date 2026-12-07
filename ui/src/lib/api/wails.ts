@@ -11,6 +11,7 @@ import {
   MachineService,
   SettingsService,
   SnapshotService,
+  UIPrefsService,
   type IdentitySettings as GoIdentitySettings,
   type MachineSettings as GoMachineSettings,
   type SecretChange as GoSecretChange,
@@ -173,6 +174,11 @@ export function createWailsApi(): Api {
         call(SettingsService.SetImageMirrors(mirrors, version)),
       chooseStorageDir: () => call(SettingsService.ChooseStorageDir()),
       moveStorage: async (dir) => withMirrors(await call(SettingsService.MoveStorage(dir))),
+    },
+    prefs: {
+      get: () => call(UIPrefsService.Get()),
+      setLanguage: (choice) => call(UIPrefsService.SetLanguage(choice)),
+      setTerminalHeight: (height) => call(UIPrefsService.SetTerminalHeight(height)),
     },
   };
 }

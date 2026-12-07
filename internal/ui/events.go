@@ -119,8 +119,9 @@ type CagodConnectionEvent struct {
 }
 
 // ReloadEvent says what the frontend has read of cagod may be out of date:
-// events were lost, or may have been while there was no subscription. It
-// reads everything again.
+// events were lost, or may have been while there was no subscription, or
+// the language switched, which the messages it got were translated into.
+// It reads everything again.
 type ReloadEvent struct{}
 
 func (MachineStateEvent) EventName() string    { return EventMachineState }
@@ -287,7 +288,7 @@ func (b *Backend) relay(ctx context.Context, c cagov1.CagoServiceClient, stream 
 		}
 		out := MachineStateEvent{Machine: machine, State: eventState(st.GetState())}
 		if msg := st.GetError(); msg != "" {
-			out.Failure = &Failure{Operation: ops[machine], Stage: stages[machine], Message: b.p.T("error.generic", msg)}
+			out.Failure = &Failure{Operation: ops[machine], Stage: stages[machine], Message: b.printer().T("error.generic", msg)}
 		}
 		delete(stages, machine)
 		switch out.State {
