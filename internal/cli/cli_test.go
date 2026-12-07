@@ -322,6 +322,42 @@ func TestIdentityList_ShowsTheDescription(t *testing.T) {
 	assert.DeepEqual(t, strings.Fields(header), []string{"名称", "说明", "机密", "挂载"})
 }
 
+func TestTables_AlignChineseByDisplayWidth(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	assert.Equal(t, r.run(t, "", i18n.English, "identity", "create", "work").code, 0)
+	assert.Equal(t, r.run(t, "", i18n.English, "identity", "create", "home").code, 0)
+	_, err := r.client.ApplyIdentityConfig(t.Context(), &cagov1.ApplyIdentityConfigRequest{
+		Yaml: "apiVersion: cago/v1\nkind: Identity\nname: work\ndescription: 公司账号\nsecrets: [GH_TOKEN]\n",
+	})
+	assert.NilError(t, err)
+
+	res := r.run(t, "", i18n.Chinese, "identity", "ls")
+	assert.Equal(t, res.code, 0, res.stderr)
+	assert.Equal(t, res.stdout, ""+
+		"名称  说明      机密      挂载\n"+
+		"home  -         -         0\n"+
+		"work  公司账号  GH_TOKEN  0\n")
+
+	res = r.run(t, "", i18n.English, "identity", "ls")
+	assert.Equal(t, res.code, 0, res.stderr)
+	assert.Equal(t, res.stdout, ""+
+		"NAME  DESCRIPTION  SECRETS   MOUNTS\n"+
+		"home  -            -         0\n"+
+		"work  公司账号     GH_TOKEN  0\n")
+
+	_, err = r.client.ApplyIdentityConfig(t.Context(), &cagov1.ApplyIdentityConfigRequest{
+		Yaml: "apiVersion: cago/v1\nkind: Identity\nname: work\ndescription: 公司 Company 账号\nsecrets: [GH_TOKEN]\n",
+	})
+	assert.NilError(t, err)
+	res = r.run(t, "", i18n.Chinese, "identity", "ls")
+	assert.Equal(t, res.code, 0, res.stderr)
+	assert.Equal(t, res.stdout, ""+
+		"名称  说明               机密      挂载\n"+
+		"home  -                  -         0\n"+
+		"work  公司 Company 账号  GH_TOKEN  0\n")
+}
+
 func TestSecretValueComesFromStdinOnly(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
