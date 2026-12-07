@@ -279,6 +279,18 @@ func TestStorageMove(t *testing.T) {
 		inside+" is inside the storage's folder "+big+": choose a folder outside it."), res.stderr)
 	res = r.run(t, "", i18n.Chinese, "storage", "move", inside)
 	assert.Assert(t, strings.Contains(res.stderr, inside+" 在存放位置的文件夹 "+big+" 里面：请选择它外面的文件夹。"), res.stderr)
+
+	// A folder already holding a storage's lima or images: said as the
+	// UI's check before the move says it.
+	taken := t.TempDir()
+	occupied, err := domain.ParseHostPath(filepath.Join(taken, "images"))
+	assert.NilError(t, err)
+	r.runtime.FailMoveStorage(&domain.StorageMoveError{Reason: domain.StorageMoveOccupied, Occupied: occupied})
+	res = r.run(t, "", i18n.Chinese, "storage", "move", taken)
+	assert.Equal(t, res.code, 1)
+	assert.Equal(t, res.stderr, filepath.Join(taken, "images")+" 已经存在：请选择不含 lima 和 images 的文件夹。\n")
+	res = r.run(t, "", i18n.English, "storage", "move", taken)
+	assert.Equal(t, res.stderr, filepath.Join(taken, "images")+" already exists: choose a folder without lima or images in it.\n")
 }
 
 func TestMountSync(t *testing.T) {

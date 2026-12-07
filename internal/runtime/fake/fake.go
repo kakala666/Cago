@@ -26,6 +26,7 @@ type Runtime struct {
 	syncs     map[domain.MachineName][]app.MountSyncStatus
 	kept      []string
 	moves     [][2]string
+	moveErr   error
 	startErr  error
 	progress  []app.StartProgress
 	meanwhile func()
@@ -78,12 +79,22 @@ func (r *Runtime) PruneImages(_ context.Context, keep []string) error {
 	return nil
 }
 
-// MoveStorage records the move.
+// MoveStorage records the move, or fails as FailMoveStorage says.
 func (r *Runtime) MoveStorage(_ context.Context, from, to string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.moveErr != nil {
+		return r.moveErr
+	}
 	r.moves = append(r.moves, [2]string{from, to})
 	return nil
+}
+
+// FailMoveStorage makes MoveStorage fail with err; nil undoes it.
+func (r *Runtime) FailMoveStorage(err error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.moveErr = err
 }
 
 // SetUsage makes Usage report u for the named Machine, as it is: Started

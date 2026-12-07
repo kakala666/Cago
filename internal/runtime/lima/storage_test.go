@@ -68,7 +68,10 @@ func TestMoveStorage(t *testing.T) {
 	taken := t.TempDir()
 	writeFile(t, filepath.Join(taken, "lima", "other"), "someone's")
 	writeFile(t, filepath.Join(to, "lima", "work", "disk"), "disk data")
-	assert.ErrorContains(t, moveStorage(to, taken), "already")
+	var moveErr *domain.StorageMoveError
+	assert.Assert(t, errors.As(moveStorage(to, taken), &moveErr))
+	assert.Equal(t, moveErr.Reason, domain.StorageMoveOccupied)
+	assert.Equal(t, moveErr.Occupied.String(), filepath.Join(taken, "lima"))
 	assert.Equal(t, readFile(t, filepath.Join(to, "lima", "work", "disk")), "disk data", "nothing moved")
 }
 

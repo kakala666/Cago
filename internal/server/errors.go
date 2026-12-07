@@ -176,9 +176,11 @@ func classify(err error) classified {
 			"identity": identityInUse.Identity, "machines": strings.Join(identityInUse.Machines, ","),
 		}}
 	case errors.As(err, &storageMove):
-		return invalid(string(storageMove.Reason), map[string]string{
-			"storage": storageMove.Storage.String(), "target": storageMove.Target.String(),
-		})
+		metadata := map[string]string{"storage": storageMove.Storage.String(), "target": storageMove.Target.String()}
+		if storageMove.Reason == domain.StorageMoveOccupied {
+			metadata["occupied"] = storageMove.Occupied.String()
+		}
+		return invalid(string(storageMove.Reason), metadata)
 	case errors.As(err, &storageChange):
 		return invalid("storage-change", map[string]string{
 			"field": "storage", "storage": storageChange.Storage.String(), "asked": storageChange.Asked.String(),
