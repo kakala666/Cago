@@ -1,7 +1,9 @@
 apiVersion: cago/v1
 kind: Tool
 name: git
-description: Git
+description:
+  en: "Git, the version control system"
+  zh: "Git 版本控制"
 default: true
 asRoot: true
 needsNetwork: true

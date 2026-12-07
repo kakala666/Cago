@@ -51,6 +51,7 @@ const (
 	CagoService_DeleteMachine_FullMethodName       = "/cago.v1.CagoService/DeleteMachine"
 	CagoService_GetMachineConfig_FullMethodName    = "/cago.v1.CagoService/GetMachineConfig"
 	CagoService_ApplyMachineConfig_FullMethodName  = "/cago.v1.CagoService/ApplyMachineConfig"
+	CagoService_GetMachineTools_FullMethodName     = "/cago.v1.CagoService/GetMachineTools"
 	CagoService_Exec_FullMethodName                = "/cago.v1.CagoService/Exec"
 	CagoService_ListSnapshots_FullMethodName       = "/cago.v1.CagoService/ListSnapshots"
 	CagoService_CreateSnapshot_FullMethodName      = "/cago.v1.CagoService/CreateSnapshot"
@@ -89,6 +90,11 @@ type CagoServiceClient interface {
 	DeleteMachine(ctx context.Context, in *DeleteMachineRequest, opts ...grpc.CallOption) (*DeleteMachineResponse, error)
 	GetMachineConfig(ctx context.Context, in *GetMachineConfigRequest, opts ...grpc.CallOption) (*GetMachineConfigResponse, error)
 	ApplyMachineConfig(ctx context.Context, in *ApplyMachineConfigRequest, opts ...grpc.CallOption) (*ApplyMachineConfigResponse, error)
+	// GetMachineTools lists the Tools a Machine gets when it next starts, as
+	// resolved then: a language that follows the host is the host's. It fails,
+	// with a reason, when they cannot be resolved (e.g. a selected Tool is no
+	// longer defined).
+	GetMachineTools(ctx context.Context, in *GetMachineToolsRequest, opts ...grpc.CallOption) (*GetMachineToolsResponse, error)
 	// Exec runs a command (or a login shell) in a Machine, starting it if
 	// needed. The first request must carry `start`.
 	Exec(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[ExecRequest, ExecResponse], error)
@@ -220,6 +226,16 @@ func (c *cagoServiceClient) ApplyMachineConfig(ctx context.Context, in *ApplyMac
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ApplyMachineConfigResponse)
 	err := c.cc.Invoke(ctx, CagoService_ApplyMachineConfig_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *cagoServiceClient) GetMachineTools(ctx context.Context, in *GetMachineToolsRequest, opts ...grpc.CallOption) (*GetMachineToolsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetMachineToolsResponse)
+	err := c.cc.Invoke(ctx, CagoService_GetMachineTools_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -454,6 +470,11 @@ type CagoServiceServer interface {
 	DeleteMachine(context.Context, *DeleteMachineRequest) (*DeleteMachineResponse, error)
 	GetMachineConfig(context.Context, *GetMachineConfigRequest) (*GetMachineConfigResponse, error)
 	ApplyMachineConfig(context.Context, *ApplyMachineConfigRequest) (*ApplyMachineConfigResponse, error)
+	// GetMachineTools lists the Tools a Machine gets when it next starts, as
+	// resolved then: a language that follows the host is the host's. It fails,
+	// with a reason, when they cannot be resolved (e.g. a selected Tool is no
+	// longer defined).
+	GetMachineTools(context.Context, *GetMachineToolsRequest) (*GetMachineToolsResponse, error)
 	// Exec runs a command (or a login shell) in a Machine, starting it if
 	// needed. The first request must carry `start`.
 	Exec(grpc.BidiStreamingServer[ExecRequest, ExecResponse]) error
@@ -527,6 +548,9 @@ func (UnimplementedCagoServiceServer) GetMachineConfig(context.Context, *GetMach
 }
 func (UnimplementedCagoServiceServer) ApplyMachineConfig(context.Context, *ApplyMachineConfigRequest) (*ApplyMachineConfigResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ApplyMachineConfig not implemented")
+}
+func (UnimplementedCagoServiceServer) GetMachineTools(context.Context, *GetMachineToolsRequest) (*GetMachineToolsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetMachineTools not implemented")
 }
 func (UnimplementedCagoServiceServer) Exec(grpc.BidiStreamingServer[ExecRequest, ExecResponse]) error {
 	return status.Error(codes.Unimplemented, "method Exec not implemented")
@@ -767,6 +791,24 @@ func _CagoService_ApplyMachineConfig_Handler(srv interface{}, ctx context.Contex
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(CagoServiceServer).ApplyMachineConfig(ctx, req.(*ApplyMachineConfigRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _CagoService_GetMachineTools_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetMachineToolsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CagoServiceServer).GetMachineTools(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CagoService_GetMachineTools_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CagoServiceServer).GetMachineTools(ctx, req.(*GetMachineToolsRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1155,6 +1197,10 @@ var CagoService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ApplyMachineConfig",
 			Handler:    _CagoService_ApplyMachineConfig_Handler,
+		},
+		{
+			MethodName: "GetMachineTools",
+			Handler:    _CagoService_GetMachineTools_Handler,
 		},
 		{
 			MethodName: "ListSnapshots",

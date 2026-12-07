@@ -1,7 +1,9 @@
 apiVersion: cago/v1
 kind: Tool
 name: cjk-fonts
-description: Chinese, Japanese and Korean fonts
+description:
+  en: "Chinese, Japanese and Korean fonts"
+  zh: "中文、日文和韩文字体"
 default: true
 asRoot: true
 needsNetwork: true

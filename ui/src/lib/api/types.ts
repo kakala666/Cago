@@ -12,6 +12,7 @@ import type {
   HostFix,
   IdentityEvent,
   IdentityRow,
+  InstalledTool as GoInstalledTool,
   MachineConfig,
   MachineConfigEvent,
   MachineSettings,
@@ -46,6 +47,7 @@ export {
   MachineState,
   StartStage,
   SyncPhase,
+  ToolSource,
 } from "../../../bindings/github.com/kakala666/cago/internal/ui/models";
 export type {
   AppInfo,
@@ -90,10 +92,19 @@ export type Settings = Omit<GoSettings, "imageMirrors"> & { imageMirrors: string
 /** One Host Check, as `cago doctor` shows it; the Go side never sends null fixes. */
 export type HostCheck = Omit<GoHostCheck, "fixes"> & { fixes: HostFix[] };
 
+/** A Tool a Machine gets, and why; the Go side never sends null sources. */
+export type InstalledTool = Omit<GoInstalledTool, "sources"> & {
+  sources: GoInstalledTool["source"][];
+};
+
 /** A Machine's details; the Go side never sends null lists. */
-export type MachineDetail = Omit<GoMachineDetail, "hostAccess" | "tools" | "ports" | "mounts"> & {
+export type MachineDetail = Omit<
+  GoMachineDetail,
+  "hostAccess" | "tools" | "installedTools" | "ports" | "mounts"
+> & {
   hostAccess: number[];
   tools: ToolChoice[];
+  installedTools: InstalledTool[];
   ports: PortForward[];
   mounts: Mount[];
 };

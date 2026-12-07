@@ -41,12 +41,15 @@ func (n ToolName) String() string { return n.value }
 // already has the Tool at that version.
 type ToolDefinition struct {
 	Name        ToolName
-	Description string
+	Description Description
 	// Versions to choose from, the default first; none for a Tool without
 	// versions.
 	Versions []string
-	// Default Tools are installed unless a Machine opts out, and come
-	// preinstalled, at their default version, in the Golden Image.
+	// BuiltIn is set for a definition that ships with Cago, not one the user
+	// defines or replaces; MergeToolCatalogs sets it.
+	BuiltIn bool
+	// Default Tools are installed unless a Machine opts out. The built-in
+	// ones come preinstalled, at their default version, in the Golden Image.
 	Default      bool
 	AsRoot       bool
 	NeedsNetwork bool // its script downloads what the image lacks
@@ -63,6 +66,13 @@ func (d ToolDefinition) DefaultVersion() string {
 		return ""
 	}
 	return d.Versions[0]
+}
+
+// Preinstalled reports whether the Golden Image holds the Tool at the
+// version: a built-in default Tool at its default version, since the image is
+// built from the built-in definitions (ADR-0014).
+func (d ToolDefinition) Preinstalled(version string) bool {
+	return d.BuiltIn && d.Default && version == d.DefaultVersion()
 }
 
 // ToolDefinitionError reports an invalid Tool definition.
@@ -99,10 +109,11 @@ func (d ToolDefinition) Validate() error {
 
 // MergeToolCatalogs combines the built-in Tool definitions with the user's.
 // A user definition replaces the built-in one of the same name. The result is
-// sorted by name. Each list must be valid and free of duplicate names.
+// sorted by name, its built-in definitions marked BuiltIn. Each list must be
+// valid and free of duplicate names.
 func MergeToolCatalogs(builtin, user []ToolDefinition) ([]ToolDefinition, error) {
 	byName := map[string]ToolDefinition{}
-	for _, list := range [][]ToolDefinition{builtin, user} {
+	for i, list := range [][]ToolDefinition{builtin, user} {
 		seen := map[string]bool{}
 		for _, d := range list {
 			if err := d.Validate(); err != nil {
@@ -112,6 +123,7 @@ func MergeToolCatalogs(builtin, user []ToolDefinition) ([]ToolDefinition, error)
 				return nil, &ToolDefinitionError{Tool: d.Name.value, Problem: "defined more than once"}
 			}
 			seen[d.Name.value] = true
+			d.BuiltIn = i == 0
 			byName[d.Name.value] = d
 		}
 	}
@@ -175,11 +187,41 @@ type ToolSelection struct {
 	Update  bool // update it at every start; off by default
 }
 
+// ToolSource is why a Machine gets a Tool.
+type ToolSource string
+
+// The reasons for a Tool, in the order they are listed.
+const (
+	ToolSelected   ToolSource = "selected"   // the Machine selects it
+	ToolDefault    ToolSource = "default"    // a default Tool, not opted out of
+	ToolDependency ToolSource = "dependency" // another Tool requires it
+	ToolLocale     ToolSource = "locale"     // the language needs it (ADR-0015)
+)
+
+var toolSourceOrder = []ToolSource{ToolSelected, ToolDefault, ToolDependency, ToolLocale}
+
 // ResolvedTool is a Tool to install at a version.
 type ResolvedTool struct {
 	Definition ToolDefinition
 	Version    string
 	Update     bool // run its update at every start
+	// Sources are all the reasons for it, in the order of toolSourceOrder:
+	// the first is the main one.
+	Sources []ToolSource
+}
+
+// Preinstalled reports whether the Golden Image holds the Tool at its
+// version.
+func (r ResolvedTool) Preinstalled() bool { return r.Definition.Preinstalled(r.Version) }
+
+func (r *ResolvedTool) addSource(s ToolSource) {
+	if slices.Contains(r.Sources, s) {
+		return
+	}
+	r.Sources = append(r.Sources, s)
+	slices.SortFunc(r.Sources, func(a, b ToolSource) int {
+		return cmp.Compare(slices.Index(toolSourceOrder, a), slices.Index(toolSourceOrder, b))
+	})
 }
 
 // Script is the Tool's script with its version: the Provision Script a
@@ -234,17 +276,32 @@ func (e *ToolVersionError) Error() string {
 // ResolveTools returns the Tools a Machine gets: the default ones (unless
 // withDefaults is off) in catalog order, then the selected ones, each preceded
 // by the Tools it requires. A Tool is installed at the version selected for
-// it, or else at its default one.
+// it, or else at its default one. Each says why it is installed.
 func ResolveTools(selected []ToolSelection, withDefaults bool, catalog []ToolDefinition) ([]ResolvedTool, error) {
+	return resolveTools(selected, withDefaults, nil, catalog)
+}
+
+// ResolveMachineTools returns the Tools the Machine gets (see ResolveTools),
+// with those its language needs last. A language that follows the host must
+// be resolved to the host's first: as it is, it needs none.
+func ResolveMachineTools(m Machine, catalog []ToolDefinition) ([]ResolvedTool, error) {
+	return resolveTools(m.Tools, m.DefaultTools, localeTools(m.Locale.Language), catalog)
+}
+
+func resolveTools(selected []ToolSelection, withDefaults bool, locale []ToolName, catalog []ToolDefinition) ([]ResolvedTool, error) {
 	byName := map[string]ToolDefinition{}
 	for _, d := range catalog {
 		byName[d.Name.value] = d
 	}
-	var wanted []string
+	type want struct {
+		name   string
+		source ToolSource
+	}
+	var wanted []want
 	if withDefaults {
 		for _, d := range catalog {
 			if d.Default {
-				wanted = append(wanted, d.Name.value)
+				wanted = append(wanted, want{d.Name.value, ToolDefault})
 			}
 		}
 	}
@@ -260,32 +317,39 @@ func ResolveTools(selected []ToolSelection, withDefaults bool, catalog []ToolDef
 			return nil, &ToolUpdateError{Tool: d.Name.value}
 		}
 		chosen[sel.Name.value] = sel
-		wanted = append(wanted, sel.Name.value)
+		wanted = append(wanted, want{sel.Name.value, ToolSelected})
+	}
+	for _, name := range locale {
+		wanted = append(wanted, want{name.value, ToolLocale})
 	}
 
 	var tools []ResolvedTool
-	added := map[string]bool{}
-	var add func(name string) error
-	add = func(name string) error {
-		if added[name] {
-			return nil
+	index := map[string]int{} // where a Tool is in tools, -1 while adding it
+	var add func(name string, source ToolSource) error
+	add = func(name string, source ToolSource) error {
+		if i, ok := index[name]; ok {
+			if i >= 0 {
+				tools[i].addSource(source)
+			}
+			return nil // -1 also ends a loop in a catalog not checked by MergeToolCatalogs
 		}
-		added[name] = true // also ends a loop in a catalog not checked by MergeToolCatalogs
+		index[name] = -1
 		d, ok := byName[name]
 		if !ok {
 			return &UnknownToolError{Name: name}
 		}
 		for _, req := range d.Requires {
-			if err := add(req.value); err != nil {
+			if err := add(req.value, ToolDependency); err != nil {
 				return err
 			}
 		}
 		version := cmp.Or(chosen[name].Version, d.DefaultVersion())
-		tools = append(tools, ResolvedTool{Definition: d, Version: version, Update: chosen[name].Update})
+		index[name] = len(tools)
+		tools = append(tools, ResolvedTool{Definition: d, Version: version, Update: chosen[name].Update, Sources: []ToolSource{source}})
 		return nil
 	}
-	for _, name := range wanted {
-		if err := add(name); err != nil {
+	for _, w := range wanted {
+		if err := add(w.name, w.source); err != nil {
 			return nil, err
 		}
 	}
@@ -316,10 +380,9 @@ func ParseImageKind(s string) (ImageKind, error) {
 func ToolsToDownload(tools []ResolvedTool, image ImageKind) []string {
 	var out []string
 	for _, r := range tools {
-		d := r.Definition
-		preinstalled := image == GoldenImage && d.Default && r.Version == d.DefaultVersion()
-		if r.Update || d.NeedsNetwork && !preinstalled {
-			out = append(out, d.Name.value)
+		preinstalled := image == GoldenImage && r.Preinstalled()
+		if r.Update || r.Definition.NeedsNetwork && !preinstalled {
+			out = append(out, r.Definition.Name.value)
 		}
 	}
 	return out

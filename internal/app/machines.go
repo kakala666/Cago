@@ -402,9 +402,7 @@ func (s *Service) resolve(m domain.Machine) (domain.Combined, []domain.ResolvedT
 // Locale, the image and the Secret values.
 func (s *Service) spec(ctx context.Context, m domain.Machine) (MachineSpec, error) {
 	// Resolved first: the language selects Tools.
-	if m.Locale.Language.FollowsHost() {
-		m.Locale.Language = s.d.Host.Language()
-	}
+	m = s.withHostLanguage(m)
 	if m.Locale.Timezone.FollowsHost() {
 		m.Locale.Timezone = s.d.Host.Timezone()
 	}
@@ -454,6 +452,15 @@ func (s *Service) spec(ctx context.Context, m domain.Machine) (MachineSpec, erro
 	}, nil
 }
 
+// withHostLanguage replaces a language that follows the host by the host's,
+// which selects the Tools it needs.
+func (s *Service) withHostLanguage(m domain.Machine) domain.Machine {
+	if m.Locale.Language.FollowsHost() {
+		m.Locale.Language = s.d.Host.Language()
+	}
+	return m
+}
+
 // tools resolves the Machine's Tools in the built-in catalog merged with the
 // user's.
 func (s *Service) tools(m domain.Machine) ([]domain.ResolvedTool, error) {
@@ -466,7 +473,7 @@ func (s *Service) tools(m domain.Machine) ([]domain.ResolvedTool, error) {
 	if err != nil {
 		return nil, err
 	}
-	return domain.ResolveTools(domain.WithLocaleTools(m.Tools, m.Locale.Language), m.DefaultTools, catalog)
+	return domain.ResolveMachineTools(m, catalog)
 }
 
 // OfflineToolsError reports an Offline Machine whose Tools its image lacks:

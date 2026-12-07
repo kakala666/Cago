@@ -1,7 +1,9 @@
 apiVersion: cago/v1
 kind: Tool
 name: pi
-description: Pi coding agent, installed with npm into ~
+description:
+  en: "Pi coding agent, installed with npm into ~"
+  zh: "Pi 编程助手，用 npm 装在 ~ 下"
 needsNetwork: true
 requires: [node]
 script: |

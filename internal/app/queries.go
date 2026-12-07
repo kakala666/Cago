@@ -20,6 +20,17 @@ func (s *Service) GetMachine(_ context.Context, name string) (domain.Machine, st
 	return s.d.Store.LoadMachineVersion(n)
 }
 
+// MachineTools returns the Tools the named Machine gets when it next starts,
+// each with why: resolved as at start, its language following the host
+// replaced by the host's.
+func (s *Service) MachineTools(_ context.Context, name string) ([]domain.ResolvedTool, error) {
+	m, err := s.load(name)
+	if err != nil {
+		return nil, err
+	}
+	return s.tools(s.withHostLanguage(m))
+}
+
 // ReplaceMachine replaces a Machine's whole configuration (e.g. after `cago
 // edit`), with the same checks as UpdateMachine, and returns its new
 // version. A caller that read the configuration at version fails with
@@ -126,8 +137,7 @@ func (s *Service) ListTools(_ context.Context) ([]ToolSummary, []domain.LoadProb
 	}
 	list := make([]ToolSummary, 0, len(catalog))
 	for _, d := range catalog {
-		isUser := slices.ContainsFunc(user, func(u domain.ToolDefinition) bool { return u.Name == d.Name })
-		list = append(list, ToolSummary{Definition: d, BuiltIn: !isUser})
+		list = append(list, ToolSummary{Definition: d, BuiltIn: d.BuiltIn})
 	}
 	return list, problems, nil
 }

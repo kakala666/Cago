@@ -33,6 +33,13 @@ type MachineDetail struct {
 	// DefaultTools is whether the default Tools are installed, besides Tools.
 	DefaultTools bool         `json:"defaultTools"`
 	Tools        []ToolChoice `json:"tools"`
+	// InstalledTools are the Tools it gets when it next starts, in the
+	// order they are installed: the selected ones, the default ones, those
+	// they require and those its language needs.
+	InstalledTools []InstalledTool `json:"installedTools"`
+	// ToolsError is why InstalledTools could not be worked out, e.g. a
+	// selected Tool no longer defined; the rest of the details stand.
+	ToolsError *Error `json:"toolsError,omitempty"`
 
 	// Ports are the Port Forwards by port in the Machine: those it has
 	// while it runs, and the rules of the configuration, listening or not.
@@ -79,6 +86,28 @@ type Egress struct {
 type ToolChoice struct {
 	Name    string `json:"name"`
 	Version string `json:"version,omitempty"`
+}
+
+// ToolSource is why a Machine gets a Tool.
+type ToolSource string
+
+// The reasons for a Tool, the main one first when there are several.
+const (
+	ToolSelected   ToolSource = "selected"
+	ToolDefault    ToolSource = "default"
+	ToolDependency ToolSource = "dependency" // another Tool requires it
+	ToolLocale     ToolSource = "locale"     // the Machine's language needs it
+)
+
+var toolSourceOrder = []ToolSource{ToolSelected, ToolDefault, ToolDependency, ToolLocale}
+
+// InstalledTool is a Tool a Machine gets, and why.
+type InstalledTool struct {
+	Name    string `json:"name"`
+	Version string `json:"version,omitempty"`
+	// Source is the main reason, the first of Sources.
+	Source  ToolSource   `json:"source"`
+	Sources []ToolSource `json:"sources"`
 }
 
 // PortForward is one Port Forward as the UI shows it.
@@ -143,6 +172,39 @@ type MountSync struct {
 	Message string `json:"message,omitempty"`
 }
 
+// installedTools asks cagod for the Tools the Machine gets; an error is
+// returned for the details to show, not to fail them.
+func (s *MachineService) installedTools(ctx context.Context, c cagov1.CagoServiceClient, name string) ([]InstalledTool, *Error) {
+	resp, err := c.GetMachineTools(ctx, &cagov1.GetMachineToolsRequest{Name: name})
+	if err != nil {
+		return []InstalledTool{}, s.b.uiErrorAbout(err, name)
+	}
+	tools := make([]InstalledTool, 0, len(resp.GetTools()))
+	for _, t := range resp.GetTools() {
+		tool := InstalledTool{Name: t.GetName(), Version: t.GetVersion(), Sources: []ToolSource{}}
+		for _, src := range t.GetSources() {
+			if source, ok := toolSources[src]; ok && !slices.Contains(tool.Sources, source) {
+				tool.Sources = append(tool.Sources, source)
+			}
+		}
+		slices.SortFunc(tool.Sources, func(a, b ToolSource) int {
+			return cmp.Compare(slices.Index(toolSourceOrder, a), slices.Index(toolSourceOrder, b))
+		})
+		if len(tool.Sources) > 0 {
+			tool.Source = tool.Sources[0]
+		}
+		tools = append(tools, tool)
+	}
+	return tools, nil
+}
+
+var toolSources = map[cagov1.ToolSource]ToolSource{
+	cagov1.ToolSource_TOOL_SOURCE_SELECTED:   ToolSelected,
+	cagov1.ToolSource_TOOL_SOURCE_DEFAULT:    ToolDefault,
+	cagov1.ToolSource_TOOL_SOURCE_DEPENDENCY: ToolDependency,
+	cagov1.ToolSource_TOOL_SOURCE_LOCALE:     ToolLocale,
+}
+
 // Detail returns the named Machine's details.
 func (s *MachineService) Detail(ctx context.Context, name string) (MachineDetail, error) {
 	c, err := s.b.client(ctx)
@@ -174,6 +236,7 @@ func (s *MachineService) Detail(ctx context.Context, name string) (MachineDetail
 	for _, t := range m.Tools {
 		d.Tools = append(d.Tools, ToolChoice{Name: t.Name.String(), Version: t.Version})
 	}
+	d.InstalledTools, d.ToolsError = s.installedTools(ctx, c, name)
 	var identity *domain.Layer
 	if m.Identity != nil {
 		d.Identity = m.Identity.String()

@@ -144,6 +144,30 @@ func (s *Server) GetMachineConfig(ctx context.Context, req *cagov1.GetMachineCon
 	return &cagov1.GetMachineConfigResponse{Yaml: string(data), Version: version}, nil
 }
 
+// GetMachineTools lists the Tools a Machine gets when it next starts.
+func (s *Server) GetMachineTools(ctx context.Context, req *cagov1.GetMachineToolsRequest) (*cagov1.GetMachineToolsResponse, error) {
+	tools, err := s.svc.MachineTools(ctx, req.GetName())
+	if err != nil {
+		return nil, toStatus(err)
+	}
+	resp := &cagov1.GetMachineToolsResponse{}
+	for _, r := range tools {
+		tool := &cagov1.InstalledTool{Name: r.Definition.Name.String(), Version: r.Version}
+		for _, src := range r.Sources {
+			tool.Sources = append(tool.Sources, toolSources[src])
+		}
+		resp.Tools = append(resp.Tools, tool)
+	}
+	return resp, nil
+}
+
+var toolSources = map[domain.ToolSource]cagov1.ToolSource{
+	domain.ToolSelected:   cagov1.ToolSource_TOOL_SOURCE_SELECTED,
+	domain.ToolDefault:    cagov1.ToolSource_TOOL_SOURCE_DEFAULT,
+	domain.ToolDependency: cagov1.ToolSource_TOOL_SOURCE_DEPENDENCY,
+	domain.ToolLocale:     cagov1.ToolSource_TOOL_SOURCE_LOCALE,
+}
+
 // ApplyMachineConfig replaces the configuration of the Machine the document
 // names, if it is still at the version the caller read.
 func (s *Server) ApplyMachineConfig(ctx context.Context, req *cagov1.ApplyMachineConfigRequest) (*cagov1.ApplyMachineConfigResponse, error) {
@@ -368,7 +392,10 @@ func (s *Server) ListTemplates(ctx context.Context, _ *cagov1.ListTemplatesReque
 	}
 	resp := &cagov1.ListTemplatesResponse{Problems: toProblems(problems)}
 	for _, t := range list {
-		summary := &cagov1.TemplateSummary{Name: t.Template.Name.String(), Description: t.Template.Description, BuiltIn: t.BuiltIn}
+		summary := &cagov1.TemplateSummary{
+			Name: t.Template.Name.String(), BuiltIn: t.BuiltIn,
+			Description: t.Template.Description.English, DescriptionZh: t.Template.Description.Chinese,
+		}
 		for _, sel := range t.Template.Machine.Tools {
 			summary.Tools = append(summary.Tools, sel.Name.String())
 		}
@@ -387,8 +414,9 @@ func (s *Server) ListTools(ctx context.Context, _ *cagov1.ListToolsRequest) (*ca
 	for _, t := range list {
 		d := t.Definition
 		summary := &cagov1.ToolSummary{
-			Name: d.Name.String(), Description: d.Description, BuiltIn: t.BuiltIn, Default: d.Default,
-			Versions: d.Versions, Updatable: strings.TrimSpace(d.Update) != "",
+			Name: d.Name.String(), Description: d.Description.English, DescriptionZh: d.Description.Chinese,
+			BuiltIn: t.BuiltIn, Default: d.Default, Versions: d.Versions, Updatable: strings.TrimSpace(d.Update) != "",
+			Preinstalled: d.Preinstalled(d.DefaultVersion()),
 		}
 		for _, req := range d.Requires {
 			summary.Requires = append(summary.Requires, req.String())

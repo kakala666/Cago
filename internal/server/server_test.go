@@ -6,6 +6,7 @@ package server_test
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"path/filepath"
 	"strings"
@@ -22,12 +23,14 @@ import (
 	"github.com/kakala666/cago/internal/cagodtest"
 	"github.com/kakala666/cago/internal/domain"
 	"github.com/kakala666/cago/internal/runtime/fake"
+	"github.com/kakala666/cago/internal/store"
 )
 
 type env struct {
 	client  cagov1.CagoServiceClient
 	runtime *fake.Runtime
 	secrets *apptest.Secrets
+	store   *store.Store
 }
 
 func newEnv(t *testing.T) env {
@@ -38,7 +41,7 @@ func newEnv(t *testing.T) env {
 func newEnvOn(t *testing.T, host apptest.Host) env {
 	t.Helper()
 	d := cagodtest.New(t, cagodtest.Options{Host: host})
-	return env{client: d.Client, runtime: d.Runtime, secrets: d.Secrets}
+	return env{client: d.Client, runtime: d.Runtime, secrets: d.Secrets, store: d.Store}
 }
 
 // errorInfo returns the status code and ErrorInfo of a gRPC error.
@@ -378,4 +381,59 @@ func TestCatalogs(t *testing.T) {
 	assert.DeepEqual(t, byName["node"].GetVersions(), []string{"24", "22"})
 	assert.Assert(t, byName["node"].GetDefault())
 	assert.Assert(t, byName["cjk-fonts"].GetDefault())
+
+	// Descriptions come in both languages, whatever the client's.
+	assert.Equal(t, tpls.GetTemplates()[0].GetDescription(), "Claude Code development")
+	assert.Equal(t, tpls.GetTemplates()[0].GetDescriptionZh(), "Claude Code 开发环境")
+	assert.Equal(t, byName["cjk-fonts"].GetDescription(), "CJK fonts")
+	assert.Equal(t, byName["cjk-fonts"].GetDescriptionZh(), "中日韩字体")
+
+	// The Golden Image holds the built-in default Tools.
+	var preinstalled []string
+	for _, s := range tools.GetTools() {
+		if s.GetPreinstalled() {
+			preinstalled = append(preinstalled, s.GetName())
+		}
+	}
+	assert.DeepEqual(t, preinstalled, []string{"cjk-fonts", "git", "node"})
+}
+
+func TestGetMachineTools(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t) // the host's language is Chinese
+	ctx := t.Context()
+	_, err := e.client.CreateMachine(ctx, &cagov1.CreateMachineRequest{Name: "work", Template: "claude-code-dev"})
+	assert.NilError(t, err)
+
+	resp, err := e.client.GetMachineTools(ctx, &cagov1.GetMachineToolsRequest{Name: "work"})
+	assert.NilError(t, err)
+	var got []string
+	for _, tool := range resp.GetTools() {
+		got = append(got, fmt.Sprint(tool.GetName(), "@", tool.GetVersion(), " ", tool.GetSources()))
+	}
+	assert.DeepEqual(t, got, []string{
+		"cjk-fonts@ [TOOL_SOURCE_DEFAULT TOOL_SOURCE_LOCALE]",
+		"git@ [TOOL_SOURCE_DEFAULT]",
+		"node@24 [TOOL_SOURCE_DEFAULT TOOL_SOURCE_DEPENDENCY]",
+		"claude-code@ [TOOL_SOURCE_SELECTED]",
+	})
+
+	// A selected Tool that is no longer defined.
+	name, err := domain.ParseMachineName("work")
+	assert.NilError(t, err)
+	deno, err := domain.ParseToolName("deno")
+	assert.NilError(t, err)
+	m, err := e.store.LoadMachine(name)
+	assert.NilError(t, err)
+	m.Tools = []domain.ToolSelection{{Name: deno}}
+	_, err = e.store.SaveMachine(m)
+	assert.NilError(t, err)
+	_, err = e.client.GetMachineTools(ctx, &cagov1.GetMachineToolsRequest{Name: "work"})
+	code, info := errorInfo(t, err)
+	assert.Equal(t, code, codes.InvalidArgument)
+	assert.Equal(t, info.GetReason(), "unknown-tool")
+	assert.Equal(t, info.GetMetadata()["tool"], "deno")
+
+	_, err = e.client.GetMachineTools(ctx, &cagov1.GetMachineToolsRequest{Name: "ghost"})
+	assert.Equal(t, status.Code(err), codes.NotFound)
 }

@@ -1,7 +1,9 @@
 apiVersion: cago/v1
 kind: Tool
 name: unzip
-description: unzip and zip
+description:
+  en: "unzip and zip"
+  zh: "unzip 和 zip 压缩工具"
 default: true
 asRoot: true
 needsNetwork: true

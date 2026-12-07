@@ -4,7 +4,9 @@
 package builtin_test
 
 import (
+	"strings"
 	"testing"
+	"unicode"
 
 	"gotest.tools/v3/assert"
 
@@ -28,6 +30,30 @@ func TestTemplates_AreExamplesUsingBuiltInTools(t *testing.T) {
 		assert.Assert(t, tpl.Machine.Identity == nil, "built-in templates must not assume an Identity")
 	}
 	assert.DeepEqual(t, names, []string{"claude-code-dev", "codex-dev", "offline-analysis"})
+}
+
+// Built-in descriptions come in English and in Chinese, each in its own
+// language.
+func TestDescriptions_InEnglishAndChinese(t *testing.T) {
+	t.Parallel()
+	tools, err := builtin.Tools()
+	assert.NilError(t, err)
+	templates, err := builtin.Templates()
+	assert.NilError(t, err)
+	descriptions := map[string]domain.Description{}
+	for _, d := range tools {
+		descriptions["tool "+d.Name.String()] = d.Description
+	}
+	for _, tpl := range templates {
+		descriptions["template "+tpl.Name.String()] = tpl.Description
+	}
+	hasHan := func(s string) bool {
+		return strings.ContainsFunc(s, func(r rune) bool { return unicode.Is(unicode.Han, r) })
+	}
+	for what, d := range descriptions {
+		assert.Assert(t, d.English != "" && !hasHan(d.English), "%s: English %q", what, d.English)
+		assert.Assert(t, hasHan(d.Chinese), "%s: Chinese %q", what, d.Chinese)
+	}
 }
 
 func TestTools_FormACatalog(t *testing.T) {

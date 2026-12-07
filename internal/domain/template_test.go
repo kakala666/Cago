@@ -40,7 +40,7 @@ func richTemplate(t *testing.T) domain.Template {
 	m.Identity = &id
 	name, err := domain.ParseTemplateName("dev")
 	assert.NilError(t, err)
-	return domain.Template{Name: name, Description: "dev box", Machine: m}
+	return domain.Template{Name: name, Description: domain.Description{English: "dev box"}, Machine: m}
 }
 
 func TestTemplate_InstantiateCopiesTheConfiguration(t *testing.T) {

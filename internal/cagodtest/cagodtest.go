@@ -46,6 +46,8 @@ type Cagod struct {
 	Runtime *fake.Runtime
 	// Secrets is its credential store.
 	Secrets *apptest.Secrets
+	// Store holds its files, for a test to write what the API would refuse.
+	Store *store.Store
 }
 
 // New starts a cagod for t, stopped when t ends.
@@ -82,7 +84,7 @@ func New(t testing.TB, opts Options) *Cagod {
 		grpc.WithTransportCredentials(insecure.NewCredentials()))
 	assert.NilError(t, err)
 	t.Cleanup(func() { conn.Close() })
-	return &Cagod{Client: cagov1.NewCagoServiceClient(conn), Runtime: rt, Secrets: secrets}
+	return &Cagod{Client: cagov1.NewCagoServiceClient(conn), Runtime: rt, Secrets: secrets, Store: st}
 }
 
 // Connect returns Client, for where a connect function is wanted, as by

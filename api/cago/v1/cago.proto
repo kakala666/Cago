@@ -41,6 +41,11 @@ service CagoService {
   rpc DeleteMachine(DeleteMachineRequest) returns (DeleteMachineResponse);
   rpc GetMachineConfig(GetMachineConfigRequest) returns (GetMachineConfigResponse);
   rpc ApplyMachineConfig(ApplyMachineConfigRequest) returns (ApplyMachineConfigResponse);
+  // GetMachineTools lists the Tools a Machine gets when it next starts, as
+  // resolved then: a language that follows the host is the host's. It fails,
+  // with a reason, when they cannot be resolved (e.g. a selected Tool is no
+  // longer defined).
+  rpc GetMachineTools(GetMachineToolsRequest) returns (GetMachineToolsResponse);
 
   // Exec runs a command (or a login shell) in a Machine, starting it if
   // needed. The first request must carry `start`.
@@ -214,6 +219,32 @@ message ApplyMachineConfigRequest {
 
 message ApplyMachineConfigResponse {
   string version = 1;
+}
+
+message GetMachineToolsRequest {
+  string name = 1;
+}
+
+message GetMachineToolsResponse {
+  repeated InstalledTool tools = 1; // in the order they are installed
+}
+
+// ToolSource is why a Machine gets a Tool.
+enum ToolSource {
+  TOOL_SOURCE_UNSPECIFIED = 0;
+  TOOL_SOURCE_SELECTED = 1; // the Machine's tools select it
+  TOOL_SOURCE_DEFAULT = 2; // a default Tool, the Machine not opting out
+  TOOL_SOURCE_DEPENDENCY = 3; // another Tool it gets requires it
+  TOOL_SOURCE_LOCALE = 4; // its language needs it (cjk-fonts)
+}
+
+// InstalledTool is a Tool a Machine gets.
+message InstalledTool {
+  string name = 1;
+  string version = 2; // empty for a Tool without versions
+  // Every reason for it, in the order selected, default, dependency,
+  // locale: the first is the main one.
+  repeated ToolSource sources = 3;
 }
 
 message ExecRequest {
@@ -435,9 +466,14 @@ message DeleteSecretResponse {
   string version = 2;
 }
 
+// Descriptions come in English and in Chinese, both, whatever the client's
+// language: description is in English, or the only text a user's file has;
+// description_zh is empty when there is no Chinese one, and clients then
+// show description.
 message TemplateSummary {
   string name = 1;
   string description = 2;
+  string description_zh = 6;
   bool built_in = 3;
   reserved 4; // agents, before Agents became Tools (ADR-0015)
   reserved "agents";
@@ -453,12 +489,17 @@ message ListTemplatesResponse {
 
 message ToolSummary {
   string name = 1;
-  string description = 2;
+  string description = 2; // see TemplateSummary
+  string description_zh = 8;
   bool built_in = 3;
   bool default = 4; // installed unless the Machine opts out
   repeated string versions = 5; // the default first
   repeated string requires = 6;
   bool updatable = 7; // has an update to run at every start
+  // Preinstalled in the Golden Image, at its default version: a built-in
+  // default Tool (a user's definition replacing it is not), whatever image
+  // a Machine uses.
+  bool preinstalled = 9;
 }
 
 message ListToolsRequest {}

@@ -1,7 +1,9 @@
 apiVersion: cago/v1
 kind: Tool
 name: curl
-description: curl
+description:
+  en: "curl, to transfer data from URLs"
+  zh: "curl，按网址传输数据"
 default: true
 asRoot: true
 needsNetwork: true

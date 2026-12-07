@@ -176,7 +176,7 @@ func TestTemplatesAndTools(t *testing.T) {
 	assert.NilError(t, s.SaveTemplate(tpl))
 	loaded, err := s.LoadTemplate(tplName)
 	assert.NilError(t, err)
-	assert.Equal(t, loaded.Description, "team")
+	assert.Equal(t, loaded.Description, domain.Description{English: "team"})
 	tpls, problems := s.ListTemplates()
 	assert.Equal(t, len(tpls), 1)
 	assert.Equal(t, len(problems), 0)
