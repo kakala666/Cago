@@ -306,7 +306,7 @@ export function createFake(opts: FakeOptions = {}): { api: Api; control: FakeCon
       return Promise.reject(new ApiError("not-found", `${machine} does not exist.`));
     }
     if (m.state !== MachineState.MachineStopped) {
-      const status = m.state === MachineState.MachineNotCreated ? "not created" : m.state;
+      const status = m.state === MachineState.MachineNotCreated ? "never started" : m.state;
       return Promise.reject(
         new ApiError(
           "machine-state",

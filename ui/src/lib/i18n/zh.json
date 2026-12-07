@@ -83,7 +83,7 @@
     "state": {
       "running": "运行中",
       "stopped": "已停止",
-      "notCreated": "未创建",
+      "neverStarted": "从未启动",
       "broken": "已损坏",
       "unknown": "未知",
       "starting": "启动中",
