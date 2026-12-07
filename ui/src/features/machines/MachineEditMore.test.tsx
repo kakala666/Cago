@@ -216,6 +216,47 @@ describe("editing the egress", () => {
     expect(savedYaml(fake)).toContain("proxy: http://proxy.example:3128");
     expect(fake.proxyPasswords).toEqual({});
   });
+
+  it("says at once what is wrong with an address, as saving would, and only once", async () => {
+    const wrong = "proxy: want a URL such as http://proxy.example:3128";
+    const { user, fake } = await openEditor({
+      // The Go side's answer: an address without a scheme is not valid.
+      proxyAccount: (_, after) =>
+        after.proxy.startsWith("http://")
+          ? {}
+          : { problem: { code: "invalid-config", message: wrong, field: "egress.proxy" } },
+    });
+    const egress = section("Egress");
+    await user.selectOptions(within(egress).getByLabelText("Egress"), "proxy");
+    // Not before anything is typed.
+    expect(within(egress).queryByText(wrong)).toBeNull();
+    const address = within(egress).getByLabelText("Proxy address");
+
+    await user.type(address, "proxy.example");
+    expect(await within(egress).findByText(wrong)).toBeVisible();
+    expect(address).toHaveAttribute("aria-invalid", "true");
+
+    await user.clear(address);
+    await user.type(address, "http://proxy.example:3128");
+    await waitFor(() => {
+      expect(within(egress).queryByText(wrong)).toBeNull();
+    });
+
+    await user.clear(address);
+    await user.type(address, "proxy.example");
+    await within(egress).findByText(wrong);
+    fake.fail("machines.saveConfig", new ApiError("invalid-config", wrong, "egress.proxy"));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+    });
+    expect(within(egress).getAllByText(wrong)).toHaveLength(1);
+    expect(fake.saved).toHaveLength(0);
+    // The refusal was cagod's: the next save goes through.
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByText("They take effect the next time it starts.");
+  });
 });
 
 describe("the proxy password stored", () => {
@@ -233,14 +274,61 @@ describe("the proxy password stored", () => {
       yaml: proxiedYaml,
       proxyPasswords: { work: "hunter2" },
       // The Go side's answer: bob is another account than alice saved.
-      proxyAccount: (before, after) => ({
-        hasUser: after.proxy.includes("@"),
-        passwordNeeded:
-          before.proxy === "http://alice@proxy.example:3128" &&
-          after.proxy.startsWith("http://bob@"),
-      }),
+      // The Go side's answer: bob is another account than alice saved, and
+      // any address but alice's drops her password.
+      proxyAccount: (before, after) => {
+        const alice = before.proxy === "http://alice@proxy.example:3128";
+        return {
+          hasUser: after.proxy.includes("@"),
+          passwordNeeded: alice && after.proxy.startsWith("http://bob@"),
+          passwordDropped: alice && after.proxy !== before.proxy,
+        };
+      },
       ...opts,
     });
+  const dropped = "Saving deletes the proxy password stored for this machine.";
+
+  it("says a save deletes it, for an egress it is no longer for", async () => {
+    const { user } = await openProxied();
+    const egress = section("Egress");
+    await within(egress).findByText("Stored password: Set.");
+    expect(within(egress).queryByText(dropped)).toBeNull();
+
+    await user.selectOptions(within(egress).getByLabelText("Egress"), "offline");
+    expect(await within(egress).findByText(dropped)).toBeVisible();
+
+    await user.selectOptions(within(egress).getByLabelText("Egress"), "proxy");
+    await user.type(
+      within(egress).getByLabelText("Proxy address"),
+      "http://alice@proxy.example:3128",
+    );
+    await waitFor(() => {
+      expect(within(egress).queryByText(dropped)).toBeNull();
+    });
+  });
+
+  it("does not say so when there is none", async () => {
+    const { user } = await openProxied({ proxyPasswords: {} });
+    const egress = section("Egress");
+    await within(egress).findByText("Stored password: Not set.");
+
+    const address = within(egress).getByLabelText("Proxy address");
+    await user.clear(address);
+    await user.type(address, "http://proxy.example:3128");
+
+    // The answer has come: no user, so no password field.
+    await waitFor(() => {
+      expect(within(egress).queryByLabelText("Proxy password")).toBeNull();
+    });
+    expect(within(egress).queryByText(dropped)).toBeNull();
+  });
+
+  it("says so in Chinese", async () => {
+    const { user } = await openProxied({ lang: "zh" });
+    const egress = section("出口");
+    await user.selectOptions(within(egress).getByLabelText("出口"), "direct");
+    expect(await within(egress).findByText("保存后会删除这台机器已存的代理密码。")).toBeVisible();
+  });
 
   it("says whether there is one for the proxy saved, and that another account needs its own", async () => {
     const { user } = await openProxied();
@@ -253,6 +341,8 @@ describe("the proxy password stored", () => {
 
     expect(within(egress).getByText(/^Another proxy account: enter its password\./)).toBeVisible();
     expect(within(egress).queryByText("Stored password: Set.")).toBeNull();
+    // Which says the password stored goes: not twice.
+    expect(within(egress).queryByText(dropped)).toBeNull();
   });
 
   it("says when there is none", async () => {

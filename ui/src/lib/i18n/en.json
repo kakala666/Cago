@@ -301,6 +301,7 @@
       "secretsHint": "Set a value with cago secret set <machine> <name>; values are never shown.",
       "proxyPasswordStored": "Stored password: {{state}}.",
       "proxyPasswordNeeded": "Another proxy account: enter its password. The proxy password stored before, if any, is removed when you save.",
+      "proxyPasswordDropped": "Saving deletes the proxy password stored for this machine.",
       "mountsHint": "Host folders the machine works in. Its identity's mounts are added to these.",
       "mountN": "Mount {{n}}",
       "mountHost": "Host folder",

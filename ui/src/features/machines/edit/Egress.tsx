@@ -29,6 +29,17 @@ function Egress({
     proxy: proxy.field.value,
   }).data;
   const hasUser = account?.hasUser ?? false;
+  // What saving would refuse in the Egress, said as soon as it is typed: by
+  // the field it is about, in place of the same refusal from a save. Not
+  // for an address yet to be typed.
+  const problem = account?.problem ?? undefined;
+  const modeProblem = problem?.field === "egress.mode" ? problem.message : undefined;
+  const proxyProblem =
+    problem !== undefined &&
+    problem.field !== "egress.mode" &&
+    (proxy.field.value !== "" || proxy.fieldState.isTouched)
+      ? problem.message
+      : undefined;
   // The password stored is for the proxy saved: another account needs its own.
   const stored = secretStatus && proxyPasswordShown(secretStatus);
   let passwordNote: string | undefined;
@@ -38,6 +49,12 @@ function Egress({
   } else if (stored !== undefined) {
     passwordNote = t("machines.edit.proxyPasswordStored", { state: t(`secretStatus.${stored}`) });
   }
+  // Whether saving deletes the password stored, unless there is known to be
+  // none, or the note asking for another account's password says so.
+  const shownNeeded =
+    mode.field.value === EgressMode.EgressProxy && hasUser && account?.passwordNeeded === true;
+  const dropped =
+    account?.passwordDropped === true && stored !== undefined && stored !== "unset" && !shownNeeded;
   return (
     <div className={s.body}>
       <SelectField
@@ -53,7 +70,7 @@ function Egress({
             onProxyPasswordChange("");
           }
         }}
-        error={errorText(mode.fieldState.error)}
+        error={modeProblem ?? errorText(mode.fieldState.error)}
       />
       {mode.field.value === EgressMode.EgressProxy && (
         <div className={s.row}>
@@ -65,7 +82,7 @@ function Egress({
             value={proxy.field.value}
             onChange={proxy.field.onChange}
             onBlur={proxy.field.onBlur}
-            error={errorText(proxy.fieldState.error)}
+            error={proxyProblem ?? errorText(proxy.fieldState.error)}
           />
           {hasUser && (
             <TextField
@@ -81,6 +98,7 @@ function Egress({
       {mode.field.value === EgressMode.EgressProxy && hasUser && passwordNote !== undefined && (
         <p>{passwordNote}</p>
       )}
+      {dropped && <p>{t("machines.edit.proxyPasswordDropped")}</p>}
     </div>
   );
 }
